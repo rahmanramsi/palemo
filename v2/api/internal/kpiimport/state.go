@@ -1,0 +1,255 @@
+package kpiimport
+
+import (
+	"context"
+	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
+	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+)
+
+// Read bounds (queries LIMIT cap+1).
+const (
+	maxObjectivesPerYear = 500
+	maxPeople            = 5000
+	maxTasksLoaded       = 50000
+	maxActiveMissions    = 100
+	maxKPIsLoaded        = 25000
+	maxCheckinsLoaded    = 300000
+)
+
+var errTooMuchData = apperr.New(apperr.ErrValidation, CodeImportFileInvalid,
+	"The division has too many records for one import or export.")
+
+type missionState struct {
+	id       uuid.UUID
+	position int32
+	text     string
+}
+
+type objState struct {
+	id              uuid.UUID
+	name            string
+	desc            *string
+	missionID       uuid.UUID
+	missionArchived bool
+	missionPos      int32
+	version         int32
+	kpis            []*kpiState // by position
+}
+
+// kpiVals are the importable KPI fields (also the desired state).
+type kpiVals struct {
+	Name         string
+	Unit         *string
+	Baseline     *float64
+	Target       *float64
+	Actual       *float64
+	Direction    string
+	Source       string
+	Weight       int32
+	PicID        *uuid.UUID
+	Frequency    kpiperiod.Frequency
+	Aggregation  kpiperiod.Aggregation
+	Definition   *string
+	TrackingOnly bool
+}
+
+func (v kpiVals) monitoring() bool { return v.TrackingOnly || v.Target == nil }
+
+type taskState struct {
+	id       uuid.UUID
+	title    string
+	position int32
+}
+
+type checkinState struct {
+	id    uuid.UUID
+	value float64
+	note  *string
+}
+
+type kpiState struct {
+	id       uuid.UUID
+	obj      *objState
+	vals     kpiVals
+	picName  string
+	position int32
+	tasks    []taskState
+	checkins map[time.Time]checkinState
+}
+
+type person struct {
+	id    uuid.UUID
+	email string
+	name  string
+}
+
+type state struct {
+	tenantID   uuid.UUID
+	divisionID uuid.UUID
+	divName    string
+	vision     *string
+	missions   []missionState
+	objectives []*objState
+	people     []person
+}
+
+func numPtr(n pgtype.Numeric) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	f, err := n.Float64Value()
+	if err != nil || !f.Valid {
+		return nil
+	}
+	v := kpiperiod.Round4(f.Float64)
+	return &v
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	v := t.String
+	return &v
+}
+
+func pgText(s *string) pgtype.Text {
+	if s == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *s, Valid: true}
+}
+
+func pgFloat(f *float64) pgtype.Float8 {
+	if f == nil {
+		return pgtype.Float8{}
+	}
+	return pgtype.Float8{Float64: *f, Valid: true}
+}
+
+// loadState reads everything the plan compares against, in a fixed number
+// of bounded queries (no per-row statements). lock: commit (division and
+// objectives FOR UPDATE).
+func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, year int, lock bool) (*state, error) {
+	st := &state{tenantID: tenantID, divisionID: divisionID}
+	if lock {
+		d, err := qq.ImportLockDivision(ctx, q.ImportLockDivisionParams{TenantID: tenantID, ID: divisionID})
+		if err != nil {
+			return nil, err
+		}
+		st.divName, st.vision = d.Name, textPtr(d.Vision)
+		if _, err := qq.ImportLockObjectives(ctx, q.ImportLockObjectivesParams{TenantID: tenantID, DivisionID: divisionID, Year: int16(year)}); err != nil { //nolint:gosec // 2000..2100
+			return nil, err
+		}
+	} else {
+		d, err := qq.ImportGetDivision(ctx, q.ImportGetDivisionParams{TenantID: tenantID, ID: divisionID})
+		if err != nil {
+			return nil, err
+		}
+		st.divName, st.vision = d.Name, textPtr(d.Vision)
+	}
+	ms, err := qq.ImportListActiveMissions(ctx, q.ImportListActiveMissionsParams{TenantID: tenantID, DivisionID: divisionID})
+	if err != nil {
+		return nil, err
+	}
+	if len(ms) > maxActiveMissions {
+		return nil, errTooMuchData
+	}
+	for _, r := range ms {
+		st.missions = append(st.missions, missionState{id: r.ID, position: r.Position, text: r.Text})
+	}
+	os, err := qq.ImportListObjectives(ctx, q.ImportListObjectivesParams{TenantID: tenantID, DivisionID: divisionID, Year: int16(year)}) //nolint:gosec // 2000..2100
+	if err != nil {
+		return nil, err
+	}
+	if len(os) > maxObjectivesPerYear {
+		return nil, errTooMuchData
+	}
+	byID := make(map[uuid.UUID]*objState, len(os))
+	ids := make([]uuid.UUID, 0, len(os))
+	for _, r := range os {
+		o := &objState{id: r.ID, name: r.Name, desc: textPtr(r.Description), missionID: r.MissionID,
+			missionArchived: r.MissionArchived, missionPos: r.MissionPosition, version: r.Version}
+		st.objectives = append(st.objectives, o)
+		byID[o.id] = o
+		ids = append(ids, o.id)
+	}
+	ks, err := qq.ImportListKpis(ctx, q.ImportListKpisParams{TenantID: tenantID, ObjectiveIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	if len(ks) > maxKPIsLoaded {
+		return nil, errTooMuchData
+	}
+	kByID := make(map[uuid.UUID]*kpiState, len(ks))
+	kIDs := make([]uuid.UUID, 0, len(ks))
+	for _, r := range ks {
+		o := byID[r.ObjectiveID]
+		if o == nil {
+			continue
+		}
+		k := &kpiState{id: r.ID, obj: o, position: r.Position, checkins: map[time.Time]checkinState{},
+			vals: kpiVals{
+				Name: r.Name, Unit: textPtr(r.Unit), Baseline: numPtr(r.Baseline), Target: numPtr(r.Target),
+				Actual: numPtr(r.Actual), Direction: r.Direction, Source: r.ActualSource, Weight: r.Weight,
+				PicID: r.PicID, Frequency: kpiperiod.Frequency(r.Frequency), Aggregation: kpiperiod.Aggregation(r.Aggregation),
+				Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly,
+			}}
+		if r.PicName.Valid {
+			k.picName = r.PicName.String
+		}
+		o.kpis = append(o.kpis, k)
+		kByID[k.id] = k
+		kIDs = append(kIDs, k.id)
+	}
+	ts, err := qq.ImportListTasks(ctx, q.ImportListTasksParams{TenantID: tenantID, KpiIds: kIDs})
+	if err != nil {
+		return nil, err
+	}
+	if len(ts) > maxTasksLoaded {
+		return nil, errTooMuchData
+	}
+	for _, r := range ts {
+		if r.KpiID == nil || kByID[*r.KpiID] == nil {
+			continue
+		}
+		k := kByID[*r.KpiID]
+		k.tasks = append(k.tasks, taskState{id: r.ID, title: r.Title, position: r.Position})
+	}
+	cs, err := qq.ImportListCheckins(ctx, q.ImportListCheckinsParams{TenantID: tenantID, KpiIds: kIDs})
+	if err != nil {
+		return nil, err
+	}
+	if len(cs) > maxCheckinsLoaded {
+		return nil, errTooMuchData
+	}
+	for _, r := range cs {
+		k := kByID[r.KpiID]
+		if k == nil || !r.PeriodStart.Valid {
+			continue
+		}
+		v := 0.0
+		if p := numPtr(r.Value); p != nil {
+			v = *p
+		}
+		d := r.PeriodStart.Time
+		k.checkins[kpiperiod.Date(d.Year(), d.Month(), d.Day())] = checkinState{id: r.ID, value: v, note: textPtr(r.Note)}
+	}
+	ps, err := qq.ImportListDivisionPeople(ctx, q.ImportListDivisionPeopleParams{TenantID: tenantID, DivisionID: divisionID})
+	if err != nil {
+		return nil, err
+	}
+	if len(ps) > maxPeople {
+		ps = ps[:maxPeople]
+	}
+	for _, r := range ps {
+		st.people = append(st.people, person{id: r.ID, email: r.Email, name: r.DisplayName})
+	}
+	return st, nil
+}

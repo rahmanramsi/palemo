@@ -1,0 +1,59 @@
+# golangci-lint v2 configuration (pinned binary: make lint-install → .bin/golangci-lint v2.16.0).
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - gosec
+    - bodyclose
+    - noctx
+    - errorlint
+    - sqlclosecheck
+    - rowserrcheck
+    - contextcheck
+    - nilerr
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # readability over struct packing
+        - shadow         # `err` shadowing is idiomatic
+    errcheck:
+      check-type-assertions: true
+    gosec:
+      excludes:
+        - G104 # duplicated by errcheck
+    staticcheck:
+      checks: ["all", "-ST1000"] # package comments are encouraged, not enforced
+  exclusions:
+    generated: strict
+    presets:
+      - std-error-handling
+    paths:
+      - research
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx]
+      # httptest.ResponseRecorder results (Result()) have an in-memory body
+      # that needs no Close; the onboarding tests drive root handlers that way.
+      - path: internal/ecopa/onboarding/onboarding_test\.go
+        linters: [bodyclose]
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    generated: strict
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

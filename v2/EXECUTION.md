@@ -1,0 +1,668 @@
+# Eksekusi Palemo v2 — gelombang 1 sampai 5
+
+## Mandat (2026-12-11)
+Pemilik produk meminta v2 dikerjakan sampai gelombang 5 **tanpa menunggu instruksi atau chat
+darinya lagi**. Thread koordinator (`thr_7yu9vzp8fd`) menjalankan setiap gelombang di subthread
+yang memakai bb workflows, memverifikasi hasilnya sendiri, lalu memulai gelombang berikutnya.
+
+Aturan yang tetap berlaku selama mandat ini:
+- Keputusan di `v2/api/PLAN.md`, `v2/web/PLAN.md`, dan `v2/web/UX-GUIDELINES.md` §13 diikuti.
+  Hal baru yang belum diputuskan: ambil pilihan yang paling mudah diubah nanti, catat di
+  laporan gelombang dan di bagian "Keputusan yang diambil tanpa pemilik" di bawah. Jangan
+  berhenti menunggu jawaban.
+- **Tidak ada commit atau push** (tidak diminta pemilik). Semua pekerjaan di checkout proyek
+  yang sama (`env_9k6jqn8awh`); API hanya di `v2/api`, web hanya di `v2/web`.
+- Hanya lokal. Postgres v2 di port 55432; Postgres 16 lama (5432) dan aplikasi lama tidak
+  disentuh.
+- Tes lean: API hanya tes keamanan inti; web tanpa tes (typecheck, lint, build, cek manual).
+
+## Gelombang
+
+| # | API (`v2/api`) | Web (`v2/web`) | Gerbang masuk |
+|---|---|---|---|
+| 1 | Fase 0 + draf `openapi.yaml` + migrasi fase 1–3 + RLS | W0 kerangka Bun + W1 tema & shell | — |
+| 2 | Fase 1 (tenant, user, org, division_supervisors, session, authz, audit, idempotency, rate limit) + 1b (`/me`, penyajian SPA, `/client-errors`, `/events`) | W2 login dev, `/me`, Organisasi, User | Gelombang 1 lulus verifikasi |
+| 3 | Fase 2 (visi/misi, objective, KPI + bobot + PIC + aktual otomatis, project + template, task, task lepas, checklist, people) | W3 Divisi saya, Project, Pekerjaan saya, Detail task | Gelombang 2 lulus |
+| 4 | Fase 3 review, 4 timer, 6 knowledge, 7 audit view (paralel di dalam workflow) | W4 review, W5 timer, W7 knowledge, W8 audit | Gelombang 3 lulus |
+| 5 | Fase 5 dashboard + fase 8 Ecopa | W6 dashboard + W9 login Ecopa | Gelombang 4 lulus |
+
+Satu subthread API dan satu subthread web per gelombang, masing-masing menjalankan bb workflow.
+Web memakai kontrak `openapi.yaml` (Orval) dan boleh mulai dari mock selama endpoint belum ada.
+
+### Evaluasi akhir setelah gelombang 5 (permintaan pemilik, 2026-12-11)
+Setelah gelombang 5 lulus, jalankan satu putaran evaluasi + perbaikan (subthread dengan bb workflows):
+- **Web, UI/UX:** setiap layar diperiksa terhadap `v2/web/UX-GUIDELINES.md` (§12 checklist,
+  §13 keputusan), `v2/web/research/react-best-practices.md`, dan skill PLAN §10:
+  - `better-interface` (aksesibilitas, layout, tulisan, tipografi, warna);
+  - `fix-layout-shift`, `break-ui`, `interrupt-ui`, `mobile-native`;
+  - kontras, keyboard, dan pembaca layar.
+  Cek juga konsistensi lintas layar, en/id, terang/gelap, lebar ponsel dan desktop, serta bundle
+  per rute.
+- **API:** diperiksa terhadap `v2/api/research/go-best-practices.md`,
+  `api-best-practices.md`, PLAN §2a/§2c, dan checklist `specs/05`. Fokusnya keamanan, tenant,
+  N+1/unbounded read, konsistensi kontrak, dan pesan error.
+- **Lintas sisi:** semua jurnal per role (§3 PLAN API) dicoba ujung ke ujung terhadap API nyata.
+- **Hasil:** temuan diperbaiki, lalu koordinator memverifikasi sendiri dan menulis laporan
+  evaluasi.
+
+### Aturan proses: penempatan UI dan reviewer buta brief (2026-12-12, setelah temuan pemilik)
+Pemicu: form pengaturan organisasi menumpuk di bawah tabel divisi. Penyebabnya, brief koordinator
+menentukan layarnya, dan evaluasi akhir tidak punya dimensi arsitektur informasi (IA).
+1. **Brief fitur tidak menentukan layar.** Brief hanya menjelaskan kemampuan, role, dan data.
+   Penempatan diambil dari peta layar `v2/web/PLAN.md` §4 dan aturan IA di `UX-GUIDELINES.md`.
+   Fitur baru wajib punya entri di §4 sebelum dibangun.
+2. **Setiap putaran review dan evaluasi wajib punya reviewer buta brief.** Reviewer ini hanya
+   menerima aplikasi yang berjalan dan pedoman, tanpa brief koordinator, dan wajib mencakup IA:
+   satu tujuan per halaman, pengaturan terpisah dari daftar, kedalaman navigasi, dan konsistensi pola
+   antarlayar.
+3. **Checklist UX §12 memuat bagian IA**, sehingga setiap gelombang web memeriksanya.
+4. **Teks UI berbahasa aplikasi, bukan percakapan** (temuan pemilik 2026-12-12: "As of … · 94.8% of 2026
+   elapsed"). Pakai label + nilai; penjelasan sistem dipindah ke tooltip/bantuan; presisi secukupnya.
+   Aturannya di `UX-GUIDELINES.md` "Penulisan UI", dan diperiksa reviewer buta brief di setiap putaran.
+5. **Field konsisten dan tanpa picker bawaan browser (K-UX16, keputusan pemilik 2026-12-12).** Semua
+   field memakai primitif shadcn (Select, Combobox, DatePicker = Calendar + Popover/Drawer) dengan satu
+   token radius. Dijaga otomatis oleh aturan ESLint yang melarang `<select>`, `<input type=date…>`,
+   dan override `rounded-*` pada field di luar `src/components/ui`.
+6. **Temuan dari pemilik selalu memperbaiki proses** (aturan, checklist, template brief), tidak
+   hanya kasusnya.
+7. **Fitur diterima lewat uji journey, bukan uji layar** (arahan pemilik 2026-12-13: "pastikan UI/UX
+   terintegrasi dengan mudah, user bisa mencapai tujuan yang diinginkan"). Setiap putaran web wajib
+   punya daftar journey per role (tujuan nyata pengguna). Reviewer buta brief menjalankannya di
+   browser **mulai dari beranda setelah login, tanpa mengetik URL**, hanya lewat navigasi, tautan, dan
+   pencarian, lalu melaporkan: tercapai/tidak, jumlah langkah, titik buntu, tempat ragu, dan teks yang
+   membingungkan. Journey yang gagal, butuh URL manual, atau punya jalan buntu = temuan **high**.
+   Setiap fitur baru wajib punya **titik masuk** di tempat pengguna sudah bekerja (mis. pengingat
+   check-in KPI di Pekerjaan saya), bukan hanya layar yang bisa dicapai lewat link.
+
+## Gerbang verifikasi (diperiksa koordinator sendiri, bukan hanya dari laporan)
+- API: `gofmt -l` kosong, `go vet`, golangci-lint, `govulncheck`, `sqlc vet`, `sqlc diff`,
+  `go test -race` (tes keamanan) hijau, migrasi up/down/up, `openapi.yaml` valid, `/health` 200.
+- Web: `bun run typecheck`, `bun run lint`, `bun run build` hijau; shell/layar dicek di lebar
+  ponsel dan desktop, en/id, terang/gelap (screenshot).
+- Journey gelombang itu dicoba end-to-end lewat API dan UI.
+
+## Batas yang diketahui
+- **Ecopa (gelombang 5):** standar dicek ulang dari sumber kanonik dulu. Go-live butuh
+  registrasi dan kredensial dari Ecopa yang tidak tersedia; implementasi diuji dengan IdP OIDC
+  lokal. Status akhir fase 8: "siap diuji dengan Ecopa", bukan "live".
+- Tujuan tiap role masih draf dan belum dikonfirmasi pengguna nyata.
+
+## Keputusan yang diambil tanpa pemilik
+- 2026-12-11 — K-UX1–15 memakai usulan riset; K-UX2: DM Sans (teks) + Manrope (judul & angka),
+  mengikuti D1. K-UX13 kemudian diputuskan pemilik: tandai field **wajib**.
+
+- 2026-12-11 — Ecopa (dari `v2/api/ECOPA.md` §14, E1–E17 diikuti kecuali di bawah):
+  E1 PKCE hanya bila diiklankan discovery (K4 direvisi); E2 registrasi awal lewat CLI server;
+  E11 email unik hanya untuk akun non-Ecopa (diterapkan di migrasi gelombang 1);
+  `ecopa_sub` unik **per tenant** `(tenant_id, ecopa_sub)`, bukan global (satu orang Ecopa bisa di
+  beberapa organisasi, D2) — koreksi subthread API atas usulan koordinator;
+  E12 audit tingkat instance di `platform_audit_events`.
+  **E10 ditolak koordinator:** standar Ecopa mewajibkan retensi audit per organisasi (default 365,
+  30–3650), jadi fase 8 membangun pengaturan + job pemangkasan (River) lewat fungsi milik owner.
+
+- 2026-12-11 — Riset API (`v2/api/research/api-best-practices.md`): usulan P0–P2 diadopsi ke
+  PLAN §2c. Keputusan yang diminta riset diambil koordinator: staff/supervisor hanya membaca
+  divisinya; session idle 60 menit + absolut 12 jam; retensi audit mengikuti Ecopa (default 365)
+  tanpa partisi; objective tahun lalu read-only kecuali admin.
+
+- 2026-12-11 — Web gelombang 1: bundle awal 211,7 kB gzip diterima sebagai baseline W0/W1
+  (shell + shadcn/Base UI + Query/Router + Lingui). Target gelombang 2–3: lazy-load sheet,
+  menu, drawer, dan rute berat; laporkan selisih tiap gelombang. Tema (`light|dark|system`)
+  = preferensi per user lewat `PATCH /me`; tone = pengaturan tenant (K-UX3), read-only di `/me`,
+  diubah admin lewat pengaturan organisasi (dirinci 2026-12-11 atas celah kontrak dari web W2).
+
+- 2026-12-11 — Gerbang gelombang dilonggarkan setelah pemilik bertanya kenapa gelombang 3 baru
+  jalan: API dan web masing-masing lanjut ke gelombang berikutnya begitu gelombang **sisi itu
+  sendiri** lulus verifikasi koordinator. API tetap berurutan karena fase saling bergantung;
+  web boleh mendahului satu gelombang dengan membangun terhadap kontrak `openapi.yaml`, lalu
+  diuji nyata begitu endpoint siap. Gelombang dianggap selesai setelah kedua sisi lulus.
+
+- 2026-12-11 — Setelah API gelombang 3:
+  - **Zona waktu:** tambah `tenants.timezone` (IANA, default `Asia/Jakarta`, diubah admin lewat
+    `PATCH /tenant`) dan pakai untuk `due`/minggu/risiko, menggantikan UTC+7 tetap. Aditif dan
+    mencegah migrasi data kelak.
+  - **Project tertutup:** task dan checklist di project selesai/batal juga diblokir
+    (`409 project_closed`), selaras dengan aturan project itu sendiri.
+  - **Request batal dari klien:** dicatat sebagai info, bukan 500 ERROR.
+  - **Kunci baris:** project dikunci `FOR SHARE` saat membuat task, sama seperti KPI.
+  - **Filter `?risk=`:** agregasi langsung cukup untuk v1 (36 ms pada 190 ribu task); tidak dimaterialisasi.
+  - **Editor knowledge (W7):** textarea Markdown + pratinjau `SafeMarkdown`, tanpa editor kaya.
+    Paling ringan dan mudah diganti.
+
+- 2026-12-11 — Pertanyaan terbuka API gelombang 4:
+  - **Menutup project yang masih punya review pending:** ditolak dengan
+    `409 project_has_pending_reviews`. Timer yang berjalan di task project itu dihentikan otomatis
+    (diaudit). Tidak ada data review yang diubah diam-diam.
+  - **Approve task di KPI tahun lalu:** diblokir kecuali untuk admin (`403 objective_year_closed`),
+    selaras dengan objective tahun lalu.
+  - **Pencarian `q` berdasarkan email di `/people`:** diterima, karena hanya untuk user yang memang
+    sudah terlihat oleh pemanggil dan email tidak dikirim.
+  - **Picker reviewer:** boleh menampilkan manager/admin (nama saja) ke staff.
+  - **Denormalisasi `knowledge_shares`:** tidak dilakukan untuk v1.
+  - **Fungsi pencarian `SECURITY DEFINER`:** diterima setelah ditinjau koordinator. Tenant diambil
+    dari `app_current_tenant_id()` (bukan parameter), hanya mengembalikan id, dan dibatasi.
+
+- 2026-12-11 — Setelah web gelombang 4:
+  - **Zona waktu tampilan:** semua tanggal dan waktu di UI memakai zona waktu organisasi
+    (`Tenant.timezone`), bukan zona waktu browser. Ini selaras dengan perhitungan due/risiko di server.
+  - **Flag izin divisi:** `Division.permissions` (`can_edit`, `can_create_objective`,
+    `can_manage_supervisors`) ditambah API di gelombang 5, lalu web berhenti meniru aturan API.
+  - **CLS 0,16 di filter knowledge (ponsel):** tidak diterima, karena batasnya 0,1. Diperbaiki di
+    web gelombang 5 bersama picker "Bagikan ke" yang menutupi label.
+  - **Timer dari perangkat lain:** sinkron saat fokus atau refetch tiap 5 menit. Cukup untuk v1.
+  - Jumlah 13 agen (lebih dari sekitar 10) diterima, karena berasal dari follow-up kontrak.
+
+- 2026-12-11 — Setelah API gelombang 5:
+  - **Menghapus project `completed`:** dibatasi ke manager/admin, sama seperti reopen. Dikerjakan
+    di putaran evaluasi.
+  - **Auto-complete project:** tidak ada untuk v1.
+  - **Rumus aktual KPI yang tertulis di 5 query:** disatukan di putaran evaluasi.
+  - **Baseline `oasdiff`:** diperbarui koordinator ke kontrak gelombang 5. Semua perubahan
+    setelahnya harus aditif terhadap kontrak v1 ini.
+  - **Webhook/logout server-ke-server yang kena rate limit:** dijawab 503 + `Retry-After`, bukan 429.
+    Diterima, supaya Ecopa tidak membuang event.
+
+- 2026-12-12 — **Workspace tabs** (riset `v2/web/research/workspace-tabs.md`, `thr_8ef9cp7vzj`; ditinjau
+  koordinator). Keputusan:
+  - **WT-1:** dibangun.
+  - **WT-2 (menyimpang dari rekomendasi riset):** setiap halaman yang dibuka dari navigasi atau link
+    record **masuk/mengaktifkan tab**, seperti aplikasi lama yang diminta pemilik. Dedup memakai
+    `routeId+params`, jadi navigasi ke halaman yang sudah terbuka hanya mengaktifkan tabnya.
+    Back/Forward mengikuti history browser.
+  - **WT-3:** Ctrl/Cmd/klik tengah tetap milik browser.
+  - **WT-4:** batas 8 (konstanta).
+  - **WT-5:** saat penuh, tutup LRU yang tidak di-pin dan bersih + Urungkan; tolak bila semua di-pin.
+  - **WT-6 (menyimpang dari rekomendasi riset):** dipersist lewat API `GET/PUT /me/workspace-tabs`
+    (ETag/If-Match, RLS, allowlist route), agar setara dengan aplikasi lama (lintas sesi/perangkat).
+    State UI tidak diaudit, karena bukan mutasi bisnis.
+  - **WT-7:** judul diturunkan dari route/cache, tidak disimpan.
+  - **WT-8:** state dijaga lewat URL + cache + scroll, tanpa `<Activity>`.
+  - **WT-9:** strip hanya di `lg` ke atas; di ponsel ada daftar "Halaman terbuka" di sheet Lainnya.
+  - **WT-10:** reorder lewat drag native (tanpa library) **dan** menu pindah kiri/kanan (SC 2.5.7).
+  - **WT-11:** tanpa pintasan global.
+  - **WT-12:** `lg`.
+  - **WT-13:** tanpa saklar per user di v1.
+  - **WT-14:** PLAN §4 diperbarui koordinator (permintaan pemilik).
+  - **WT-15 (paritas aplikasi lama):** banyak halaman terbuka bersamaan sebagai tab terpisah. Satu tab per `routeId+params`, jadi tiap proyek/tugas/dokumen detail punya tab sendiri. Formulir "baru" (draf pengetahuan, proyek baru) membuka tab baru setiap kali, seperti di aplikasi lama. Hanya tab aktif yang dirender, juga seperti aplikasi lama. Batas di aplikasi lama adalah setelan tenant `workspace_tab_limit` (bawaan 8); v2 tetap memakai konstanta 8 (WT-4) karena lebih mudah dibalik: setelan tenant bisa ditambahkan nanti secara aditif.
+  - **Pola ARIA:** `<nav>` + link + `aria-current`, bukan `tablist`. Anggaran ≤ 4 kB gzip di entry.
+  - **Urutan kerja:** API dikerjakan sekarang (hanya `v2/api`). Web dikerjakan setelah thread IA
+    `thr_jt5brnq4xr` selesai, karena sama-sama menyentuh shell.
+
+## Log gelombang
+- Gelombang 1 — dimulai 2026-12-11: API `thr_ba2v6k34n2`, Web `thr_pqtgaesd5t`; paralel: rencana Ecopa v2 `thr_gdaajt8yxu` (dokumen `v2/api/ECOPA.md`).
+- Gelombang 1 Web — lulus verifikasi koordinator: typecheck 0, lint 0, build 0; tidak ada
+  `dangerouslySetInnerHTML`; pratinjau role dev tidak ada di `dist`. Sisa: cek perangkat nyata
+  dan pembaca layar (manual), warning babel Lingui saat build (diketahui, tidak memblokir).
+- Gelombang 1 API — lulus verifikasi koordinator (log `coord-api-w1/`): `make check` 0
+  (gofmt, vet, golangci-lint, govulncheck, sqlc vet/diff, OpenAPI validate/lint/breaking/diff),
+  `go test -race -count=1` 0, migrasi down 5 → up → versi 5, `/livez` 200, `/readyz` 200, path
+  `/api/v1` belum diimplementasi → problem+json + `no-store` + `nosniff` + `X-Request-Id`.
+  Penyimpangan diterima: aturan `sqlc vet` diganti regex `WHERE tenant_id = $n` (aturan PLAN
+  terbukti tidak efektif); tool di `tools.mod`; timeout role di script init; timeout → 503.
+  Keputusan subthread diterima (paling mudah dibalik): status task
+  `todo|in_progress|review|revision|done|rejected`, project `active|completed|cancelled`,
+  bobot KPI integer 1–100 dibagi rata, 428 bila `If-Match` hilang, enum = text + CHECK.
+  Temuan low + sisa §2c dibawa ke gelombang 2.
+- Gelombang 2 — dimulai 2026-12-11: API `thr_z7utkqypy7`, Web `thr_rd4c2e6zjf`.
+- Gelombang 2 Web — lulus verifikasi koordinator (log `coord-web-w2/`): typecheck/lint/build 0;
+  initial JS 211,7 → 160,7 kB gzip; login dev hanya lewat `import.meta.env.DEV` + lazy import,
+  tidak ada di `dist`; tidak ada `dangerouslySetInnerHTML`; storage browser hanya preferensi
+  non-rahasia + role pratinjau dev. E2E admin terhadap API dev nyata lulus (laporan subthread,
+  `thr_rd4c2e6zjf/e2e.md`). Celah kontrak (division_ids user, filter divisi/role, Tenant.version,
+  team_count, kode problem) diteruskan ke API gelombang 2; sisi web menyusul di gelombang 3.
+- Gelombang 2 API — lulus verifikasi koordinator (log `coord-api-w2/`): `make check` 0,
+  `go test -race -count=1 -tags devlogin` 0, DB dev versi 7. Binary produksi hanya memuat
+  wrapper hasil generate + stub 404 untuk dev-login (tanpa lookup SQL). Overhead RLS ≤ +1,3% p50.
+  Diterima: query principal tulis tangan (batch pgx, filter tenant eksplisit); 501 hanya di
+  components; keputusan subthread (kuota rate limit, nonaktif = hapus keanggotaan, cursor tanpa
+  tanda tangan + cek ulang visibilitas, duplikat nama → 409).
+  **Wajib sebelum deploy pertama:** harness migrasi mendukung `CONCURRENTLY`; fungsi lookup dev
+  login (`SECURITY DEFINER`, 000006) dipindah ke SQL khusus dev saat squash migrasi.
+  Orval dari kontrak dipegang web (`bun run generate`), bukan CI API.
+- Gelombang 3 — dimulai 2026-12-11: API `thr_5nzeyj4ghg`, Web `thr_uhg3yjvrd3`.
+- Gelombang 3 API — lulus verifikasi koordinator (log `coord-api-w3/`): `make check` 0, `go test -race
+  -count=1 -tags devlogin` 0 (13 paket), migrasi up → down -all → up di DB scratch → versi 9,
+  `/readyz` 200 di 8081. Diterima: PATCH `/kpis/{id}` untuk aktual PIC (bukan PUT terpisah); 8 query
+  list task karena batas index di bawah RLS; `createProjectTemplate` baru.
+- Gelombang 4 API — dimulai 15:57: `thr_6pd3yuvzqv`.
+- Gelombang 3 Web — lulus verifikasi koordinator (log `coord-web-w3/`): typecheck/lint/build 0, initial
+  JS 160,32 kB gzip (turun dari 160,68), tanpa `dangerouslySetInnerHTML`, login dev tidak ada di `dist`.
+  E2E nyata 3 jurnal + axe 0 pelanggaran + CLS maks 0,047 (laporan `thr_uhg3yjvrd3`). Diterima: bobot
+  KPI integer 1–100 mengikuti kontrak (K-UX7 desimal tidak dipakai); form hanya mengirim field yang
+  diubah, agar perubahan orang lain tidak tertimpa setelah 412. Celah kontrak diteruskan ke API gelombang 4.
+- Gelombang 4 Web — dimulai 16:30: `thr_pqub8g3bfd`.
+- Gelombang 4 API — lulus verifikasi koordinator (log `coord-api-w4/`): `make check` 0, `go test -race
+  -count=1 -tags devlogin` 0 (14 paket), migrasi up → down -all → up di DB scratch → versi 14,
+  `/readyz` 200. Tidak ada lagi 501. Semua celah kontrak web W3/W4 ditutup secara aditif.
+- Gelombang 5 API — dimulai 17:44: `thr_2jmwwiznps`.
+- Gelombang 4 Web — lulus verifikasi koordinator (log `coord-web-w4/`): typecheck/lint/build 0, initial
+  JS 160,04 kB gzip (tidak naik). SafeMarkdown = react-markdown tanpa HTML mentah + allowlist URL;
+  tidak ada `dangerouslySetInnerHTML`; login dev tidak ada di `dist`. E2E nyata review/timer/knowledge
+  (XSS)/audit lulus (laporan `thr_pqub8g3bfd`).
+- Gelombang 5 Web — dimulai 17:50: `thr_4tfmybwhdi`.
+- Gelombang 5 API — lulus verifikasi koordinator (log `coord-api-w5/`): `make check` 0, `go test -race
+  -count=1 -tags devlogin` 0 (26 paket), migrasi up → down -all → up di DB scratch → versi 20,
+  `/auth/config` di 8081 dengan Ecopa aktif terhadap Keycloak lokal, dan tidak ada secret di file yang
+  dilacak (`.env` diabaikan git, mode 600). Standar Ecopa dicek ulang: identik dengan pin (HEAD
+  `5b3dbd85e0`; ADR-025 hanya di sisi Ecopa). Status Ecopa: **siap diuji dengan Ecopa**. Checklist
+  kebutuhan dari Ecopa ada di laporan `thr_2jmwwiznps` (ECOPA.md §18).
+- Evaluasi akhir API — dimulai 19:31: `thr_uvqhdr6fge` (web W5 masih E2E SSO; 8081/8180 tidak boleh di-restart).
+- Gelombang 5 Web — lulus verifikasi koordinator (log `coord-web-w5/`): typecheck/lint/build 0, initial
+  JS 159,95 kB gzip (tidak naik), tanpa `dangerouslySetInnerHTML` di luar SafeMarkdown, login dev tidak
+  ada di `dist`, dan password uji Keycloak tidak ditemukan di `src`, `dist`, maupun storage thread web.
+  Hasil uji nyata (laporan `thr_4tfmybwhdi`): angka dashboard 1276/1276 sama dengan API; SSO Keycloak
+  3 kasus + back-channel logout + logout-all lulus; bug onboarding F1 diperbaiki dan diuji ulang.
+- **Gelombang 1–5 selesai 2026-12-11 19:45.** Berikutnya evaluasi akhir (API sudah berjalan, web menyusul).
+- Evaluasi akhir Web — dimulai 19:46: `thr_dkgy6cqydv`.
+- Evaluasi akhir API — lulus verifikasi koordinator (log `coord-api-eval/`): `make check` 0, `go test
+  -race -count=1 -tags devlogin` 0 (27 paket), migrasi up → down -all → up di DB scratch → versi 22,
+  SPA same-origin di 8081 dengan CSP tanpa `unsafe-inline`, COOP/CORP, dan nosniff. Laporan
+  `thr_uvqhdr6fge`: 35 temuan; 27 diperbaiki (5 medium + 22 low); 5 low tidak diperbaiki dengan alasan;
+  3 dibantah. Smoke jurnal per role 243/243, SSO fake 121/121, EXPLAIN semua < 50 ms pada 145 ribu task.
+  **Sisa risiko yang dicatat:** pencarian/filter task dan `?risk=` linear terhadap ukuran tenant (desain
+  ulang sebelum ada tenant jutaan task); kunci enkripsi dev lokal sempat tampil di output tool agen →
+  dirotasi koordinator setelah evaluasi web selesai.
+  K-UX10: `Me.pending_reviews_count` ditambahkan API setelah evaluasi; `make check` 0 dicek koordinator.
+- Evaluasi akhir Web — lulus verifikasi koordinator (log `coord-web-eval/`): typecheck/lint/build 0,
+  build tanpa warning (warning Lingui/Babel hilang), initial JS 159,59 kB gzip, tanpa
+  `dangerouslySetInnerHTML` di luar SafeMarkdown, login dev tidak ada di `dist`, password uji tidak
+  ditemukan. Laporan `thr_dkgy6cqydv`: 107 temuan; 94 diperbaiki (high 18/18, medium 29/29); 7 low
+  sebagian/dilewati dengan alasan; 6 duplikat. axe 0 di semua rute, CLS maks 0,008, rantai jurnal
+  lintas role lulus.
+- 2026-12-12 — Kunci enkripsi dev dirotasi koordinator (`dev1` → `dev2`, `ecopa rotate-secrets` 2
+  secret). `dev1` dihapus dari `.env`. 8081 dijalankan ulang (`readyz` 200; SSO redirect 302 ke
+  Keycloak). Nilai kunci tidak pernah ditampilkan.
+- **Evaluasi akhir selesai 2026-12-12.** Heartbeat `auto_ie7z71bllee` dijeda. Ringkasan di `v2/EVALUATION.md`.
+- 2026-12-12 — Login SSO gagal di Safari/WebKit (`ecopa_state_invalid`), karena WebKit menolak cookie
+  `__Host-`/`Secure` di `http://localhost`. Diperbaiki (`thr_8rsxbgx8y9`) dengan mode cookie lokal:
+  aktif hanya bila `APP_ENV=development` dan origin `http`, memakai nama `*_dev` tanpa `Secure`.
+  Production tetap `__Host-` + `Secure` dan dijaga tes. Diverifikasi koordinator di Safari: SSO
+  `platform-owner` masuk ke `/org`.
+- 2026-12-12 — IA: aturan + audit buta brief + perbaikan dimulai 11:55: `thr_jt5brnq4xr`.
+  Arahan pemilik 2026-12-12: riset penerapan nyata (Linear, Asana/Atlassian Goals, Jira, GitHub, Lattice) dulu → gerbang koordinator → evaluasi semua → perbaiki.
+- 2026-12-12 — Fitur tab halaman (dari app lama) diminta pemilik: riset `thr_8ef9cp7vzj` → gerbang koordinator → implementasi setelah thread IA selesai (sama-sama menyentuh shell).
+  Ditambahkan 2026-12-12: riset + aturan + pola bersama halaman detail (8 detail) ke thread IA `thr_jt5brnq4xr`.
+- 2026-12-12 — API workspace tabs dimulai: `thr_b5vaiv4nak`.
+  Gerbang riset IA disetujui koordinator 2026-12-12 (`v2/web/research/ia-and-ui-writing.md`, UX §8.6/§16/§17/§18); audit buta brief dimulai.
+- 2026-12-12 — API workspace tabs (`thr_b5vaiv4nak`) lulus verifikasi koordinator (log `coord-api-tabs/`):
+  `make check` 0, `go test -race -tags devlogin` 0, `/readyz` 200, `/me/workspace-tabs` tanpa sesi → 401.
+  Migrasi 000023 (`user_workspace_tabs`, RLS). Allowlist route di kontrak berupa enum
+  `WorkspaceTabRouteId`. **Catatan:** kalau thread IA mengubah route (misalnya `/org/settings`),
+  allowlist harus diperbarui secara aditif sebelum web tabs dibangun.
+
+### Cacat pemilik 2026-12-12 14:11: dialog lazy gagal setelah build ulang
+- Gejala: /users → Change role/Deactivate → "Page couldn’t be loaded". Bukti: 404 pada
+  `/assets/user-action-dialog-*.js`, dist di-build ulang 14:06 saat tab lama masih terbuka.
+- Akar: hanya chunk route yang punya pemulihan (TanStack reload); 54 `React.lazy` tingkat komponen tidak.
+- Perbaikan didelegasikan ke thr_jt5brnq4xr: helper `lazyWithRetry` (reload sekali saat online,
+  penjaga sessionStorage), semua `lazy(` diganti, aturan ESLint melarang `lazy` dari react di luar
+  helper (perbaikan proses, aturan 6). Koordinator memverifikasi dengan skenario build ulang nyata.
+
+### Permintaan pemilik 2026-12-12: login dev satu tombol pilih role
+- Login dev tanpa password sudah ada (email saja, hanya dev build + `APP_ENV=development`).
+- Ditambah: tombol "Sign in as…" dengan menu akun seed `make seed-dev` (platform owner, admin,
+  manager, supervisor, staff; PT Bumi admin/staff), input email tetap sebagai cadangan. Hanya web,
+  file dev-only, tanpa perubahan API; tampil di Vite dev (http://localhost:5180), tidak di build
+  produksi 8081. Dikerjakan thr_5xys67pc63; koordinator memverifikasi dist tetap bersih dan login
+  per role di browser.
+- **Hasil thr_5xys67pc63 (diverifikasi koordinator 2026-12-12):** `dev-login-form.tsx` → tombol
+  "Sign in as…" (DropdownMenu, grup Palemo Dev / PT Bumi), email sebagai Collapsible "Other email";
+  `login-page.tsx` 1 baris (tinggi placeholder Suspense, cegah CLS). Cek koordinator: typecheck 0,
+  eslint pada 2 file 0, grep `dist/` untuk akun/teks dev = tidak ada; browser 5180: Supervisor →
+  `/division`, `/me` = supervisor Palemo Dev. Thread juga menguji 7 akun, keyboard, error 422, sign out.
+  Lint penuh sempat 1 karena `src/shared/lib/lazy.ts` yang sedang dikerjakan thr_jt5brnq4xr (bukan
+  bagian tugas ini); dicek ulang saat thread itu selesai.
+
+### Keputusan pemilik 2026-12-12: misi sebagai daftar, objective menunjuk misi
+- Misi = daftar bernomor per divisi (tabel `division_missions`), **tanpa periode**, diarsipkan bukan
+  dihapus. Visi tetap satu teks. Objective `mission_id` ~~opsional~~ → **wajib** (direvisi pemilik di hari yang sama: "wajib, karena
+  ini development tidak masalah data lama terhapus"). Data dev tidak dihapus: migrasi memecah teks misi
+  lama jadi item dan mengisi objective lama dengan misi pertama divisinya (membuat "Mission 1" bila
+  divisi belum punya teks misi), lalu `NOT NULL`. Dipilih karena thread web IA sedang memakai data uji
+  ini untuk audit; menghapus objective juga menghapus KPI dan task-nya.
+- Capaian misi per tahun = rata-rata capaian objective tahun itu yang menunjuk misi tersebut.
+- API: aditif (kontrak baseline). Field teks `Division.mission` ditandai deprecated, data dev
+  dipecah per baris/nomor menjadi item misi. PLAN API §2b dan PLAN web §4 (baris Divisi › Objective
+  dan Detail objective) diperbarui koordinator.
+- Urutan: thread API thr_v7ntkc732x sekarang (tidak bentrok dengan thread web IA); bagian web setelah thr_jt5brnq4xr
+  selesai dan diverifikasi.
+- **Hasil API misi thr_v7ntkc732x (diverifikasi koordinator 2026-12-12):** migrasi 000024
+  `division_missions` (RLS ENABLE+FORCE), `objectives.mission_id` NOT NULL dengan FK komposit
+  tenant+divisi; `Division.missions`, `DivisionUpdate.missions`, `Objective.mission`,
+  `GET /objectives?mission_id=`, `GET /divisions/{id}/mission-summary?year=`, kode 422
+  `division_has_no_missions`. `Division.mission`/kolom `divisions.mission` deprecated (expand/contract;
+  kolom bisa dihapus di migrasi berikutnya). Cek koordinator: `make check` 0, `go test -race -tags
+  devlogin` 0 (30 paket ok), DB `palemo_v2` versi 24 bersih, 0/27 objective tanpa misi, 0 misi lintas
+  divisi; 8081 di-restart dengan build baru (readyz 200, ecopa dan dev login aktif); smoke supervisor:
+  detail divisi memuat `missions`, mission-summary 200, create objective tanpa `mission_id` → 422
+  `required`, dengan misi → 201 (objective uji dihapus lagi, 204).
+- Keputusan koordinator: `ObjectiveCreate.mission_id` tetap tidak `required` di skema (oasdiff
+  menilai breaking) tetapi diwajibkan server; web wajib mengirimnya. Bisa dijadikan `required` di
+  skema saat baseline diperbarui berikutnya.
+- Bagian web misi menunggu thr_jt5brnq4xr selesai.
+
+### Hasil thread IA / penulisan / field / detail thr_jt5brnq4xr (diverifikasi koordinator 2026-12-13)
+- Laporan: 86 temuan awal (17 high, 47 medium) → audit buta R8: 2 high, 11 medium; 8 diperbaiki
+  sesudahnya (belum diaudit ulang buta), 5 terbuka: F-r8-001 (objective butuh UI misi → thr_czsyqxtyxi),
+  F-r8-002 dan 2 lain butuh API, F-r8-009 keputusan pemilik (admin bisa membuat project lewat API tapi
+  tidak punya area Project). Aturan UX §16–18, §8.6/K-UX16, §12.3–12.6; PLAN §4 ditulis ulang
+  (baris misi koordinator dipertahankan). `lazyWithRetry` untuk 54 lazy + aturan ESLint.
+- Cek koordinator: typecheck 0, lint 0, build 0 tanpa warning, entry gzip -9 157,14 kB (Vite 159,32;
+  batas 159,59), `dangerouslySetInnerHTML` di luar SafeMarkdown 0, kode/akun dev di `dist` 0,
+  `React.lazy` di luar `lazy.ts` 0 (hanya komentar). Kode `lazy.ts` ditinjau: reload sekali per
+  versi+chunk, guard sessionStorage, Try again mengimpor ulang. Tangkapan akhir `/org/settings`
+  (kartu ringkasan + Ubah) dan `/division` (chip "Year elapsed 95%", tanpa paragraf aturan) sesuai
+  contoh pemilik. Catatan: data uji menampilkan capaian 3.707% (perlu pembatasan capaian di API,
+  masuk daftar celah API).
+- Urutan berikutnya: (1) web misi thr_czsyqxtyxi — mendesak; (2) satu thread API untuk celah
+  (`thr_jt5brnq4xr/api-gaps.md`) + allowlist route workspace tabs untuk route baru + hapus kolom
+  `divisions.mission`; (3) web workspace tabs + UI untuk celah API. (2) menunggu (1) supaya
+  generate client Orval tidak membaca `openapi.yaml` yang sedang diubah.
+
+### Hasil web misi thr_czsyqxtyxi (diverifikasi koordinator 2026-12-13)
+- Header divisi menampilkan misi bernomor; dialog visi + misi (`?about=edit`: tambah/ubah/urutkan
+  naik-turun, arsipkan dengan konfirmasi bila dipakai); `/division` dikelompokkan per misi dengan
+  ringkasan (jumlah, capaian, risiko) + filter `?mission=`; form objective field Misi wajib
+  (Combobox), "Tambah misi" bila divisi tanpa misi; fakta Misi di detail objective. F-r8-001 tutup.
+  Reviewer buta: 1 high + 3 medium diperbaiki; 4 low terbuka (aksi buat di grup misi kosong, fokus
+  awal dialog, `landmark-unique` dua `<aside>` tanpa nama di detail objective, region toast
+  "Notifications" belum diterjemahkan).
+- Cek koordinator: typecheck 0, lint 0, build 0 tanpa warning, entry 159,32 kB gzip (Vite), kode
+  dev di dist 0, `dangerouslySetInnerHTML` di luar SafeMarkdown 0, id "Missions" → "Misi". Browser
+  5180 sebagai supervisor: daftar dikelompokkan "Mission 1 · …" (25 objective), Buat objective →
+  field Misi wajib terisi → 201 → detail menampilkan "Mission 1 · Mission r3vqg B"; objective uji
+  dihapus (204).
+- Catatan: ringkasan risiko di judul grup dihitung dari baris karena API `objective_risk` menghitung
+  "belum diukur" sebagai berisiko → masuk thread API celah.
+- Thread API celah + allowlist tabs + kontraksi `divisions.mission`: thr_t6pndfkcc7 (dimulai 2026-12-13). Tidak termasuk: cap capaian dan izin admin membuat project (menunggu pemilik).
+
+### Hasil API celah thr_t6pndfkcc7 (diverifikasi koordinator 2026-12-13)
+- 9 paket aditif (oasdiff bersih): `RiskStatus`/`risk_status` + `RiskCounts.not_measured` (satu
+  fungsi SQL `progress_year_risk`); `GET /kpis`, `GET /tasks?overdue=true`; status project
+  (`status_changed_*`, `status_reason`); `GET /{tasks|projects|objectives|divisions}/{id}/activity`;
+  `created_by_user`; `Division.member_count`/`objective_count`; kode pesan Ecopa; `AuditEvent.refs`,
+  `/project-types` untuk pembuat project, dll.; allowlist workspace tabs + kunci search baru (`q`
+  tetap tidak disimpan → web wajib membuangnya); migrasi 000025 menghapus `divisions.mission`.
+  Kontrak lengkap: `thr_t6pndfkcc7/contract-changes.md`.
+- Keputusan koordinator: `risk` lama sekarang melaporkan item belum diukur sebagai `on_track`
+  (agar nilai enum respons tidak bertambah). Diterima sementara karena satu-satunya klien adalah web
+  kita, yang menampilkan "belum diukur" dari `achievement` null; thread web berikutnya wajib pindah ke
+  `risk_status` dan `risk` diperlakukan deprecated. Saat baseline diperbarui berikutnya, pertimbangkan
+  menggabungkannya kembali.
+- Dilewati: `TaskDetail.related_knowledge` (butuh tabel tautan; menunggu keputusan pemilik soal
+  knowledge), `UserUpdate.email`, `UserSummary.email`, normalisasi `project_type` (keputusan pemilik).
+- Cek koordinator: `make check` 0, `go test -race -tags devlogin` 0 (30 paket), `palemo_v2` versi 29
+  bersih, kolom `divisions.mission` sudah tidak ada, 0 objective tanpa misi. 8081 di-restart dengan
+  build baru (readyz 200). Smoke supervisor: `risk`×`risk_status` = (at_risk,at_risk) 18,
+  (on_track,not_measured) 6, (on_track,on_track) 1; `member_count` 6, `objective_count` 25;
+  activity/kpis/tasks overdue 200; staff PT Bumi → activity divisi dan objective Palemo Dev 404;
+  id tak dikenal 404.
+- Berikutnya: web workspace tabs (WT-1..15) + adopsi data API baru (`risk_status`, aktivitas, alasan batal, fakta divisi, kode Ecopa) + 4 temuan low: thr_uc3qb2amtr (dimulai 2026-12-13). Anggaran entry tabs ≤ +4 kB gzip (total ≤ 163,6 kB Vite).
+
+### Hasil web tabs + adopsi API thr_uc3qb2amtr (diverifikasi koordinator 2026-12-13)
+- Workspace tabs (WT-1..15): strip `<nav aria-label="Open pages">` di lg, sheet "Halaman terbuka" di
+  ponsel + tombol di md–lg (tambahan, PLAN §4 diperbarui), pin/drag/menu kiri-kanan, batas 8 +
+  Urungkan, 412 digabung, `q`/cursor tidak dikirim, purge saat sign out. Adopsi: `risk_status`
+  + filter "Belum terukur", tautan "Semua" ke layar baru `/division/kpis` dan
+  `/overview/overdue-tasks` (baris PLAN §4 ditambah), alasan batal project, Aktivitas di 4 detail,
+  fakta divisi, kode Ecopa, sisa 4 temuan low. Reviewer buta 10 temuan → diperbaiki.
+- Cek koordinator: typecheck 0, lint 0, build 0 tanpa warning, entry 159,93 kB gzip (+0,61 kB, batas
+  +4 kB), kode dev di dist 0, `dangerouslySetInnerHTML` di luar SafeMarkdown 0; tab LOCAL_ONLY hanya di
+  memori (tidak ke storage). Browser 5180 (supervisor): buka 3 objective → 3 tab terpisah, "My division"
+  tetap satu tab (dedup), tab bertahan setelah navigasi penuh (dari API), `aria-current` pada tab aktif.
+  Catatan: label tab project lama tampil "Project" (judul route) sampai GET label latar selesai.
+- Sisa celah API (thr_uc3qb2amtr): allowlist `/_app/division/kpis` + `/_app/overview/overdue-tasks`;
+  `status_reason`/`status_changed_*` null dihilangkan padahal kontrak "always sent"; aktivitas objective
+  tanpa sinyal perubahan KPI; `overdue=true` untuk divisi tanpa akses → daftar kosong bukan 404; nama
+  untuk perubahan berupa id di aktivitas; opsional: buang `cursor` dari allowlist, nama tampilan di
+  `GET /me/workspace-tabs`. Dikerjakan thread API kecil berikutnya.
+- File baru di luar v2: `.bb/workflows/web-tabs-api.js` (skrip workflow thread) — dibiarkan, tidak di-commit.
+- Sisa celah API dikerjakan thr_4hyaunfgyy (dimulai 2026-12-13); setelah itu satu putaran web kecil untuk memakainya (label tab dari API, allowlist tab KPI/terlambat, banner status).
+
+### Keputusan pemilik 2026-12-13: profil ke bawah sidebar, top bar digabung dengan strip tab
+- Desktop ≥ lg: tanpa top bar terpisah; satu baris atas = strip Halaman terbuka + timer aktif (± 48 px,
+  hemat ± 60 px tinggi konten); menu akun (avatar, nama, role) di bawah sidebar, avatar + tooltip saat
+  diciutkan; nama area tidak ditampilkan di desktop. Tablet: top bar tetap (Halaman terbuka, timer),
+  akun di bawah sidebar ikon. Ponsel tidak berubah.
+- PLAN §4 (paragraf navigasi, baris "Shell aplikasi", "Pengaturan saya", akun) diperbarui koordinator
+  sebelum dibangun (aturan proses 1). Dikerjakan di putaran web berikutnya bersama pemakaian celah
+  API thr_4hyaunfgyy, supaya shell tidak diubah dua thread sekaligus.
+
+### Keputusan pemilik 2026-12-13: admin & project, batas capaian, Wordcraft, tautan knowledge
+1. **Admin tidak membuat project:** izin admin membuat project dicabut di API; tombolnya hilang di web.
+2. **Capaian di ringkasan dibatasi 120% per KPI:** KPI tetap menampilkan capaian aslinya; agregat
+   objective, misi, dashboard memakai min(capaian KPI, 120). Konstanta satu tempat.
+3. **Wordcraft untuk semua knowledge** (pemilik menerima risikonya): isi knowledge = file .docx yang
+   diedit di Wordcraft web (iframe same-origin, host mode). **Pengecualian tercatat:** editor tidak
+   aksesibel untuk screen reader (canvas tanpa pohon aksesibilitas), unduhan editor 24–42 MB per
+   perangkat (sekali, cache immutable), tanpa edit bersama real-time, proyek alpha. **Mitigasi yang
+   tetap wajib:** tampilan baca ringan dan aksesibel dari teks hasil ekstraksi server (tanpa memuat
+   Wordcraft), pencarian dari teks hasil ekstraksi, rilis Wordcraft dipin + checksum, disajikan dari
+   origin sendiri dengan CSP `'wasm-unsafe-eval'` hanya di path editor, file .docx divalidasi di
+   server (ukuran, jumlah/ukuran entri zip, rasio kompresi). Dokumen Markdown lama dibuka lewat impor
+   Wordcraft dan disimpan sebagai .docx (tanpa konversi server).
+4. **Tautan knowledge ke pekerjaan:** knowledge bisa ditautkan ke objective, KPI, project, task; task
+   menampilkan tautan langsung + warisan dari KPI/project-nya. **4a** assignee task boleh menautkan ke
+   task-nya sendiri (selain supervisor/manager/admin); **4b** template project membawa tautan
+   knowledge ke task yang dibuat dari template. Tautan hanya tampil bila pembaca boleh membaca
+   knowledge itu.
+- PLAN §4 web diperbarui koordinator (Detail/Baru/Ubah knowledge, Detail task). Urutan: setelah
+  thr_4hyaunfgyy selesai → paralel: (a) web shell + celah API kecil (brief siap), (b) thread API untuk
+  keputusan 1–4; lalu (c) web untuk keputusan 1–4.
+- **Arahan pemilik 2026-12-13 (Wordcraft):** "jangan terlalu strict dulu, aku mau fungsinya berjalan
+  semua". Diterapkan: validasi .docx longgar (50 MiB, macro/.docm diterima dan disimpan apa adanya,
+  ekstraksi gagal tidak menolak penyimpanan), CSP path `/editor/` mengikuti kebutuhan Wordcraft dan
+  dilonggarkan bila memblokir fungsi. Tetap dipertahankan karena tidak mengurangi fungsi: pin versi +
+  SHA-256, isolasi tenant/hak akses, If-Match, parser XML tanpa entity eksternal, batas memori zip.
+  Gerbang penerimaan Wordcraft = uji fungsi nyata di browser (buka, edit, gambar, tabel, komentar/track
+  changes dengan nama penulis, simpan, buka ulang, ekspor PDF, unduh .docx).
+
+### Excel KPI Business Development 2027 dari pemilik (2026-12-13)
+- Dianalisis (5 sheet, rumus, validasi). Cocok dengan model v2 (visi → misi → objective → KPI →
+  task); celah: check-in berkala, target opsional/pantau tren, KPI hanya dipantau, definisi KPI,
+  baseline opsional, judul misi, pemantauan lintas divisi, impor Excel, KPI individu + catatan
+  evaluasi per orang.
+- **Keputusan pemilik:** bangun (1) check-in berkala (frekuensi + riwayat + Total/Rata-rata/Terakhir),
+  (2) target opsional + KPI "hanya dipantau", (3) definisi KPI + baseline opsional, (4) impor
+  objective/KPI dari Excel. Ditunda: judul misi, lintas divisi, KPI individu. Masuk thread API
+  keputusan pemilik (paket 5) lalu web; PLAN §4 web diperbarui (form KPI, detail objective, baris baru
+  "Divisi › Impor objective" `/division/import`).
+- **Diimpor ke dev sekarang** (lewat API, admin membuat divisi, manager membuat sisanya): divisi
+  "Business Development" (`01a26f17-ec1b-7afe-87f8-c9e9ed24c218`), visi, 3 misi ("Judul: pernyataan"),
+  3 objective 2027, 15 KPI dari "KPI Detail" (baseline 0, persen ×100 satuan %, aktual KPI 1 = 4),
+  15 task dari Key Activities. Tidak diimpor: sheet "KPI Utama" (kolom bulanan; menunggu check-in) dan
+  5 "Hasil Divisi" (tanpa target; menunggu target opsional). Divisi belum punya supervisor/anggota.
+  Catatan: capaian objective 1 = 50% karena KPI yang belum diisi dihitung 0 dalam rata-rata
+  tertimbang — dibahas bersama aturan "hanya dipantau".
+
+### Arahan pemilik 2026-12-13: UI/UX terintegrasi + pelajari aplikasi sejenis
+- Aturan proses 7 ditambahkan (uji journey dari beranda tanpa URL; titik masuk wajib). Daftar
+  journey: `$BB_THREAD_STORAGE/journeys.md` (koordinator); dimasukkan ke brief web shell. PLAN §4:
+  "KPI yang perlu diperbarui" di Pekerjaan saya; brief API paket 5 menyediakan datanya.
+- Riset aplikasi sejenis (Perdoo, Quantive, Betterworks, Lattice, 15Five, Leapsome, Asana Goals,
+  Workboard, Tability, Profit.co, Weekdone, ClearPoint, Cascade, dll.) berjalan di agen latar →
+  `v2/web/research/kpi-okr-apps.md`. **Thread API paket 5 (fitur KPI) menunggu hasil riset** supaya
+  desain check-in/target/impor mengikuti pola yang terbukti; paket 1–4 tidak tergantung.
+
+### Hasil API celah kecil thr_4hyaunfgyy (diverifikasi koordinator 2026-12-13)
+- Allowlist tab KPI/terlambat; field status/`created_by_user` selalu dikirim (null); `activity_version`
+  objective naik saat KPI berubah; `division_id` tak terbaca → 404 di `/tasks` dan `/kpis`;
+  `before_name`/`after_name` di aktivitas; `WorkspaceTabs.titles` (tidak disimpan). Kontrak:
+  `thr_4hyaunfgyy/contract-changes.md`.
+- Cek koordinator: `make check` 0, `go test -race -tags devlogin` 0 (30 paket), 8081 di-restart (readyz
+  200); smoke supervisor: `titles` ada di `/me/workspace-tabs`, keempat field status/creator hadir di
+  detail project.
+
+### Arahan pemilik 2026-12-13: "lanjutkan semua pengerjaan fitur, jangan menunggu aku konfirmasi"
+- Koordinator memutuskan sendiri pertanyaan terbuka (pilihan paling mudah dibalik), mencatatnya di sini,
+  dan melanjutkan tanpa menunggu pemilik.
+- Dimulai paralel: web shell + celah kecil thr_nnuap3ehnk (journey J-N1, J-N2, J-W3, J-R1); API
+  keputusan pemilik thr_htej4ts3e4 (paket 1–4 sekarang; paket 5 KPI setelah riset aplikasi sejenis).
+  Berikutnya: web untuk keputusan pemilik + fitur KPI dengan journey J-K*, J-W*; lalu impor ulang
+  lengkap file Excel BD 2027 lewat fitur impor.
+
+### Pengaman kelancaran (permintaan pemilik 2026-12-13: "jangan sampai waktu aku cek malah tidak selesai atau tidak berjalan")
+- Heartbeat `auto_ie7z71bllee` (tiap 10 menit, `heartbeat.sh`) diperluas: (1) penanda selesai seperti
+  sebelumnya; (2) pengawas macet: thread di `$S/tracked` tanpa penanda yang tidak aktif dan tanpa
+  workflow berjalan selama 30 menit, atau yang gagal → koordinator dibangunkan (diulang tiap 90 menit);
+  (3) pengawas antrean: bila tidak ada thread berjalan tetapi `$S/pipeline-next` masih berisi pekerjaan →
+  koordinator dibangunkan (maks tiap 30 menit); (4) pengingat terjadwal `$S/reminders/<epoch>.txt`
+  (22:00: kirim paket 5 KPI walau riset belum selesai). Diuji kering: kedua thread aktif → tanpa pesan.
+- Koordinator memperbarui `tracked` dan `pipeline-next` setiap kali memulai/menyelesaikan langkah.
+
+### Hasil riset aplikasi sejenis → keputusan koordinator 2026-12-13 (`web/research/kpi-okr-apps.md`)
+Diputuskan koordinator atas arahan pemilik "jangan menunggu aku konfirmasi" (semua mudah dibalik):
+- **R1 Garis harapan menurut agregasi:** Total → naik bertangga per periode selesai; Rata-rata/Terakhir →
+  dibandingkan langsung dengan target. Mencegah KPI kuartalan tampak terlambat di bulan ke-2.
+- **R2 Capaian objective dari KPI bernilai saja:** KPI dinilai tanpa nilai diabaikan dan bobotnya
+  dibagi ulang; tampilkan cakupan "Diukur n dari m KPI (bobot x%)". Mengganti aturan "kosong = 0"
+  (sesuai cara Excel pemilik menghitung "% Tercapai"). Satu konstanta/aturan di satu tempat.
+- **R3 "Dipantau":** KPI tanpa target atau `tracking_only` dilaporkan terpisah dari "Belum diukur"
+  (aditif: `RiskCounts.monitoring` + flag; web menurunkan label "Dipantau").
+- **R4–R5 Check-in:** satu per KPI per periode (simpan lagi = perbarui, diaudit); "perlu diperbarui"
+  muncul 7 hari sebelum periode berakhir, "Terlambat" sejak 7 hari sesudahnya; "Isi semua (n)" di
+  Pekerjaan saya.
+- **R6 Halaman Detail KPI** `/kpis/$kpiId` (grafik, tabel periode, check-in, task, knowledge, aktivitas);
+  riwayat check-in pindah dari panel objective ke sana. **R7** tampilan "Per periode" + filter "Perlu
+  check-in" di Divisi › KPI; jumlah KPI belum diperbarui di Ringkasan divisi.
+- **R8–R9 Impor:** status per baris Baru/Diperbarui/Tidak berubah/Error dengan kunci alami (unggah ulang
+  memperbarui), semua-atau-tidak, tidak pernah membuat user; nilai Jan–Des → check-in; persen 0,8 → 80;
+  template dengan sheet Petunjuk. **Tambahan:** "Ekspor Excel" dengan format yang sama (pelajaran Viva
+  Goals: data harus bisa dibawa keluar).
+- **R10** Agregasi bawaan menurut satuan (% → Rata-rata, jumlah → Total), bisa diubah.
+- **"Hasil Divisi"** (5 KPI tanpa target di file pemilik): diimpor sebagai KPI "hanya dipantau" di
+  objective 1 BD sampai pemantauan lintas divisi dibangun.
+- PLAN §4 web diperbarui (Detail KPI baru, Detail objective, Divisi › KPI, Impor, Ringkasan divisi,
+  Pekerjaan saya). Paket 5 dikirim ke thr_htej4ts3e4.
+
+### Verifikasi thr_nnuap3ehnk (shell: akun di bawah sidebar, header desktop digabung dengan strip tab) — 2026-12-13
+- Diperiksa sendiri: `bun run typecheck` 0, `bun run lint` 0, `bun run build` 0 tanpa peringatan; entry
+  `index-*.js` 160,41 kB gzip (batas 163,6 kB). Grep dist: 0 string dev-login/akun dev; 0
+  `dangerouslySetInnerHTML` di luar SafeMarkdown.
+- Browser 5180 sebagai supervisor: baris header desktop 49 px berisi strip tab + timer; menu akun di
+  bawah sidebar (nama + peran). Ruang konten +60 px menurut laporan. Journey J-N1, J-N2, J-W3, J-R1 lulus.
+- **Dibawa ke ronde web berikutnya:** judul tab `null` untuk halaman `?division=`; nama `task_id`/`team_id`
+  di aktivitas; `cursor` lama; banner "oleh ‹nama›" belum diuji; axe/CLS belum diulang setelah BR-1/BR-2;
+  toast Undo 8 tab belum diuji ulang; data uji sisa ("uxf many task 19", aktivitas "dash KPI 2026").
+
+### thr_htej4ts3e4 paket 1–4 (keputusan pemilik) — workflow selesai 2026-12-13
+- `api-owner-decisions` sukses 8/8 panggilan. Laporan verifier: admin buat project 403, cap 120% di
+  agregat (Kpi.achievement tetap mentah), Wordcraft PUT/GET dokumen + smoke browser (edit, tabel, gambar
+  via perintah, PDF, buka ulang) tanpa pelanggaran CSP, tautan knowledge (staf ke task sendiri, template
+  membawa tautan), EXPLAIN related_knowledge <0,3 ms, jumlah query per GET /tasks/{id} konstan. Migrasi 30
+  di palemo_v2. Kontrak aditif.
+- Terbuka: sisipkan gambar lewat picker Pictures belum terbukti (cek di ronde web); GetTask dua kali per
+  detail (lama). Verifikasi koordinator sendiri dilakukan setelah paket 5 (file yang sama sedang diubah).
+
+### Verifikasi koordinator thr_htej4ts3e4 paket 1–5 — 2026-12-13
+- Dijalankan sendiri: `make check GOFLAGS=-count=1` 0; `go test -race -count=1 -tags devlogin ./...` 0;
+  `make openapi-breaking` 0 (aditif). 8081 di-rebuild + restart: readyz 200, `/editor/` 200 dengan CSP
+  khusus editor. Wordcraft 0.21.0 ada di `v2/api/.wordcraft/`.
+- Dry-run file pemilik lewat 8081 (manager): vision 1 / misi 3 / objective 3 tidak berubah; KPI 5 baru
+  (Hasil Divisi → hanya dipantau) + 14 diperbarui (definition/frequency) + 1 tetap; task 15 tetap;
+  0 error, 5 peringatan kpi_matched_by_words. `needs_checkin` dan ekspor 200.
+- **Impor ulang lengkap dijalankan (commit 200)**; pratinjau ulang sesudahnya: semuanya "tidak berubah"
+  (20 KPI) → impor idempoten. Item pipeline "impor ulang Excel BD 2027" selesai. Kolom Jan–Des di file
+  pemilik masih kosong, jadi belum ada check-in.
+- **Keputusan koordinator (paling reversibel):** aturan `kpi_sum_baseline_not_zero` (KPI agregasi Total
+  wajib baseline 0) dibiarkan. KPI "makin rendah makin baik" tetap bisa dibuat dengan arah Min tanpa
+  baseline. Diangkat ke pemilik; migrasi rumus bisa ditambahkan nanti.
+- Ronde web dimulai: thr_z2g4ach3x3 (brief `web-owner-kpi.md`).
+
+### Verifikasi koordinator thr_z2g4ach3x3 (web keputusan 1–4 + KPI paket 5) — 2026-12-14
+- Dijalankan sendiri: typecheck 0, lint 0, build 0 tanpa warning; entry 161,18 kB gzip (≤165); dist 0
+  dev-login; `dangerouslySetInnerHTML` hanya di SafeMarkdown (knowledge-reading hanya menyebut di komentar).
+- Browser 5180 sebagai manager, dari beranda tanpa URL: Overview → BD (tahun 2027): 3 objective, 20 KPI,
+  "Monitoring 5", "KPIs needing check-in"; Divisi › BD punya "Import from Excel" + "Export Excel"; Detail
+  objective: nama KPI → `/kpis/{id}`, tombol "Add check-in"; Detail KPI: label Monitoring, tabel 12
+  periode, Tasks, Activity, "Link knowledge"; Knowledge › Create: iframe `/editor/?host=parent&author=…`
+  menampilkan Wordcraft (proxy Vite benar). Laporan thread: 9 journey lulus di 1280/360, axe 0, CLS ≤0,044,
+  Wordcraft fungsional lengkap (gambar via Pictures, komentar/track changes, PDF, .docx, konflik 412).
+- Catatan UX: Overview divisi/Divisi default ke tahun berjalan (2026) walau data BD di 2027 — wajar.
+  Banyak divisi uji ("Smoke B…", "uxf J div…") mengotori daftar dev.
+- **Keputusan koordinator:** data uji impor BD di Operations 2027 dihapus lewat API (data uji, salinan
+  ada di BD). Celah API dari ronde web → ronde API berikut (thr baru, brief `api-gaps-3.md`), lalu web kecil.
+
+### Verifikasi koordinator thr_u2xsc846bh (API celah 3) — 2026-12-14
+- Dijalankan sendiri: make check 0; go test -race -tags devlogin 0; openapi-breaking 0; **oasdiff changelog vs
+  salinan sebelum ronde** (`thr_u2xsc846bh/api-before/openapi.yaml`): 4 error, semuanya route tab
+  `/_app/kpis/$kpiId` dan `/_app/division/import` yang memang diminta brief; gambar memakai field aditif
+  `KnowledgeReadingBlock.image`. palemo_v2 versi 33.
+- 8081 di-rebuild + restart (readyz 200). Smoke 8081: pratinjau file pemilik → BD semua tidak berubah
+  (file_division "Business Development"); → Operations: `division_mismatch`, tidak ditulis;
+  `GET /kpis/{id}/activity` 200.
+- Data: impor uji di Operations 2027 dihapus lewat API (diaudit), misi 2 dikembalikan, misi 3 diarsipkan;
+  visi Operations tidak bisa dipulihkan (audit hanya hash). BD identik.
+- **Ditunda (keputusan koordinator, paling reversibel):** 43 divisi uji dibiarkan; API belum punya arsip
+  divisi. Diangkat ke pemilik bersama opsi "Arsipkan divisi" untuk admin.
+- Ronde web kecil dimulai (brief `web-gaps-3.md`).
+
+### Temuan API dari ronde web thr_abex47c8tr — 2026-12-14
+- JR-1 (hapus KPI monitoring membagi ulang bobot), F7 (PATCH tanpa perubahan menulis audit), F1 (visi/misi
+  kosong → diisi dihitung update), JR-6 (nama knowledge di aktivitas tautan), JR-2 (seed check-in dengan PIC
+  staf/supervisor). Dikerjakan paralel di thr_bu4v3b4n54 (brief `api-gaps-4.md`), 8081 tidak di-restart selama ronde web.
+
+### Verifikasi koordinator thr_abex47c8tr (web celah 3) — 2026-12-14
+- Dijalankan sendiri: typecheck 0, lint 0, build 0 tanpa warning, entry 161,18 kB gzip, dist 0 dev-login.
+- Browser 5180 sebagai manager, tanpa mengetik URL (Divisi › BD › Import from Excel / tab tersimpan):
+  unggah file pemilik → pratinjau mendeteksi "Division in file Business Development", "Year in file 2027"
+  dengan aksi "Use 2027"; setelah dipakai: 47 baris semuanya Unchanged; tombol "Import into 2027"
+  nonaktif (JR-4 terbukti di browser). Tab "Business Development · Import objectives" bertahan.
+- Laporan thread: 12/12 journey di dua putaran buta brief, axe 0, CLS < 0,1.
+- **Terbuka untuk ronde web berikut:** F4 jalur "KPI saya" bagi staf PIC saat tidak ada yang jatuh tempo
+  (keputusan koordinator: bagian "KPI saya" di Pekerjaan saya dari `GET /kpis?pic_id=me`, butuh PLAN §4 +
+  kunci tab `pic`); JR-3 grafik menarik garis datar untuk periode tanpa check-in (putus garisnya);
+  BB-4 tautkan knowledge dari kartu KPI membuka tab KPI baru (dibiarkan, aturan UX §8.2); JR-5 alt "Gambar n".
+
+### Verifikasi koordinator thr_bu4v3b4n54 (API celah 4) — 2026-12-14
+- Dijalankan sendiri: make check 0; go test -race -tags devlogin 0; openapi-breaking 0; oasdiff changelog vs
+  salinan sebelum ronde: tanpa perubahan (hanya deskripsi). Tanpa migrasi. 8081 di-rebuild + restart, readyz 200.
+- Smoke 8081 sebagai supervisor: `GET /kpis?pic_id=me&year=2026` → 2 KPI seed; `needs_checkin=true` → 1
+  (laporan audit internal yang terlambat), sesuai laporan.
+- Seed dev baru di Operations (misi 3 "Layanan andal", 8 KPI, 45 check-in, PIC staff/supervisor). Jendela
+  due Desember baru terbuka 25 Des.
+- Ronde web berikut dimulai (brief `web-gaps-4.md`).
+
+### Temuan API dari ronde web thr_esyjdasp22 — 2026-12-14
+- Tren KPI (medium), periode check-in terakhir di daftar, aktivitas check-in dengan periode/nilai, selisih
+  capaian misi 62% vs objective 61%. Dikerjakan paralel di thr_vxef4cfydm (brief `api-gaps-5.md`).
+
+### Verifikasi koordinator thr_esyjdasp22 (web celah 4) — 2026-12-14
+- Dijalankan sendiri: typecheck 0, lint 0, build 0 tanpa warning, entry 161,22 kB gzip, dist 0 dev-login.
+- Browser 5180 sebagai supervisor, beranda → My work: bagian "My KPIs 2026" berisi 2 KPI seed (Skor
+  kepuasan 64% At risk; Laporan audit 71% "Check-in late", periode Oct 2026) dengan "Add check-in".
+- **Keputusan koordinator:** (a) garis Expected tetap setahun penuh (rencana, bukan data); (b) toast
+  "‹tab› closed · Undo" saat tab lama diusir **tidak ditampilkan di bawah md** (strip tab tidak terlihat di
+  ponsel, toast menutupi judul) — paling reversibel, WT-5 tetap berlaku di desktop/tablet; (c) "Last
+  check-in" menunggu `last_checkin_period` dari thr_vxef4cfydm. Masuk ronde web berikut.
+- Data dev: staff PIC 58 KPI 2026 (sisa uji E2E/UX) — bagian dengan sumber data uji, bukan bug.
+
+### Verifikasi koordinator thr_vxef4cfydm (API celah 5) — 2026-12-14
+- Dijalankan sendiri: make check 0; go test -race -tags devlogin 0; openapi-breaking 0; oasdiff changelog vs
+  salinan sebelum ronde: 0 error, 0 warning (27 info). Tanpa migrasi. 8081 di-rebuild + restart, readyz 200.
+- Smoke 8081 supervisor `GET /kpis?pic_id=me&year=2026`: `trend` terisi (Skor kepuasan Q2 4 → Q3 3,7,
+  improving false; Laporan audit Agu → Sep, improving true), `last_checkin_period` = periode, capaian 1 desimal.
+- Penyebab 62% vs 61%: pembulatan ganda; kini objective/KPI juga dibulatkan 1 desimal di API.
+- Catatan: `GET /kpis?objective_id=<lintas tenant>` → 200 kosong (pola daftar lama, tanpa bocor data); dibiarkan.
+- Ronde web berikut dimulai (brief `web-gaps-5.md`).
+
+### Backlog API (prioritas rendah, dari thr_pbkgrq58hi) — 2026-12-14
+- `ActivityCheckin` belum membawa satuan KPI (aktivitas "Value 3" alih-alih "3 laporan"); AuditEvent tanpa
+  label periode (web menyusun dari frequency + period_start). Tidak memblokir; **ditunda** ke ronde API
+  berikutnya bila ada (keputusan koordinator: tidak membuka ronde khusus untuk dua butir low).
+
+### Verifikasi koordinator thr_pbkgrq58hi (web celah 5) — 2026-12-14
+- Dijalankan sendiri: typecheck 0, lint 0, build 0 tanpa warning, entry 161,22 kB gzip, dist 0 dev-login.
+- Browser 5180 sebagai manager: Overview → Operations → "All at risk": baris KPI menampilkan periode check-in
+  terakhir + tren dengan satuan ("Q3 2026 · -0.3 skor", "Sep 2026 · +1 laporan", "+2 pp" untuk %).
+- Laporan thread: journey lulus 1280/360, axe 0, CLS 0; toast di ponsel kini di bawah; strip tab desktop
+  punya "+n". Data uji dikembalikan; BD tidak berubah.
+- Terbuka (low): waktu relatif aktivitas tidak diperbarui; satuan di aktivitas check-in (backlog API);
+  "Last check-in" di Detail KPI 360 px ada di balik "Show details" (dibiarkan; tren terbaca di daftar).
+- **Antrean koordinator kosong.** Menunggu pemilik: divisi uji (fitur "Arsipkan divisi" vs hapus di DB dev).
+  Data uji lama (E2E/Smoke/uxf) mendominasi daftar "KPIs needing attention" di Operations.
+
+### Keputusan koordinator — 2026-12-14: "Arsipkan divisi"
+- Pemilik bertanya "selanjutnya apa?"; sesuai mandat "jangan menunggu konfirmasi", koordinator memilih opsi
+  paling reversibel: fitur arsip divisi (admin, diaudit, bisa dipulihkan) + arsipkan divisi uji. Thread thr_avdz6p37n2
+  (brief `division-archive.md`). Commit v2 (seluruh `v2/` masih untracked) menunggu izin pemilik.

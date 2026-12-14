@@ -1,0 +1,916 @@
+/* Shell geometry, base layer and utilities. Imported by globals.css. */
+
+/* ---------------------------------------------------------------------------------------------
+ * Shell geometry. Reserved up front so sticky/fixed chrome never shifts content (UX §4.4) and
+ * focused elements are scrolled clear of it (scroll-padding, WCAG 2.4.11).
+ */
+:root {
+  --shell-header-bar-h: 3.5rem;
+  /* + 1px: the header's bottom border, so sticky offsets and scroll-padding clear it exactly. */
+  --shell-header-h: calc(var(--shell-header-bar-h) + 1px + env(safe-area-inset-top, 0px));
+  /* Open pages strip (workspace tabs): from lg it shares the header row with the timer (owner
+     decision 2026-12-13), so it adds no height of its own. Kept for sticky offsets that add it. */
+  --shell-tabs-h: 0px;
+  /* Where top-docked sticky content stops: the header (one row at every width). */
+  --shell-sticky-top: calc(var(--shell-header-h) + var(--shell-tabs-h));
+  --shell-bottom-nav-h: 4rem; /* icon pill + up to two label lines (id labels wrap at 320px) */
+  /* Phone timer bar (W5): sits above the bottom nav and is counted in --shell-bottom-h only while
+     a timer runs (F-r5-035), so bars docked on the bottom nav never float over an empty strip. */
+  --shell-timer-bar-h: 3.25rem;
+  --shell-timer-reserved: 0px;
+  --shell-bottom-h: calc(
+    var(--shell-bottom-nav-h) + var(--shell-timer-reserved) + env(safe-area-inset-bottom, 0px)
+  );
+}
+:root:has([data-slot="timer-bar"] [data-timer-running]) {
+  --shell-timer-reserved: var(--shell-timer-bar-h);
+}
+@media (width >= 48rem) {
+  :root {
+    --shell-header-bar-h: 4rem;
+    --shell-bottom-h: 0px;
+  }
+}
+/* lg: no separate top bar; the open pages strip + timer row (36 px tabs, 40 px timer). */
+@media (width >= 64rem) {
+  :root {
+    --shell-header-bar-h: 3rem;
+  }
+}
+/* A page-level sticky action row (`data-sticky-footer`, e.g. the template form) also covers the
+   bottom of the viewport: add its height so a focused control is scrolled above it (WCAG 2.4.11).
+   Phones stack its two buttons; from sm they share one row. */
+:root:has([data-sticky-footer]) {
+  --sticky-footer-h: 8rem;
+}
+@media (width >= 40rem) {
+  :root:has([data-sticky-footer]) {
+    --sticky-footer-h: 4.5rem;
+  }
+}
+/* Detail pages (D-23, D-11, F-r3-030): the review decision bar (every width) and the phone
+   primary-action bar. DetailPage measures the bar (`--detail-bar-h`, it wraps to two rows with
+   long labels); on phones both bars are docked on the bottom nav (F-r5-035); 4.5rem = one row of 44 px buttons
+   + padding until the first measurement. */
+:root:has([data-detail-bar="decision"]) {
+  --sticky-footer-h: calc(var(--detail-bar-h, 4.5rem) + 1.5rem);
+}
+@media (width < 48rem) {
+  :root:has([data-detail-bar="phone"]) {
+    --sticky-footer-h: calc(var(--detail-bar-h, 4.5rem) + 1.5rem);
+  }
+}
+
+/* Collapsed sidebar (Mod+B or the sidebar toggle, sidebar-tooltip-nav.tsx): from lg the sidebar
+   becomes the md icon rail. The `data-sidebar` attribute is set before first paint by
+   theme-init.js, so a collapsed sidebar never shifts the layout on load. Unlayered on purpose:
+   these rules override the shell's lg: utilities. */
+@media (width >= 64rem) {
+  :root[data-sidebar="collapsed"] div:has(> [data-sidebar-surface]) {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+  :root[data-sidebar="collapsed"] [data-sidebar-surface] {
+    padding-inline: calc(var(--spacing) * 3);
+  }
+  :root[data-sidebar="collapsed"] [data-sidebar-surface] a,
+  :root[data-sidebar="collapsed"] [data-sidebar-account] {
+    justify-content: center;
+  }
+  :root[data-sidebar="collapsed"] [data-sidebar-surface] > a:first-child > :first-child {
+    margin-inline: auto;
+  }
+  /* Labels stay in the accessible name (sr-only); the lazy tooltips show them on hover/focus. */
+  :root[data-sidebar="collapsed"] [data-sidebar-surface] a > span:nth-child(2),
+  :root[data-sidebar="collapsed"] [data-sidebar-surface] [data-nav-group-label],
+  :root[data-sidebar="collapsed"] [data-sidebar-account-text] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  :root[data-sidebar="collapsed"] [data-sidebar-surface] [data-nav-badge] {
+    top: calc(var(--spacing) * 0.5);
+    inset-inline-end: calc(var(--spacing) * 0.5);
+    translate: none;
+  }
+  :root:not([data-sidebar="collapsed"]) [data-sidebar-tip] {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Base layer
+ */
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply bg-background font-sans text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+    /* Focused elements never land under sticky chrome (WCAG 2.4.11). Set by the shell. */
+    scroll-padding-block-start: var(--shell-sticky-top, 0px);
+    scroll-padding-block-end: calc(var(--shell-bottom-h, 0px) + var(--sticky-footer-h, 0px));
+  }
+  body {
+    @apply min-h-dvh bg-background text-sm/normal text-foreground;
+    overscroll-behavior-y: none;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading text-balance;
+    line-height: 1.25;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  /* F8/D4: one focus style — 2px solid tone ring, offset 2px; never alpha rings. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  [data-sidebar-surface] :focus-visible {
+    outline-color: var(--sidebar-ring);
+  }
+  ::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+  }
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+    /* Sheets fade instead of sliding. */
+    [data-slot="sheet-content"] {
+      translate: none !important;
+    }
+  }
+}
+
+/* iOS zooms into inputs below 16px (UX §6.2). Deliberately outside @layer: unlayered rules beat
+   every utility, so a `text-sm` on a select or textarea cannot undo it on touch screens. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+}
+
+/* Route pending bar (top-bar.tsx): appears only when a navigation takes longer than 300 ms. */
+@layer components {
+  [data-slot="route-pending"] {
+    pointer-events: none;
+    position: absolute;
+    inset-inline: 0;
+    bottom: -1px;
+    height: calc(var(--spacing) * 0.5);
+    transform-origin: left;
+    background-color: var(--color-primary);
+    opacity: 0;
+    animation: route-pending 2.5s var(--ease-out) 300ms forwards;
+  }
+}
+@keyframes route-pending {
+  0% {
+    opacity: 0;
+    scale: 0 1;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    scale: 0.9 1;
+  }
+}
+
+/* Replaces the inline <style> Base UI would inject (disabled via CSPProvider for the strict CSP). */
+@layer base {
+  .base-ui-disable-scrollbar {
+    scrollbar-width: none;
+  }
+  .base-ui-disable-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Numeric text: Manrope + tabular figures (UX §4.3). */
+@utility font-numeric {
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Eyebrow label: 12px minimum, tone-text (F2). Sentence case as written (W-29), no all caps. */
+@utility eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--tone-text);
+}
+
+/* Press feedback (UX §6.2); disabled for reduced motion. */
+@utility press {
+  transition-property: scale, background-color, color;
+  transition-duration: 100ms;
+  transition-timing-function: var(--ease-out);
+  &:active:not([aria-disabled="true"], :disabled) {
+    scale: 0.97;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not([aria-disabled="true"], :disabled) {
+      scale: none;
+    }
+  }
+}
+
+/* Phone timer strip (W5, J-S3): directly above the bottom nav, its height added to
+   --shell-bottom-h while a timer runs. Pointer events off so an empty strip never blocks the page; the TimerBar
+   implementation re-enables them on its own content. Hidden from md (the top bar has the timer). */
+@utility shell-timer-bar {
+  @apply pointer-events-none fixed inset-x-0 z-40 h-(--shell-timer-bar-h) md:hidden;
+  bottom: calc(var(--shell-bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Boot shell (F-r3-043, D-25, F-r6-037): index.html's static skeleton of the app shell, shown while
+ * the JS and GET /me load and #root is still empty (theme-init.js sets data-boot on signed-in
+ * paths). Same geometry as AppShell: the shell chrome is drawn for real (logo, collapse control,
+ * top bar, bottom nav) with skeleton nav rows (the role's items need /me); the page area follows
+ * DetailSkeleton (crumb, title, meta, facts strip, main + aside) or a list page (title, toolbar,
+ * content). Zero JS; class names only (CSP style-src 'self').
+ */
+#boot-shell {
+  display: none;
+}
+:root[data-boot="app"] #root:empty + #boot-shell {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: var(--background);
+}
+#boot-shell i {
+  display: block;
+  border-radius: 0.375rem;
+  background: var(--muted);
+}
+/* Brand mark (BrandMark: size-9, rounded-lg, "P"). */
+#boot-shell .boot-mark {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: var(--brand);
+  background-image: var(--brand-gradient, none);
+  color: var(--primary-foreground);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+}
+#boot-shell .boot-mark::before {
+  content: "P";
+}
+#boot-shell .boot-name::before {
+  content: "Palemo";
+}
+/* Top bar: brand mark (phones), page title, account button. */
+#boot-shell .boot-top {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--shell-header-h);
+  padding: env(safe-area-inset-top, 0px) 1rem 0;
+  border-bottom: 1px solid var(--border);
+}
+#boot-shell .boot-top .boot-title {
+  width: 7rem;
+  height: 1.25rem;
+}
+#boot-shell .boot-top .boot-avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-inline-start: auto;
+  border-radius: 9999px;
+}
+/* Phone bottom nav: five items (icon pill + label). */
+#boot-shell .boot-bottom {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  height: calc(var(--shell-bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+#boot-shell .boot-bottom span {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+}
+#boot-shell .boot-bottom span i:first-child {
+  width: 3rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+}
+#boot-shell .boot-bottom span i:last-child {
+  width: 2.5rem;
+  height: 0.625rem;
+}
+/* Sidebar (md: rail, lg: full): brand, nav rows, collapse control at the bottom (lg). */
+#boot-shell .boot-side {
+  display: none;
+}
+#boot-shell .boot-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  color: var(--sidebar-active-foreground);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+}
+#boot-shell .boot-name {
+  display: none;
+}
+#boot-shell .boot-nav {
+  display: grid;
+  gap: 0.25rem;
+}
+/* One nav row (min-h-11, px-3): icon (18px) + label (lg). */
+#boot-shell .boot-nav span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  height: 2.75rem;
+  padding-inline: 0.75rem;
+}
+#boot-shell .boot-nav i,
+#boot-shell .boot-nav b {
+  background: var(--sidebar-accent);
+}
+#boot-shell .boot-nav i {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+}
+#boot-shell .boot-nav b {
+  display: none;
+  height: 0.75rem;
+  border-radius: 0.375rem;
+}
+#boot-shell .boot-nav span:nth-child(1) b {
+  width: 4.5rem;
+}
+#boot-shell .boot-nav span:nth-child(2) b {
+  width: 3.75rem;
+}
+#boot-shell .boot-nav span:nth-child(3) b {
+  width: 5.25rem;
+}
+#boot-shell .boot-nav span:nth-child(4) b {
+  width: 4rem;
+}
+#boot-shell .boot-toggle {
+  display: none;
+  margin-top: auto;
+  padding-top: 1rem;
+  color: var(--sidebar-foreground);
+}
+#boot-shell .boot-toggle span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.75rem;
+}
+#boot-shell .boot-toggle svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+#boot-shell .boot-toggle svg + svg,
+:root[data-sidebar="collapsed"] #boot-shell .boot-toggle svg:first-child {
+  display: none;
+}
+:root[data-sidebar="collapsed"] #boot-shell .boot-toggle svg + svg {
+  display: block;
+}
+/* Account row (sidebar-account.tsx): divider, then a 48 px row (avatar, name and role from lg). */
+#boot-shell .boot-account {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  box-sizing: content-box;
+  height: 3rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.375rem 0;
+  border-top: 1px solid var(--sidebar-border);
+}
+#boot-shell .boot-account i {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: var(--sidebar-accent);
+}
+#boot-shell .boot-account b {
+  display: none;
+  width: 7rem;
+  height: 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--sidebar-accent);
+}
+/* Page area. */
+#boot-shell .boot-main {
+  position: absolute;
+  top: calc(var(--shell-header-h) + 1.5rem);
+  inset-inline: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+/* List page (PageHeader + toolbar + content). */
+#boot-shell .b-crumb,
+#boot-shell .b-meta,
+#boot-shell .b-facts,
+#boot-shell .b-aside {
+  display: none;
+}
+#boot-shell .b-title {
+  width: min(70%, 16rem);
+  /* One line of the page <h1> (its font size, line height 1.5). */
+  height: calc(clamp(1.75rem, 3vw, 2.25rem) * 1.5);
+  margin-bottom: 1.5rem;
+  border-radius: 0.5rem;
+}
+#boot-shell .b-toolbar {
+  width: min(100%, 30rem);
+  height: 3.625rem;
+  margin-bottom: 1rem;
+  border-radius: 0.5rem;
+}
+#boot-shell .b-body {
+  height: 20rem;
+  border-radius: 0.75rem;
+}
+/* Detail (DetailSkeleton): crumb / parent link, title, meta, facts strip, main + aside. */
+:root[data-boot-shape="detail"] #boot-shell .b-toolbar {
+  display: none;
+}
+:root[data-boot-shape="detail"] #boot-shell .b-crumb {
+  display: block;
+  width: 6rem;
+  height: 1.75rem;
+  margin-bottom: 0.75rem;
+}
+:root[data-boot-shape="detail"] #boot-shell .b-title {
+  width: min(75%, 36rem);
+  /* One line of detailHeadingClass (leading-tight). */
+  height: calc(clamp(1.75rem, 3vw, 2.25rem) * 1.25);
+  margin-bottom: 0.5rem;
+}
+:root[data-boot-shape="detail"] #boot-shell .b-meta {
+  display: block;
+  width: 10rem;
+  height: 1.5rem;
+  margin-bottom: 0.75rem;
+}
+:root[data-boot-shape="detail"] #boot-shell .b-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--border);
+}
+#boot-shell .b-facts span {
+  display: grid;
+  gap: 0.25rem;
+}
+#boot-shell .b-facts span:nth-child(n + 3) {
+  display: none;
+}
+#boot-shell .b-facts i:first-child {
+  width: 5rem;
+  height: 1rem;
+}
+#boot-shell .b-facts i:last-child {
+  width: 7rem;
+  height: 1.25rem;
+}
+:root[data-boot-shape="detail"] #boot-shell .b-body {
+  height: 10rem;
+}
+:root[data-boot-shape="detail"] #boot-shell .b-aside {
+  display: block;
+  height: 14rem;
+  margin-top: 2rem;
+  border-radius: 0.75rem;
+}
+/* Same as the app's `pointer-coarse:` variant (globals.css): touch, or below md. */
+@media (pointer: coarse), (width < 48rem) {
+  :root[data-boot-shape="detail"] #boot-shell .b-crumb {
+    height: 2.75rem;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .b-meta {
+    height: 2rem;
+  }
+}
+@media (width >= 48rem) {
+  #boot-shell .boot-bottom {
+    display: none;
+  }
+  #boot-shell .boot-top > .boot-mark,
+  #boot-shell .boot-top .boot-avatar {
+    display: none;
+  }
+  #boot-shell .boot-side {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    display: flex;
+    flex-direction: column;
+    width: 4.5rem;
+    padding: 1.5rem 0.75rem 1rem;
+    background: var(--sidebar);
+    background-image: var(--sidebar-gradient, none);
+  }
+  #boot-shell .boot-top,
+  #boot-shell .boot-main {
+    inset-inline-start: calc(4.5rem + clamp(28px, 5vw, 72px));
+    inset-inline-end: clamp(28px, 5vw, 72px);
+  }
+  #boot-shell .boot-top {
+    inset-inline-start: 4.5rem;
+    inset-inline-end: 0;
+    padding-inline: clamp(28px, 5vw, 72px);
+    gap: 0.75rem;
+  }
+  #boot-shell .boot-main {
+    top: calc(var(--shell-sticky-top) + 2.25rem);
+  }
+  #boot-shell .b-title {
+    margin-bottom: 2rem;
+  }
+  #boot-shell .b-facts span:nth-child(3) {
+    display: grid;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .b-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 2rem;
+  }
+}
+@media (width >= 64rem) {
+  #boot-shell .boot-side {
+    width: 15.5rem;
+    padding: 26px 1.25rem 1rem;
+  }
+  #boot-shell .boot-brand {
+    justify-content: flex-start;
+    margin-bottom: 2rem;
+    padding-inline: 0.25rem;
+  }
+  #boot-shell .boot-name {
+    display: inline;
+  }
+  #boot-shell .boot-nav span {
+    justify-content: flex-start;
+  }
+  #boot-shell .boot-nav b {
+    display: block;
+  }
+  #boot-shell .boot-toggle {
+    display: block;
+  }
+  #boot-shell .boot-account {
+    justify-content: flex-start;
+  }
+  #boot-shell .boot-account b {
+    display: block;
+  }
+  #boot-shell .boot-top {
+    inset-inline-start: 15.5rem;
+  }
+  /* No area name from lg: the row holds the open pages strip and the timer slot. */
+  #boot-shell .boot-top .boot-title {
+    display: none;
+  }
+  #boot-shell .boot-main {
+    inset-inline-start: calc(15.5rem + clamp(28px, 5vw, 72px));
+  }
+  /* The lg crumb is one text-sm line (a breadcrumb, not the parent link). */
+  :root[data-boot-shape="detail"] #boot-shell .b-crumb {
+    width: 14rem;
+    height: 1.25rem;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .b-facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #boot-shell .b-facts span:nth-child(4) {
+    display: grid;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .boot-main {
+    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+    column-gap: 2rem;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .boot-main > :not(.b-body, .b-aside) {
+    grid-column: 1 / -1;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .b-body {
+    height: 16rem;
+  }
+  :root[data-boot-shape="detail"] #boot-shell .b-aside {
+    margin-top: 0;
+  }
+  /* Collapsed sidebar: the icon rail. */
+  :root[data-sidebar="collapsed"] #boot-shell .boot-side {
+    width: 4.5rem;
+    padding-inline: 0.75rem;
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .boot-brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .boot-name,
+  :root[data-sidebar="collapsed"] #boot-shell .boot-nav b,
+  :root[data-sidebar="collapsed"] #boot-shell .boot-account b {
+    display: none;
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .boot-account {
+    justify-content: center;
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .boot-nav span {
+    justify-content: center;
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .boot-top {
+    inset-inline-start: 4.5rem;
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .boot-main {
+    inset-inline-start: calc(4.5rem + clamp(28px, 5vw, 72px));
+  }
+}
+/* Nav groups (SidebarNavLists): later groups are set apart by a divider (mt-4 border-t pt-4).
+ * Without a cached session only four rows of the first group show; with one (theme-init.js:
+ * data-boot-p/s/i = primary/secondary/installation counts of the last session) the real rows
+ * (F-r8-010). */
+#boot-shell .boot-nav > div {
+  display: grid;
+  gap: 0.25rem;
+}
+#boot-shell .bn-1 span:nth-child(5),
+#boot-shell .boot-nav > .bn-2,
+#boot-shell .boot-nav > .bn-3 {
+  display: none;
+}
+#boot-shell .bn-2,
+#boot-shell .bn-3 {
+  margin-top: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--sidebar-border);
+}
+:root[data-boot-p] #boot-shell .bn-1 span:nth-child(5) {
+  display: flex;
+}
+:root[data-boot-s]:not([data-boot-s="0"]) #boot-shell .boot-nav > .bn-2,
+:root[data-boot-i]:not([data-boot-i="0"]) #boot-shell .boot-nav > .bn-3 {
+  display: grid;
+}
+:root[data-boot-p="1"] #boot-shell .bn-1 span:nth-child(n + 2),
+:root[data-boot-p="2"] #boot-shell .bn-1 span:nth-child(n + 3),
+:root[data-boot-p="3"] #boot-shell .bn-1 span:nth-child(n + 4),
+:root[data-boot-p="4"] #boot-shell .bn-1 span:nth-child(n + 5),
+:root[data-boot-s="1"] #boot-shell .bn-2 span:nth-child(n + 2),
+:root[data-boot-s="2"] #boot-shell .bn-2 span:nth-child(n + 3),
+:root[data-boot-s="3"] #boot-shell .bn-2 span:nth-child(n + 4),
+:root[data-boot-s="4"] #boot-shell .bn-2 span:nth-child(n + 5),
+:root[data-boot-i="1"] #boot-shell .bn-3 span:nth-child(n + 2) {
+  display: none;
+}
+/* Phone bottom nav: the primary items + "More". */
+:root[data-boot-p="1"] #boot-shell .boot-bottom span:nth-child(n + 3),
+:root[data-boot-p="2"] #boot-shell .boot-bottom span:nth-child(n + 4),
+:root[data-boot-p="3"] #boot-shell .boot-bottom span:nth-child(n + 5) {
+  display: none;
+}
+/* Page-specific parts, hidden unless a page below shows them. */
+#boot-shell .b-actions,
+#boot-shell .b-statements,
+#boot-shell .b-tabs,
+#boot-shell .b-controls,
+#boot-shell .b-cards,
+#boot-shell .b-heading {
+  display: none;
+}
+/* Division sibling pages (division-header.tsx): crumb (managers, admins), title, meta, the empty
+ * context slot, the header action on its own row below sm, 2 facts (3 for admins: Teams), vision
+ * and mission, sibling links, then the page's list. No aside. */
+:root[data-boot-page^="division"] #boot-shell .boot-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-boot-page^="division"][data-boot-role="staff"] #boot-shell .b-crumb,
+:root[data-boot-page^="division"][data-boot-role="supervisor"] #boot-shell .b-crumb,
+:root[data-boot-page^="division"] #boot-shell .b-aside {
+  display: none;
+}
+/* The title block's context slot (pt-1, gap-2) on /division…; with the switcher (h-7, h-11 on
+ * touch) when the last visit showed it. The Teams page (/org/divisions/…) has no context slot. */
+:root[data-boot-page="division"] #boot-shell .b-meta {
+  margin-bottom: 1.5rem;
+}
+:root[data-boot-page="division"][data-boot-switcher] #boot-shell .b-meta {
+  margin-bottom: 3.3125rem;
+}
+:root[data-boot-page^="division"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
+  display: block;
+  height: 2.25rem;
+  margin-bottom: 0.75rem;
+}
+:root[data-boot-page^="division"] #boot-shell .b-facts {
+  margin-bottom: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* A fact with the supervisor "+n" button: 16 px label, 2 px gap, 24 px value. */
+:root[data-boot-page^="division"] #boot-shell .b-facts span {
+  min-height: 2.625rem;
+}
+:root[data-boot-page^="division"] #boot-shell .b-facts span:nth-child(n + 3) {
+  display: none;
+}
+:root[data-boot-page^="division"][data-boot-role="admin"] #boot-shell .b-facts span:nth-child(3) {
+  display: grid;
+}
+:root[data-boot-page^="division"] #boot-shell .b-statements {
+  display: block;
+  width: 12rem;
+  height: 1.75rem;
+  margin-bottom: 1.5rem;
+}
+:root[data-boot-page^="division"] #boot-shell .b-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  height: 2.75rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+#boot-shell .b-tabs i {
+  width: 5rem;
+  height: 1rem;
+}
+#boot-shell .b-tabs i + i {
+  width: 4.5rem;
+}
+:root[data-boot-page^="division"] #boot-shell .b-toolbar {
+  display: block;
+  height: 3.5rem;
+}
+/* Objective (objective-page.tsx): four facts on every width; below sm the meta line takes two
+ * lines (risk, division · year, creator, ID) and the header action its own row. */
+:root[data-boot-page="objective"] #boot-shell .b-facts span:nth-child(-n + 4) {
+  display: grid;
+}
+@media (width < 40rem) {
+  :root[data-boot-page="objective"] #boot-shell .b-meta {
+    height: 4.5rem;
+  }
+  :root[data-boot-page="objective"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
+    display: block;
+    height: 2.75rem;
+    margin-bottom: 0.75rem;
+  }
+  /* Achievement has a progress bar under its label: 48 px per fact row. */
+  :root[data-boot-page="objective"] #boot-shell .b-facts span {
+    min-height: 3rem;
+  }
+}
+/* Overview (overview-page.tsx): title, Year + "as of" row, three summary cards, the divisions
+ * heading and table. */
+:root[data-boot-page="overview"] #boot-shell .b-title {
+  height: calc(clamp(1.75rem, 3vw, 2.25rem) * 1.25);
+}
+:root[data-boot-page="overview"] #boot-shell .b-toolbar {
+  display: none;
+}
+:root[data-boot-page="overview"] #boot-shell .b-controls {
+  display: block;
+  width: 100%;
+  height: 6.25rem;
+  margin-bottom: 1.5rem;
+}
+:root[data-boot-page="overview"] #boot-shell .b-cards {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+#boot-shell .b-cards i {
+  height: 13rem;
+  border-radius: 0.875rem;
+}
+:root[data-boot-page="overview"] #boot-shell .b-heading {
+  display: block;
+  width: 10rem;
+  height: 1.75rem;
+  margin-bottom: 0.75rem;
+}
+/* Same as the app's `pointer-coarse:` variant (globals.css): touch, or below md. */
+@media (pointer: coarse), (width < 48rem) {
+  :root[data-boot-page^="division"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
+    height: 2.75rem;
+  }
+  :root[data-boot-page^="division"] #boot-shell .b-statements {
+    height: 2.75rem;
+  }
+  :root[data-boot-page="division"][data-boot-switcher] #boot-shell .b-meta {
+    margin-bottom: 4.3125rem;
+  }
+}
+@media (width >= 40rem) {
+  :root[data-boot-page="overview"] #boot-shell .b-controls {
+    width: min(100%, 22rem);
+    height: 3.5rem;
+  }
+  :root[data-boot-page="overview"] #boot-shell .b-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* The header action sits beside the title from sm (flex-wrap with room). */
+  :root[data-boot-page^="division"]:not([data-boot-role="staff"]) #boot-shell .b-actions {
+    display: none;
+  }
+}
+@media (width >= 48rem) {
+  :root[data-boot-page^="division"] #boot-shell .b-facts {
+    margin-bottom: 0.75rem;
+  }
+  :root[data-boot-page^="division"][data-boot-role="admin"] #boot-shell .b-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :root[data-boot-page^="division"] #boot-shell .b-statements {
+    width: 100%;
+    height: 6.5rem;
+    margin-bottom: 2rem;
+  }
+  :root[data-boot-page^="division"] #boot-shell .b-tabs {
+    height: 2.25rem;
+    margin-bottom: 2rem;
+  }
+  :root[data-boot-page="overview"] #boot-shell .b-title {
+    margin-bottom: 2rem;
+  }
+}
+@media (width >= 64rem) {
+  :root[data-boot-page^="division"] #boot-shell .boot-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root[data-boot-page^="division"] #boot-shell .b-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :root[data-sidebar="collapsed"] #boot-shell .bn-2,
+  :root[data-sidebar="collapsed"] #boot-shell .bn-3 {
+    margin-top: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #boot-shell i,
+  #boot-shell .boot-nav b {
+    animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}

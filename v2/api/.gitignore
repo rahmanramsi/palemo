@@ -1,0 +1,15 @@
+# Local tool binaries (golangci-lint, migrate) and build output
+/.bin/
+/bin/
+# Local environment (copy from .env.example; never commit real secrets)
+.env
+.env.*
+!.env.example
+# Test/coverage artifacts
+*.test
+*.out
+coverage.*
+# Wordcraft web editor (scripts/fetch-wordcraft.sh; ~200 MB, never commit)
+/.wordcraft/
+# go build ./cmd/api output
+/api

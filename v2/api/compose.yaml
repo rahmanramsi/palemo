@@ -1,0 +1,28 @@
+# Palemo v2 — local development database only.
+# Host port 55432 (5432 belongs to the legacy app's Postgres 16; never touch it).
+# Credentials below are development defaults; override via environment for anything else.
+name: palemo_v2
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: palemo_v2_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PALEMO_V2_SUPERUSER_PASSWORD:-postgres_dev}
+      POSTGRES_DB: palemo_v2
+      PALEMO_OWNER_PASSWORD: ${PALEMO_V2_OWNER_PASSWORD:-palemo_owner_dev}
+      PALEMO_APP_PASSWORD: ${PALEMO_V2_APP_PASSWORD:-palemo_app_dev}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - palemo_v2_pgdata:/var/lib/postgresql
+      - ./deploy/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d palemo_v2"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  palemo_v2_pgdata:

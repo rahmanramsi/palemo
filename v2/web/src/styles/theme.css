@@ -1,0 +1,160 @@
+/*
+ * Palemo v2 theme (W1, PLAN D1): the legacy dashboard style rebuilt as shadcn tokens.
+ * Values come from UX-GUIDELINES.md §3 with the contrast fixes applied; every text/UI pair was
+ * measured (WCAG 2.x) by a script — see the W1 report. Rules:
+ * - Components use semantic tokens only (no raw hex outside src/styles/).
+ * - Mode: `.dark` on <html>. Tone preset: `data-tone` on <html> (per tenant). Both are set before
+ *   first paint by public/theme-init.js (external script, CSP script-src 'self').
+ * - Never put text on an alpha overlay unless that overlay was measured (sidebar gradient only).
+ */
+
+/* Fonts and Tailwind theme mapping. Imported by globals.css. */
+
+/* ---------------------------------------------------------------------------------------------
+ * Fonts: self-hosted variable WOFF2 (CSP font-src 'self'), latin + latin-ext only.
+ * font-display: optional + preload (index.html) + metric-matched local fallbacks, so a late font
+ * never shifts layout. Fallback metrics measured from the font files against Arial (W1 report).
+ */
+@font-face {
+  font-family: "DM Sans Variable";
+  font-style: normal;
+  font-display: optional;
+  font-weight: 100 1000;
+  src: url("../../node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Sans Variable";
+  font-style: normal;
+  font-display: optional;
+  font-weight: 100 1000;
+  src: url("../../node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: optional;
+  font-weight: 200 800;
+  src: url("../../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: optional;
+  font-weight: 200 800;
+  src: url("../../node_modules/@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+/* Average advance of a mixed en/id sample: DM Sans 0.4527em, Manrope 0.4290em, Arial 0.4382em. */
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 103.31%;
+  ascent-override: 96.02%;
+  descent-override: 30.01%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Manrope Fallback";
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 97.9%;
+  ascent-override: 108.89%;
+  descent-override: 30.64%;
+  line-gap-override: 0%;
+}
+
+/* Class strategy (UX §3.4): `.dark` on <html>; no prefers-color-scheme switching in CSS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "DM Sans Variable", "DM Sans Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Manrope Variable", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+  /* Changing/aligned numbers (timers, %, KPI values, numeric columns): DM Sans has no tnum. */
+  --font-numeric: "Manrope Variable", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-tone-text: var(--tone-text);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-placeholder: var(--placeholder);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-status-on-track: var(--status-on-track);
+  --color-status-on-track-bg: var(--status-on-track-bg);
+  --color-status-at-risk: var(--status-at-risk);
+  --color-status-at-risk-bg: var(--status-at-risk-bg);
+  --color-status-late: var(--status-late);
+  --color-status-late-bg: var(--status-late-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-brand: var(--brand);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Radius: one scale from --radius (K-UX16c, UX §8.6 F-3). rounded-lg (--radius-lg) = fields,
+   * buttons, menus and small controls; rounded-xl (--radius-xl) = cards, panels, dialogs, sheets;
+   * rounded-sm/md only for parts inside src/components/ui (menu items, chips, calendar cells);
+   * rounded-full for pills and avatars. 2xl–4xl are kept for shadcn compatibility, unused. */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --shadow-popover: var(--shadow-popover-value);
+  --shadow-dialog: var(--shadow-dialog-value);
+  --shadow-primary: var(--shadow-primary-value);
+
+  /* Motion (UX §11): enter ≤ 300ms, exits faster, ease-out only. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-duration: 100ms;
+}

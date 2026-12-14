@@ -1,0 +1,73 @@
+# vacuum ruleset for openapi.yaml (PLAN §2c/§7). Run: make openapi-lint
+# vacuum is pinned in tools.mod (go tool -modfile=tools.mod vacuum). Errors fail
+# `make check`; warnings are reported (count printed by the target).
+extends: [[vacuum:oas, recommended], [vacuum:owasp, off]]
+rules:
+  # --- built-ins turned off on purpose -------------------------------------
+  camel-case-properties: off        # contract is snake_case (PLAN §2a)
+  oas3-missing-example: off         # examples are added where they clarify, not everywhere
+  description-duplication: off      # shared component descriptions are intentional
+  component-description: off        # schema names are self-describing; noise
+  # --- OWASP limits (spec 05 §3.4: every input has an explicit bound) ------
+  owasp-string-limit: error         # string → maxLength, enum or const
+  owasp-array-limit: error          # array → maxItems
+  owasp-integer-limit: error        # integer → minimum + maximum
+  owasp-integer-format: error       # integer → format int32/int64
+  # --- Palemo contract rules -------------------------------------------------
+  palemo-operation-id-camel-case:
+    description: operationId is camelCase (stable client function names).
+    severity: error
+    given: $.paths[*][get,put,post,patch,delete].operationId
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-zA-Z0-9]*$"
+  palemo-request-body-closed:
+    description: JSON request bodies reject unknown members (additionalProperties false; mass-assignment).
+    severity: error
+    resolved: true
+    # /webhooks/ecopa: the Ecopa envelope must tolerate unknown members (forward compatibility, ECOPA.md §7).
+    given: $.paths[?(@property != '/webhooks/ecopa')][post,put,patch].requestBody.content['application/json'].schema
+    then:
+      - field: additionalProperties
+        function: defined
+      - field: additionalProperties
+        function: falsy
+  palemo-api-errors:
+    description: Every /api/v1 operation documents 429 (rate limit), 500 (problem+json) and 503 (request/database timeout, PLAN §2c).
+    severity: error
+    given: $.paths[?(@property != '/livez' && @property != '/readyz')][get,put,post,patch,delete].responses
+    then:
+      - field: "429"
+        function: defined
+      - field: "500"
+        function: defined
+      - field: "503"
+        function: defined
+  palemo-list-invalid-cursor:
+    description: GET operations answer 400 with the shared InvalidCursor response (list operations; invalid_cursor / invalid_parameter).
+    severity: error
+    resolved: false
+    given: $.paths[*].get.responses['400']
+    then:
+      field: $ref
+      function: pattern
+      functionOptions:
+        match: "^#/components/responses/InvalidCursor$"
+  palemo-write-lock-timeout:
+    description: Write operations document 409 (lock_timeout and other conflicts).
+    severity: error
+    # /oidc/backchannel-logout: OIDC endpoint, transient DB errors answer 503 (never 409).
+    given: $.paths[?(@property != '/livez' && @property != '/readyz' && @property != '/oidc/backchannel-logout')][put,post,patch,delete].responses
+    then:
+      field: "409"
+      function: defined
+  palemo-patch-if-match:
+    description: PATCH on versioned resources documents 412 and 428 (If-Match). /me is not versioned.
+    severity: error
+    given: $.paths[?(@property != '/me')].patch.responses
+    then:
+      - field: "412"
+        function: defined
+      - field: "428"
+        function: defined

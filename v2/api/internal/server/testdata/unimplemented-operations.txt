@@ -1,0 +1,4 @@
+# operationIds in openapi.yaml answered by the 501 fallback (handlers.Unimplemented; route parity test).
+# Remove an id when its handler ships; add new spec operations here until implemented.
+# Area: phase 3 review gate (wave 4, reviews agent): all implemented (submitTask, getReview,
+# decideReview, listMyReviews).

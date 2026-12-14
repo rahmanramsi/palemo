@@ -1,0 +1,79 @@
+/* Neutral base tokens (light/dark). Imported by globals.css; see the header of theme.css. */
+
+/* ---------------------------------------------------------------------------------------------
+ * Neutral base — light. Tone-dependent tokens are set by the tone blocks below.
+ */
+:root {
+  --radius: 0.625rem;
+  --background: #f3f5f1;
+  --foreground: #18211c;
+  --card: #ffffff;
+  --card-foreground: #18211c;
+  --popover: #ffffff;
+  --popover-foreground: #18211c;
+  --secondary: #eef2ee;
+  --secondary-foreground: #18211c;
+  --muted: #edf0ed;
+  --muted-foreground: #5f6b63; /* F1: replaces 8 legacy greys (2.79–4.15 → ≥ 4.55) */
+  --placeholder: #65736a; /* F3: legacy #9aa59e 2.54 → 4.54 on page bg, 4.98 on card */
+  --destructive: #a13b3b;
+  --destructive-foreground: #ffffff;
+  --border: #dfe5df; /* decorative only (cards, dividers) */
+  --input: #76957d; /* F4: field boundary 3:1 (legacy #d7e0d9 1.35) */
+  --surface-subtle: #f6f8f5;
+  --status-on-track: #276342;
+  --status-on-track-bg: #dff3e7;
+  --status-at-risk: #8a4f12;
+  --status-at-risk-bg: #fbeedb;
+  --status-late: #9d3b35;
+  --status-late-bg: #fbe6e2;
+  --info: #2f5d9b;
+  --info-bg: #e3ecf8;
+  --chart-2: #4774b8;
+  --chart-3: #bc812e;
+  --chart-4: #7c5dba;
+  --chart-5: #66788a;
+  --shadow-popover-value: 0 16px 40px rgb(23 43 32 / 0.14);
+  --shadow-dialog-value: 0 26px 70px rgb(23 43 32 / 0.25);
+  --shadow-primary-value: 0 7px 16px color-mix(in srgb, var(--tone-dark) 18%, transparent);
+  --theme-color: #f3f5f1;
+  color-scheme: light;
+}
+
+/* Neutral base — dark (K-UX4: tone kept per preset, see dark tone blocks). */
+.dark {
+  --background: #111713;
+  --foreground: #e5ebe7;
+  --card: #1b221d;
+  --card-foreground: #e5ebe7;
+  --popover: #202822;
+  --popover-foreground: #e5ebe7;
+  --secondary: #242c26;
+  --secondary-foreground: #e5ebe7;
+  --muted: #202822;
+  --muted-foreground: #8d9a92; /* D6: legacy #89968e 4.30 on tone accent → ≥ 4.61 */
+  --placeholder: #8a968e; /* D1: legacy #748178 3.43 → 4.55 on input */
+  /* D7: one token readable as text and as a tint; solid fills use dark text (#111713). */
+  --destructive: #f09b8f;
+  --destructive-foreground: #111713;
+  --border: #383e3a;
+  --input: #6c7770; /* D2: legacy #383e3a 1.48 → ≥ 3.00 */
+  --surface-subtle: #202822;
+  --status-on-track: #8fd3ac;
+  --status-on-track-bg: #1c3326;
+  --status-at-risk: #e9b676;
+  --status-at-risk-bg: #3a2d1b;
+  --status-late: #f0a197;
+  --status-late-bg: #3d2220;
+  --info: #9cbff0;
+  --info-bg: #1d2a3d;
+  --chart-2: #6f9be0;
+  --chart-3: #d9a24f;
+  --chart-4: #a48ae0;
+  --chart-5: #93a5b5;
+  --shadow-popover-value: -18px 18px 48px rgb(0 0 0 / 0.53);
+  --shadow-dialog-value: 0 26px 70px rgb(0 0 0 / 0.6);
+  --shadow-primary-value: none;
+  --theme-color: #111713;
+  color-scheme: dark;
+}
