@@ -1829,8 +1829,10 @@ type DevLoginRequest struct {
 
 // Division defines model for Division.
 type Division struct {
-	CreatedAt time.Time `json:"created_at"`
-	Id        uuid.UUID `json:"id"`
+	// ArchivedAt Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.
+	ArchivedAt nullable.Nullable[time.Time] `json:"archived_at"`
+	CreatedAt  time.Time                    `json:"created_at"`
+	Id         uuid.UUID                    `json:"id"`
 
 	// MemberCount Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.
 	MemberCount int32 `json:"member_count"`
@@ -1884,6 +1886,9 @@ type DivisionList struct {
 
 // DivisionPermissions Display-only hints for this division, computed with the same authorization rules as the mutations (the server re-checks every request; these flags grant nothing).
 type DivisionPermissions struct {
+	// CanArchive `POST /divisions/{id}/archive` and `POST /divisions/{id}/unarchive` (admin). One flag for both: use `archived_at` to pick the action.
+	CanArchive bool `json:"can_archive"`
+
 	// CanCreateKnowledge `POST /knowledge` owned by this division (division member or supervisor, manager, admin).
 	CanCreateKnowledge bool `json:"can_create_knowledge"`
 
@@ -2899,7 +2904,7 @@ type Me struct {
 	// LocalePreference The user's explicit language choice; null = follow the browser language (`PATCH /me` with `"locale": null`).
 	LocalePreference nullable.Nullable[Locale] `json:"locale_preference"`
 
-	// MemberDivisionIds Divisions the user belongs to through team membership.
+	// MemberDivisionIds Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).
 	MemberDivisionIds []uuid.UUID `json:"member_division_ids"`
 
 	// PendingReviewsCount Pending reviews the caller can decide now, by the same rules as `GET /me/reviews?status=pending` and `ReviewPermissions.can_decide` (designated reviews, supervised divisions, the shared managers/admins queue; never the caller's own work). Capped at 100: show "99+" when the value exceeds 99. Computed when the Me resource is built (GET/PATCH /me, login); refetch /me to refresh.
@@ -2916,7 +2921,7 @@ type Me struct {
 	// Role Fixed v1 roles.
 	Role Role `json:"role"`
 
-	// SupervisedDivisionIds Divisions this user supervises (empty unless role is supervisor).
+	// SupervisedDivisionIds Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).
 	SupervisedDivisionIds []uuid.UUID `json:"supervised_division_ids"`
 	Tenant                Tenant      `json:"tenant"`
 
@@ -4023,7 +4028,7 @@ type Tone string
 type User struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// DivisionIds Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).
+	// DivisionIds Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).
 	DivisionIds []uuid.UUID `json:"division_ids"`
 
 	// EcopaLinked Account linked to an Ecopa subject (the subject itself is never returned).
@@ -4082,7 +4087,7 @@ type UserStatus string
 
 // UserSummary Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.
 type UserSummary struct {
-	// DivisionIds Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.
+	// DivisionIds Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.
 	DivisionIds *[]uuid.UUID `json:"division_ids,omitempty"`
 	Id          uuid.UUID    `json:"id"`
 
@@ -4355,6 +4360,9 @@ type ListDivisionsParams struct {
 	// Sort Sort key; a leading `-` means descending. `id` is always the final tie-breaker in the same direction. Default `name`. The cursor encodes the sort: a cursor issued for another sort → 400 `invalid_cursor`.
 	Sort *NameSort `form:"sort,omitempty" json:"sort,omitempty"`
 
+	// Archived `true`: only archived divisions (admin only; other roles → 403 `forbidden`). `false` or omitted: only active divisions (the default for every role). Part of the cursor filter: a cursor issued for the other value → 400 `invalid_cursor`.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
+
 	// Cursor Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -4381,6 +4389,15 @@ type ListDivisionActivityParams struct {
 
 	// Limit Page size of an activity list (1–50; outside → 400 `invalid_parameter`).
 	Limit *ActivityLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ArchiveDivisionParams defines parameters for ArchiveDivision.
+type ArchiveDivisionParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
+	IfMatch IfMatch `json:"If-Match"`
 }
 
 // ExportObjectivesParams defines parameters for ExportObjectives.
@@ -4418,6 +4435,15 @@ type GetDivisionMissionSummaryParams struct {
 
 // SetDivisionSupervisorsParams defines parameters for SetDivisionSupervisors.
 type SetDivisionSupervisorsParams struct {
+	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
+	IfMatch IfMatch `json:"If-Match"`
+}
+
+// UnarchiveDivisionParams defines parameters for UnarchiveDivision.
+type UnarchiveDivisionParams struct {
+	// IdempotencyKey Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
 	// IfMatch ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.
 	IfMatch IfMatch `json:"If-Match"`
 }
@@ -5210,6 +5236,9 @@ type ServerInterface interface {
 	// ListDivisionActivity Activity of a division
 	// (GET /divisions/{division_id}/activity)
 	ListDivisionActivity(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ListDivisionActivityParams)
+	// ArchiveDivision Archive a division (admin)
+	// (POST /divisions/{division_id}/archive)
+	ArchiveDivision(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ArchiveDivisionParams)
 	// ExportObjectives Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
 	// (GET /divisions/{division_id}/exports/objectives)
 	ExportObjectives(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ExportObjectivesParams)
@@ -5228,6 +5257,9 @@ type ServerInterface interface {
 	// SetDivisionSupervisors Replace the supervisors of a division (admin)
 	// (PUT /divisions/{division_id}/supervisors)
 	SetDivisionSupervisors(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params SetDivisionSupervisorsParams)
+	// UnarchiveDivision Restore an archived division (admin)
+	// (POST /divisions/{division_id}/unarchive)
+	UnarchiveDivision(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params UnarchiveDivisionParams)
 	// RecordEvent Record an allowlisted journey event
 	// (POST /events)
 	RecordEvent(w http.ResponseWriter, r *http.Request)
@@ -6003,6 +6035,19 @@ func (siw *ServerInterfaceWrapper) ListDivisions(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// ------------- Optional query parameter "archived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archived", r.URL.Query(), &params.Archived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archived"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archived", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "cursor" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -6211,6 +6256,83 @@ func (siw *ServerInterfaceWrapper) ListDivisionActivity(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListDivisionActivity(w, r, divisionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ArchiveDivision operation middleware
+func (siw *ServerInterfaceWrapper) ArchiveDivision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "division_id" -------------
+	var divisionId DivisionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "division_id", r.PathValue("division_id"), &divisionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "division_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ArchiveDivisionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ArchiveDivision(w, r, divisionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6510,6 +6632,83 @@ func (siw *ServerInterfaceWrapper) SetDivisionSupervisors(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetDivisionSupervisors(w, r, divisionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnarchiveDivision operation middleware
+func (siw *ServerInterfaceWrapper) UnarchiveDivision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "division_id" -------------
+	var divisionId DivisionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "division_id", r.PathValue("division_id"), &divisionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "division_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnarchiveDivisionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnarchiveDivision(w, r, divisionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11186,6 +11385,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/divisions", wrapper.CreateDivision)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/divisions/{division_id}", wrapper.GetDivision)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/divisions/{division_id}", wrapper.UpdateDivision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/divisions/{division_id}/archive", wrapper.ArchiveDivision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/divisions/{division_id}/unarchive", wrapper.UnarchiveDivision)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/divisions/{division_id}/activity", wrapper.ListDivisionActivity)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/divisions/{division_id}/mission-summary", wrapper.GetDivisionMissionSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/divisions/{division_id}/imports/objectives/template", wrapper.GetObjectiveImportTemplate)
@@ -16094,6 +16295,354 @@ func (response ListDivisionActivity503ApplicationProblemPlusJSONResponse) VisitL
 	return err
 }
 
+type ArchiveDivisionRequestObject struct {
+	DivisionId DivisionId `json:"division_id"`
+	Params     ArchiveDivisionParams
+}
+
+type ArchiveDivisionResponseObject interface {
+	VisitArchiveDivisionResponse(w http.ResponseWriter) error
+}
+
+type ArchiveDivision200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type ArchiveDivision200JSONResponse struct {
+	Body    Division
+	Headers ArchiveDivision200ResponseHeaders
+}
+
+func (response ArchiveDivision200JSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision400ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision401ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision403ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision404ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision409ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision412ApplicationProblemPlusJSONResponse struct {
+	PreconditionFailedApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision412ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision422ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision428ApplicationProblemPlusJSONResponse struct {
+	PreconditionRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision428ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision429ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision500ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveDivision503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response ArchiveDivision503ApplicationProblemPlusJSONResponse) VisitArchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportObjectivesRequestObject struct {
 	DivisionId DivisionId `json:"division_id"`
 	Params     ExportObjectivesParams
@@ -17920,6 +18469,354 @@ type SetDivisionSupervisors503ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SetDivisionSupervisors503ApplicationProblemPlusJSONResponse) VisitSetDivisionSupervisorsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivisionRequestObject struct {
+	DivisionId DivisionId `json:"division_id"`
+	Params     UnarchiveDivisionParams
+}
+
+type UnarchiveDivisionResponseObject interface {
+	VisitUnarchiveDivisionResponse(w http.ResponseWriter) error
+}
+
+type UnarchiveDivision200ResponseHeaders struct {
+	ETag       string
+	XRequestId string
+}
+
+type UnarchiveDivision200JSONResponse struct {
+	Body    Division
+	Headers UnarchiveDivision200ResponseHeaders
+}
+
+func (response UnarchiveDivision200JSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "ETag", response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header ETag: %w", err)
+		}
+		w.Header().Set("ETag", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision400ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision401ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision403ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision404ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision409ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision412ApplicationProblemPlusJSONResponse struct {
+	PreconditionFailedApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision412ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision422ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision428ApplicationProblemPlusJSONResponse struct {
+	PreconditionRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision428ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision429ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit", *response.Headers.RateLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit: %w", err)
+			}
+			w.Header().Set("RateLimit", v)
+		}
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Policy", *response.Headers.RateLimitPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Policy: %w", err)
+			}
+			w.Header().Set("RateLimit-Policy", v)
+		}
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int32"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Retry-After: %w", err)
+		}
+		w.Header().Set("Retry-After", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision500ApplicationProblemPlusJSONResponse struct {
+	InternalErrorApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision500ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "X-Request-Id", response.Headers.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header X-Request-Id: %w", err)
+		}
+		w.Header().Set("X-Request-Id", v)
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnarchiveDivision503ApplicationProblemPlusJSONResponse struct {
+	TimeoutApplicationProblemPlusJSONResponse
+}
+
+func (response UnarchiveDivision503ApplicationProblemPlusJSONResponse) VisitUnarchiveDivisionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -44720,6 +45617,9 @@ type StrictServerInterface interface {
 	// ListDivisionActivity Activity of a division
 	// (GET /divisions/{division_id}/activity)
 	ListDivisionActivity(ctx context.Context, request ListDivisionActivityRequestObject) (ListDivisionActivityResponseObject, error)
+	// ArchiveDivision Archive a division (admin)
+	// (POST /divisions/{division_id}/archive)
+	ArchiveDivision(ctx context.Context, request ArchiveDivisionRequestObject) (ArchiveDivisionResponseObject, error)
 	// ExportObjectives Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
 	// (GET /divisions/{division_id}/exports/objectives)
 	ExportObjectives(ctx context.Context, request ExportObjectivesRequestObject) (ExportObjectivesResponseObject, error)
@@ -44738,6 +45638,9 @@ type StrictServerInterface interface {
 	// SetDivisionSupervisors Replace the supervisors of a division (admin)
 	// (PUT /divisions/{division_id}/supervisors)
 	SetDivisionSupervisors(ctx context.Context, request SetDivisionSupervisorsRequestObject) (SetDivisionSupervisorsResponseObject, error)
+	// UnarchiveDivision Restore an archived division (admin)
+	// (POST /divisions/{division_id}/unarchive)
+	UnarchiveDivision(ctx context.Context, request UnarchiveDivisionRequestObject) (UnarchiveDivisionResponseObject, error)
 	// RecordEvent Record an allowlisted journey event
 	// (POST /events)
 	RecordEvent(ctx context.Context, request RecordEventRequestObject) (RecordEventResponseObject, error)
@@ -45546,6 +46449,33 @@ func (sh *strictHandler) ListDivisionActivity(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// ArchiveDivision operation middleware
+func (sh *strictHandler) ArchiveDivision(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ArchiveDivisionParams) {
+	var request ArchiveDivisionRequestObject
+
+	request.DivisionId = divisionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ArchiveDivision(ctx, request.(ArchiveDivisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ArchiveDivision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ArchiveDivisionResponseObject); ok {
+		if err := validResponse.VisitArchiveDivisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportObjectives operation middleware
 func (sh *strictHandler) ExportObjectives(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params ExportObjectivesParams) {
 	var request ExportObjectivesRequestObject
@@ -45711,6 +46641,33 @@ func (sh *strictHandler) SetDivisionSupervisors(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetDivisionSupervisorsResponseObject); ok {
 		if err := validResponse.VisitSetDivisionSupervisorsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnarchiveDivision operation middleware
+func (sh *strictHandler) UnarchiveDivision(w http.ResponseWriter, r *http.Request, divisionId DivisionId, params UnarchiveDivisionParams) {
+	var request UnarchiveDivisionRequestObject
+
+	request.DivisionId = divisionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnarchiveDivision(ctx, request.(UnarchiveDivisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnarchiveDivision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnarchiveDivisionResponseObject); ok {
+		if err := validResponse.VisitUnarchiveDivisionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

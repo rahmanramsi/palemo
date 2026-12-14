@@ -233,6 +233,10 @@ msgstr "{name} diaktifkan"
 msgid "{name} added"
 msgstr "{name} ditambahkan"
 
+#: src/features/org/components/archive-division-dialog.tsx
+msgid "{name} archived"
+msgstr "{name} diarsipkan"
+
 #: src/features/users/components/user-action-dialog.tsx
 msgid "{name} can sign in again."
 msgstr "{name} bisa masuk lagi."
@@ -240,6 +244,15 @@ msgstr "{name} bisa masuk lagi."
 #: src/features/users/components/user-action-dialog.tsx
 msgid "{name} deactivated"
 msgstr "{name} dinonaktifkan"
+
+#: src/features/objectives/components/division-header.tsx
+#: src/features/org/use-restore-division.ts
+msgid "{name} is already active"
+msgstr "{name} sudah aktif"
+
+#: src/features/org/components/archive-division-dialog.tsx
+msgid "{name} is already archived"
+msgstr "{name} sudah diarsipkan"
 
 #: src/features/users/components/user-action-dialog.tsx
 msgid "{name} is now {roleName}"
@@ -253,6 +266,11 @@ msgstr "{name} ditautkan ke Ecopa"
 #: src/features/dashboard/components/overdue-tasks-page.tsx
 msgid "{name} overview"
 msgstr "Ringkasan {name}"
+
+#: src/features/objectives/components/division-header.tsx
+#: src/features/org/use-restore-division.ts
+msgid "{name} restored"
+msgstr "{name} dipulihkan"
 
 #: src/features/users/components/user-action-dialog.tsx
 msgid "{name} signed out of all devices"
@@ -432,6 +450,7 @@ msgstr "Aksi"
 
 #: src/features/objectives/components/kpi-row-actions.tsx
 #: src/features/objectives/components/objective-row-actions.tsx
+#: src/features/org/components/divisions-section.tsx
 #: src/features/projects/components/templates-page.tsx
 #: src/features/users/components/user-row-actions.tsx
 msgid "Actions for {name}"
@@ -448,6 +467,7 @@ msgstr "Aktifkan user"
 
 #: src/features/audit/field-labels.ts
 #: src/features/ecopa/labels.ts
+#: src/features/org/components/divisions-section.tsx
 #: src/features/projects/labels.ts
 #: src/features/users/labels.ts
 msgid "Active"
@@ -765,22 +785,42 @@ msgstr "Disetujui"
 msgid "Approved {when} by {who}"
 msgstr "Disetujui {when} oleh {who}"
 
+#: src/features/org/components/archive-division-dialog.tsx
+msgid "Archive {name}?"
+msgstr "Arsipkan {name}?"
+
 #: src/features/objectives/components/statement-dialog.tsx
 msgid "Archive and save"
 msgstr "Arsipkan dan simpan"
+
+#: src/features/org/components/archive-division-dialog.tsx
+#: src/features/org/components/divisions-section.tsx
+msgid "Archive division"
+msgstr "Arsipkan divisi"
 
 #: src/features/objectives/components/statement-dialog.tsx
 msgid "Archive mission {n}"
 msgstr "Arsipkan misi {n}"
 
+#: src/features/audit/field-labels.ts
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/components/objective-page.tsx
+#: src/features/org/components/divisions-section.tsx
+#: src/shared/display/archived-badge.tsx
 msgid "Archived"
 msgstr "Diarsipkan"
 
 #: src/features/objectives/missions.ts
 msgid "Archived · {text}"
 msgstr "Diarsipkan · {text}"
+
+#: src/shared/display/archived-badge.tsx
+msgid "Archived {date}"
+msgstr "Diarsipkan {date}"
+
+#: src/features/org/components/divisions-section.tsx
+msgid "Archived divisions"
+msgstr "Divisi yang diarsipkan"
 
 #: src/features/dashboard/components/dashboard-controls.tsx
 msgid "As of"
@@ -976,6 +1016,10 @@ msgstr "Dihitung dari task · Hanya lihat"
 #: src/shared/pickers/date-field-popup.tsx
 msgid "Calendar couldn’t be loaded · Enter the date in the field"
 msgstr "Kalender tidak bisa dimuat · Masukkan tanggal di field"
+
+#: src/features/org/components/archive-division-dialog.tsx
+msgid "Can be restored"
+msgstr "Bisa dipulihkan"
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
@@ -1555,6 +1599,10 @@ msgstr "Harian"
 msgid "Dark"
 msgstr "Gelap"
 
+#: src/features/org/components/archive-division-dialog.tsx
+msgid "Data is kept"
+msgstr "Data tetap disimpan"
+
 #: src/shared/pickers/date-field.tsx
 msgid "Date"
 msgstr "Tanggal"
@@ -1839,6 +1887,10 @@ msgid "Division {name} added"
 msgstr "Divisi {name} ditambahkan"
 
 #: src/features/audit/labels.ts
+msgid "Division archived"
+msgstr "Divisi diarsipkan"
+
+#: src/features/audit/labels.ts
 msgid "Division changed"
 msgstr "Divisi diubah"
 
@@ -1897,6 +1949,10 @@ msgstr "Ringkasan divisi"
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "Division overview couldn’t be loaded"
 msgstr "Ringkasan divisi tidak bisa dimuat"
+
+#: src/features/audit/labels.ts
+msgid "Division restored"
+msgstr "Divisi dipulihkan"
 
 #: src/features/org/components/division-name-dialog.tsx
 msgid "Division saved"
@@ -2469,6 +2525,10 @@ msgstr "Isi semua ({fillable})"
 msgid "Filter audit events"
 msgstr "Filter event audit"
 
+#: src/features/org/components/divisions-section.tsx
+msgid "Filter divisions"
+msgstr "Filter divisi"
+
 #: src/features/dashboard/components/durations-filters.tsx
 msgid "Filter project durations"
 msgstr "Filter durasi project"
@@ -2638,6 +2698,10 @@ msgstr "Buka Antrean review"
 #: src/features/knowledge/labels.ts
 msgid "Guide"
 msgstr "Panduan"
+
+#: src/features/org/components/archive-division-dialog.tsx
+msgid "Hidden from Overview, lists and pickers"
+msgstr "Disembunyikan dari Ringkasan, daftar, dan pilihan"
 
 #: src/shared/detail/detail-page.tsx
 msgid "Hide details"
@@ -3101,6 +3165,7 @@ msgstr "Tautan ditambahkan di halaman objective, KPI, project, atau task oleh or
 msgid "List"
 msgstr "Daftar"
 
+#: src/features/org/components/archive-division-dialog.tsx
 #: src/shared/forms/form-error-alert.tsx
 msgid "Load latest version"
 msgstr "Muat versi terbaru"
@@ -3461,9 +3526,17 @@ msgstr "Minggu berikutnya"
 msgid "No"
 msgstr "Tidak"
 
+#: src/features/objectives/components/division-page.tsx
+msgid "No active division"
+msgstr "Tidak ada divisi aktif"
+
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "No active project is late or at risk"
 msgstr "Tidak ada project aktif yang terlambat atau berisiko"
+
+#: src/features/org/components/divisions-section.tsx
+msgid "No archived divisions"
+msgstr "Tidak ada divisi yang diarsipkan"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "No changes to import"
@@ -3827,7 +3900,6 @@ msgid "Not available right now. Try again."
 msgstr "Tidak tersedia saat ini. Coba lagi."
 
 #: src/features/knowledge/components/knowledge-create-page.tsx
-#: src/features/objectives/components/division-page.tsx
 #: src/features/projects/components/new-project-page.tsx
 #: src/shared/tasks/create-task-fields.tsx
 msgid "Not in a division"
@@ -4666,12 +4738,9 @@ msgstr "Dihapus"
 msgid "Rename “{title}”"
 msgstr "Ubah nama “{title}”"
 
-#: src/features/org/components/divisions-section.tsx
-msgid "Rename {name}"
-msgstr "Ubah nama {name}"
-
 #: src/features/objectives/components/division-header.tsx
 #: src/features/org/components/division-name-dialog.tsx
+#: src/features/org/components/divisions-section.tsx
 msgid "Rename division"
 msgstr "Ubah nama divisi"
 
@@ -4729,6 +4798,15 @@ msgstr "Wajib"
 #: src/features/reviews/components/review-decision-form.tsx
 msgid "Required to request a revision or reject"
 msgstr "Wajib untuk meminta revisi atau menolak"
+
+#: src/features/objectives/components/division-header.tsx
+#: src/features/org/components/divisions-section.tsx
+msgid "Restore"
+msgstr "Pulihkan"
+
+#: src/features/org/components/divisions-section.tsx
+msgid "Restore {name}"
+msgstr "Pulihkan {name}"
 
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Restored"
@@ -5023,7 +5101,6 @@ msgid "Search by name"
 msgstr "Cari berdasarkan nama"
 
 #: src/features/objectives/components/division-list.tsx
-#: src/features/org/components/divisions-section.tsx
 #: src/features/users/components/user-membership-fields.tsx
 msgid "Search divisions"
 msgstr "Cari divisi"
@@ -5435,6 +5512,7 @@ msgstr "Memulai…"
 #: src/features/ecopa/components/platform-page.tsx
 #: src/features/ecopa/components/reconcile-section.tsx
 #: src/features/objective-import/components/import-page.tsx
+#: src/features/org/components/divisions-section.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/projects/components/projects-filters.tsx
 #: src/features/projects/components/projects-page.tsx
@@ -5983,6 +6061,14 @@ msgid "This division doesn’t exist, or its overview isn’t available to you."
 msgstr "Divisi ini tidak ada, atau ringkasannya tidak tersedia untuk Anda."
 
 #: src/api/problem-codes.ts
+msgid "This division is already active."
+msgstr "Divisi ini sudah aktif."
+
+#: src/api/problem-codes.ts
+msgid "This division is archived. Restore it to make changes."
+msgstr "Divisi ini diarsipkan. Pulihkan untuk membuat perubahan."
+
+#: src/api/problem-codes.ts
 msgid "This document can’t be saved because it contains unsupported content."
 msgstr "Dokumen ini tidak bisa disimpan karena berisi konten yang tidak didukung."
 
@@ -6105,6 +6191,7 @@ msgstr "Task ini sudah selesai atau ditolak dan tidak bisa diubah."
 msgid "This task is in review and can’t be changed now."
 msgstr "Task ini sedang dalam review dan tidak bisa diubah sekarang."
 
+#: src/features/org/components/archive-division-dialog.tsx
 #: src/shared/forms/form-error-alert.tsx
 msgid "This was changed by someone else"
 msgstr "Ini sudah diubah oleh orang lain"
@@ -6290,6 +6377,7 @@ msgstr "Kurang dari 1 menit"
 
 #: src/app/workspace-tabs/controller.tsx
 #: src/features/knowledge/links/knowledge-links-section.tsx
+#: src/features/org/components/archive-division-dialog.tsx
 #: src/features/tasks/components/checklist-item-row.tsx
 msgid "Undo"
 msgstr "Urungkan"

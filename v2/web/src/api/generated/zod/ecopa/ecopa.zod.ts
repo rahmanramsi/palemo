@@ -257,8 +257,8 @@ export const CreateEcopaWorkspaceResponse = zod.object({
   "suggest_project_types": zod.boolean().describe('`GET /project-types` is allowed (same rule as that endpoint): admin, manager, supervisor, or a user who may create projects in at least one division (`create_projects`). Use it to decide whether the project type field loads suggestions.'),
   "manage_platform": zod.boolean().describe('Nav entry "Platform" (`/platform/*`; users with `platform_admin`).')
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
-  "supervised_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor).'),
-  "member_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership.'),
+  "supervised_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
+  "member_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(createEcopaWorkspaceResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),

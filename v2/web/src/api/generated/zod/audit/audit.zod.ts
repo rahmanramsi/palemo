@@ -91,7 +91,7 @@ export const ListAuditEventsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listAuditEventsResponseItemsItemActorOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listAuditEventsResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listAuditEventsResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listAuditEventsResponseItemsItemActorOneTeamsItemNameMax)
@@ -151,7 +151,7 @@ export const GetAuditEventResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getAuditEventResponseActorOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getAuditEventResponseActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getAuditEventResponseActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getAuditEventResponseActorOneTeamsItemNameMax)

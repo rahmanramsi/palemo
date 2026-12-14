@@ -42,7 +42,7 @@ export const GetObjectiveImportTemplateParams = zod.object({
 export const GetObjectiveImportTemplateResponse = zod.unknown()
 
 /**
- * Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class).
+ * Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived.
  * @summary Dry run of an Excel import of missions, objectives, KPIs, tasks and check-ins
  */
 export const previewObjectiveImportPathDivisionIdMax = 36;
@@ -202,7 +202,7 @@ export const PreviewObjectiveImportResponse = zod.object({
 }).describe('Result of `previewObjectiveImport` / `commitObjectiveImport`.')
 
 /**
- * Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class).
+ * Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived.
  * @summary Import missions, objectives, KPIs, tasks and check-ins from Excel (all or nothing)
  */
 export const commitObjectiveImportPathDivisionIdMax = 36;
@@ -396,7 +396,7 @@ export const ExportObjectivesQueryParams = zod.object({
 export const ExportObjectivesResponse = zod.unknown()
 
 /**
- * Ordered by year desc, name, id.
+ * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
 export const listObjectivesQueryDivisionIdMax = 36;
@@ -586,7 +586,7 @@ export const ListObjectivesResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicOneTeamsItemNameMax)
@@ -640,7 +640,7 @@ export const ListObjectivesResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemCreatedByUserOneTeamsItemNameMax)
@@ -655,7 +655,7 @@ export const ListObjectivesResponse = zod.object({
 })
 
 /**
- * Requires `Idempotency-Key`. Allowed for the division's supervisors, managers and admins. Returns the created objective with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. Allowed for the division's supervisors, managers and admins. Returns the created objective with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create an objective (supervisor of the division, manager, admin)
  */
 export const createObjectiveHeaderIdempotencyKeyMin = 8;
@@ -870,7 +870,7 @@ export const CreateObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemPicOneTeamsItemNameMax)
@@ -921,7 +921,7 @@ export const CreateObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponsePeopleItemUserTeamsItemNameMax)
@@ -941,7 +941,7 @@ export const CreateObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseCreatedByUserOneTeamsItemNameMax)
@@ -1152,7 +1152,7 @@ export const GetObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemPicOneTeamsItemNameMax)
@@ -1203,7 +1203,7 @@ export const GetObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponsePeopleItemUserTeamsItemNameMax)
@@ -1223,7 +1223,7 @@ export const GetObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseCreatedByUserOneTeamsItemNameMax)
@@ -1244,7 +1244,7 @@ export const GetObjectiveResponse = zod.object({
 })
 
 /**
- * Requires `If-Match`. Objectives of a past year are read-only except for admins (403 `objective_year_closed`). Changing `year` while any of its KPIs has check-ins → 409 `kpi_has_checkins` (check-ins belong to the periods of the year).
+ * Requires `If-Match`. Objectives of a past year are read-only except for admins (403 `objective_year_closed`). Changing `year` while any of its KPIs has check-ins → 409 `kpi_has_checkins` (check-ins belong to the periods of the year). 409 `division_archived` when the objective's division (or a new `division_id`) is archived.
  * @summary Update an objective
  */
 export const updateObjectivePathObjectiveIdMax = 36;
@@ -1461,7 +1461,7 @@ export const UpdateObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemPicOneTeamsItemNameMax)
@@ -1512,7 +1512,7 @@ export const UpdateObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponsePeopleItemUserTeamsItemNameMax)
@@ -1532,7 +1532,7 @@ export const UpdateObjectiveResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseCreatedByUserOneTeamsItemNameMax)
@@ -1553,7 +1553,7 @@ export const UpdateObjectiveResponse = zod.object({
 })
 
 /**
- * 409 `objective_has_kpis` while KPIs exist.
+ * 409 `objective_has_kpis` while KPIs exist. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) an objective
  */
 export const deleteObjectivePathObjectiveIdMax = 36;
@@ -1658,7 +1658,7 @@ export const ListObjectiveActivityResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectiveActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectiveActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveActivityResponseItemsItemActorOneTeamsItemNameMax)
@@ -1699,7 +1699,7 @@ export const ListObjectiveActivityResponse = zod.object({
 })
 
 /**
- * Requires `If-Match`. Replaces the complete list of members and reviewers.
+ * Requires `If-Match`. Replaces the complete list of members and reviewers. 409 `division_archived` when the division of the target is archived.
  * @summary Replace members and reviewers of an objective
  */
 export const setObjectivePeoplePathObjectiveIdMax = 36;
@@ -1910,7 +1910,7 @@ export const SetObjectivePeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemPicOneTeamsItemNameMax)
@@ -1961,7 +1961,7 @@ export const SetObjectivePeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponsePeopleItemUserTeamsItemNameMax)
@@ -1981,7 +1981,7 @@ export const SetObjectivePeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseCreatedByUserOneTeamsItemNameMax)
@@ -2002,7 +2002,7 @@ export const SetObjectivePeopleResponse = zod.object({
 })
 
 /**
- * Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this objective
  */
 export const addObjectiveKnowledgeLinkPathObjectiveIdMax = 36;
@@ -2053,7 +2053,7 @@ export const AddObjectiveKnowledgeLinkResponse = zod.object({
 }).describe('Result of linking a knowledge item to a target.')
 
 /**
- * Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this objective
  */
 export const removeObjectiveKnowledgeLinkPathObjectiveIdMax = 36;

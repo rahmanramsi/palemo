@@ -2,6 +2,7 @@
 import { useLingui } from "@lingui/react/macro";
 
 import type { Division } from "@/api/generated/model/division";
+import { setsUpDivision } from "@/features/objectives/components/division-facts";
 import { SkeletonText } from "@/shared/async/skeletons";
 import { SectionNav, SectionNavLink } from "@/shared/components/section-nav";
 import { usePermissions } from "@/shared/lib/permissions";
@@ -23,7 +24,7 @@ export function DivisionSectionNav({
 }) {
   const { t } = useLingui();
   const search = { ...(divisionId ? { division: divisionId } : {}), ...(year ? { year } : {}) };
-  const teams = divisionId && division?.permissions.can_manage_supervisors === true;
+  const teams = divisionId && division !== undefined && setsUpDivision(division);
   // Until the division (and so its permission) is known, the row shows its final geometry
   // (D-25, F-r6-007): a text skeleton where Teams will be for whoever sets divisions up (the
   // /me hint `manage_organization`, display only), nothing for the others. It is the last link,

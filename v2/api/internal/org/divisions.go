@@ -50,6 +50,7 @@ func divisionFrom(r divisionRow, x divisionExtras) Division {
 	return Division{
 		ID: r.ID, Name: r.Name, Vision: textPtr(r.Vision), Missions: ms,
 		Supervisors: sups, TeamCount: x.counts[r.ID], MemberCount: x.members[r.ID], ObjectiveCount: x.objectives[r.ID], Version: r.Version, CreatedAt: UTC(r.CreatedAt), UpdatedAt: UTC(r.UpdatedAt),
+		ArchivedAt: timePtr(r.ArchivedAt),
 	}
 }
 
@@ -110,8 +111,9 @@ func loadDivision(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID, ye
 
 // ListDivisions lists the divisions the caller may read (PLAN §2c: staff
 // and supervisors only their own), filtered by f.Q and ordered by f.Sort
-// (name or created_at, then id).
-func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList) (Page[Division], error) {
+// (name or created_at, then id). archived false (default) lists only active
+// divisions; true only archived ones and is admin only (403 forbidden).
+func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, archived bool) (Page[Division], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Page[Division]{}, err
@@ -119,8 +121,15 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList) (
 	if err := authz.Require(ctx, authz.ActionDivisionList, authz.Resource{}); err != nil {
 		return Page[Division]{}, err
 	}
+	if archived && p.Role != authz.RoleAdmin {
+		return Page[Division]{}, authz.Decision{Effect: authz.Deny}.Err()
+	}
 	vis := authz.ReadableDivisions(p)
-	fh := pagination.FilterHash("divisions:"+f.Sort.Tag(), pagination.Filters{"q": f.Q})
+	filters := pagination.Filters{"q": f.Q}
+	if archived {
+		filters["archived"] = "true"
+	}
+	fh := pagination.FilterHash("divisions:"+f.Sort.Tag(), filters)
 	var out Page[Division]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
@@ -145,7 +154,7 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList) (
 			return []string{r.Name}, nil
 		}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]divisionRow, error) {
-			return fetchDivisions(ctx, qq, p.TenantID, vis, f, after, id, limit, backward)
+			return fetchDivisions(ctx, qq, p.TenantID, vis, f, archived, after, id, limit, backward)
 		}
 		page, err := pagination.Keyset(lq.Cursor, lq.Limit, fh, nameOrCreatedKey(f.Sort, func(r divisionRow) (string, pgtype.Timestamptz, uuid.UUID) {
 			return r.Name, r.CreatedAt, r.ID
@@ -169,7 +178,7 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList) (
 
 // fetchDivisions runs the list query for the sort key and shape (one
 // index-ordered query per shape, see divisions.sql).
-func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, after []string, id uuid.UUID, limit int32, backward bool) ([]divisionRow, error) {
+func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, archived bool, after []string, id uuid.UUID, limit int32, backward bool) ([]divisionRow, error) {
 	shape := f.Sort.ShapeOf(after == nil, backward)
 	if f.Sort.Key == SortCreatedAt {
 		at, err := pagination.TimeBound(after, shape)
@@ -178,16 +187,16 @@ func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis 
 		}
 		switch {
 		case vis.All && shape == pagination.After:
-			rs, err := qq.ListDivisionsByCreated(ctx, q.ListDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, AfterAt: at, AfterID: id, RowLimit: limit})
+			rs, err := qq.ListDivisionsByCreated(ctx, q.ListDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, Archived: archived, AfterAt: at, AfterID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListDivisionsByCreatedRow) divisionRow { return divisionRow(r) }), err
 		case vis.All:
-			rs, err := qq.ListDivisionsByCreatedBefore(ctx, q.ListDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, BeforeAt: at, BeforeID: id, RowLimit: limit})
+			rs, err := qq.ListDivisionsByCreatedBefore(ctx, q.ListDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, BeforeAt: at, BeforeID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListDivisionsByCreatedBeforeRow) divisionRow { return divisionRow(r) }), err
 		case shape == pagination.After:
-			rs, err := qq.ListVisibleDivisionsByCreated(ctx, q.ListVisibleDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, AfterAt: at, AfterID: id, RowLimit: limit})
+			rs, err := qq.ListVisibleDivisionsByCreated(ctx, q.ListVisibleDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, AfterAt: at, AfterID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListVisibleDivisionsByCreatedRow) divisionRow { return divisionRow(r) }), err
 		default:
-			rs, err := qq.ListVisibleDivisionsByCreatedBefore(ctx, q.ListVisibleDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, BeforeAt: at, BeforeID: id, RowLimit: limit})
+			rs, err := qq.ListVisibleDivisionsByCreatedBefore(ctx, q.ListVisibleDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, BeforeAt: at, BeforeID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListVisibleDivisionsByCreatedBeforeRow) divisionRow { return divisionRow(r) }), err
 		}
 	}
@@ -197,22 +206,22 @@ func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis 
 	}
 	switch {
 	case vis.All && shape == pagination.After:
-		rs, err := qq.ListDivisions(ctx, q.ListDivisionsParams{TenantID: tenantID, Q: f.Q, AfterName: name, AfterID: id, RowLimit: limit})
+		rs, err := qq.ListDivisions(ctx, q.ListDivisionsParams{TenantID: tenantID, Q: f.Q, Archived: archived, AfterName: name, AfterID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListDivisionsRow) divisionRow { return divisionRow(r) }), err
 	case vis.All && shape == pagination.Before:
-		rs, err := qq.ListDivisionsBefore(ctx, q.ListDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, BeforeName: name, BeforeID: id, RowLimit: limit})
+		rs, err := qq.ListDivisionsBefore(ctx, q.ListDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, BeforeName: name, BeforeID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListDivisionsBeforeRow) divisionRow { return divisionRow(r) }), err
 	case vis.All:
-		rs, err := qq.ListDivisionsLast(ctx, q.ListDivisionsLastParams{TenantID: tenantID, Q: f.Q, RowLimit: limit})
+		rs, err := qq.ListDivisionsLast(ctx, q.ListDivisionsLastParams{TenantID: tenantID, Q: f.Q, Archived: archived, RowLimit: limit})
 		return convRows(rs, func(r q.ListDivisionsLastRow) divisionRow { return divisionRow(r) }), err
 	case shape == pagination.After:
-		rs, err := qq.ListVisibleDivisions(ctx, q.ListVisibleDivisionsParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, AfterName: name, AfterID: id, RowLimit: limit})
+		rs, err := qq.ListVisibleDivisions(ctx, q.ListVisibleDivisionsParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, AfterName: name, AfterID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListVisibleDivisionsRow) divisionRow { return divisionRow(r) }), err
 	case shape == pagination.Before:
-		rs, err := qq.ListVisibleDivisionsBefore(ctx, q.ListVisibleDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, BeforeName: name, BeforeID: id, RowLimit: limit})
+		rs, err := qq.ListVisibleDivisionsBefore(ctx, q.ListVisibleDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, BeforeName: name, BeforeID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListVisibleDivisionsBeforeRow) divisionRow { return divisionRow(r) }), err
 	default:
-		rs, err := qq.ListVisibleDivisionsLast(ctx, q.ListVisibleDivisionsLastParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, RowLimit: limit})
+		rs, err := qq.ListVisibleDivisionsLast(ctx, q.ListVisibleDivisionsLastParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, RowLimit: limit})
 		return convRows(rs, func(r q.ListVisibleDivisionsLastRow) divisionRow { return divisionRow(r) }), err
 	}
 }

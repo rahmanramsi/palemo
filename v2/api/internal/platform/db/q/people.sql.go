@@ -149,17 +149,21 @@ FROM team_members tm
 JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE tm.tenant_id = $1 AND tm.user_id = ANY($2::uuid[])
+  AND NOT (d.archived_at IS NOT NULL AND d.id <> $3::uuid AND NOT $4::boolean)
 UNION
 SELECT ds.user_id, ds.division_id
 FROM division_supervisors ds
 JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL
 WHERE ds.tenant_id = $1 AND ds.user_id = ANY($2::uuid[])
+  AND NOT (d.archived_at IS NOT NULL AND d.id <> $3::uuid AND NOT $4::boolean)
 ORDER BY 1, 2
 `
 
 type ListPeopleDivisionIDsParams struct {
-	TenantID uuid.UUID
-	UserIds  []uuid.UUID
+	TenantID        uuid.UUID
+	UserIds         []uuid.UUID
+	KeepDivisionID  uuid.UUID
+	IncludeArchived bool
 }
 
 type ListPeopleDivisionIDsRow struct {
@@ -169,9 +173,17 @@ type ListPeopleDivisionIDsRow struct {
 
 // Division ids per user for one page of people (UserSummary.division_ids),
 // one query instead of N. Membership (non-deleted teams) and supervision; the
-// caller drops divisions the viewer may not read.
+// caller drops divisions the viewer may not read. Archived divisions are left out
+// (memberships are kept), except keep_division_id (the explicit ?division_id= of
+// GET /people / GET /users; uuid nil = none); include_archived keeps them all (cursor
+// boundary check of GET /people, which lists members of archived divisions too).
 func (q *Queries) ListPeopleDivisionIDs(ctx context.Context, arg ListPeopleDivisionIDsParams) ([]ListPeopleDivisionIDsRow, error) {
-	rows, err := q.db.Query(ctx, listPeopleDivisionIDs, arg.TenantID, arg.UserIds)
+	rows, err := q.db.Query(ctx, listPeopleDivisionIDs,
+		arg.TenantID,
+		arg.UserIds,
+		arg.KeepDivisionID,
+		arg.IncludeArchived,
+	)
 	if err != nil {
 		return nil, err
 	}

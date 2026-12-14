@@ -48,6 +48,7 @@ import (
 	ecopaconfig "github.com/palemo/palemo/v2/api/internal/ecopa/config"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/oidcrp"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
+	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/clientip"
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
 	"github.com/palemo/palemo/v2/api/internal/platform/db"
@@ -117,15 +118,35 @@ func (d *Deps) TodayFor(ctx context.Context) time.Time {
 // transaction opened by the idempotency middleware, so the mutation, its
 // audit event and the stored response commit together. Never begin another
 // transaction inside fn.
+//
+// Archive guard (migration 000034): after fn succeeded and before commit, the
+// divisions of every division write action authz.Require allowed in this
+// request are re-checked under FOR KEY SHARE (org.RequireActiveDivisions),
+// so a concurrent archive either sees this mutation committed or makes it
+// roll back with 409 division_archived. One query, only for writes.
 func (d *Deps) InTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	guarded := func(tx pgx.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		ids := authz.WrittenDivisions(ctx)
+		if len(ids) == 0 {
+			return nil
+		}
+		p, err := authz.MustPrincipal(ctx)
+		if err != nil {
+			return err
+		}
+		return org.RequireActiveDivisions(ctx, tx, p.TenantID, ids, nil)
+	}
 	if tx, ok := idempotency.TxFrom(ctx); ok {
-		return fn(tx)
+		return guarded(tx)
 	}
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return err
 	}
-	return db.InTenantTx(ctx, d.Pool, p.TenantID, fn)
+	return db.InTenantTx(ctx, d.Pool, p.TenantID, guarded)
 }
 
 // EcopaDeps are the phase-8 services shared by the Ecopa handlers (wired in

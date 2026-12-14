@@ -20,6 +20,7 @@ FROM (
    WHERE d.tenant_id = $1
      AND d.deleted_at IS NULL
      AND $2::boolean
+     AND d.archived_at IS NULL
      AND NOT ($3::boolean AND NOT (to_tsvector('simple'::regconfig, d.name) @@ (SELECT app_prefix_tsquery($4::text))))
      AND (d.name, d.id) > ($5::text, $6::uuid)
    ORDER BY d.name, d.id
@@ -30,6 +31,7 @@ FROM (
    WHERE tm.tenant_id = $1
      AND tm.deleted_at IS NULL
      AND $8::boolean
+     AND tm.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
      AND NOT ($3::boolean AND NOT (to_tsvector('simple'::regconfig, tm.name) @@ (SELECT app_prefix_tsquery($4::text))))
      AND (tm.name, tm.id) > ($5::text, $6::uuid)
    ORDER BY tm.name, tm.id
@@ -64,7 +66,8 @@ type ListShareTargetsRow struct {
 // with_divisions / with_teams select the branches (?type); by_text + q is the word-prefix name
 // filter (app_prefix_tsquery, 000014; evaluated once as an InitPlan) on the index-ordered walk,
 // bounded by the organization's divisions/teams. Same deleted rule as the share validation
-// (KnowledgeExistingDivisions / KnowledgeExistingTeams).
+// (KnowledgeExistingDivisions / KnowledgeExistingTeams). Archived divisions and their teams are
+// left out (migration 000034; existing shares are kept).
 func (q *Queries) ListShareTargets(ctx context.Context, arg ListShareTargetsParams) ([]ListShareTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listShareTargets,
 		arg.TenantID,
@@ -107,6 +110,7 @@ FROM (
    WHERE d.tenant_id = $1
      AND d.deleted_at IS NULL
      AND $2::boolean
+     AND d.archived_at IS NULL
      AND NOT ($3::boolean AND NOT (to_tsvector('simple'::regconfig, d.name) @@ (SELECT app_prefix_tsquery($4::text))))
      AND (d.name, d.id) < ($5::text, $6::uuid)
    ORDER BY d.name DESC, d.id DESC
@@ -117,6 +121,7 @@ FROM (
    WHERE tm.tenant_id = $1
      AND tm.deleted_at IS NULL
      AND $8::boolean
+     AND tm.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
      AND NOT ($3::boolean AND NOT (to_tsvector('simple'::regconfig, tm.name) @@ (SELECT app_prefix_tsquery($4::text))))
      AND (tm.name, tm.id) < ($5::text, $6::uuid)
    ORDER BY tm.name DESC, tm.id DESC

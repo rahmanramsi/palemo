@@ -81,8 +81,10 @@ func userFrom(r userRow) User {
 }
 
 // withDivisions fills User.DivisionIDs for a page of users in one query
-// (admin view: every division, no visibility filter).
-func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []User) error {
+// (admin view: every division, no visibility filter). Archived divisions
+// (000034) are left out except keep (the explicit ?division_id=; nil uuid =
+// none).
+func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []User, keep uuid.UUID) error {
 	if len(us) == 0 {
 		return nil
 	}
@@ -90,7 +92,7 @@ func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []
 	for _, u := range us {
 		ids = append(ids, u.ID)
 	}
-	rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: tenantID, UserIds: ids})
+	rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: tenantID, UserIds: ids, KeepDivisionID: keep})
 	if err != nil {
 		return err
 	}
@@ -182,7 +184,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (org
 			return err
 		}
 		out = org.MapPage(page, userFrom)
-		return withDivisions(ctx, qq, p.TenantID, out.Items)
+		return withDivisions(ctx, qq, p.TenantID, out.Items, idOrNil(f.DivisionID))
 	})
 	return out, err
 }
@@ -206,7 +208,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 			return err
 		}
 		us := []User{userFrom(r)}
-		if err := withDivisions(ctx, q.New(tx), p.TenantID, us); err != nil {
+		if err := withDivisions(ctx, q.New(tx), p.TenantID, us, uuid.Nil()); err != nil {
 			return err
 		}
 		u = us[0]
@@ -245,6 +247,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 	}
 	var u User
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
+		// Archive guard: no new supervisor or team member in an archived
+		// division (409 division_archived; locks the divisions FOR KEY SHARE).
+		if err := org.RequireActiveDivisions(ctx, tx, p.TenantID, in.DivisionIDs, in.TeamIDs); err != nil {
+			return err
+		}
 		r, err := q.New(tx).CreateUser(ctx, q.CreateUserParams{
 			TenantID: p.TenantID, Email: in.Email, DisplayName: in.Name, Role: in.Role, Locale: in.Locale,
 		})
@@ -289,7 +296,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 			after["team_ids"] = sortedIDs(got)
 		}
 		us := []User{u}
-		if err := withDivisions(ctx, qq, p.TenantID, us); err != nil {
+		if err := withDivisions(ctx, qq, p.TenantID, us, uuid.Nil()); err != nil {
 			return err
 		}
 		u = us[0]
@@ -453,7 +460,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			}
 		}
 		us := []User{after}
-		if err := withDivisions(ctx, qq, p.TenantID, us); err != nil {
+		if err := withDivisions(ctx, qq, p.TenantID, us, uuid.Nil()); err != nil {
 			return err
 		}
 		u = us[0]

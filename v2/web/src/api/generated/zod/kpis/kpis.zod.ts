@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`.
+ * Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`. 409 `division_archived` when the division of the target is archived.
  * @summary Set all KPI weights of an objective atomically
  */
 export const setObjectiveKpiWeightsPathObjectiveIdMax = 36;
@@ -243,7 +243,7 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponseKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectiveKpiWeightsResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectiveKpiWeightsResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponseKpisItemPicOneTeamsItemNameMax)
@@ -294,7 +294,7 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectiveKpiWeightsResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectiveKpiWeightsResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponsePeopleItemUserTeamsItemNameMax)
@@ -314,7 +314,7 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectiveKpiWeightsResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectiveKpiWeightsResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectiveKpiWeightsResponseCreatedByUserOneTeamsItemNameMax)
@@ -538,7 +538,7 @@ export const ListObjectiveKpisResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectiveKpisResponseItemsItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectiveKpisResponseItemsItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPicOneTeamsItemNameMax)
@@ -615,7 +615,7 @@ export const ListObjectiveKpisResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneCreatedByUserOneTeamsItemNameMax)
@@ -659,7 +659,7 @@ export const ListObjectiveKpisResponse = zod.object({
 })
 
 /**
- * Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`).
+ * Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`). 409 `division_archived` when the division of the target is archived.
  * @summary Create a KPI (supervisor of the division, manager, admin)
  */
 export const createKpiPathObjectiveIdMax = 36;
@@ -888,7 +888,7 @@ export const CreateKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKpiResponsePicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKpiResponsePicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createKpiResponsePicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKpiResponsePicOneTeamsItemNameMax)
@@ -965,7 +965,7 @@ export const CreateKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKpiResponsePeriodsItemCheckinOneCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKpiResponsePeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createKpiResponsePeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKpiResponsePeriodsItemCheckinOneCreatedByUserOneTeamsItemNameMax)
@@ -1006,7 +1006,7 @@ export const CreateKpiResponse = zod.object({
 })
 
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export const listKpisQueryDivisionIdMax = 36;
@@ -1226,7 +1226,7 @@ export const ListKpisResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpisResponseItemsItemKpiPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKpisResponseItemsItemKpiPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listKpisResponseItemsItemKpiPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpisResponseItemsItemKpiPicOneTeamsItemNameMax)
@@ -1303,7 +1303,7 @@ export const ListKpisResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneCreatedByUserOneTeamsItemNameMax)
@@ -1537,7 +1537,7 @@ export const GetKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKpiResponsePicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getKpiResponsePicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getKpiResponsePicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKpiResponsePicOneTeamsItemNameMax)
@@ -1614,7 +1614,7 @@ export const GetKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKpiResponsePeriodsItemCheckinOneCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getKpiResponsePeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getKpiResponsePeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKpiResponsePeriodsItemCheckinOneCreatedByUserOneTeamsItemNameMax)
@@ -1655,7 +1655,7 @@ export const GetKpiResponse = zod.object({
 })
 
 /**
- * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`.
+ * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived.
  * @summary Update a KPI or its manual actual value
  */
 export const updateKpiPathKpiIdMax = 36;
@@ -1881,7 +1881,7 @@ export const UpdateKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiResponsePicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateKpiResponsePicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateKpiResponsePicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiResponsePicOneTeamsItemNameMax)
@@ -1958,7 +1958,7 @@ export const UpdateKpiResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiResponsePeriodsItemCheckinOneCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateKpiResponsePeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateKpiResponsePeriodsItemCheckinOneCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiResponsePeriodsItemCheckinOneCreatedByUserOneTeamsItemNameMax)
@@ -1999,7 +1999,7 @@ export const UpdateKpiResponse = zod.object({
 })
 
 /**
- * 409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged.
+ * 409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a KPI
  */
 export const deleteKpiPathKpiIdMax = 36;
@@ -2104,7 +2104,7 @@ export const ListKpiActivityResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpiActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKpiActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listKpiActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpiActivityResponseItemsItemActorOneTeamsItemNameMax)
@@ -2206,7 +2206,7 @@ export const ListKpiCheckinsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpiCheckinsResponseItemsItemCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKpiCheckinsResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listKpiCheckinsResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKpiCheckinsResponseItemsItemCreatedByUserOneTeamsItemNameMax)
@@ -2220,7 +2220,7 @@ export const ListKpiCheckinsResponse = zod.object({
 })
 
 /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived.
  * @summary Record the value of a period (create or replace)
  */
 export const upsertKpiCheckinPathKpiIdMax = 36;
@@ -2304,7 +2304,7 @@ export const UpsertKpiCheckinResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(upsertKpiCheckinResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(upsertKpiCheckinResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(upsertKpiCheckinResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(upsertKpiCheckinResponseCreatedByUserOneTeamsItemNameMax)
@@ -2317,7 +2317,7 @@ export const UpsertKpiCheckinResponse = zod.object({
 }).describe('The value of a KPI for one period.')
 
 /**
- * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after.
+ * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived.
  * @summary Change the value or note of a check-in
  */
 export const updateKpiCheckinPathKpiIdMax = 36;
@@ -2398,7 +2398,7 @@ export const UpdateKpiCheckinResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiCheckinResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateKpiCheckinResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateKpiCheckinResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKpiCheckinResponseCreatedByUserOneTeamsItemNameMax)
@@ -2411,7 +2411,7 @@ export const UpdateKpiCheckinResponse = zod.object({
 }).describe('The value of a KPI for one period.')
 
 /**
- * Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value.
+ * Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a check-in
  */
 export const deleteKpiCheckinPathKpiIdMax = 36;
@@ -2436,7 +2436,7 @@ export const DeleteKpiCheckinHeader = zod.object({
 export const DeleteKpiCheckinResponse = zod.void()
 
 /**
- * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this KPI
  */
 export const addKpiKnowledgeLinkPathKpiIdMax = 36;
@@ -2487,7 +2487,7 @@ export const AddKpiKnowledgeLinkResponse = zod.object({
 }).describe('Result of linking a knowledge item to a target.')
 
 /**
- * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this KPI
  */
 export const removeKpiKnowledgeLinkPathKpiIdMax = 36;

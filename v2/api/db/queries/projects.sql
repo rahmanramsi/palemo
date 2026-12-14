@@ -33,6 +33,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -63,6 +64,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -93,6 +95,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -123,6 +126,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -153,6 +157,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -183,6 +188,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -213,6 +219,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -242,6 +249,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -272,6 +280,7 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -299,6 +308,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -328,6 +338,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -357,6 +368,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -386,6 +398,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -415,6 +428,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -444,6 +458,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -473,6 +488,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -501,6 +517,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)
@@ -530,6 +547,7 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = @tenant_id
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.deleted_at IS NULL
       AND p.division_id = ANY(coalesce(sqlc.narg(division_ids)::uuid[], ARRAY[p.division_id]))
       AND p.status = coalesce(sqlc.narg(status)::text, p.status)

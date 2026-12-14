@@ -208,21 +208,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = coalesce($2::uuid, t.division_id)
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.name, t.id) > ($4::text, $5::uuid)
+  AND t.division_id = coalesce($3::uuid, t.division_id)
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.name, t.id) > ($5::text, $6::uuid)
 ORDER BY t.name, t.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListTeamsParams struct {
-	TenantID   uuid.UUID
-	DivisionID *uuid.UUID
-	Q          string
-	AfterName  string
-	AfterID    uuid.UUID
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionID   *uuid.UUID
+	Q            string
+	AfterName    string
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListTeamsRow struct {
@@ -244,6 +246,7 @@ type ListTeamsRow struct {
 func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]ListTeamsRow, error) {
 	rows, err := q.db.Query(ctx, listTeams,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionID,
 		arg.Q,
 		arg.AfterName,
@@ -282,21 +285,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = coalesce($2::uuid, t.division_id)
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.name, t.id) < ($4::text, $5::uuid)
+  AND t.division_id = coalesce($3::uuid, t.division_id)
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.name, t.id) < ($5::text, $6::uuid)
 ORDER BY t.name DESC, t.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListTeamsBeforeParams struct {
-	TenantID   uuid.UUID
-	DivisionID *uuid.UUID
-	Q          string
-	BeforeName string
-	BeforeID   uuid.UUID
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionID   *uuid.UUID
+	Q            string
+	BeforeName   string
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListTeamsBeforeRow struct {
@@ -312,6 +317,7 @@ type ListTeamsBeforeRow struct {
 func (q *Queries) ListTeamsBefore(ctx context.Context, arg ListTeamsBeforeParams) ([]ListTeamsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTeamsBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionID,
 		arg.Q,
 		arg.BeforeName,
@@ -350,21 +356,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = coalesce($2::uuid, t.division_id)
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.created_at, t.id) > ($4::timestamptz, $5::uuid)
+  AND t.division_id = coalesce($3::uuid, t.division_id)
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.created_at, t.id) > ($5::timestamptz, $6::uuid)
 ORDER BY t.created_at, t.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListTeamsByCreatedParams struct {
-	TenantID   uuid.UUID
-	DivisionID *uuid.UUID
-	Q          string
-	AfterAt    pgtype.Timestamptz
-	AfterID    uuid.UUID
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionID   *uuid.UUID
+	Q            string
+	AfterAt      pgtype.Timestamptz
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListTeamsByCreatedRow struct {
@@ -380,6 +388,7 @@ type ListTeamsByCreatedRow struct {
 func (q *Queries) ListTeamsByCreated(ctx context.Context, arg ListTeamsByCreatedParams) ([]ListTeamsByCreatedRow, error) {
 	rows, err := q.db.Query(ctx, listTeamsByCreated,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionID,
 		arg.Q,
 		arg.AfterAt,
@@ -418,21 +427,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = coalesce($2::uuid, t.division_id)
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.created_at, t.id) < ($4::timestamptz, $5::uuid)
+  AND t.division_id = coalesce($3::uuid, t.division_id)
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.created_at, t.id) < ($5::timestamptz, $6::uuid)
 ORDER BY t.created_at DESC, t.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListTeamsByCreatedBeforeParams struct {
-	TenantID   uuid.UUID
-	DivisionID *uuid.UUID
-	Q          string
-	BeforeAt   pgtype.Timestamptz
-	BeforeID   uuid.UUID
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionID   *uuid.UUID
+	Q            string
+	BeforeAt     pgtype.Timestamptz
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListTeamsByCreatedBeforeRow struct {
@@ -448,6 +459,7 @@ type ListTeamsByCreatedBeforeRow struct {
 func (q *Queries) ListTeamsByCreatedBefore(ctx context.Context, arg ListTeamsByCreatedBeforeParams) ([]ListTeamsByCreatedBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTeamsByCreatedBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionID,
 		arg.Q,
 		arg.BeforeAt,
@@ -486,18 +498,20 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = coalesce($2::uuid, t.division_id)
-  AND strpos(lower(t.name), $3::text) > 0
+  AND t.division_id = coalesce($3::uuid, t.division_id)
+  AND strpos(lower(t.name), $4::text) > 0
 ORDER BY t.name DESC, t.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListTeamsLastParams struct {
-	TenantID   uuid.UUID
-	DivisionID *uuid.UUID
-	Q          string
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionID   *uuid.UUID
+	Q            string
+	RowLimit     int32
 }
 
 type ListTeamsLastRow struct {
@@ -513,6 +527,7 @@ type ListTeamsLastRow struct {
 func (q *Queries) ListTeamsLast(ctx context.Context, arg ListTeamsLastParams) ([]ListTeamsLastRow, error) {
 	rows, err := q.db.Query(ctx, listTeamsLast,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionID,
 		arg.Q,
 		arg.RowLimit,
@@ -549,21 +564,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($2::uuid[])
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.name, t.id) > ($4::text, $5::uuid)
+  AND t.division_id = ANY($3::uuid[])
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.name, t.id) > ($5::text, $6::uuid)
 ORDER BY t.name, t.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleTeamsParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Q           string
-	AfterName   string
-	AfterID     uuid.UUID
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Q            string
+	AfterName    string
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListVisibleTeamsRow struct {
@@ -579,6 +596,7 @@ type ListVisibleTeamsRow struct {
 func (q *Queries) ListVisibleTeams(ctx context.Context, arg ListVisibleTeamsParams) ([]ListVisibleTeamsRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleTeams,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Q,
 		arg.AfterName,
@@ -617,21 +635,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($2::uuid[])
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.name, t.id) < ($4::text, $5::uuid)
+  AND t.division_id = ANY($3::uuid[])
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.name, t.id) < ($5::text, $6::uuid)
 ORDER BY t.name DESC, t.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleTeamsBeforeParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Q           string
-	BeforeName  string
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Q            string
+	BeforeName   string
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListVisibleTeamsBeforeRow struct {
@@ -647,6 +667,7 @@ type ListVisibleTeamsBeforeRow struct {
 func (q *Queries) ListVisibleTeamsBefore(ctx context.Context, arg ListVisibleTeamsBeforeParams) ([]ListVisibleTeamsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleTeamsBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Q,
 		arg.BeforeName,
@@ -685,21 +706,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($2::uuid[])
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.created_at, t.id) > ($4::timestamptz, $5::uuid)
+  AND t.division_id = ANY($3::uuid[])
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.created_at, t.id) > ($5::timestamptz, $6::uuid)
 ORDER BY t.created_at, t.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleTeamsByCreatedParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Q           string
-	AfterAt     pgtype.Timestamptz
-	AfterID     uuid.UUID
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Q            string
+	AfterAt      pgtype.Timestamptz
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListVisibleTeamsByCreatedRow struct {
@@ -715,6 +738,7 @@ type ListVisibleTeamsByCreatedRow struct {
 func (q *Queries) ListVisibleTeamsByCreated(ctx context.Context, arg ListVisibleTeamsByCreatedParams) ([]ListVisibleTeamsByCreatedRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleTeamsByCreated,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Q,
 		arg.AfterAt,
@@ -753,21 +777,23 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($2::uuid[])
-  AND strpos(lower(t.name), $3::text) > 0
-  AND (t.created_at, t.id) < ($4::timestamptz, $5::uuid)
+  AND t.division_id = ANY($3::uuid[])
+  AND strpos(lower(t.name), $4::text) > 0
+  AND (t.created_at, t.id) < ($5::timestamptz, $6::uuid)
 ORDER BY t.created_at DESC, t.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleTeamsByCreatedBeforeParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Q           string
-	BeforeAt    pgtype.Timestamptz
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Q            string
+	BeforeAt     pgtype.Timestamptz
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListVisibleTeamsByCreatedBeforeRow struct {
@@ -783,6 +809,7 @@ type ListVisibleTeamsByCreatedBeforeRow struct {
 func (q *Queries) ListVisibleTeamsByCreatedBefore(ctx context.Context, arg ListVisibleTeamsByCreatedBeforeParams) ([]ListVisibleTeamsByCreatedBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleTeamsByCreatedBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Q,
 		arg.BeforeAt,
@@ -821,18 +848,20 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($2::uuid[])
-  AND strpos(lower(t.name), $3::text) > 0
+  AND t.division_id = ANY($3::uuid[])
+  AND strpos(lower(t.name), $4::text) > 0
 ORDER BY t.name DESC, t.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListVisibleTeamsLastParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Q           string
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Q            string
+	RowLimit     int32
 }
 
 type ListVisibleTeamsLastRow struct {
@@ -848,6 +877,7 @@ type ListVisibleTeamsLastRow struct {
 func (q *Queries) ListVisibleTeamsLast(ctx context.Context, arg ListVisibleTeamsLastParams) ([]ListVisibleTeamsLastRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleTeamsLast,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Q,
 		arg.RowLimit,

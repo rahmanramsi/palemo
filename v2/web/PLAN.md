@@ -132,6 +132,11 @@ di bawah:
   `/org/divisions/$divisionId` (hanya dengan `can_manage_supervisors`; paling banyak 4 link, IA-18). Area di header adalah link ke level di atasnya (Organisasi untuk admin,
   daftar Divisi untuk manager); "Divisi saya" tidak punya level di atas divisi, jadi bukan link dan
   bukan segmen breadcrumb sendiri.
+  **Divisi terarsip** (`archived_at` terisi, 2026-12-14): semua halaman saudara tetap bisa dibaca;
+  header menampilkan status "Diarsipkan" (tanggal di tooltip) dan semua aksi mutasi (utama, "Lainnya",
+  buat objective/KPI/check-in/impor, dialog `?about=edit`/`?rename=division`/`?supervisors=edit`)
+  disembunyikan; bagi admin (`permissions.can_archive`) satu-satunya aksi utama adalah "Pulihkan".
+  Bila API tetap menjawab `409 division_archived`, pesan API ditampilkan apa adanya.
 - **Organisasi** (header "Organisasi"; aksi utama halaman di slot aksi header): Divisi `/org` ·
   Pengaturan `/org/settings`.
 - **Integrasi Ecopa** (header "Integrasi Ecopa", eyebrow "Instalasi"): Konfigurasi
@@ -207,7 +212,7 @@ link "Kembali ke daftar" membuka daftar dengan filter terakhir, tanpa parameter 
 | Semua (lewat link) | Detail knowledge | `/knowledge/$id` | Baca satu dokumen dalam tampilan baca ringan dan aksesibel (struktur teks hasil ekstraksi server: judul, paragraf, daftar, tabel), metadata, tautan ke pekerjaan (objective/KPI/project/task); aksi "Ubah" membuka editor; unduh .docx. Tidak memuat Wordcraft (keputusan pemilik 2026-12-13) | fase 6 API, J-S2 |
 | Semua (yang boleh menulis) | Knowledge baru | `/knowledge/new` | Judul, jenis, divisi/berbagi, lalu editor dokumen Wordcraft (iframe same-origin `?host=parent`, dimuat hanya di layar ini) untuk isi .docx; simpan = `wordcraft:save` → API; peringatan perubahan belum tersimpan dari `wordcraft:dirty`. Tiap "baru" = tab baru (WT-15) | fase 6 API |
 | Semua (yang boleh menulis, lewat link) | Ubah knowledge | `/knowledge/$id/edit` | Editor yang sama, dokumen terisi dari API (dokumen Markdown lama dibuka lewat impor Wordcraft dan disimpan sebagai .docx); konflik versi 412; tautan Kembali ke dokumen | fase 6 API |
-| Admin | **Organisasi** › Divisi | `/org` | Header "Organisasi" dengan aksi "Buat divisi" (dialog `?new=division`); daftar divisi (cari, cursor pagination); satu baris membuka Divisi › Objective; aksi baris "Ganti nama ‹divisi›" membuka dialog ganti nama di sana | J-A1 |
+| Admin | **Organisasi** › Divisi | `/org` | Header "Organisasi" dengan aksi "Buat divisi" (dialog `?new=division`); daftar divisi (cari, cursor pagination); satu baris membuka Divisi › Objective; aksi baris "Ganti nama ‹divisi›" membuka dialog ganti nama di sana; aksi baris "Arsipkan ‹divisi›" (`can_archive`): dialog konfirmasi dengan nama divisi dan dampak singkat (hilang dari Ringkasan, daftar, dan pemilih; data tidak dihapus; bisa dipulihkan), lalu toast dengan "Urungkan"; filter daftar "Aktif / Diarsipkan" (`?archived=true` di API); baris terarsip punya aksi "Pulihkan" dan tetap membuka halaman divisi (baca saja). Divisi terarsip tidak muncul di Ringkasan, Divisi (manager), Beban kerja, pemilih divisi, dan daftar lintas divisi | J-A1, J-A3 |
 | Admin | Organisasi › Pengaturan | `/org/settings` | Header "Organisasi"; frame pengaturan bersama: zona waktu, masa simpan log audit, tampilan organisasi sebagai ringkasan + Ubah dan Simpan per bagian; peringatan akibat (dan apakah bisa dikembalikan) sebelum menyimpan zona waktu atau masa simpan yang lebih pendek | IA-33, IA-11 |
 | Admin | **User** | `/users` | User dan role; aksi header Tambah user (dialog); menu baris: ubah nama, ubah role (tombol tidak pernah disabled; role yang sama → "Pilih role lain"), nonaktifkan, tautkan akun Ecopa, keluarkan dari semua perangkat | J-A2 |
 | Admin | **Log audit** | `/audit` | Jejak perubahan dengan filter (berlaku langsung; ID entitas setelah jeda mengetik, F-r5-018) dan cursor pagination; aksi baris: semua event entitas ini (filter), detail event (sheet `?event=`, tanpa link ke halaman lain) | J-A3 |

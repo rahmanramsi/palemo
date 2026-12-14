@@ -101,8 +101,8 @@ export const GetMeResponse = zod.object({
   "suggest_project_types": zod.boolean().describe('`GET /project-types` is allowed (same rule as that endpoint): admin, manager, supervisor, or a user who may create projects in at least one division (`create_projects`). Use it to decide whether the project type field loads suggestions.'),
   "manage_platform": zod.boolean().describe('Nav entry "Platform" (`/platform/*`; users with `platform_admin`).')
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
-  "supervised_division_ids": zod.array(zod.uuid()).max(getMeResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor).'),
-  "member_division_ids": zod.array(zod.uuid()).max(getMeResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership.'),
+  "supervised_division_ids": zod.array(zod.uuid()).max(getMeResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
+  "member_division_ids": zod.array(zod.uuid()).max(getMeResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(getMeResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),
@@ -191,8 +191,8 @@ export const UpdateMeResponse = zod.object({
   "suggest_project_types": zod.boolean().describe('`GET /project-types` is allowed (same rule as that endpoint): admin, manager, supervisor, or a user who may create projects in at least one division (`create_projects`). Use it to decide whether the project type field loads suggestions.'),
   "manage_platform": zod.boolean().describe('Nav entry "Platform" (`/platform/*`; users with `platform_admin`).')
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
-  "supervised_division_ids": zod.array(zod.uuid()).max(updateMeResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor).'),
-  "member_division_ids": zod.array(zod.uuid()).max(updateMeResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership.'),
+  "supervised_division_ids": zod.array(zod.uuid()).max(updateMeResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
+  "member_division_ids": zod.array(zod.uuid()).max(updateMeResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(updateMeResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),
@@ -200,7 +200,7 @@ export const UpdateMeResponse = zod.object({
 })
 
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`).
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export const listMyTasksQueryQMin = 1;
@@ -287,7 +287,7 @@ export const ListMyTasksResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyTasksResponseItemsItemAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listMyTasksResponseItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listMyTasksResponseItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyTasksResponseItemsItemAssigneeOneTeamsItemNameMax)
@@ -330,7 +330,7 @@ export const ListMyTasksResponse = zod.object({
 })
 
 /**
- * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first.
+ * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided).
  * @summary My review queue (including shared supervisor/manager queues)
  */
 export const listMyReviewsQueryStatusDefault = `pending`;
@@ -427,7 +427,7 @@ export const ListMyReviewsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemReviewersItemTeamsItemNameMax)
@@ -437,7 +437,7 @@ export const ListMyReviewsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemSubmittedByTeamsItemNameMax)
@@ -449,7 +449,7 @@ export const ListMyReviewsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemDecidedByOneTeamsItemNameMax)
@@ -465,7 +465,7 @@ export const ListMyReviewsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemTaskAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listMyReviewsResponseItemsItemTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemTaskAssigneeOneTeamsItemNameMax)

@@ -290,7 +290,7 @@ paths:
       tags:
         - Me
       summary: Tasks assigned to me (KPI, project and standalone)
-      description: "Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`)."
+      description: "Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out."
       parameters:
         - name: due
           in: query
@@ -340,7 +340,7 @@ paths:
       tags:
         - Me
       summary: My review queue (including shared supervisor/manager queues)
-      description: "`pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first."
+      description: "`pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided)."
       parameters:
         - name: status
           in: query
@@ -382,7 +382,7 @@ paths:
       tags:
         - TimeTracking
       summary: My time entries
-      description: "The caller's time entries (J-S3), newest first (`started_at` DESC, then id). Optional filters: `task_id`; `from` (inclusive) and `to` (exclusive) on `started_at`. When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Reading the list first auto-closes an active entry older than 12 hours (see `startTimer`)."
+      description: "The caller's time entries (J-S3), newest first (`started_at` DESC, then id). Optional filters: `task_id`; `from` (inclusive) and `to` (exclusive) on `started_at`. When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Reading the list first auto-closes an active entry older than 12 hours (see `startTimer`). Entries on tasks of archived divisions are still listed (personal history)."
       parameters:
         - $ref: "#/components/parameters/FilterTaskId"
         - $ref: "#/components/parameters/FilterFrom"
@@ -655,10 +655,16 @@ paths:
       tags:
         - Organization
       summary: List divisions
-      description: Ordered by `sort` (default name), then id. Optional `q` filters by name.
+      description: "Ordered by `sort` (default name), then id. Optional `q` filters by name. Archived divisions (`archived_at` set) are not listed by default; `archived=true` (admin only) lists only archived divisions."
       parameters:
         - $ref: "#/components/parameters/NameQuery"
         - $ref: "#/components/parameters/NameSort"
+        - name: archived
+          in: query
+          required: false
+          description: "`true`: only archived divisions (admin only; other roles → 403 `forbidden`). `false` or omitted: only active divisions (the default for every role). Part of the cursor filter: a cursor issued for the other value → 400 `invalid_cursor`."
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -687,6 +693,7 @@ paths:
                         team_count: 2
                         member_count: 14
                         objective_count: 5
+                        archived_at: null
                         permissions:
                           can_edit: true
                           can_create_objective: true
@@ -696,6 +703,7 @@ paths:
                           can_create_knowledge: true
                           can_view_dashboard: true
                           can_manage_teams: false
+                          can_archive: false
                         version: 3
                         created_at: "2026-01-05T02:00:00Z"
                         updated_at: "2026-03-14T07:30:00Z"
@@ -770,7 +778,7 @@ paths:
       tags:
         - Organization
       summary: Get a division
-      description: "Returns the division with its supervisors, team count, display-only permission flags and `ETag`."
+      description: "Returns the division with its supervisors, team count, display-only permission flags and `ETag`. An archived division (`archived_at` set) is still returned with the normal read rules; its mutation flags in `permissions` are false."
       responses:
         "200":
           description: OK.
@@ -802,7 +810,7 @@ paths:
       tags:
         - Organization
       summary: Update name, vision, mission list (admin, manager, supervisor of the division)
-      description: "Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming requires admin. `missions` replaces the active mission list (see `DivisionUpdate.missions`)."
+      description: "Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming requires admin. `missions` replaces the active mission list (see `DivisionUpdate.missions`). 409 `division_archived` while the division is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -840,6 +848,106 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /divisions/{division_id}/archive:
+    parameters:
+      - $ref: "#/components/parameters/DivisionId"
+    post:
+      operationId: archiveDivision
+      tags:
+        - Organization
+      summary: Archive a division (admin)
+      description: |-
+        **Admin only** (`x-required-role: admin`); other roles get 403 `forbidden`; a division of another organization, unknown or deleted → 404 `not_found`. Requires `Idempotency-Key` and `If-Match` (the division `ETag`; missing → 428, stale → 412). Sets `archived_at` to the server's clock, increments `version` and records one audit event (`division.archive`, before/after `archived_at` and `version`). Returns the updated division with its new `ETag`.
+        Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, supervisors, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that demotes a supervisor or disables a user still removes that user's supervisor assignments and team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
+        While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `GET /dashboard/durations`, `GET /objectives`, `GET /kpis`, `GET /projects`, `GET /tasks`, `GET /knowledge`, `GET /me/tasks`, `GET /me/reviews`, `division_ids` of people/users, `GET /me` division ids). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
+        Already archived → 409 `division_archived` (a retry with the same `Idempotency-Key` returns the stored response instead).
+      x-required-role: admin
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Division"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /divisions/{division_id}/unarchive:
+    parameters:
+      - $ref: "#/components/parameters/DivisionId"
+    post:
+      operationId: unarchiveDivision
+      tags:
+        - Organization
+      summary: Restore an archived division (admin)
+      description: |-
+        **Admin only** (`x-required-role: admin`); other roles get 403 `forbidden`; a division of another organization, unknown or deleted → 404 `not_found`. Requires `Idempotency-Key` and `If-Match` (missing → 428, stale → 412). Clears `archived_at`, increments `version` and records one audit event (`division.unarchive`, before/after `archived_at` and `version`). Returns the updated division with its new `ETag`. The division and all its records are listed and editable again exactly as before archiving.
+        Not archived → 409 `division_not_archived` (a retry with the same `Idempotency-Key` returns the stored response instead).
+      x-required-role: admin
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Division"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
         "428":
@@ -968,7 +1076,7 @@ paths:
       tags:
         - Objectives
       summary: Dry run of an Excel import of missions, objectives, KPIs, tasks and check-ins
-      description: "Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class)."
+      description: "Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived."
       parameters:
         - $ref: "#/components/parameters/ImportYear"
         - $ref: "#/components/parameters/ImportMonitoringObjective"
@@ -1021,7 +1129,7 @@ paths:
       tags:
         - Objectives
       summary: Import missions, objectives, KPIs, tasks and check-ins from Excel (all or nothing)
-      description: "Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class)."
+      description: "Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file \"KPI Business Development 2027\" and the template): sheet \"Visi Misi Objective\" (vision row \"Visi\", mission rows \"Misi n: title\" + statement, objective table \"Objective | Pernyataan | Misi\"), sheet \"KPI Detail\" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet \"KPI Utama\" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering \"1. \" (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A \"KPI Utama\" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in \"KPI Detail\", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number (\"Misi n\"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/ImportYear"
@@ -1124,7 +1232,7 @@ paths:
       tags:
         - Organization
       summary: Replace the supervisors of a division (admin)
-      description: If-Match uses the division ETag; the division version increments.
+      description: "If-Match uses the division ETag; the division version increments. 409 `division_archived` while the division is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -1178,7 +1286,7 @@ paths:
       tags:
         - Organization
       summary: List teams
-      description: Ordered by `sort` (default name), then id. Optional `q` filters by name.
+      description: "Ordered by `sort` (default name), then id. Optional `q` filters by name. Teams of archived divisions are left out unless `division_id` is given."
       parameters:
         - $ref: "#/components/parameters/FilterDivisionId"
         - $ref: "#/components/parameters/NameQuery"
@@ -1212,7 +1320,7 @@ paths:
       tags:
         - Organization
       summary: Create a team in a division (admin)
-      description: "Admin only. Requires `Idempotency-Key`. Returns the created team with `ETag` and `Location`."
+      description: "Admin only. Requires `Idempotency-Key`. Returns the created team with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1296,7 +1404,7 @@ paths:
       tags:
         - Organization
       summary: Rename a team (admin)
-      description: "Admin only. Requires `If-Match`."
+      description: "Admin only. Requires `If-Match`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -1352,7 +1460,7 @@ paths:
       tags:
         - Organization
       summary: Replace team members (admin)
-      description: "Admin only. Requires `If-Match`. Replaces the complete member list."
+      description: "Admin only. Requires `If-Match`. Replaces the complete member list. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -1465,7 +1573,7 @@ paths:
       tags:
         - Users
       summary: Create a user (admin)
-      description: "Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`."
+      description: "Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`. 409 `division_archived` when an id of `division_ids`, or the division of a team of `team_ids`, is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1519,7 +1627,7 @@ paths:
         Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
 
         Scopes (`purpose`):
-        - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+        - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
         - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
 
         Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -1609,7 +1717,7 @@ paths:
       tags:
         - Users
       summary: Update name, role or status (admin)
-      description: "Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`."
+      description: "Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Demoting a supervisor removes all their division supervisor assignments and disabling a user removes all their team memberships, including in archived divisions (never refused with `division_archived`; the affected divisions and teams get a new `version`, and `unarchiveDivision` does not restore the removed rows). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -1692,7 +1800,7 @@ paths:
       tags:
         - Objectives
       summary: List objectives with embedded KPI summaries, achievement and risk
-      description: Ordered by year desc, name, id.
+      description: "Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`."
       parameters:
         - $ref: "#/components/parameters/FilterDivisionId"
         - name: mission_id
@@ -1747,7 +1855,7 @@ paths:
       tags:
         - Objectives
       summary: Create an objective (supervisor of the division, manager, admin)
-      description: "Requires `Idempotency-Key`. Allowed for the division's supervisors, managers and admins. Returns the created objective with `ETag` and `Location`."
+      description: "Requires `Idempotency-Key`. Allowed for the division's supervisors, managers and admins. Returns the created objective with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1831,7 +1939,7 @@ paths:
       tags:
         - Objectives
       summary: Update an objective
-      description: "Requires `If-Match`. Objectives of a past year are read-only except for admins (403 `objective_year_closed`). Changing `year` while any of its KPIs has check-ins → 409 `kpi_has_checkins` (check-ins belong to the periods of the year)."
+      description: "Requires `If-Match`. Objectives of a past year are read-only except for admins (403 `objective_year_closed`). Changing `year` while any of its KPIs has check-ins → 409 `kpi_has_checkins` (check-ins belong to the periods of the year). 409 `division_archived` when the objective's division (or a new `division_id`) is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -1884,7 +1992,7 @@ paths:
       tags:
         - Objectives
       summary: Delete (soft) an objective
-      description: 409 `objective_has_kpis` while KPIs exist.
+      description: "409 `objective_has_kpis` while KPIs exist. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -1950,7 +2058,7 @@ paths:
       tags:
         - Objectives
       summary: Replace members and reviewers of an objective
-      description: "Requires `If-Match`. Replaces the complete list of members and reviewers."
+      description: "Requires `If-Match`. Replaces the complete list of members and reviewers. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2006,7 +2114,7 @@ paths:
       tags:
         - KPIs
       summary: Set all KPI weights of an objective atomically
-      description: "Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`."
+      description: "Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2095,7 +2203,7 @@ paths:
       tags:
         - KPIs
       summary: Create a KPI (supervisor of the division, manager, admin)
-      description: Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`).
+      description: "Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`). 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2147,7 +2255,7 @@ paths:
       tags:
         - KPIs
       summary: List KPIs across objectives with achievement, risk and their objective
-      description: "Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`)."
+      description: "Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope)."
       parameters:
         - $ref: "#/components/parameters/FilterDivisionId"
         - name: objective_id
@@ -2258,7 +2366,7 @@ paths:
       tags:
         - KPIs
       summary: Update a KPI or its manual actual value
-      description: "Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`."
+      description: "Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2311,7 +2419,7 @@ paths:
       tags:
         - KPIs
       summary: Delete a KPI
-      description: "409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged."
+      description: "409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -2407,7 +2515,7 @@ paths:
       tags:
         - KPIs
       summary: Record the value of a period (create or replace)
-      description: "One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity."
+      description: "One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2473,7 +2581,7 @@ paths:
       tags:
         - KPIs
       summary: Change the value or note of a check-in
-      description: "Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after."
+      description: "Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2526,7 +2634,7 @@ paths:
       tags:
         - KPIs
       summary: Delete a check-in
-      description: "Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value."
+      description: "Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -2799,7 +2907,7 @@ paths:
       tags:
         - Projects
       summary: List projects with progress and risk
-      description: Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+      description: "Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`."
       parameters:
         - $ref: "#/components/parameters/FilterDivisionId"
         - name: risk
@@ -2850,7 +2958,7 @@ paths:
       tags:
         - Projects
       summary: Create a project, optionally from a template (division member or supervisor, manager)
-      description: "Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`."
+      description: "Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2934,7 +3042,7 @@ paths:
       tags:
         - Projects
       summary: Update a project
-      description: "Requires `If-Match`."
+      description: "Requires `If-Match`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2987,7 +3095,7 @@ paths:
       tags:
         - Projects
       summary: Delete (soft) a project
-      description: "409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it."
+      description: "409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -3053,7 +3161,7 @@ paths:
       tags:
         - Projects
       summary: Replace members and reviewers of a project
-      description: "Requires `If-Match`. Replaces the complete list of members and reviewers."
+      description: "Requires `If-Match`. Replaces the complete list of members and reviewers. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -3107,7 +3215,7 @@ paths:
       tags:
         - Tasks
       summary: List tasks
-      description: "Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list."
+      description: "Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope)."
       parameters:
         - $ref: "#/components/parameters/FilterDivisionId"
         - name: kpi_id
@@ -3191,7 +3299,7 @@ paths:
       tags:
         - Tasks
       summary: Create a task (KPI, project or standalone)
-      description: "Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`."
+      description: "Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3275,7 +3383,7 @@ paths:
       tags:
         - Tasks
       summary: Update a task
-      description: "While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project."
+      description: "While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -3328,7 +3436,7 @@ paths:
       tags:
         - Tasks
       summary: Delete (soft) a task
-      description: 409 `task_in_review` while a review is pending.
+      description: "409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -3394,7 +3502,7 @@ paths:
       tags:
         - Tasks
       summary: Submit a task for review
-      description: Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history.
+      description: "Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/IfMatchOptional"
@@ -3449,7 +3557,7 @@ paths:
       tags:
         - Tasks
       summary: Add a checklist item
-      description: 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`.
+      description: "409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3504,7 +3612,7 @@ paths:
       tags:
         - Tasks
       summary: Rename, reorder or tick a checklist item
-      description: If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+      description: "If-Match uses the item `version` (`\"<version>\"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -3557,7 +3665,7 @@ paths:
       tags:
         - Tasks
       summary: Delete a checklist item
-      description: 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+      description: "409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatchOptional"
       responses:
@@ -3622,7 +3730,7 @@ paths:
       tags:
         - Reviews
       summary: Approve, request revision, or reject
-      description: Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`.
+      description: "Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`. 409 `division_archived` when the task's division is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3670,7 +3778,7 @@ paths:
       tags:
         - TimeTracking
       summary: Start a timer on a task
-      description: "Starts the caller's timer on a task (J-S3). The start time is the server's clock; clients never send times. Only the task's assignee may track time, on a task that is not `done`/`rejected` (409 `task_closed`) and not in a completed/cancelled project (409 `project_closed`); other readers get 403 `timer_not_assignee`. One running timer per user: starting while one runs → 409 `timer_already_running` (the running timer is never stopped silently). An active entry older than 12 hours is first auto-closed at `started_at + 12h` (`auto_closed = true`). The server also ends a running timer when its task is approved/rejected, reassigned or deleted (audited as a system action)."
+      description: "Starts the caller's timer on a task (J-S3). The start time is the server's clock; clients never send times. Only the task's assignee may track time, on a task that is not `done`/`rejected` (409 `task_closed`) and not in a completed/cancelled project (409 `project_closed`); other readers get 403 `timer_not_assignee`. One running timer per user: starting while one runs → 409 `timer_already_running` (the running timer is never stopped silently). An active entry older than 12 hours is first auto-closed at `started_at + 12h` (`auto_closed = true`). The server also ends a running timer when its task is approved/rejected, reassigned or deleted (audited as a system action). 409 `division_archived` when the task's division is archived (stopping a running timer stays allowed)."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3753,7 +3861,7 @@ paths:
       tags:
         - Knowledge
       summary: Knowledge items I may read
-      description: "Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class."
+      description: "Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them."
       parameters:
         - $ref: "#/components/parameters/FilterDivisionId"
         - name: kind
@@ -3799,7 +3907,7 @@ paths:
       tags:
         - Knowledge
       summary: Create a knowledge item
-      description: "Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only)."
+      description: "Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3885,7 +3993,7 @@ paths:
       tags:
         - Knowledge
       summary: Update a knowledge item
-      description: "Author, supervisors of the owning division, managers and admins (403 otherwise; 404 when not readable). `shares`, when present, replaces the whole share list. The owning division cannot change. Request body limit 192 KiB (413). Audited without the body."
+      description: "Author, supervisors of the owning division, managers and admins (403 otherwise; 404 when not readable). `shares`, when present, replaces the whole share list. The owning division cannot change. Request body limit 192 KiB (413). Audited without the body. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -3938,7 +4046,7 @@ paths:
       tags:
         - Knowledge
       summary: Delete a knowledge item (soft delete)
-      description: Same permission as update. The item disappears from lists, search and reads (404 afterwards). Audited.
+      description: "Same permission as update. The item disappears from lists, search and reads (404 afterwards). Audited. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       responses:
@@ -3972,7 +4080,7 @@ paths:
       tags:
         - Objectives
       summary: Link a knowledge item to this objective
-      description: "Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content)."
+      description: "Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4034,7 +4142,7 @@ paths:
       tags:
         - Objectives
       summary: Remove a knowledge link from this objective
-      description: "Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`)."
+      description: "Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived."
       responses:
         "204":
           $ref: "#/components/responses/NoContent"
@@ -4062,7 +4170,7 @@ paths:
       tags:
         - KPIs
       summary: Link a knowledge item to this KPI
-      description: "Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content)."
+      description: "Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4124,7 +4232,7 @@ paths:
       tags:
         - KPIs
       summary: Remove a knowledge link from this KPI
-      description: "Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`)."
+      description: "Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived."
       responses:
         "204":
           $ref: "#/components/responses/NoContent"
@@ -4152,7 +4260,7 @@ paths:
       tags:
         - Projects
       summary: Link a knowledge item to this project
-      description: "Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content)."
+      description: "Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4214,7 +4322,7 @@ paths:
       tags:
         - Projects
       summary: Remove a knowledge link from this project
-      description: "Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`)."
+      description: "Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived."
       responses:
         "204":
           $ref: "#/components/responses/NoContent"
@@ -4242,7 +4350,7 @@ paths:
       tags:
         - Tasks
       summary: Link a knowledge item to this task
-      description: "Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content)."
+      description: "Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4304,7 +4412,7 @@ paths:
       tags:
         - Tasks
       summary: Remove a knowledge link from this task
-      description: "Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`)."
+      description: "Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived."
       responses:
         "204":
           $ref: "#/components/responses/NoContent"
@@ -4380,6 +4488,7 @@ paths:
         Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm, stored as is; macros are never run) and `application/octet-stream`. The stored media type follows the package's main part (`[Content_Types].xml`) when it declares one, so a macro-enabled package is stored and served as `.docm` whatever the declared type; otherwise the declared type is kept (`application/octet-stream` → `.docx`). Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
         Limits (lenient validation, owner directive 2026-12-13): at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`. Large images, many entries, macros and unknown parts are accepted.
         After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type and extraction status only, never the content. Rate limited (429).
+        409 `division_archived` when the division of the target is archived.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -4605,7 +4714,7 @@ paths:
       tags:
         - Knowledge
       summary: Divisions and teams that can be share targets (picker)
-      description: "Any authenticated member of the organization. Lists every non-deleted division and team of the organization (not limited to the divisions the caller can read), for the knowledge share picker. Items carry only `type`, `id`, `name` and, for teams, `division_id`: no members, supervisors, vision/mission or counts. Ordered by name, then id (divisions and teams interleaved when `type` is omitted). Reading a division or team itself still follows `GET /divisions/{id}` / `GET /teams/{id}` visibility. Rate limited as a search endpoint when `q` is set."
+      description: "Any authenticated member of the organization. Lists every non-deleted division and team of the organization (not limited to the divisions the caller can read), for the knowledge share picker. Items carry only `type`, `id`, `name` and, for teams, `division_id`: no members, supervisors, vision/mission or counts. Ordered by name, then id (divisions and teams interleaved when `type` is omitted). Reading a division or team itself still follows `GET /divisions/{id}` / `GET /teams/{id}` visibility. Rate limited as a search endpoint when `q` is set. Archived divisions and the teams of archived divisions are not listed (existing shares are kept)."
       parameters:
         - name: q
           in: query
@@ -5043,6 +5152,7 @@ paths:
         Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
         Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
         Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+        Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
       parameters:
         - $ref: "#/components/parameters/DashboardYear"
       responses:
@@ -5167,6 +5277,7 @@ paths:
         Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
         Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
         Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+        Projects of archived divisions are left out unless `division_id` is given.
       parameters:
         - name: project_type
           in: query
@@ -5858,7 +5969,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Conflict:
-      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task is not done or rejected), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
+      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task is not done or rejected), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -6281,7 +6392,7 @@ components:
             type: string
             format: uuid
           maxItems: 200
-          description: Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.
+          description: "Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty."
         teams:
           type: array
           items:
@@ -6624,14 +6735,14 @@ components:
             type: string
             format: uuid
           maxItems: 100
-          description: Divisions this user supervises (empty unless role is supervisor).
+          description: "Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id)."
         member_division_ids:
           type: array
           items:
             type: string
             format: uuid
           maxItems: 100
-          description: Divisions the user belongs to through team membership.
+          description: "Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id)."
         platform_admin:
           type: boolean
           description: Instance administrator (from Ecopa). Display only; grants no tenant data access.
@@ -6860,6 +6971,7 @@ components:
         - missions
         - member_count
         - objective_count
+        - archived_at
       properties:
         id:
           type: string
@@ -6867,6 +6979,13 @@ components:
         name:
           type: string
           maxLength: 200
+        archived_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+          description: "Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived."
         member_count:
           type: integer
           format: int32
@@ -7256,7 +7375,7 @@ components:
             type: string
             format: uuid
           maxItems: 100
-          description: Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).
+          description: "Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter)."
         ecopa_sub:
           type:
             - string
@@ -11456,6 +11575,7 @@ components:
         - can_create_knowledge
         - can_view_dashboard
         - can_manage_teams
+        - can_archive
       properties:
         can_edit:
           type: boolean
@@ -11481,6 +11601,9 @@ components:
         can_manage_teams:
           type: boolean
           description: "`POST /teams` in this division, and `PATCH /teams/{id}` and `PUT /teams/{id}/members` for its teams (admin). Same authorization decisions as those endpoints (true only when all three are allowed)."
+        can_archive:
+          type: boolean
+          description: "`POST /divisions/{id}/archive` and `POST /divisions/{id}/unarchive` (admin). One flag for both: use `archived_at` to pick the action."
     IdentityProvider:
       type: string
       enum:

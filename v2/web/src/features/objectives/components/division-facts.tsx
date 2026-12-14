@@ -104,7 +104,7 @@ export function useDivisionFacts(
     // Teams: only where the count leads somewhere (D-6, F-r7-033): the Teams page is for whoever
     // sets the division up (`can_manage_supervisors`, display only). Others have no team list
     // (api-gaps F-r7-033), so a bare count would be a dead end.
-    ...(division.permissions.can_manage_supervisors === true
+    ...(setsUpDivision(division)
       ? [
           {
             label: t`Teams`,
@@ -129,4 +129,16 @@ export function useDivisionFacts(
       value: <RelativeTime timestamp={division.updated_at} />,
     },
   ];
+}
+
+/**
+ * Whoever sets the division up (admins): `can_manage_supervisors`, or `can_archive` while the
+ * division is archived (every flag but `can_view_dashboard` and `can_archive` is false then), so
+ * its Teams page stays reachable read-only. Display only.
+ */
+export function setsUpDivision(division: Division): boolean {
+  return (
+    division.permissions.can_manage_supervisors === true ||
+    division.permissions.can_archive === true
+  );
 }

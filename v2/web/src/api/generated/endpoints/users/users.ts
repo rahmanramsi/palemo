@@ -307,7 +307,7 @@ export const getCreateUserUrl = () => {
 }
 
 /**
- * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`.
+ * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`. 409 `division_archived` when an id of `division_ids`, or the division of a team of `team_ids`, is archived.
  * @summary Create a user (admin)
  */
 export const createUser = async (userCreate: UserCreate,
@@ -361,7 +361,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateUserMutationVariables = {data: BodyType<UserCreate>;headers: CreateUserHeaders}
 
     /**
- * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`.
+ * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`. 409 `division_archived` when an id of `division_ids`, or the division of a team of `team_ids`, is archived.
  * @summary Create a user (admin)
  */
 export const useCreateUser = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -393,7 +393,7 @@ export const useCreateUser = <TError = ErrorType<BadRequestResponse | Unauthoriz
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
  * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -447,7 +447,7 @@ export type ListPeopleQueryError = ErrorType<InvalidCursorResponse | Unauthorize
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
  * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -467,7 +467,7 @@ export function useListPeople<TData = Awaited<ReturnType<typeof listPeople>>, TE
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
  * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -487,7 +487,7 @@ export function useListPeople<TData = Awaited<ReturnType<typeof listPeople>>, TE
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
  * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -501,7 +501,7 @@ export function useListPeople<TData = Awaited<ReturnType<typeof listPeople>>, TE
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
  * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -646,7 +646,7 @@ export const getUpdateUserUrl = (userId: string,) => {
 }
 
 /**
- * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
+ * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Demoting a supervisor removes all their division supervisor assignments and disabling a user removes all their team memberships, including in archived divisions (never refused with `division_archived`; the affected divisions and teams get a new `version`, and `unarchiveDivision` does not restore the removed rows). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
  * @summary Update name, role or status (admin)
  */
 export const updateUser = async (userId: string,
@@ -701,7 +701,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateUserMutationVariables = {userId: string;data: BodyType<UserUpdate>;headers: UpdateUserHeaders}
 
     /**
- * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
+ * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Demoting a supervisor removes all their division supervisor assignments and disabling a user removes all their team memberships, including in archived divisions (never refused with `division_archived`; the affected divisions and teams get a new `version`, and `unarchiveDivision` does not restore the removed rows). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
  * @summary Update name, role or status (admin)
  */
 export const useUpdateUser = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

@@ -86,7 +86,7 @@ export const ListUsersResponse = zod.object({
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(listUsersResponseItemsItemLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(listUsersResponseItemsItemDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).'),
+  "division_ids": zod.array(zod.uuid()).max(listUsersResponseItemsItemDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
   "ecopa_sub": zod.string().max(listUsersResponseItemsItemEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),
@@ -99,7 +99,7 @@ export const ListUsersResponse = zod.object({
 })
 
 /**
- * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`.
+ * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`. 409 `division_archived` when an id of `division_ids`, or the division of a team of `team_ids`, is archived.
  * @summary Create a user (admin)
  */
 export const createUserHeaderIdempotencyKeyMin = 8;
@@ -164,7 +164,7 @@ export const CreateUserResponse = zod.object({
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(createUserResponseLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(createUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).'),
+  "division_ids": zod.array(zod.uuid()).max(createUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
   "ecopa_sub": zod.string().max(createUserResponseEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),
@@ -177,7 +177,7 @@ export const CreateUserResponse = zod.object({
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
  * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
@@ -226,7 +226,7 @@ export const ListPeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listPeopleResponseItemsItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listPeopleResponseItemsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listPeopleResponseItemsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listPeopleResponseItemsItemTeamsItemNameMax)
@@ -273,7 +273,7 @@ export const GetUserResponse = zod.object({
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(getUserResponseLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(getUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).'),
+  "division_ids": zod.array(zod.uuid()).max(getUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
   "ecopa_sub": zod.string().max(getUserResponseEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),
@@ -283,7 +283,7 @@ export const GetUserResponse = zod.object({
 })
 
 /**
- * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
+ * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Demoting a supervisor removes all their division supervisor assignments and disabling a user removes all their team memberships, including in archived divisions (never refused with `division_archived`; the affected divisions and teams get a new `version`, and `unarchiveDivision` does not restore the removed rows). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
  * @summary Update name, role or status (admin)
  */
 export const updateUserPathUserIdMax = 36;
@@ -342,7 +342,7 @@ export const UpdateUserResponse = zod.object({
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(updateUserResponseLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(updateUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).'),
+  "division_ids": zod.array(zod.uuid()).max(updateUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
   "ecopa_sub": zod.string().max(updateUserResponseEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),

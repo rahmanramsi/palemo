@@ -38,7 +38,7 @@ export interface User {
   status: UserStatus;
   locale: Locale;
   /**
-     * Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`).
+     * Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).
      * @maxItems 100
      */
   division_ids: string[];

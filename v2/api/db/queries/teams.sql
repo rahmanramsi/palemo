@@ -11,6 +11,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = coalesce(sqlc.narg(division_id)::uuid, t.division_id)
   AND strpos(lower(t.name), @q::text) > 0
@@ -24,6 +25,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = coalesce(sqlc.narg(division_id)::uuid, t.division_id)
   AND strpos(lower(t.name), @q::text) > 0
@@ -37,6 +39,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = coalesce(sqlc.narg(division_id)::uuid, t.division_id)
   AND strpos(lower(t.name), @q::text) > 0
@@ -49,6 +52,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = coalesce(sqlc.narg(division_id)::uuid, t.division_id)
   AND strpos(lower(t.name), @q::text) > 0
@@ -62,6 +66,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = coalesce(sqlc.narg(division_id)::uuid, t.division_id)
   AND strpos(lower(t.name), @q::text) > 0
@@ -75,6 +80,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(@division_ids::uuid[])
   AND strpos(lower(t.name), @q::text) > 0
@@ -88,6 +94,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(@division_ids::uuid[])
   AND strpos(lower(t.name), @q::text) > 0
@@ -101,6 +108,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(@division_ids::uuid[])
   AND strpos(lower(t.name), @q::text) > 0
@@ -113,6 +121,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(@division_ids::uuid[])
   AND strpos(lower(t.name), @q::text) > 0
@@ -126,6 +135,7 @@ SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE t.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(@division_ids::uuid[])
   AND strpos(lower(t.name), @q::text) > 0

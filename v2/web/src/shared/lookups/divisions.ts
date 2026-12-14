@@ -4,7 +4,10 @@
 // `DivisionSelectControl` in src/shared/pickers/division-select.tsx.
 import { keepPreviousData } from "@tanstack/react-query";
 
-import { useListDivisions } from "@/api/generated/endpoints/organization/organization";
+import {
+  useGetDivision,
+  useListDivisions,
+} from "@/api/generated/endpoints/organization/organization";
 import type { DivisionList } from "@/api/generated/model/divisionList";
 import type { DivisionPermissions } from "@/api/generated/model/divisionPermissions";
 
@@ -50,6 +53,31 @@ export function useDivisionLookup({ enabled = true }: { enabled?: boolean } = {}
   return useListDivisions(params, {
     query: { enabled, staleTime: STALE_MS, select: selectLookup },
   });
+}
+
+/**
+ * The lookup for ONE record's division (detail pages only, never per row): archived divisions are
+ * left out of `GET /divisions`, so a division missing from the loaded lookup is read by id (one
+ * request, same cache entry as the division pages) and added. Still unknown when that fails
+ * (403/404).
+ */
+export function useRecordDivisionLookup(divisionId: string) {
+  const lookup = useDivisionLookup();
+  const missing = lookup.data !== undefined && !lookup.data.byId.has(divisionId);
+  const single = useGetDivision(divisionId, { query: { enabled: missing, retry: false } });
+  const record = missing ? single.data : undefined;
+  const data: DivisionLookup | undefined =
+    lookup.data && record
+      ? {
+          ...lookup.data,
+          byId: new Map(lookup.data.byId).set(record.id, {
+            id: record.id,
+            name: record.name,
+            permissions: record.permissions,
+          }),
+        }
+      : lookup.data;
+  return { data, isPending: lookup.isPending || (missing && single.isPending) };
 }
 
 /** Division names for ids, skipping unknown ones (deleted or outside the first page). */

@@ -482,25 +482,27 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND k.deleted_at IS NULL
-  AND k.kind = ANY($2::text[])
-  AND (CASE $3::text WHEN 'ids' THEN k.id = ANY($4::uuid[])
-            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $5::text)
+  AND k.kind = ANY($3::text[])
+  AND (CASE $4::text WHEN 'ids' THEN k.id = ANY($5::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $6::text)
             ELSE true END)
-  AND (k.updated_at, k.id) < ($6::timestamptz, $7::uuid)
+  AND (k.updated_at, k.id) < ($7::timestamptz, $8::uuid)
 ORDER BY k.updated_at DESC, k.id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListKnowledgeAllParams struct {
-	TenantID   uuid.UUID
-	Kinds      []string
-	SearchMode string
-	MatchIds   []uuid.UUID
-	Q          string
-	AfterAt    pgtype.Timestamptz
-	AfterID    uuid.UUID
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	Kinds        []string
+	SearchMode   string
+	MatchIds     []uuid.UUID
+	Q            string
+	AfterAt      pgtype.Timestamptz
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListKnowledgeAllRow struct {
@@ -529,6 +531,7 @@ type ListKnowledgeAllRow struct {
 func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllParams) ([]ListKnowledgeAllRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledgeAll,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.Kinds,
 		arg.SearchMode,
 		arg.MatchIds,
@@ -575,25 +578,27 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = $1
+  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND k.deleted_at IS NULL
-  AND k.kind = ANY($2::text[])
-  AND (CASE $3::text WHEN 'ids' THEN k.id = ANY($4::uuid[])
-            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $5::text)
+  AND k.kind = ANY($3::text[])
+  AND (CASE $4::text WHEN 'ids' THEN k.id = ANY($5::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $6::text)
             ELSE true END)
-  AND (k.updated_at, k.id) > ($6::timestamptz, $7::uuid)
+  AND (k.updated_at, k.id) > ($7::timestamptz, $8::uuid)
 ORDER BY k.updated_at, k.id
-LIMIT $8
+LIMIT $9
 `
 
 type ListKnowledgeAllBeforeParams struct {
-	TenantID   uuid.UUID
-	Kinds      []string
-	SearchMode string
-	MatchIds   []uuid.UUID
-	Q          string
-	BeforeAt   pgtype.Timestamptz
-	BeforeID   uuid.UUID
-	RowLimit   int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	Kinds        []string
+	SearchMode   string
+	MatchIds     []uuid.UUID
+	Q            string
+	BeforeAt     pgtype.Timestamptz
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListKnowledgeAllBeforeRow struct {
@@ -614,6 +619,7 @@ type ListKnowledgeAllBeforeRow struct {
 func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeAllBeforeParams) ([]ListKnowledgeAllBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledgeAllBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.Kinds,
 		arg.SearchMode,
 		arg.MatchIds,
@@ -668,60 +674,65 @@ WHERE k.tenant_id = $1
          SELECT i.updated_at, i.id FROM knowledge_items i
          WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL
            AND i.kind = ANY($3::text[])
-           AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+           AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                      ELSE true END)
-           AND (i.updated_at, i.id) < ($7::timestamptz, $8::uuid)
-         ORDER BY i.updated_at DESC, i.id DESC LIMIT $9) x
-       ORDER BY x.updated_at DESC, x.id DESC LIMIT $9)
+           AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
+         ORDER BY i.updated_at DESC, i.id DESC LIMIT $10) x
+       ORDER BY x.updated_at DESC, x.id DESC LIMIT $10)
       UNION ALL
       (SELECT i.updated_at, i.id FROM knowledge_items i
        WHERE i.tenant_id = $1 AND i.deleted_at IS NULL
-         AND i.author_id = $10
-         AND i.division_id = coalesce($11::uuid, i.division_id)
+         AND i.author_id = $11
+         AND i.division_id = coalesce($12::uuid, i.division_id)
          AND i.kind = ANY($3::text[])
-         AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) < ($7::timestamptz, $8::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $9)
+         AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $10)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
        WHERE s.tenant_id = $1
-         AND s.division_id = ANY($12::uuid[])
+         AND s.division_id = ANY($13::uuid[])
          AND sd.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($11::uuid, i.division_id)
+         AND i.division_id = coalesce($12::uuid, i.division_id)
          AND i.kind = ANY($3::text[])
-         AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) < ($7::timestamptz, $8::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $9)
+         AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $10)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
        WHERE s.tenant_id = $1
-         AND s.team_id = ANY($13::uuid[])
+         AND s.team_id = ANY($14::uuid[])
          AND st.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($11::uuid, i.division_id)
+         AND i.division_id = coalesce($12::uuid, i.division_id)
          AND i.kind = ANY($3::text[])
-         AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) < ($7::timestamptz, $8::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $9)
+         AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $10)
     ) b)
 ORDER BY k.updated_at DESC, k.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListKnowledgeScopedParams struct {
 	TenantID         uuid.UUID
 	DivisionIds      []uuid.UUID
 	Kinds            []string
+	HideArchived     bool
 	SearchMode       string
 	MatchIds         []uuid.UUID
 	Q                string
@@ -754,6 +765,7 @@ func (q *Queries) ListKnowledgeScoped(ctx context.Context, arg ListKnowledgeScop
 		arg.TenantID,
 		arg.DivisionIds,
 		arg.Kinds,
+		arg.HideArchived,
 		arg.SearchMode,
 		arg.MatchIds,
 		arg.Q,
@@ -811,60 +823,65 @@ WHERE k.tenant_id = $1
          SELECT i.updated_at, i.id FROM knowledge_items i
          WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL
            AND i.kind = ANY($3::text[])
-           AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+           AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                      ELSE true END)
-           AND (i.updated_at, i.id) > ($7::timestamptz, $8::uuid)
-         ORDER BY i.updated_at, i.id LIMIT $9) x
-       ORDER BY x.updated_at, x.id LIMIT $9)
+           AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
+         ORDER BY i.updated_at, i.id LIMIT $10) x
+       ORDER BY x.updated_at, x.id LIMIT $10)
       UNION ALL
       (SELECT i.updated_at, i.id FROM knowledge_items i
        WHERE i.tenant_id = $1 AND i.deleted_at IS NULL
-         AND i.author_id = $10
-         AND i.division_id = coalesce($11::uuid, i.division_id)
+         AND i.author_id = $11
+         AND i.division_id = coalesce($12::uuid, i.division_id)
          AND i.kind = ANY($3::text[])
-         AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) > ($7::timestamptz, $8::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $9)
+         AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
+       ORDER BY i.updated_at, i.id LIMIT $10)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
        WHERE s.tenant_id = $1
-         AND s.division_id = ANY($12::uuid[])
+         AND s.division_id = ANY($13::uuid[])
          AND sd.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($11::uuid, i.division_id)
+         AND i.division_id = coalesce($12::uuid, i.division_id)
          AND i.kind = ANY($3::text[])
-         AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) > ($7::timestamptz, $8::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $9)
+         AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
+       ORDER BY i.updated_at, i.id LIMIT $10)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
        WHERE s.tenant_id = $1
-         AND s.team_id = ANY($13::uuid[])
+         AND s.team_id = ANY($14::uuid[])
          AND st.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($11::uuid, i.division_id)
+         AND i.division_id = coalesce($12::uuid, i.division_id)
          AND i.kind = ANY($3::text[])
-         AND (CASE $4::text WHEN 'ids' THEN i.id = ANY($5::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $6::text)
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
+         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) > ($7::timestamptz, $8::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $9)
+         AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
+       ORDER BY i.updated_at, i.id LIMIT $10)
     ) b)
 ORDER BY k.updated_at, k.id
-LIMIT $9
+LIMIT $10
 `
 
 type ListKnowledgeScopedBeforeParams struct {
 	TenantID         uuid.UUID
 	DivisionIds      []uuid.UUID
 	Kinds            []string
+	HideArchived     bool
 	SearchMode       string
 	MatchIds         []uuid.UUID
 	Q                string
@@ -897,6 +914,7 @@ func (q *Queries) ListKnowledgeScopedBefore(ctx context.Context, arg ListKnowled
 		arg.TenantID,
 		arg.DivisionIds,
 		arg.Kinds,
+		arg.HideArchived,
 		arg.SearchMode,
 		arg.MatchIds,
 		arg.Q,

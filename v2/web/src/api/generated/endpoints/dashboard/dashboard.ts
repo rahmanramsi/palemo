@@ -274,6 +274,7 @@ export const getGetDashboardOverviewUrl = (params?: GetDashboardOverviewParams,)
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+ * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
  */
 export const getDashboardOverview = async (params?: GetDashboardOverviewParams, options?: Parameters<typeof apiFetch>[1]): Promise<DashboardOverview> => {
@@ -324,6 +325,7 @@ export type GetDashboardOverviewQueryError = ErrorType<InvalidCursorResponse | U
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+ * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
  */
 export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDashboardOverview>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -340,6 +342,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+ * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
  */
 export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDashboardOverview>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -356,6 +359,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+ * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
  */
 export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDashboardOverview>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -366,6 +370,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+ * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
  */
 export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDashboardOverview>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -673,6 +678,7 @@ export const getGetDashboardDurationsUrl = (params?: GetDashboardDurationsParams
  * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
  * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
  * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+ * Projects of archived divisions are left out unless `division_id` is given.
  * @summary Project durations per project type (J-M4)
  */
 export const getDashboardDurations = async (params?: GetDashboardDurationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<DashboardDurations> => {
@@ -724,6 +730,7 @@ export type GetDashboardDurationsQueryError = ErrorType<InvalidCursorResponse | 
  * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
  * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
  * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+ * Projects of archived divisions are left out unless `division_id` is given.
  * @summary Project durations per project type (J-M4)
  */
 export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -741,6 +748,7 @@ export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDa
  * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
  * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
  * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+ * Projects of archived divisions are left out unless `division_id` is given.
  * @summary Project durations per project type (J-M4)
  */
 export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -758,6 +766,7 @@ export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDa
  * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
  * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
  * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+ * Projects of archived divisions are left out unless `division_id` is given.
  * @summary Project durations per project type (J-M4)
  */
 export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -769,6 +778,7 @@ export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDa
  * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
  * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
  * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+ * Projects of archived divisions are left out unless `division_id` is given.
  * @summary Project durations per project type (J-M4)
  */
 export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

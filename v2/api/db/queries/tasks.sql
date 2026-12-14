@@ -54,6 +54,7 @@ LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = @tenant_id
+  AND d.archived_at IS NULL
   AND t.assignee_id = @assignee_id
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
@@ -80,6 +81,7 @@ LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = @tenant_id
+  AND d.archived_at IS NULL
   AND t.assignee_id = @assignee_id
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
@@ -115,6 +117,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND (t.due_sort, t.id) > (@after_due::date, @after_id::uuid)
     ORDER BY t.due_sort, t.id
@@ -141,6 +144,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND (t.due_sort, t.id) < (@before_due::date, @before_id::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
@@ -167,6 +171,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.division_id = ANY(@division_ids::uuid[])
       AND (t.due_sort, t.id) > (@after_due::date, @after_id::uuid)
@@ -194,6 +199,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.division_id = ANY(@division_ids::uuid[])
       AND (t.due_sort, t.id) < (@before_due::date, @before_id::uuid)
@@ -221,6 +227,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.status = ANY(@statuses::text[])
       AND t.due_sort <= @due_to::date
@@ -252,6 +259,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.status = ANY(@statuses::text[])
       AND t.due_sort <= @due_to::date
@@ -283,6 +291,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.division_id = ANY(@division_ids::uuid[])
       AND t.status = ANY(@statuses::text[])
@@ -315,6 +324,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.division_id = ANY(@division_ids::uuid[])
       AND t.status = ANY(@statuses::text[])
@@ -460,6 +470,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND d.archived_at IS NULL
       AND t.id = ANY(@match_ids::uuid[])
       AND t.deleted_at IS NULL
       AND t.assignee_id = @assignee_id
@@ -490,6 +501,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND d.archived_at IS NULL
       AND t.id = ANY(@match_ids::uuid[])
       AND t.deleted_at IS NULL
       AND t.assignee_id = @assignee_id
@@ -520,6 +532,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.id = ANY(@match_ids::uuid[])
       AND t.deleted_at IS NULL
       AND NOT (@by_division::boolean AND NOT t.division_id = ANY(@division_ids::uuid[]))
@@ -552,6 +565,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.id = ANY(@match_ids::uuid[])
       AND t.deleted_at IS NULL
       AND NOT (@by_division::boolean AND NOT t.division_id = ANY(@division_ids::uuid[]))
@@ -584,6 +598,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.id = ANY(@match_ids::uuid[])
       AND t.deleted_at IS NULL
       AND NOT (@by_division::boolean AND NOT t.division_id = ANY(@division_ids::uuid[]))
@@ -616,6 +631,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
+      AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
       AND t.id = ANY(@match_ids::uuid[])
       AND t.deleted_at IS NULL
       AND NOT (@by_division::boolean AND NOT t.division_id = ANY(@division_ids::uuid[]))

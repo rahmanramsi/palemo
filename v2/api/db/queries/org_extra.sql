@@ -7,7 +7,7 @@
 UPDATE divisions
 SET version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version;
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at;
 
 -- Bump the team version after PUT /teams/{id}/members (If-Match uses the
 -- team ETag). Run after LockTeam + version check in the same transaction.

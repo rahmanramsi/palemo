@@ -133,18 +133,23 @@ LIMIT @row_limit;
 
 -- Division ids per user for one page of people (UserSummary.division_ids),
 -- one query instead of N. Membership (non-deleted teams) and supervision; the
--- caller drops divisions the viewer may not read.
+-- caller drops divisions the viewer may not read. Archived divisions are left out
+-- (memberships are kept), except keep_division_id (the explicit ?division_id= of
+-- GET /people / GET /users; uuid nil = none); include_archived keeps them all (cursor
+-- boundary check of GET /people, which lists members of archived divisions too).
 -- name: ListPeopleDivisionIDs :many
 SELECT tm.user_id, t.division_id
 FROM team_members tm
 JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
 WHERE tm.tenant_id = @tenant_id AND tm.user_id = ANY(@user_ids::uuid[])
+  AND NOT (d.archived_at IS NOT NULL AND d.id <> @keep_division_id::uuid AND NOT @include_archived::boolean)
 UNION
 SELECT ds.user_id, ds.division_id
 FROM division_supervisors ds
 JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL
 WHERE ds.tenant_id = @tenant_id AND ds.user_id = ANY(@user_ids::uuid[])
+  AND NOT (d.archived_at IS NOT NULL AND d.id <> @keep_division_id::uuid AND NOT @include_archived::boolean)
 ORDER BY 1, 2;
 
 -- GET /people?division_id= (default purpose): each listed user's live teams in that division

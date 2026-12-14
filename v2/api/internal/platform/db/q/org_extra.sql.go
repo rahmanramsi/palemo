@@ -17,7 +17,7 @@ const bumpDivisionVersion = `-- name: BumpDivisionVersion :one
 UPDATE divisions
 SET version = version + 1
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 `
 
 type BumpDivisionVersionParams struct {
@@ -26,13 +26,14 @@ type BumpDivisionVersionParams struct {
 }
 
 type BumpDivisionVersionRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 // Extra organization queries (wave 2, org worker).
@@ -50,6 +51,7 @@ func (q *Queries) BumpDivisionVersion(ctx context.Context, arg BumpDivisionVersi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ArchivedAt,
 	)
 	return i, err
 }

@@ -287,6 +287,9 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 		filters["divisions"] = idList(ids)
 	}
 	fh := pagination.FilterHash("knowledge:updated_desc", filters)
+	// Items owned by an archived division (000034) are hidden unless
+	// ?division_id= scopes the list.
+	hide := f.DivisionID == nil
 
 	var out pagination.Page[Item]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
@@ -295,7 +298,7 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 		var sp q.ListKnowledgeScopedParams
 		if !all {
 			sp = q.ListKnowledgeScopedParams{TenantID: p.TenantID, DivisionIds: []uuid.UUID{}, AuthorID: uuid.Nil(),
-				ShareDivisionIds: []uuid.UUID{}, TeamIds: []uuid.UUID{}}
+				ShareDivisionIds: []uuid.UUID{}, TeamIds: []uuid.UUID{}, HideArchived: hide}
 			switch {
 			case vis.All: // admin/manager with ?division_id=
 				sp.DivisionIds = []uuid.UUID{*f.DivisionID}
@@ -350,10 +353,10 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 			}
 			switch {
 			case all && !backward:
-				return qq.ListKnowledgeAll(ctx, q.ListKnowledgeAllParams{TenantID: p.TenantID, Kinds: kinds,
+				return qq.ListKnowledgeAll(ctx, q.ListKnowledgeAllParams{TenantID: p.TenantID, HideArchived: hide, Kinds: kinds,
 					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit})
 			case all:
-				rs, err := qq.ListKnowledgeAllBefore(ctx, q.ListKnowledgeAllBeforeParams{TenantID: p.TenantID, Kinds: kinds,
+				rs, err := qq.ListKnowledgeAllBefore(ctx, q.ListKnowledgeAllBeforeParams{TenantID: p.TenantID, HideArchived: hide, Kinds: kinds,
 					SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit})
 				return conv(rs, func(r q.ListKnowledgeAllBeforeRow) listRow { return listRow(r) }), err
 			case !backward:
@@ -367,7 +370,7 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 					TenantID: p.TenantID, DivisionIds: sp.DivisionIds, Kinds: kinds, SearchMode: mode, MatchIds: matchIDs,
 					Q: qs, BeforeAt: ts(at), BeforeID: id,
 					RowLimit: limit, AuthorID: sp.AuthorID, OwnerDivisionID: sp.OwnerDivisionID,
-					ShareDivisionIds: sp.ShareDivisionIds, TeamIds: sp.TeamIds,
+					ShareDivisionIds: sp.ShareDivisionIds, TeamIds: sp.TeamIds, HideArchived: sp.HideArchived,
 				})
 				return conv(rs, func(r q.ListKnowledgeScopedBeforeRow) listRow { return listRow(r) }), err
 			}

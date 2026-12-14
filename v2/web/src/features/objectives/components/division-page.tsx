@@ -90,9 +90,11 @@ export function DivisionPageProblem({
           title={t`Divisions couldn’t be loaded`}
         />
       ) : choice.status === "none" ? (
+        // /me leaves archived divisions out (contract): "no active division" is true both for
+        // users without a division and for those whose divisions are all archived (ARCH-2).
         <EmptyState
           kind="no-data"
-          title={t`Not in a division`}
+          title={t`No active division`}
           description={t`Ask an admin to add you to a division`}
         />
       ) : (

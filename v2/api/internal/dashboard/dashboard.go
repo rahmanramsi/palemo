@@ -311,7 +311,8 @@ func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 		qs := q.New(tx)
 		rows, err := qs.DashboardDivisionSummaries(ctx, q.DashboardDivisionSummariesParams{
 			TenantID: ci.p.TenantID, Restricted: restricted, DivisionIds: ids, AchievementCap: progress.AchievementCapPercent,
-			RowLimit: MaxDivisions + 1, Year: year16(y), Today: pgDate(ci.today)})
+			HideArchived: true, // archived divisions are not in the overview (opened directly: Division)
+			RowLimit:     MaxDivisions + 1, Year: year16(y), Today: pgDate(ci.today)})
 		if err != nil {
 			return err
 		}
@@ -575,7 +576,8 @@ func (s *Service) Durations(ctx context.Context, f DurationsFilter) (Durations, 
 			Tz: ci.loc.String(), TenantID: ci.p.TenantID,
 			DoneFrom:   pgTS(time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, ci.loc)),
 			DoneTo:     pgTS(time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, ci.loc)),
-			Restricted: restricted, DivisionIds: ids, ProjectType: pt, RowLimit: MaxGroups + 1})
+			Restricted: restricted, DivisionIds: ids, ProjectType: pt, RowLimit: MaxGroups + 1,
+			HideArchived: f.DivisionID == nil})
 		if err != nil {
 			return err
 		}

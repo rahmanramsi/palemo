@@ -472,6 +472,7 @@ LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = $1
+  AND d.archived_at IS NULL
   AND t.assignee_id = $2
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
@@ -614,6 +615,7 @@ LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = $1
+  AND d.archived_at IS NULL
   AND t.assignee_id = $2
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
@@ -1032,10 +1034,11 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND (t.due_sort, t.id) > ($2::date, $3::uuid)
+      AND (t.due_sort, t.id) > ($3::date, $4::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $4
+    LIMIT $5
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1045,10 +1048,11 @@ ORDER BY t.due_sort, t.id
 `
 
 type ListTasksByDueParams struct {
-	TenantID uuid.UUID
-	AfterDue pgtype.Date
-	AfterID  uuid.UUID
-	RowLimit int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	AfterDue     pgtype.Date
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListTasksByDueRow struct {
@@ -1102,6 +1106,7 @@ type ListTasksByDueRow struct {
 func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) ([]ListTasksByDueRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDue,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.AfterDue,
 		arg.AfterID,
 		arg.RowLimit,
@@ -1172,10 +1177,11 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND (t.due_sort, t.id) < ($2::date, $3::uuid)
+      AND (t.due_sort, t.id) < ($3::date, $4::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $4
+    LIMIT $5
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1185,10 +1191,11 @@ ORDER BY t.due_sort DESC, t.id DESC
 `
 
 type ListTasksByDueBeforeParams struct {
-	TenantID  uuid.UUID
-	BeforeDue pgtype.Date
-	BeforeID  uuid.UUID
-	RowLimit  int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	BeforeDue    pgtype.Date
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListTasksByDueBeforeRow struct {
@@ -1229,6 +1236,7 @@ type ListTasksByDueBeforeRow struct {
 func (q *Queries) ListTasksByDueBefore(ctx context.Context, arg ListTasksByDueBeforeParams) ([]ListTasksByDueBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.BeforeDue,
 		arg.BeforeID,
 		arg.RowLimit,
@@ -1299,15 +1307,16 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($2::text[])
-      AND t.due_sort <= $3::date
-      AND NOT ($4::boolean AND t.assignee_id IS DISTINCT FROM $5::uuid)
-      AND NOT ($6::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $7::boolean)
-      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
-      AND (t.due_sort, t.id) > ($10::date, $11::uuid)
+      AND t.status = ANY($3::text[])
+      AND t.due_sort <= $4::date
+      AND NOT ($5::boolean AND t.assignee_id IS DISTINCT FROM $6::uuid)
+      AND NOT ($7::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $8::boolean)
+      AND NOT ($9::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($10::text))))
+      AND (t.due_sort, t.id) > ($11::date, $12::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $12
+    LIMIT $13
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1318,6 +1327,7 @@ ORDER BY t.due_sort, t.id
 
 type ListTasksByDueFilteredParams struct {
 	TenantID     uuid.UUID
+	HideArchived bool
 	Statuses     []string
 	DueTo        pgtype.Date
 	ByAssignee   bool
@@ -1369,6 +1379,7 @@ type ListTasksByDueFilteredRow struct {
 func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDueFilteredParams) ([]ListTasksByDueFilteredRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueFiltered,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.Statuses,
 		arg.DueTo,
 		arg.ByAssignee,
@@ -1447,15 +1458,16 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($2::text[])
-      AND t.due_sort <= $3::date
-      AND NOT ($4::boolean AND t.assignee_id IS DISTINCT FROM $5::uuid)
-      AND NOT ($6::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $7::boolean)
-      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
-      AND (t.due_sort, t.id) < ($10::date, $11::uuid)
+      AND t.status = ANY($3::text[])
+      AND t.due_sort <= $4::date
+      AND NOT ($5::boolean AND t.assignee_id IS DISTINCT FROM $6::uuid)
+      AND NOT ($7::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $8::boolean)
+      AND NOT ($9::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($10::text))))
+      AND (t.due_sort, t.id) < ($11::date, $12::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $12
+    LIMIT $13
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1466,6 +1478,7 @@ ORDER BY t.due_sort DESC, t.id DESC
 
 type ListTasksByDueFilteredBeforeParams struct {
 	TenantID     uuid.UUID
+	HideArchived bool
 	Statuses     []string
 	DueTo        pgtype.Date
 	ByAssignee   bool
@@ -1517,6 +1530,7 @@ type ListTasksByDueFilteredBeforeRow struct {
 func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTasksByDueFilteredBeforeParams) ([]ListTasksByDueFilteredBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueFilteredBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.Statuses,
 		arg.DueTo,
 		arg.ByAssignee,
@@ -1595,16 +1609,17 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.division_id = ANY($2::uuid[])
-      AND t.status = ANY($3::text[])
-      AND t.due_sort <= $4::date
-      AND NOT ($5::boolean AND t.assignee_id IS DISTINCT FROM $6::uuid)
-      AND NOT ($7::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $8::boolean)
-      AND NOT ($9::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($10::text))))
-      AND (t.due_sort, t.id) > ($11::date, $12::uuid)
+      AND t.division_id = ANY($3::uuid[])
+      AND t.status = ANY($4::text[])
+      AND t.due_sort <= $5::date
+      AND NOT ($6::boolean AND t.assignee_id IS DISTINCT FROM $7::uuid)
+      AND NOT ($8::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $9::boolean)
+      AND NOT ($10::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($11::text))))
+      AND (t.due_sort, t.id) > ($12::date, $13::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $13
+    LIMIT $14
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1615,6 +1630,7 @@ ORDER BY t.due_sort, t.id
 
 type ListTasksByDueFilteredInDivisionsParams struct {
 	TenantID     uuid.UUID
+	HideArchived bool
 	DivisionIds  []uuid.UUID
 	Statuses     []string
 	DueTo        pgtype.Date
@@ -1667,6 +1683,7 @@ type ListTasksByDueFilteredInDivisionsRow struct {
 func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg ListTasksByDueFilteredInDivisionsParams) ([]ListTasksByDueFilteredInDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueFilteredInDivisions,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Statuses,
 		arg.DueTo,
@@ -1746,16 +1763,17 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.division_id = ANY($2::uuid[])
-      AND t.status = ANY($3::text[])
-      AND t.due_sort <= $4::date
-      AND NOT ($5::boolean AND t.assignee_id IS DISTINCT FROM $6::uuid)
-      AND NOT ($7::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $8::boolean)
-      AND NOT ($9::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($10::text))))
-      AND (t.due_sort, t.id) < ($11::date, $12::uuid)
+      AND t.division_id = ANY($3::uuid[])
+      AND t.status = ANY($4::text[])
+      AND t.due_sort <= $5::date
+      AND NOT ($6::boolean AND t.assignee_id IS DISTINCT FROM $7::uuid)
+      AND NOT ($8::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $9::boolean)
+      AND NOT ($10::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($11::text))))
+      AND (t.due_sort, t.id) < ($12::date, $13::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $13
+    LIMIT $14
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1766,6 +1784,7 @@ ORDER BY t.due_sort DESC, t.id DESC
 
 type ListTasksByDueFilteredInDivisionsBeforeParams struct {
 	TenantID     uuid.UUID
+	HideArchived bool
 	DivisionIds  []uuid.UUID
 	Statuses     []string
 	DueTo        pgtype.Date
@@ -1818,6 +1837,7 @@ type ListTasksByDueFilteredInDivisionsBeforeRow struct {
 func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, arg ListTasksByDueFilteredInDivisionsBeforeParams) ([]ListTasksByDueFilteredInDivisionsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueFilteredInDivisionsBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Statuses,
 		arg.DueTo,
@@ -1897,11 +1917,12 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.division_id = ANY($2::uuid[])
-      AND (t.due_sort, t.id) > ($3::date, $4::uuid)
+      AND t.division_id = ANY($3::uuid[])
+      AND (t.due_sort, t.id) > ($4::date, $5::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $5
+    LIMIT $6
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1911,11 +1932,12 @@ ORDER BY t.due_sort, t.id
 `
 
 type ListTasksByDueInDivisionsParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	AfterDue    pgtype.Date
-	AfterID     uuid.UUID
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	AfterDue     pgtype.Date
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListTasksByDueInDivisionsRow struct {
@@ -1956,6 +1978,7 @@ type ListTasksByDueInDivisionsRow struct {
 func (q *Queries) ListTasksByDueInDivisions(ctx context.Context, arg ListTasksByDueInDivisionsParams) ([]ListTasksByDueInDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueInDivisions,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.AfterDue,
 		arg.AfterID,
@@ -2027,11 +2050,12 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.division_id = ANY($2::uuid[])
-      AND (t.due_sort, t.id) < ($3::date, $4::uuid)
+      AND t.division_id = ANY($3::uuid[])
+      AND (t.due_sort, t.id) < ($4::date, $5::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $5
+    LIMIT $6
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2041,11 +2065,12 @@ ORDER BY t.due_sort DESC, t.id DESC
 `
 
 type ListTasksByDueInDivisionsBeforeParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	BeforeDue   pgtype.Date
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	BeforeDue    pgtype.Date
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListTasksByDueInDivisionsBeforeRow struct {
@@ -2086,6 +2111,7 @@ type ListTasksByDueInDivisionsBeforeRow struct {
 func (q *Queries) ListTasksByDueInDivisionsBefore(ctx context.Context, arg ListTasksByDueInDivisionsBeforeParams) ([]ListTasksByDueInDivisionsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDueInDivisionsBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.BeforeDue,
 		arg.BeforeID,
@@ -2210,6 +2236,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND d.archived_at IS NULL
       AND t.id = ANY($2::uuid[])
       AND t.deleted_at IS NULL
       AND t.assignee_id = $3
@@ -2354,6 +2381,7 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
+      AND d.archived_at IS NULL
       AND t.id = ANY($2::uuid[])
       AND t.deleted_at IS NULL
       AND t.assignee_id = $3
@@ -2495,16 +2523,17 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND t.id = ANY($2::uuid[])
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
+      AND t.id = ANY($3::uuid[])
       AND t.deleted_at IS NULL
-      AND NOT ($3::boolean AND NOT t.division_id = ANY($4::uuid[]))
-      AND t.status = ANY($5::text[])
-      AND t.due_sort <= $6::date
-      AND NOT ($7::boolean AND t.assignee_id IS DISTINCT FROM $8::uuid)
-      AND NOT ($9::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $10::boolean)
-      AND (t.due_sort, t.id) > ($11::date, $12::uuid)
+      AND NOT ($4::boolean AND NOT t.division_id = ANY($5::uuid[]))
+      AND t.status = ANY($6::text[])
+      AND t.due_sort <= $7::date
+      AND NOT ($8::boolean AND t.assignee_id IS DISTINCT FROM $9::uuid)
+      AND NOT ($10::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $11::boolean)
+      AND (t.due_sort, t.id) > ($12::date, $13::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $13
+    LIMIT $14
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2515,6 +2544,7 @@ ORDER BY t.due_sort, t.id
 
 type SearchTasksByDueParams struct {
 	TenantID     uuid.UUID
+	HideArchived bool
 	MatchIds     []uuid.UUID
 	ByDivision   bool
 	DivisionIds  []uuid.UUID
@@ -2567,6 +2597,7 @@ type SearchTasksByDueRow struct {
 func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDueParams) ([]SearchTasksByDueRow, error) {
 	rows, err := q.db.Query(ctx, searchTasksByDue,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.MatchIds,
 		arg.ByDivision,
 		arg.DivisionIds,
@@ -2646,16 +2677,17 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND t.id = ANY($2::uuid[])
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
+      AND t.id = ANY($3::uuid[])
       AND t.deleted_at IS NULL
-      AND NOT ($3::boolean AND NOT t.division_id = ANY($4::uuid[]))
-      AND t.status = ANY($5::text[])
-      AND t.due_sort <= $6::date
-      AND NOT ($7::boolean AND t.assignee_id IS DISTINCT FROM $8::uuid)
-      AND NOT ($9::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $10::boolean)
-      AND (t.due_sort, t.id) < ($11::date, $12::uuid)
+      AND NOT ($4::boolean AND NOT t.division_id = ANY($5::uuid[]))
+      AND t.status = ANY($6::text[])
+      AND t.due_sort <= $7::date
+      AND NOT ($8::boolean AND t.assignee_id IS DISTINCT FROM $9::uuid)
+      AND NOT ($10::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $11::boolean)
+      AND (t.due_sort, t.id) < ($12::date, $13::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $13
+    LIMIT $14
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2666,6 +2698,7 @@ ORDER BY t.due_sort DESC, t.id DESC
 
 type SearchTasksByDueBeforeParams struct {
 	TenantID     uuid.UUID
+	HideArchived bool
 	MatchIds     []uuid.UUID
 	ByDivision   bool
 	DivisionIds  []uuid.UUID
@@ -2718,6 +2751,7 @@ type SearchTasksByDueBeforeRow struct {
 func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByDueBeforeParams) ([]SearchTasksByDueBeforeRow, error) {
 	rows, err := q.db.Query(ctx, searchTasksByDueBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.MatchIds,
 		arg.ByDivision,
 		arg.DivisionIds,
@@ -2797,16 +2831,17 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND t.id = ANY($2::uuid[])
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
+      AND t.id = ANY($3::uuid[])
       AND t.deleted_at IS NULL
-      AND NOT ($3::boolean AND NOT t.division_id = ANY($4::uuid[]))
-      AND NOT ($5::boolean AND t.kpi_id IS DISTINCT FROM $6::uuid)
-      AND NOT ($7::boolean AND t.project_id IS DISTINCT FROM $8::uuid)
-      AND t.status = ANY($9::text[])
-      AND NOT ($10::boolean AND t.assignee_id IS DISTINCT FROM $11::uuid)
-      AND (t.position, t.id) > ($12::integer, $13::uuid)
+      AND NOT ($4::boolean AND NOT t.division_id = ANY($5::uuid[]))
+      AND NOT ($6::boolean AND t.kpi_id IS DISTINCT FROM $7::uuid)
+      AND NOT ($8::boolean AND t.project_id IS DISTINCT FROM $9::uuid)
+      AND t.status = ANY($10::text[])
+      AND NOT ($11::boolean AND t.assignee_id IS DISTINCT FROM $12::uuid)
+      AND (t.position, t.id) > ($13::integer, $14::uuid)
     ORDER BY t.position, t.id
-    LIMIT $14
+    LIMIT $15
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2817,6 +2852,7 @@ ORDER BY t.position, t.id
 
 type SearchTasksByPositionParams struct {
 	TenantID      uuid.UUID
+	HideArchived  bool
 	MatchIds      []uuid.UUID
 	ByDivision    bool
 	DivisionIds   []uuid.UUID
@@ -2870,6 +2906,7 @@ type SearchTasksByPositionRow struct {
 func (q *Queries) SearchTasksByPosition(ctx context.Context, arg SearchTasksByPositionParams) ([]SearchTasksByPositionRow, error) {
 	rows, err := q.db.Query(ctx, searchTasksByPosition,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.MatchIds,
 		arg.ByDivision,
 		arg.DivisionIds,
@@ -2950,16 +2987,17 @@ FROM (
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND t.id = ANY($2::uuid[])
+      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
+      AND t.id = ANY($3::uuid[])
       AND t.deleted_at IS NULL
-      AND NOT ($3::boolean AND NOT t.division_id = ANY($4::uuid[]))
-      AND NOT ($5::boolean AND t.kpi_id IS DISTINCT FROM $6::uuid)
-      AND NOT ($7::boolean AND t.project_id IS DISTINCT FROM $8::uuid)
-      AND t.status = ANY($9::text[])
-      AND NOT ($10::boolean AND t.assignee_id IS DISTINCT FROM $11::uuid)
-      AND (t.position, t.id) < ($12::integer, $13::uuid)
+      AND NOT ($4::boolean AND NOT t.division_id = ANY($5::uuid[]))
+      AND NOT ($6::boolean AND t.kpi_id IS DISTINCT FROM $7::uuid)
+      AND NOT ($8::boolean AND t.project_id IS DISTINCT FROM $9::uuid)
+      AND t.status = ANY($10::text[])
+      AND NOT ($11::boolean AND t.assignee_id IS DISTINCT FROM $12::uuid)
+      AND (t.position, t.id) < ($13::integer, $14::uuid)
     ORDER BY t.position DESC, t.id DESC
-    LIMIT $14
+    LIMIT $15
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2970,6 +3008,7 @@ ORDER BY t.position DESC, t.id DESC
 
 type SearchTasksByPositionBeforeParams struct {
 	TenantID       uuid.UUID
+	HideArchived   bool
 	MatchIds       []uuid.UUID
 	ByDivision     bool
 	DivisionIds    []uuid.UUID
@@ -3023,6 +3062,7 @@ type SearchTasksByPositionBeforeRow struct {
 func (q *Queries) SearchTasksByPositionBefore(ctx context.Context, arg SearchTasksByPositionBeforeParams) ([]SearchTasksByPositionBeforeRow, error) {
 	rows, err := q.db.Query(ctx, searchTasksByPositionBefore,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.MatchIds,
 		arg.ByDivision,
 		arg.DivisionIds,

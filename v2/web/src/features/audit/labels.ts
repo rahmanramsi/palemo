@@ -52,6 +52,8 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "checklist_item.delete": msg`Checklist item deleted`,
   "division.create": msg`Division created`,
   "division.update": msg`Division changed`,
+  "division.archive": msg`Division archived`,
+  "division.unarchive": msg`Division restored`,
   "division.set_supervisors": msg`Division supervisors changed`,
   "division.import_objectives": msg`Objectives imported from Excel`,
   "ecopa.pending_onboarding_invalidated": msg`Ecopa onboarding cancelled`,

@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
  * @summary List tasks
  */
 export const listTasksQueryDivisionIdMax = 36;
@@ -129,7 +129,7 @@ export const ListTasksResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTasksResponseItemsItemAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTasksResponseItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listTasksResponseItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTasksResponseItemsItemAssigneeOneTeamsItemNameMax)
@@ -172,7 +172,7 @@ export const ListTasksResponse = zod.object({
 })
 
 /**
- * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create a task (KPI, project or standalone)
  */
 export const createTaskHeaderIdempotencyKeyMin = 8;
@@ -344,7 +344,7 @@ export const CreateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseAssigneeOneTeamsItemNameMax)
@@ -394,7 +394,7 @@ export const CreateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
@@ -404,7 +404,7 @@ export const CreateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
@@ -416,7 +416,7 @@ export const CreateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
@@ -578,7 +578,7 @@ export const GetTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseAssigneeOneTeamsItemNameMax)
@@ -628,7 +628,7 @@ export const GetTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
@@ -638,7 +638,7 @@ export const GetTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
@@ -650,7 +650,7 @@ export const GetTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
@@ -683,7 +683,7 @@ export const GetTaskResponse = zod.object({
 })
 
 /**
- * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project.
+ * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived.
  * @summary Update a task
  */
 export const updateTaskPathTaskIdMax = 36;
@@ -854,7 +854,7 @@ export const UpdateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseAssigneeOneTeamsItemNameMax)
@@ -904,7 +904,7 @@ export const UpdateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
@@ -914,7 +914,7 @@ export const UpdateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
@@ -926,7 +926,7 @@ export const UpdateTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
@@ -959,7 +959,7 @@ export const UpdateTaskResponse = zod.object({
 })
 
 /**
- * 409 `task_in_review` while a review is pending.
+ * 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) a task
  */
 export const deleteTaskPathTaskIdMax = 36;
@@ -1064,7 +1064,7 @@ export const ListTaskActivityResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTaskActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskActivityResponseItemsItemActorOneTeamsItemNameMax)
@@ -1105,7 +1105,7 @@ export const ListTaskActivityResponse = zod.object({
 })
 
 /**
- * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history.
+ * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const submitTaskPathTaskIdMax = 36;
@@ -1256,7 +1256,7 @@ export const SubmitTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseAssigneeOneTeamsItemNameMax)
@@ -1306,7 +1306,7 @@ export const SubmitTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
@@ -1316,7 +1316,7 @@ export const SubmitTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
@@ -1328,7 +1328,7 @@ export const SubmitTaskResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
@@ -1361,7 +1361,7 @@ export const SubmitTaskResponse = zod.object({
 })
 
 /**
- * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`.
+ * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Add a checklist item
  */
 export const createChecklistItemPathTaskIdMax = 36;
@@ -1426,7 +1426,7 @@ export const CreateChecklistItemResponse = zod.object({
 })
 
 /**
- * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+ * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Rename, reorder or tick a checklist item
  */
 export const updateChecklistItemPathTaskIdMax = 36;
@@ -1492,7 +1492,7 @@ export const UpdateChecklistItemResponse = zod.object({
 })
 
 /**
- * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+ * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a checklist item
  */
 export const deleteChecklistItemPathTaskIdMax = 36;
@@ -1517,7 +1517,7 @@ export const DeleteChecklistItemHeader = zod.object({
 export const DeleteChecklistItemResponse = zod.void()
 
 /**
- * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this task
  */
 export const addTaskKnowledgeLinkPathTaskIdMax = 36;
@@ -1568,7 +1568,7 @@ export const AddTaskKnowledgeLinkResponse = zod.object({
 }).describe('Result of linking a knowledge item to a target.')
 
 /**
- * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this task
  */
 export const removeTaskKnowledgeLinkPathTaskIdMax = 36;

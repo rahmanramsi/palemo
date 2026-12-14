@@ -85,9 +85,11 @@ type Division struct {
 	// (organization time zone).
 	MemberCount    int32
 	ObjectiveCount int32
-	Version        int32
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// ArchivedAt: nil while active (divisions.archived_at, migration 000034).
+	ArchivedAt *time.Time
+	Version    int32
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // Team with an optional member list (nil for list items).
@@ -145,3 +147,12 @@ func ptrText(s *string) pgtype.Text {
 
 // UTC returns the timestamp in UTC (RFC 3339 responses).
 func UTC(t pgtype.Timestamptz) time.Time { return t.Time.UTC() }
+
+// timePtr returns the timestamp in UTC, or nil when NULL.
+func timePtr(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}

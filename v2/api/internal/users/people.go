@@ -65,7 +65,7 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 			// Unsigned cursor: the boundary person must be visible to the
 			// caller exactly as in the list (active, in a readable division).
 			if !vis.All {
-				rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: p.TenantID, UserIds: []uuid.UUID{id}})
+				rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: p.TenantID, UserIds: []uuid.UUID{id}, IncludeArchived: true})
 				if err != nil {
 					return "", err
 				}
@@ -101,7 +101,7 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 		}
 		divs := map[uuid.UUID][]uuid.UUID{}
 		if len(ids) > 0 {
-			rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: p.TenantID, UserIds: ids})
+			rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: p.TenantID, UserIds: ids, KeepDivisionID: idOrNil(divisionID)})
 			if err != nil {
 				return err
 			}
@@ -204,4 +204,12 @@ func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, div
 		return nil
 	})
 	return out, err
+}
+
+// idOrNil returns *id, or the nil uuid (archived divisions: no explicit filter).
+func idOrNil(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil()
+	}
+	return *id
 }

@@ -390,7 +390,9 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 			return err
 		}
 		qq := q.New(tx)
-		base := projListArgs{today: pgDate(today), tenant: p.TenantID, divs: divs, status: ptrText(f.Status), risk: ptrText(f.Risk), q: f.Q}
+		// Archived divisions (000034) are hidden unless ?division_id= scopes the list.
+		base := projListArgs{today: pgDate(today), tenant: p.TenantID, divs: divs, status: ptrText(f.Status), risk: ptrText(f.Risk), q: f.Q,
+			hide: f.DivisionID == nil}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]projectListRow, error) {
 			shape := f.Sort.ShapeOf(after == nil, backward)
 			a := base
@@ -474,6 +476,7 @@ type projListArgs struct {
 	name   string
 	id     uuid.UUID
 	limit  int32
+	hide   bool // leave archived divisions out (000034)
 }
 
 // listProjectRows runs the list query for (sort key, shape, ?risk= set):
@@ -487,58 +490,58 @@ func listProjectRows(ctx context.Context, qq *q.Queries, key string, shape pagin
 	}
 	switch (k{key, shape, withRisk}) {
 	case k{"finish_date", pagination.After, false}:
-		rs, err := qq.ListProjectsPage(ctx, q.ListProjectsPageParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPage(ctx, q.ListProjectsPageParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageRow) projectListRow { return projectListRow(r) }), err
 	case k{"finish_date", pagination.After, true}:
-		rs, err := qq.ListProjects(ctx, q.ListProjectsParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjects(ctx, q.ListProjectsParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsRow) projectListRow { return projectListRow(r) }), err
 	case k{"finish_date", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageBefore(ctx, q.ListProjectsPageBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageBefore(ctx, q.ListProjectsPageBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"finish_date", pagination.Before, true}:
-		rs, err := qq.ListProjectsBefore(ctx, q.ListProjectsBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsBefore(ctx, q.ListProjectsBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"start_date", pagination.After, false}:
-		rs, err := qq.ListProjectsPageByStart(ctx, q.ListProjectsPageByStartParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByStart(ctx, q.ListProjectsPageByStartParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByStartRow) projectListRow { return projectListRow(r) }), err
 	case k{"start_date", pagination.After, true}:
-		rs, err := qq.ListProjectsByStart(ctx, q.ListProjectsByStartParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByStart(ctx, q.ListProjectsByStartParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByStartRow) projectListRow { return projectListRow(r) }), err
 	case k{"start_date", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageByStartBefore(ctx, q.ListProjectsPageByStartBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByStartBefore(ctx, q.ListProjectsPageByStartBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByStartBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"start_date", pagination.Before, true}:
-		rs, err := qq.ListProjectsByStartBefore(ctx, q.ListProjectsByStartBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByStartBefore(ctx, q.ListProjectsByStartBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByStartBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"name", pagination.After, false}:
-		rs, err := qq.ListProjectsPageByName(ctx, q.ListProjectsPageByNameParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, AfterName: a.name, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByName(ctx, q.ListProjectsPageByNameParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterName: a.name, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByNameRow) projectListRow { return projectListRow(r) }), err
 	case k{"name", pagination.After, true}:
-		rs, err := qq.ListProjectsByName(ctx, q.ListProjectsByNameParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, AfterName: a.name, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByName(ctx, q.ListProjectsByNameParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterName: a.name, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByNameRow) projectListRow { return projectListRow(r) }), err
 	case k{"name", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageByNameBefore(ctx, q.ListProjectsPageByNameBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, BeforeName: a.name, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByNameBefore(ctx, q.ListProjectsPageByNameBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeName: a.name, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByNameBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"name", pagination.Before, true}:
-		rs, err := qq.ListProjectsByNameBefore(ctx, q.ListProjectsByNameBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, BeforeName: a.name, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByNameBefore(ctx, q.ListProjectsByNameBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeName: a.name, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByNameBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"name", pagination.Last, false}:
-		rs, err := qq.ListProjectsPageByNameLast(ctx, q.ListProjectsPageByNameLastParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByNameLast(ctx, q.ListProjectsPageByNameLastParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByNameLastRow) projectListRow { return projectListRow(r) }), err
 	case k{"name", pagination.Last, true}:
-		rs, err := qq.ListProjectsByNameLast(ctx, q.ListProjectsByNameLastParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByNameLast(ctx, q.ListProjectsByNameLastParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByNameLastRow) projectListRow { return projectListRow(r) }), err
 	case k{"created_at", pagination.After, false}:
-		rs, err := qq.ListProjectsPageByCreated(ctx, q.ListProjectsPageByCreatedParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, AfterAt: a.at, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByCreated(ctx, q.ListProjectsPageByCreatedParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterAt: a.at, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByCreatedRow) projectListRow { return projectListRow(r) }), err
 	case k{"created_at", pagination.After, true}:
-		rs, err := qq.ListProjectsByCreated(ctx, q.ListProjectsByCreatedParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, AfterAt: a.at, AfterID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByCreated(ctx, q.ListProjectsByCreatedParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterAt: a.at, AfterID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByCreatedRow) projectListRow { return projectListRow(r) }), err
 	case k{"created_at", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageByCreatedBefore(ctx, q.ListProjectsPageByCreatedBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, BeforeAt: a.at, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsPageByCreatedBefore(ctx, q.ListProjectsPageByCreatedBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeAt: a.at, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsPageByCreatedBeforeRow) projectListRow { return projectListRow(r) }), err
 	case k{"created_at", pagination.Before, true}:
-		rs, err := qq.ListProjectsByCreatedBefore(ctx, q.ListProjectsByCreatedBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, Status: a.status, Q: a.q, Risk: a.risk, BeforeAt: a.at, BeforeID: a.id, RowLimit: a.limit})
+		rs, err := qq.ListProjectsByCreatedBefore(ctx, q.ListProjectsByCreatedBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeAt: a.at, BeforeID: a.id, RowLimit: a.limit})
 		return convRows(rs, func(r q.ListProjectsByCreatedBeforeRow) projectListRow { return projectListRow(r) }), err
 	default:
 		return nil, pagination.ErrInvalidCursor

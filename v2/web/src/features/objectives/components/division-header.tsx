@@ -10,11 +10,14 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { PencilIcon, TextIcon, UserCogIcon } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
+import { ArchiveRestoreIcon, PencilIcon, TextIcon, UserCogIcon } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Division } from "@/api/generated/model/division";
+import { isConflictError, isProblem } from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast-manager";
 import { useObjectiveAccess } from "@/features/objectives/access";
 import { DivisionSectionNav } from "@/features/objectives/components/division-section-nav";
 import { factCount, useDivisionFacts } from "@/features/objectives/components/division-facts";
@@ -23,6 +26,11 @@ import {
   StatementsSkeleton,
 } from "@/features/objectives/components/division-statements";
 import { useDivisionArea } from "@/features/objectives/division-area";
+import { unarchiveDivisionAction } from "@/features/org/mutations";
+import { fetchLatestDivision, invalidateDivisionLists } from "@/features/org/queries";
+import { useActionErrorToast } from "@/shared/async/action-error-toast";
+import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { ArchivedBadge } from "@/shared/display/archived-badge";
 import { LoadingStatus } from "@/shared/async/skeletons";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBody, DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
@@ -51,13 +59,18 @@ const sectionLabels: Record<DivisionSection, MessageDescriptor> = {
   teams: msg`Teams`,
 };
 
-function useDivisionCrumbs(): DetailCrumb[] {
+function useDivisionCrumbs(division: Division | undefined): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
   const area = useDivisionArea();
   if (!area.parent) return [];
-  return [
-    { label: i18n._(area.label), link: { to: area.to, search: recallListSearch(area.to, {}) } },
-  ];
+  const search: Record<string, unknown> = recallListSearch(area.to, {});
+  // Organization › Divisions lists active or archived divisions (`?archived=true`): the crumb goes
+  // to the list this division is in now, also after it was archived or restored here (JA3-05).
+  if (area.to === "/org" && division) {
+    if (division.archived_at !== null) search.archived = true;
+    else delete search.archived;
+  }
+  return [{ label: i18n._(area.label), link: { to: area.to, search } }];
 }
 
 export interface DivisionFrameProps {
@@ -86,7 +99,7 @@ export function DivisionFrame({
 }: DivisionFrameProps) {
   const { i18n } = useLinguiRuntime();
   const area = useDivisionArea();
-  const crumbs = useDivisionCrumbs();
+  const crumbs = useDivisionCrumbs(division);
   const nav = <DivisionSectionNav divisionId={divisionId} year={year} division={division} />;
   // Header actions while the division loads (D-25, F-r6-007): admins change supervisors,
   // supervisors and managers edit vision and mission (/me hints, display only); staff have none.
@@ -195,8 +208,68 @@ function LoadedDivisionFrame({
         ]
       : []),
   ];
-  const [primary, ...more] = actions;
+  // Archived (PLAN §4 "Divisi terarsip"): every flag above is false except `can_view_dashboard`
+  // and `can_archive`, so no edit action or dialog is left; whoever may archive gets "Restore" as
+  // the one primary action.
+  const archived = division.archived_at !== null;
+  // Same request, cache refresh and toasts as Restore on Organization › Divisions. A 412 or 409
+  // reloads the division first: restored elsewhere → "already active" (the header shows it active
+  // already, ARCH-7); still archived → the usual "changed" toast, and the next try sends the
+  // current version.
+  const queryClient = useQueryClient();
+  const showError = useActionErrorToast();
+  const [restoring, setRestoring] = useState(false);
+  // The Restore button leaves with the archived state: focus moves to the header's new primary
+  // action (or the heading), not to <body> (ARCH-3).
+  const focusAfterRestore = useRef(false);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const onRestore = () => {
+    if (restoring) return;
+    setRestoring(true);
+    const name = division.name;
+    void (async () => {
+      // Set before the request: the stored response re-renders the header before it resolves.
+      focusAfterRestore.current = true;
+      try {
+        await unarchiveDivisionAction(queryClient, division);
+        toast.add({ type: "success", title: t`${name} restored` });
+      } catch (e) {
+        if (isConflictError(e) || isProblem(e, "division_not_archived", 409)) {
+          void invalidateDivisionLists(queryClient);
+          const latest = await fetchLatestDivision(queryClient, division.id).catch(() => undefined);
+          if (latest && latest.archived_at === null) {
+            toast.add({ type: "info", title: t`${name} is already active` });
+            return;
+          }
+        }
+        focusAfterRestore.current = false;
+        showError(e, () => fetchLatestDivision(queryClient, division.id));
+      } finally {
+        setRestoring(false);
+      }
+    })();
+  };
+  useEffect(() => {
+    if (archived || !focusAfterRestore.current) return;
+    focusAfterRestore.current = false;
+    (primaryRef.current ?? document.getElementById(PAGE_HEADING_ID))?.focus();
+  }, [archived]);
+  const [primary, ...more] = archived ? [] : actions;
   const PrimaryIcon = primary?.icon;
+  const restoreAction =
+    archived && division.permissions.can_archive === true ? (
+      <Button
+        // Outline like every other header primary (IA-36, F-r6-004).
+        variant="outline"
+        onClick={onRestore}
+        disabled={restoring}
+        aria-busy={restoring || undefined}
+        className="pointer-coarse:h-11"
+      >
+        <ArchiveRestoreIcon aria-hidden="true" data-icon="inline-start" />
+        {t`Restore`}
+      </Button>
+    ) : null;
   return (
     <DetailPage
       title={division.name}
@@ -205,19 +278,26 @@ function LoadedDivisionFrame({
       crumbs={crumbs}
       navArea={area.to === "/org" ? "/org" : undefined}
       recordId={division.id}
+      status={
+        division.archived_at !== null ? (
+          <ArchivedBadge archivedAt={division.archived_at} />
+        ) : undefined
+      }
       primaryAction={
-        primary ? (
+        restoreAction ??
+        (primary ? (
           <Button
             // Outline on every sibling page (IA-36, F-r6-004): the shared header looks the same
             // whether or not the page below has its own primary ("Create objective", W-31).
             variant="outline"
+            ref={primaryRef}
             onClick={primary.onSelect}
             className="pointer-coarse:h-11"
           >
             {PrimaryIcon ? <PrimaryIcon aria-hidden="true" data-icon="inline-start" /> : null}
             {primary.label}
           </Button>
-        ) : null
+        ) : null)
       }
       overflowActions={more}
       // Which division: chosen with the title, facts directly under it (F-r5-037).

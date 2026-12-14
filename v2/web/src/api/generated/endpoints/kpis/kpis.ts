@@ -255,7 +255,7 @@ export const getSetObjectiveKpiWeightsUrl = (objectiveId: string,) => {
 }
 
 /**
- * Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`.
+ * Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`. 409 `division_archived` when the division of the target is archived.
  * @summary Set all KPI weights of an objective atomically
  */
 export const setObjectiveKpiWeights = async (objectiveId: string,
@@ -310,7 +310,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetObjectiveKpiWeightsMutationVariables = {objectiveId: string;data: BodyType<KpiWeightsPut>;headers: SetObjectiveKpiWeightsHeaders}
 
     /**
- * Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`.
+ * Weights of an objective must always total 100 (PLAN Q8), so they are changed together in one request instead of per-KPI PATCH. If-Match uses the objective ETag. Errors: 422 `kpi_weights_not_100`, `kpi_weights_incomplete`. 409 `division_archived` when the division of the target is archived.
  * @summary Set all KPI weights of an objective atomically
  */
 export const useSetObjectiveKpiWeights = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -460,7 +460,7 @@ export const getCreateKpiUrl = (objectiveId: string,) => {
 }
 
 /**
- * Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`).
+ * Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`). 409 `division_archived` when the division of the target is archived.
  * @summary Create a KPI (supervisor of the division, manager, admin)
  */
 export const createKpi = async (objectiveId: string,
@@ -515,7 +515,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateKpiMutationVariables = {objectiveId: string;data: BodyType<KpiCreate>;headers: CreateKpiHeaders}
 
     /**
- * Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`).
+ * Resets weights of all KPIs in the objective to an equal split and increments the objective version. An objective holds at most 50 KPIs (422 `kpi_limit_reached`). 409 `division_archived` when the division of the target is archived.
  * @summary Create a KPI (supervisor of the division, manager, admin)
  */
 export const useCreateKpi = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -544,7 +544,7 @@ export const useCreateKpi = <TError = ErrorType<BadRequestResponse | Unauthorize
 }
 
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export const listKpis = async (params?: ListKpisParams, options?: Parameters<typeof apiFetch>[1]): Promise<KpiWithObjectiveList> => {
@@ -592,7 +592,7 @@ export type ListKpisQueryError = ErrorType<InvalidCursorResponse | UnauthorizedR
 
 
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -606,7 +606,7 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -620,7 +620,7 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -628,7 +628,7 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
+ * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -770,7 +770,7 @@ export const getUpdateKpiUrl = (kpiId: string,) => {
 }
 
 /**
- * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`.
+ * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived.
  * @summary Update a KPI or its manual actual value
  */
 export const updateKpi = async (kpiId: string,
@@ -825,7 +825,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateKpiMutationVariables = {kpiId: string;data: BodyType<KpiUpdate>;headers: UpdateKpiHeaders}
 
     /**
- * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`.
+ * Supervisor of the division, manager, admin: all fields. KPI PIC: `actual` only (403 otherwise). Check-in values are not changed here: use `/kpis/{kpi_id}/checkins`. 409 `division_archived` when the division of the target is archived.
  * @summary Update a KPI or its manual actual value
  */
 export const useUpdateKpi = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -847,7 +847,7 @@ export const useUpdateKpi = <TError = ErrorType<BadRequestResponse | Unauthorize
 }
 
 /**
- * 409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged.
+ * 409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a KPI
  */
 export const deleteKpi = async (kpiId: string,
@@ -901,7 +901,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteKpiMutationVariables = {kpiId: string;headers?: DeleteKpiHeaders}
 
     /**
- * 409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged.
+ * 409 `kpi_has_tasks` while tasks reference it. Deleting a scored KPI resets the remaining scored KPIs to an equal split (as `createKpi` does); deleting a monitoring KPI (`tracking_only` or no target) leaves the weights unchanged. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a KPI
  */
 export const useDeleteKpi = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1164,7 +1164,7 @@ export const getUpsertKpiCheckinUrl = (kpiId: string,) => {
 }
 
 /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived.
  * @summary Record the value of a period (create or replace)
  */
 export const upsertKpiCheckin = async (kpiId: string,
@@ -1219,7 +1219,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpsertKpiCheckinMutationVariables = {kpiId: string;data: BodyType<KpiCheckinUpsert>;headers: UpsertKpiCheckinHeaders}
 
     /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived.
  * @summary Record the value of a period (create or replace)
  */
 export const useUpsertKpiCheckin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1242,7 +1242,7 @@ export const useUpsertKpiCheckin = <TError = ErrorType<BadRequestResponse | Unau
 }
 
 /**
- * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after.
+ * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived.
  * @summary Change the value or note of a check-in
  */
 export const updateKpiCheckin = async (kpiId: string,
@@ -1298,7 +1298,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateKpiCheckinMutationVariables = {kpiId: string;checkinId: string;data: BodyType<KpiCheckinUpdate>;headers: UpdateKpiCheckinHeaders}
 
     /**
- * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after.
+ * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived.
  * @summary Change the value or note of a check-in
  */
 export const useUpdateKpiCheckin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1321,7 +1321,7 @@ export const useUpdateKpiCheckin = <TError = ErrorType<BadRequestResponse | Unau
 }
 
 /**
- * Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value.
+ * Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a check-in
  */
 export const deleteKpiCheckin = async (kpiId: string,
@@ -1376,7 +1376,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteKpiCheckinMutationVariables = {kpiId: string;checkinId: string;headers: DeleteKpiCheckinHeaders}
 
     /**
- * Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value.
+ * Same right as `upsertKpiCheckin`. `If-Match` required (428 / 412). Hard delete, audited with the deleted value. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a check-in
  */
 export const useDeleteKpiCheckin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1398,7 +1398,7 @@ export const useDeleteKpiCheckin = <TError = ErrorType<BadRequestResponse | Unau
 }
 
 /**
- * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this KPI
  */
 export const addKpiKnowledgeLink = async (kpiId: string,
@@ -1453,7 +1453,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AddKpiKnowledgeLinkMutationVariables = {kpiId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddKpiKnowledgeLinkHeaders}
 
     /**
- * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this KPI
  */
 export const useAddKpiKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1476,7 +1476,7 @@ export const useAddKpiKnowledgeLink = <TError = ErrorType<BadRequestResponse | U
 }
 
 /**
- * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this KPI
  */
 export const removeKpiKnowledgeLink = async (kpiId: string,
@@ -1530,7 +1530,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveKpiKnowledgeLinkMutationVariables = {kpiId: string;knowledgeId: string}
 
     /**
- * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this KPI
  */
 export const useRemoveKpiKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

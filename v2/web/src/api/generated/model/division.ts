@@ -33,6 +33,12 @@ export interface Division {
   /** @maxLength 200 */
   name: string;
   /**
+     * Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.
+     * @maxLength 35
+     * @nullable
+     */
+  archived_at: string | null;
+  /**
      * Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.
      * @minimum 0
      * @maximum 2147483647

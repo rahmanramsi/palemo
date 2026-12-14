@@ -84,7 +84,9 @@ func (s *Service) ListTeams(ctx context.Context, divisionID *uuid.UUID, lq ListQ
 			return []string{r.Name}, nil
 		}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]teamRow, error) {
-			return fetchTeams(ctx, qq, p.TenantID, vis, f, after, id, limit, backward)
+			// Teams of archived divisions (000034) are hidden unless
+			// ?division_id= scopes the list.
+			return fetchTeams(ctx, qq, p.TenantID, vis, f, divisionID == nil, after, id, limit, backward)
 		}
 		page, err := pagination.Keyset(lq.Cursor, lq.Limit, fh, nameOrCreatedKey(f.Sort, func(r teamRow) (string, pgtype.Timestamptz, uuid.UUID) {
 			return r.Name, r.CreatedAt, r.ID
@@ -99,7 +101,7 @@ func (s *Service) ListTeams(ctx context.Context, divisionID *uuid.UUID, lq ListQ
 }
 
 // fetchTeams runs the list query for the sort key and shape (teams.sql).
-func fetchTeams(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, after []string, id uuid.UUID, limit int32, backward bool) ([]teamRow, error) {
+func fetchTeams(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, hide bool, after []string, id uuid.UUID, limit int32, backward bool) ([]teamRow, error) {
 	shape := f.Sort.ShapeOf(after == nil, backward)
 	if f.Sort.Key == SortCreatedAt {
 		at, err := pagination.TimeBound(after, shape)
@@ -108,16 +110,16 @@ func fetchTeams(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis auth
 		}
 		switch {
 		case vis.All && shape == pagination.After:
-			rs, err := qq.ListTeamsByCreated(ctx, q.ListTeamsByCreatedParams{TenantID: tenantID, Q: f.Q, AfterAt: at, AfterID: id, RowLimit: limit})
+			rs, err := qq.ListTeamsByCreated(ctx, q.ListTeamsByCreatedParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, AfterAt: at, AfterID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListTeamsByCreatedRow) teamRow { return teamRow(r) }), err
 		case vis.All:
-			rs, err := qq.ListTeamsByCreatedBefore(ctx, q.ListTeamsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, BeforeAt: at, BeforeID: id, RowLimit: limit})
+			rs, err := qq.ListTeamsByCreatedBefore(ctx, q.ListTeamsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, BeforeAt: at, BeforeID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListTeamsByCreatedBeforeRow) teamRow { return teamRow(r) }), err
 		case shape == pagination.After:
-			rs, err := qq.ListVisibleTeamsByCreated(ctx, q.ListVisibleTeamsByCreatedParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, AfterAt: at, AfterID: id, RowLimit: limit})
+			rs, err := qq.ListVisibleTeamsByCreated(ctx, q.ListVisibleTeamsByCreatedParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, DivisionIds: vis.IDs, AfterAt: at, AfterID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListVisibleTeamsByCreatedRow) teamRow { return teamRow(r) }), err
 		default:
-			rs, err := qq.ListVisibleTeamsByCreatedBefore(ctx, q.ListVisibleTeamsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, BeforeAt: at, BeforeID: id, RowLimit: limit})
+			rs, err := qq.ListVisibleTeamsByCreatedBefore(ctx, q.ListVisibleTeamsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, DivisionIds: vis.IDs, BeforeAt: at, BeforeID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListVisibleTeamsByCreatedBeforeRow) teamRow { return teamRow(r) }), err
 		}
 	}
@@ -127,22 +129,22 @@ func fetchTeams(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis auth
 	}
 	switch {
 	case vis.All && shape == pagination.After:
-		rs, err := qq.ListTeams(ctx, q.ListTeamsParams{TenantID: tenantID, Q: f.Q, AfterName: name, AfterID: id, RowLimit: limit})
+		rs, err := qq.ListTeams(ctx, q.ListTeamsParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, AfterName: name, AfterID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListTeamsRow) teamRow { return teamRow(r) }), err
 	case vis.All && shape == pagination.Before:
-		rs, err := qq.ListTeamsBefore(ctx, q.ListTeamsBeforeParams{TenantID: tenantID, Q: f.Q, BeforeName: name, BeforeID: id, RowLimit: limit})
+		rs, err := qq.ListTeamsBefore(ctx, q.ListTeamsBeforeParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, BeforeName: name, BeforeID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListTeamsBeforeRow) teamRow { return teamRow(r) }), err
 	case vis.All:
-		rs, err := qq.ListTeamsLast(ctx, q.ListTeamsLastParams{TenantID: tenantID, Q: f.Q, RowLimit: limit})
+		rs, err := qq.ListTeamsLast(ctx, q.ListTeamsLastParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, RowLimit: limit})
 		return convRows(rs, func(r q.ListTeamsLastRow) teamRow { return teamRow(r) }), err
 	case shape == pagination.After:
-		rs, err := qq.ListVisibleTeams(ctx, q.ListVisibleTeamsParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, AfterName: name, AfterID: id, RowLimit: limit})
+		rs, err := qq.ListVisibleTeams(ctx, q.ListVisibleTeamsParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, DivisionIds: vis.IDs, AfterName: name, AfterID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListVisibleTeamsRow) teamRow { return teamRow(r) }), err
 	case shape == pagination.Before:
-		rs, err := qq.ListVisibleTeamsBefore(ctx, q.ListVisibleTeamsBeforeParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, BeforeName: name, BeforeID: id, RowLimit: limit})
+		rs, err := qq.ListVisibleTeamsBefore(ctx, q.ListVisibleTeamsBeforeParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, DivisionIds: vis.IDs, BeforeName: name, BeforeID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListVisibleTeamsBeforeRow) teamRow { return teamRow(r) }), err
 	default:
-		rs, err := qq.ListVisibleTeamsLast(ctx, q.ListVisibleTeamsLastParams{TenantID: tenantID, Q: f.Q, DivisionIds: vis.IDs, RowLimit: limit})
+		rs, err := qq.ListVisibleTeamsLast(ctx, q.ListVisibleTeamsLastParams{TenantID: tenantID, Q: f.Q, HideArchived: hide, DivisionIds: vis.IDs, RowLimit: limit})
 		return convRows(rs, func(r q.ListVisibleTeamsLastRow) teamRow { return teamRow(r) }), err
 	}
 }

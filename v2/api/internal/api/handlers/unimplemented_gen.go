@@ -80,6 +80,10 @@ func (Unimplemented) ListDivisionActivity(context.Context, gen.ListDivisionActiv
 	return nil, notImplemented("ListDivisionActivity")
 }
 
+func (Unimplemented) ArchiveDivision(context.Context, gen.ArchiveDivisionRequestObject) (gen.ArchiveDivisionResponseObject, error) {
+	return nil, notImplemented("ArchiveDivision")
+}
+
 func (Unimplemented) ExportObjectives(context.Context, gen.ExportObjectivesRequestObject) (gen.ExportObjectivesResponseObject, error) {
 	return nil, notImplemented("ExportObjectives")
 }
@@ -102,6 +106,10 @@ func (Unimplemented) GetDivisionMissionSummary(context.Context, gen.GetDivisionM
 
 func (Unimplemented) SetDivisionSupervisors(context.Context, gen.SetDivisionSupervisorsRequestObject) (gen.SetDivisionSupervisorsResponseObject, error) {
 	return nil, notImplemented("SetDivisionSupervisors")
+}
+
+func (Unimplemented) UnarchiveDivision(context.Context, gen.UnarchiveDivisionRequestObject) (gen.UnarchiveDivisionResponseObject, error) {
+	return nil, notImplemented("UnarchiveDivision")
 }
 
 func (Unimplemented) RecordEvent(context.Context, gen.RecordEventRequestObject) (gen.RecordEventResponseObject, error) {

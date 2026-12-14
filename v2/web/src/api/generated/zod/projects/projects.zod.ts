@@ -454,7 +454,7 @@ export const DeleteProjectTemplateHeader = zod.object({
 export const DeleteProjectTemplateResponse = zod.void()
 
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+ * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
  * @summary List projects with progress and risk
  */
 export const listProjectsQueryDivisionIdMax = 36;
@@ -570,7 +570,7 @@ export const ListProjectsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listProjectsResponseItemsItemCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listProjectsResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listProjectsResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listProjectsResponseItemsItemCreatedByUserOneTeamsItemNameMax)
@@ -581,7 +581,7 @@ export const ListProjectsResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listProjectsResponseItemsItemStatusChangedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listProjectsResponseItemsItemStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listProjectsResponseItemsItemStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listProjectsResponseItemsItemStatusChangedByOneTeamsItemNameMax)
@@ -594,7 +594,7 @@ export const ListProjectsResponse = zod.object({
 })
 
 /**
- * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create a project, optionally from a template (division member or supervisor, manager)
  */
 export const createProjectHeaderIdempotencyKeyMin = 8;
@@ -725,7 +725,7 @@ export const CreateProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createProjectResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createProjectResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createProjectResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createProjectResponsePeopleItemUserTeamsItemNameMax)
@@ -746,7 +746,7 @@ export const CreateProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createProjectResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createProjectResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createProjectResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createProjectResponseCreatedByUserOneTeamsItemNameMax)
@@ -757,7 +757,7 @@ export const CreateProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createProjectResponseStatusChangedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createProjectResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createProjectResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createProjectResponseStatusChangedByOneTeamsItemNameMax)
@@ -877,7 +877,7 @@ export const GetProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getProjectResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getProjectResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getProjectResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getProjectResponsePeopleItemUserTeamsItemNameMax)
@@ -898,7 +898,7 @@ export const GetProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getProjectResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getProjectResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getProjectResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getProjectResponseCreatedByUserOneTeamsItemNameMax)
@@ -909,7 +909,7 @@ export const GetProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getProjectResponseStatusChangedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getProjectResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getProjectResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getProjectResponseStatusChangedByOneTeamsItemNameMax)
@@ -928,7 +928,7 @@ export const GetProjectResponse = zod.object({
 })
 
 /**
- * Requires `If-Match`.
+ * Requires `If-Match`. 409 `division_archived` when the division of the target is archived.
  * @summary Update a project
  */
 export const updateProjectPathProjectIdMax = 36;
@@ -1063,7 +1063,7 @@ export const UpdateProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateProjectResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateProjectResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateProjectResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateProjectResponsePeopleItemUserTeamsItemNameMax)
@@ -1084,7 +1084,7 @@ export const UpdateProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateProjectResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateProjectResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateProjectResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateProjectResponseCreatedByUserOneTeamsItemNameMax)
@@ -1095,7 +1095,7 @@ export const UpdateProjectResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateProjectResponseStatusChangedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateProjectResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateProjectResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateProjectResponseStatusChangedByOneTeamsItemNameMax)
@@ -1114,7 +1114,7 @@ export const UpdateProjectResponse = zod.object({
 })
 
 /**
- * 409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it.
+ * 409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) a project
  */
 export const deleteProjectPathProjectIdMax = 36;
@@ -1219,7 +1219,7 @@ export const ListProjectActivityResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listProjectActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listProjectActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listProjectActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listProjectActivityResponseItemsItemActorOneTeamsItemNameMax)
@@ -1260,7 +1260,7 @@ export const ListProjectActivityResponse = zod.object({
 })
 
 /**
- * Requires `If-Match`. Replaces the complete list of members and reviewers.
+ * Requires `If-Match`. Replaces the complete list of members and reviewers. 409 `division_archived` when the division of the target is archived.
  * @summary Replace members and reviewers of a project
  */
 export const setProjectPeoplePathProjectIdMax = 36;
@@ -1382,7 +1382,7 @@ export const SetProjectPeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponsePeopleItemUserTeamsItemNameMax)
@@ -1403,7 +1403,7 @@ export const SetProjectPeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponseCreatedByUserOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponseCreatedByUserOneTeamsItemNameMax)
@@ -1414,7 +1414,7 @@ export const SetProjectPeopleResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponseStatusChangedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponseStatusChangedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponseStatusChangedByOneTeamsItemNameMax)
@@ -1433,7 +1433,7 @@ export const SetProjectPeopleResponse = zod.object({
 })
 
 /**
- * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this project
  */
 export const addProjectKnowledgeLinkPathProjectIdMax = 36;
@@ -1484,7 +1484,7 @@ export const AddProjectKnowledgeLinkResponse = zod.object({
 }).describe('Result of linking a knowledge item to a target.')
 
 /**
- * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this project
  */
 export const removeProjectKnowledgeLinkPathProjectIdMax = 36;

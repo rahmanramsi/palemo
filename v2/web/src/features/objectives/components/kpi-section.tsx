@@ -105,7 +105,13 @@ export function KpiSection({
   const scored = kpis.filter((k) => !k.monitoring);
   const checkin = useCheckinOverlay();
   const checkinKpi = kpis.find((k) => k.id === checkin.kpiId);
-  const checkinOpen = checkin.checkin === "new" && checkin.kpiId !== undefined;
+  // A listed KPI opens only with its `can_checkin` (an archived division, a closed year); one
+  // outside the first page loads in the dialog, which shows "View only" without the flag.
+  const checkinOpen =
+    checkin.checkin === "new" &&
+    checkin.kpiId !== undefined &&
+    query.data !== undefined &&
+    (checkinKpi === undefined || canCheckin(checkinKpi));
   const checkinMounted = useMountAfterFirstOpen(checkinOpen);
   const openCheckin = (k: Kpi) => checkin.open({ kpi: k.id, checkin: "new" });
   const actualOverlay = useOverlayParam("actual");

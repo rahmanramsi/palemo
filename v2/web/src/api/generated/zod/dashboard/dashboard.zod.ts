@@ -61,6 +61,7 @@ export const ListProjectTypesResponse = zod.object({
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
  * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
+ * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
  */
 export const getDashboardOverviewQueryYearMin = 2000;
@@ -494,7 +495,7 @@ export const GetDashboardDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneTeamsItemNameMax)
@@ -518,7 +519,7 @@ export const GetDashboardDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneTeamsItemNameMax)
@@ -603,7 +604,7 @@ export const GetDashboardWorkloadResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardWorkloadResponsePeopleItemUserNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardWorkloadResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getDashboardWorkloadResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardWorkloadResponsePeopleItemUserTeamsItemNameMax)
@@ -626,6 +627,7 @@ export const GetDashboardWorkloadResponse = zod.object({
  * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
  * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
  * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
+ * Projects of archived divisions are left out unless `division_id` is given.
  * @summary Project durations per project type (J-M4)
  */
 export const getDashboardDurationsQueryProjectTypeMin = 1;

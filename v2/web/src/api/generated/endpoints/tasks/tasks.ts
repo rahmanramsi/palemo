@@ -246,7 +246,7 @@ export const getListTasksUrl = (params?: ListTasksParams,) => {
 }
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
  * @summary List tasks
  */
 export const listTasks = async (params?: ListTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
@@ -294,7 +294,7 @@ export type ListTasksQueryError = ErrorType<InvalidCursorResponse | Unauthorized
 
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -308,7 +308,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -322,7 +322,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -330,7 +330,7 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list.
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -359,7 +359,7 @@ export const getCreateTaskUrl = () => {
 }
 
 /**
- * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create a task (KPI, project or standalone)
  */
 export const createTask = async (taskCreate: TaskCreate,
@@ -413,7 +413,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTaskMutationVariables = {data: BodyType<TaskCreate>;headers: CreateTaskHeaders}
 
     /**
- * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create a task (KPI, project or standalone)
  */
 export const useCreateTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -548,7 +548,7 @@ export const getUpdateTaskUrl = (taskId: string,) => {
 }
 
 /**
- * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project.
+ * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived.
  * @summary Update a task
  */
 export const updateTask = async (taskId: string,
@@ -603,7 +603,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateTaskMutationVariables = {taskId: string;data: BodyType<TaskUpdate>;headers: UpdateTaskHeaders}
 
     /**
- * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project.
+ * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived.
  * @summary Update a task
  */
 export const useUpdateTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -625,7 +625,7 @@ export const useUpdateTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * 409 `task_in_review` while a review is pending.
+ * 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) a task
  */
 export const deleteTask = async (taskId: string,
@@ -679,7 +679,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteTaskMutationVariables = {taskId: string;headers?: DeleteTaskHeaders}
 
     /**
- * 409 `task_in_review` while a review is pending.
+ * 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) a task
  */
 export const useDeleteTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -829,7 +829,7 @@ export const getSubmitTaskUrl = (taskId: string,) => {
 }
 
 /**
- * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history.
+ * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const submitTask = async (taskId: string,
@@ -884,7 +884,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SubmitTaskMutationVariables = {taskId: string;headers: SubmitTaskHeaders;data?: BodyType<TaskSubmit>}
 
     /**
- * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history.
+ * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const useSubmitTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -906,7 +906,7 @@ export const useSubmitTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`.
+ * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Add a checklist item
  */
 export const createChecklistItem = async (taskId: string,
@@ -961,7 +961,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateChecklistItemMutationVariables = {taskId: string;data: BodyType<ChecklistItemCreate>;headers: CreateChecklistItemHeaders}
 
     /**
- * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`.
+ * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Add a checklist item
  */
 export const useCreateChecklistItem = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -984,7 +984,7 @@ export const useCreateChecklistItem = <TError = ErrorType<BadRequestResponse | U
 }
 
 /**
- * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+ * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Rename, reorder or tick a checklist item
  */
 export const updateChecklistItem = async (taskId: string,
@@ -1040,7 +1040,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateChecklistItemMutationVariables = {taskId: string;itemId: string;data: BodyType<ChecklistItemUpdate>;headers: UpdateChecklistItemHeaders}
 
     /**
- * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+ * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Rename, reorder or tick a checklist item
  */
 export const useUpdateChecklistItem = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1063,7 +1063,7 @@ export const useUpdateChecklistItem = <TError = ErrorType<BadRequestResponse | U
 }
 
 /**
- * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+ * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a checklist item
  */
 export const deleteChecklistItem = async (taskId: string,
@@ -1118,7 +1118,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteChecklistItemMutationVariables = {taskId: string;itemId: string;headers?: DeleteChecklistItemHeaders}
 
     /**
- * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`.
+ * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a checklist item
  */
 export const useDeleteChecklistItem = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1140,7 +1140,7 @@ export const useDeleteChecklistItem = <TError = ErrorType<BadRequestResponse | U
 }
 
 /**
- * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this task
  */
 export const addTaskKnowledgeLink = async (taskId: string,
@@ -1195,7 +1195,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AddTaskKnowledgeLinkMutationVariables = {taskId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddTaskKnowledgeLinkHeaders}
 
     /**
- * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this task
  */
 export const useAddTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1218,7 +1218,7 @@ export const useAddTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse | 
 }
 
 /**
- * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this task
  */
 export const removeTaskKnowledgeLink = async (taskId: string,
@@ -1272,7 +1272,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveTaskKnowledgeLinkMutationVariables = {taskId: string;knowledgeId: string}
 
     /**
- * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this task
  */
 export const useRemoveTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

@@ -666,3 +666,22 @@ Diputuskan koordinator atas arahan pemilik "jangan menunggu aku konfirmasi" (sem
 - Pemilik bertanya "selanjutnya apa?"; sesuai mandat "jangan menunggu konfirmasi", koordinator memilih opsi
   paling reversibel: fitur arsip divisi (admin, diaudit, bisa dipulihkan) + arsipkan divisi uji. Thread thr_avdz6p37n2
   (brief `division-archive.md`). Commit v2 (seluruh `v2/` masih untracked) menunggu izin pemilik.
+
+### Commit checkpoint v2 — 2026-12-14 (atas izin pemilik)
+- Branch baru `v2-checkpoint` (dari HEAD `upgrade/laravel-latest`), commit `56e82f6`: hanya `v2/` (1352 file),
+  dibuat lewat index sementara sehingga branch aktif dan perubahan Laravel yang ter-stage tidak tersentuh.
+  Dikecualikan: `.env`, `.wordcraft/`, `node_modules`, `dist`, binary `v2/api/api` (ditambahkan ke
+  `v2/api/.gitignore`). Belum di-push. thr_avdz6p37n2 masih mengubah `v2/` (perubahan berikutnya belum masuk).
+- 2026-12-14: API arsip divisi (thr_avdz6p37n2) dicek sebelum restart: make check 0, openapi-breaking 0,
+  oasdiff vs `openapi-pre-archive.yaml` 0 error/0 warning. 8081 di-rebuild + restart, readyz 200.
+
+### Verifikasi koordinator thr_avdz6p37n2 (arsip divisi) — 2026-12-14
+- Dijalankan sendiri: web typecheck/lint/build 0 tanpa warning, entry 161,22 kB, dist 0 dev-login; API
+  go test -race -tags devlogin 0 (make check + oasdiff sudah sebelum restart); binary 8081 = build terbaru.
+- Browser 5180 sebagai manager: tabel "Divisions 2026" di Overview hanya Operations, Business Development,
+  dan 3 "Zeta … Hub". Koordinator mengarsipkan 3 divisi "Zeta … Hub" (data uji) lewat API sebagai admin
+  (200 ×3, diaudit) → total 47 divisi terarsip; aktif: Operations + Business Development.
+- Terbuka: supervisor yang semua divisinya terarsip hanya melihat "Tidak ada divisi aktif" (butuh field /me);
+  badge "Diarsipkan" belum ada di record turunan; pencarian tabel divisi. Data uji lama di **dalam** Operations
+  (objective/KPI "uxf", "Smoke objective", "E2E") masih ada — belum dibersihkan.
+- Perubahan sejak commit `56e82f6` belum di-commit (menunggu izin pemilik).

@@ -349,27 +349,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.finish_date, p.id) > ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.finish_date, p.id) > ($7::date, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.finish_date, s.id
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterDate   pgtype.Date
-	AfterID     uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterDate    pgtype.Date
+	AfterID      uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsRow struct {
@@ -410,6 +412,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 	rows, err := q.db.Query(ctx, listProjects,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -474,27 +477,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.finish_date, p.id) < ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.finish_date, p.id) < ($7::date, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.finish_date DESC, s.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeDate  pgtype.Date
-	BeforeID    uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeDate   pgtype.Date
+	BeforeID     uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsBeforeRow struct {
@@ -521,6 +526,7 @@ func (q *Queries) ListProjectsBefore(ctx context.Context, arg ListProjectsBefore
 	rows, err := q.db.Query(ctx, listProjectsBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -585,27 +591,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.created_at, p.id) > ($6::timestamptz, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.created_at, p.id) > ($7::timestamptz, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.created_at, s.id
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsByCreatedParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterAt     pgtype.Timestamptz
-	AfterID     uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterAt      pgtype.Timestamptz
+	AfterID      uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByCreatedRow struct {
@@ -632,6 +640,7 @@ func (q *Queries) ListProjectsByCreated(ctx context.Context, arg ListProjectsByC
 	rows, err := q.db.Query(ctx, listProjectsByCreated,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -696,27 +705,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.created_at, p.id) < ($6::timestamptz, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.created_at, p.id) < ($7::timestamptz, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsByCreatedBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeAt    pgtype.Timestamptz
-	BeforeID    uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeAt     pgtype.Timestamptz
+	BeforeID     uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByCreatedBeforeRow struct {
@@ -743,6 +754,7 @@ func (q *Queries) ListProjectsByCreatedBefore(ctx context.Context, arg ListProje
 	rows, err := q.db.Query(ctx, listProjectsByCreatedBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -807,27 +819,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.name, p.id) > ($6::text, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.name, p.id) > ($7::text, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.name, s.id
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsByNameParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterName   string
-	AfterID     uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterName    string
+	AfterID      uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByNameRow struct {
@@ -854,6 +868,7 @@ func (q *Queries) ListProjectsByName(ctx context.Context, arg ListProjectsByName
 	rows, err := q.db.Query(ctx, listProjectsByName,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -918,27 +933,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.name, p.id) < ($6::text, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.name, p.id) < ($7::text, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.name DESC, s.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsByNameBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeName  string
-	BeforeID    uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeName   string
+	BeforeID     uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByNameBeforeRow struct {
@@ -965,6 +982,7 @@ func (q *Queries) ListProjectsByNameBefore(ctx context.Context, arg ListProjects
 	rows, err := q.db.Query(ctx, listProjectsByNameBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1029,24 +1047,26 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
 ) s
-WHERE s.risk = coalesce($6::text, s.risk)
+WHERE s.risk = coalesce($7::text, s.risk)
 ORDER BY s.name DESC, s.id DESC
-LIMIT $7
+LIMIT $8
 `
 
 type ListProjectsByNameLastParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByNameLastRow struct {
@@ -1073,6 +1093,7 @@ func (q *Queries) ListProjectsByNameLast(ctx context.Context, arg ListProjectsBy
 	rows, err := q.db.Query(ctx, listProjectsByNameLast,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1135,27 +1156,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.start_date, p.id) > ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.start_date, p.id) > ($7::date, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.start_date, s.id
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsByStartParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterDate   pgtype.Date
-	AfterID     uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterDate    pgtype.Date
+	AfterID      uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByStartRow struct {
@@ -1182,6 +1205,7 @@ func (q *Queries) ListProjectsByStart(ctx context.Context, arg ListProjectsBySta
 	rows, err := q.db.Query(ctx, listProjectsByStart,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1246,27 +1270,29 @@ FROM (
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.start_date, p.id) < ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.start_date, p.id) < ($7::date, $8::uuid)
 ) s
-WHERE s.risk = coalesce($8::text, s.risk)
+WHERE s.risk = coalesce($9::text, s.risk)
 ORDER BY s.start_date DESC, s.id DESC
-LIMIT $9
+LIMIT $10
 `
 
 type ListProjectsByStartBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeDate  pgtype.Date
-	BeforeID    uuid.UUID
-	Risk        pgtype.Text
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeDate   pgtype.Date
+	BeforeID     uuid.UUID
+	Risk         pgtype.Text
+	RowLimit     int32
 }
 
 type ListProjectsByStartBeforeRow struct {
@@ -1293,6 +1319,7 @@ func (q *Queries) ListProjectsByStartBefore(ctx context.Context, arg ListProject
 	rows, err := q.db.Query(ctx, listProjectsByStartBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1351,13 +1378,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.finish_date, p.id) > ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.finish_date, p.id) > ($7::date, $8::uuid)
     ORDER BY p.finish_date, p.id
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -1368,14 +1396,15 @@ ORDER BY s.finish_date, s.id
 `
 
 type ListProjectsPageParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterDate   pgtype.Date
-	AfterID     uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterDate    pgtype.Date
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageRow struct {
@@ -1405,6 +1434,7 @@ func (q *Queries) ListProjectsPage(ctx context.Context, arg ListProjectsPagePara
 	rows, err := q.db.Query(ctx, listProjectsPage,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1462,13 +1492,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.finish_date, p.id) < ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.finish_date, p.id) < ($7::date, $8::uuid)
     ORDER BY p.finish_date DESC, p.id DESC
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -1479,14 +1510,15 @@ ORDER BY s.finish_date DESC, s.id DESC
 `
 
 type ListProjectsPageBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeDate  pgtype.Date
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeDate   pgtype.Date
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageBeforeRow struct {
@@ -1513,6 +1545,7 @@ func (q *Queries) ListProjectsPageBefore(ctx context.Context, arg ListProjectsPa
 	rows, err := q.db.Query(ctx, listProjectsPageBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1570,13 +1603,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.created_at, p.id) > ($6::timestamptz, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.created_at, p.id) > ($7::timestamptz, $8::uuid)
     ORDER BY p.created_at, p.id
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -1587,14 +1621,15 @@ ORDER BY s.created_at, s.id
 `
 
 type ListProjectsPageByCreatedParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterAt     pgtype.Timestamptz
-	AfterID     uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterAt      pgtype.Timestamptz
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageByCreatedRow struct {
@@ -1621,6 +1656,7 @@ func (q *Queries) ListProjectsPageByCreated(ctx context.Context, arg ListProject
 	rows, err := q.db.Query(ctx, listProjectsPageByCreated,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1678,13 +1714,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.created_at, p.id) < ($6::timestamptz, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.created_at, p.id) < ($7::timestamptz, $8::uuid)
     ORDER BY p.created_at DESC, p.id DESC
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -1695,14 +1732,15 @@ ORDER BY s.created_at DESC, s.id DESC
 `
 
 type ListProjectsPageByCreatedBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeAt    pgtype.Timestamptz
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeAt     pgtype.Timestamptz
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageByCreatedBeforeRow struct {
@@ -1729,6 +1767,7 @@ func (q *Queries) ListProjectsPageByCreatedBefore(ctx context.Context, arg ListP
 	rows, err := q.db.Query(ctx, listProjectsPageByCreatedBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1786,13 +1825,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.name, p.id) > ($6::text, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.name, p.id) > ($7::text, $8::uuid)
     ORDER BY p.name, p.id
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -1803,14 +1843,15 @@ ORDER BY s.name, s.id
 `
 
 type ListProjectsPageByNameParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterName   string
-	AfterID     uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterName    string
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageByNameRow struct {
@@ -1837,6 +1878,7 @@ func (q *Queries) ListProjectsPageByName(ctx context.Context, arg ListProjectsPa
 	rows, err := q.db.Query(ctx, listProjectsPageByName,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -1894,13 +1936,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.name, p.id) < ($6::text, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.name, p.id) < ($7::text, $8::uuid)
     ORDER BY p.name DESC, p.id DESC
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -1911,14 +1954,15 @@ ORDER BY s.name DESC, s.id DESC
 `
 
 type ListProjectsPageByNameBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeName  string
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeName   string
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageByNameBeforeRow struct {
@@ -1945,6 +1989,7 @@ func (q *Queries) ListProjectsPageByNameBefore(ctx context.Context, arg ListProj
 	rows, err := q.db.Query(ctx, listProjectsPageByNameBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -2002,12 +2047,13 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
     ORDER BY p.name DESC, p.id DESC
-    LIMIT $6
+    LIMIT $7
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -2018,12 +2064,13 @@ ORDER BY s.name DESC, s.id DESC
 `
 
 type ListProjectsPageByNameLastParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	RowLimit     int32
 }
 
 type ListProjectsPageByNameLastRow struct {
@@ -2050,6 +2097,7 @@ func (q *Queries) ListProjectsPageByNameLast(ctx context.Context, arg ListProjec
 	rows, err := q.db.Query(ctx, listProjectsPageByNameLast,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -2105,13 +2153,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.start_date, p.id) > ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.start_date, p.id) > ($7::date, $8::uuid)
     ORDER BY p.start_date, p.id
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -2122,14 +2171,15 @@ ORDER BY s.start_date, s.id
 `
 
 type ListProjectsPageByStartParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	AfterDate   pgtype.Date
-	AfterID     uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	AfterDate    pgtype.Date
+	AfterID      uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageByStartRow struct {
@@ -2156,6 +2206,7 @@ func (q *Queries) ListProjectsPageByStart(ctx context.Context, arg ListProjectsP
 	rows, err := q.db.Query(ctx, listProjectsPageByStart,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,
@@ -2213,13 +2264,14 @@ FROM (
            p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($4::text, p.status)
-      AND strpos(lower(p.name), $5::text) > 0
-      AND (p.start_date, p.id) < ($6::date, $7::uuid)
+      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
+      AND p.status = coalesce($5::text, p.status)
+      AND strpos(lower(p.name), $6::text) > 0
+      AND (p.start_date, p.id) < ($7::date, $8::uuid)
     ORDER BY p.start_date DESC, p.id DESC
-    LIMIT $8
+    LIMIT $9
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
@@ -2230,14 +2282,15 @@ ORDER BY s.start_date DESC, s.id DESC
 `
 
 type ListProjectsPageByStartBeforeParams struct {
-	Today       pgtype.Date
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Status      pgtype.Text
-	Q           string
-	BeforeDate  pgtype.Date
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	Today        pgtype.Date
+	TenantID     uuid.UUID
+	HideArchived bool
+	DivisionIds  []uuid.UUID
+	Status       pgtype.Text
+	Q            string
+	BeforeDate   pgtype.Date
+	BeforeID     uuid.UUID
+	RowLimit     int32
 }
 
 type ListProjectsPageByStartBeforeRow struct {
@@ -2264,6 +2317,7 @@ func (q *Queries) ListProjectsPageByStartBefore(ctx context.Context, arg ListPro
 	rows, err := q.db.Query(ctx, listProjectsPageByStartBefore,
 		arg.Today,
 		arg.TenantID,
+		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Status,
 		arg.Q,

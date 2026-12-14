@@ -18,116 +18,131 @@
 -- unrestricted queries).
 
 -- name: GetDivision :one
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- Archive state (migration 000034): every list query takes @archived
+-- (false = active divisions only, the default of GET /divisions; true = only
+-- archived ones, GET /divisions?archived=true, admin). Reads by id
+-- (GetDivision) return archived divisions too.
 
 -- Row lock to serialize PUT /divisions/{id}/supervisors and similar
 -- whole-set replacements. Zero rows = not found.
 -- name: LockDivision :one
-SELECT id, version
+SELECT id, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 FOR UPDATE;
 
 -- name: ListDivisions :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (name, id) > (@after_name::text, @after_id::uuid)
 ORDER BY name, id
 LIMIT @row_limit;
 
 -- name: ListDivisionsBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (name, id) < (@before_name::text, @before_id::uuid)
 ORDER BY name DESC, id DESC
 LIMIT @row_limit;
 
 -- name: ListDivisionsLast :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
 ORDER BY name DESC, id DESC
 LIMIT @row_limit;
 
 -- name: ListDivisionsByCreated :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (created_at, id) > (@after_at::timestamptz, @after_id::uuid)
 ORDER BY created_at, id
 LIMIT @row_limit;
 
 -- name: ListDivisionsByCreatedBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (created_at, id) < (@before_at::timestamptz, @before_id::uuid)
 ORDER BY created_at DESC, id DESC
 LIMIT @row_limit;
 
 -- name: ListVisibleDivisions :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
   AND id = ANY(@division_ids::uuid[])
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (name, id) > (@after_name::text, @after_id::uuid)
 ORDER BY name, id
 LIMIT @row_limit;
 
 -- name: ListVisibleDivisionsBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
   AND id = ANY(@division_ids::uuid[])
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (name, id) < (@before_name::text, @before_id::uuid)
 ORDER BY name DESC, id DESC
 LIMIT @row_limit;
 
 -- name: ListVisibleDivisionsLast :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
   AND id = ANY(@division_ids::uuid[])
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
 ORDER BY name DESC, id DESC
 LIMIT @row_limit;
 
 -- name: ListVisibleDivisionsByCreated :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
   AND id = ANY(@division_ids::uuid[])
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (created_at, id) > (@after_at::timestamptz, @after_id::uuid)
 ORDER BY created_at, id
 LIMIT @row_limit;
 
 -- name: ListVisibleDivisionsByCreatedBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = @tenant_id
   AND deleted_at IS NULL
   AND id = ANY(@division_ids::uuid[])
+  AND (archived_at IS NOT NULL) = @archived::boolean
   AND strpos(lower(name), @q::text) > 0
   AND (created_at, id) < (@before_at::timestamptz, @before_id::uuid)
 ORDER BY created_at DESC, id DESC
@@ -138,7 +153,7 @@ LIMIT @row_limit;
 -- name: CreateDivision :one
 INSERT INTO divisions (tenant_id, name, vision)
 VALUES (@tenant_id, @name, sqlc.narg(vision)::text)
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version;
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at;
 
 -- If-Match update. name: NULL = unchanged. vision is nullable in the contract,
 -- so it has a set_vision flag: false leaves the column unchanged; true writes
@@ -151,7 +166,7 @@ SET name = coalesce(sqlc.narg(name)::text, name),
     vision = CASE WHEN @set_vision::boolean THEN sqlc.narg(vision)::text ELSE vision END,
     version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version;
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at;
 
 -- Supervisors for a page of divisions (Division.supervisors), one query.
 -- name: ListDivisionSupervisors :many
@@ -185,3 +200,35 @@ WHERE u.tenant_id = @tenant_id
   AND u.deactivated_at IS NULL
 FOR SHARE OF u
 RETURNING user_id;
+
+-- Archive / unarchive (POST /divisions/{id}/archive|unarchive), after
+-- LockDivision (FOR UPDATE) in the same transaction. The WHERE re-states the
+-- expected state, so zero rows = the state changed meanwhile (cannot happen
+-- under the row lock; the caller maps it to the 409 of the action).
+-- name: SetDivisionArchived :one
+UPDATE divisions
+SET archived_at = CASE WHEN @archive::boolean THEN now() END,
+    version = version + 1
+WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
+  AND (archived_at IS NULL) = @archive::boolean
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at;
+
+-- Archive guard (authoritative re-check inside a mutation transaction,
+-- org.RequireActiveDivisions): the divisions written by the request, given
+-- directly or through teams. FOR KEY SHARE does not block other mutations
+-- (they take the same lock) but conflicts with the FOR UPDATE of
+-- archive/unarchive (LockDivision), so an archive can never commit between
+-- a mutation's check and its commit. Every row is returned (and locked); the
+-- caller refuses the archived ones.
+-- name: GuardDivisions :many
+SELECT d.id, d.name, d.archived_at
+FROM divisions d
+WHERE d.tenant_id = @tenant_id
+  AND d.deleted_at IS NULL
+  AND d.id IN (
+    SELECT unnest(@division_ids::uuid[])
+    UNION
+    SELECT t.division_id FROM teams t
+    WHERE t.tenant_id = @tenant_id AND t.id = ANY(@team_ids::uuid[]) AND t.deleted_at IS NULL)
+ORDER BY d.id
+FOR KEY SHARE OF d;

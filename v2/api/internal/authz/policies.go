@@ -124,6 +124,9 @@ var Policies = map[string]Policy{
 	// Require(ActionDivisionRename) when name is present.
 	"updateDivision":         {Pattern: "PATCH /divisions/{division_id}", Action: ActionDivisionUpdateProfile, Resource: ResHandler},
 	"setDivisionSupervisors": {Pattern: "PUT /divisions/{division_id}/supervisors", Action: ActionDivisionSetSupervisors, Resource: ResDivisionPath},
+	// Archive state (admin; migration 000034). The service re-checks under the row lock.
+	"archiveDivision":   {Pattern: "POST /divisions/{division_id}/archive", Action: ActionDivisionArchive, Resource: ResDivisionPath},
+	"unarchiveDivision": {Pattern: "POST /divisions/{division_id}/unarchive", Action: ActionDivisionArchive, Resource: ResDivisionPath},
 	// Mission list summary (PLAN §2b): same visibility as getDivision; the service re-checks.
 	"getDivisionMissionSummary": {Pattern: "GET /divisions/{division_id}/mission-summary", Action: ActionDivisionRead, Resource: ResDivisionPath},
 	"listTeams":                 {Pattern: "GET /teams", Action: ActionTeamList},

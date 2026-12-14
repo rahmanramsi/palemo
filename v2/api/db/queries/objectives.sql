@@ -78,6 +78,7 @@ FROM (
         ) m
     ) a ON true
     WHERE o.tenant_id = @tenant_id
+      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
       AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
@@ -124,6 +125,7 @@ FROM (
         ) m
     ) a ON true
     WHERE o.tenant_id = @tenant_id
+      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
       AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
@@ -142,6 +144,7 @@ LIMIT @row_limit;
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
 WHERE o.tenant_id = @tenant_id
+  AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
   AND o.deleted_at IS NULL
   AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
   AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
@@ -155,6 +158,7 @@ LIMIT @row_limit;
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
 WHERE o.tenant_id = @tenant_id
+  AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
   AND o.deleted_at IS NULL
   AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
   AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)

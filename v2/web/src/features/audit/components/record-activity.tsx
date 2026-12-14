@@ -219,8 +219,9 @@ function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: strin
       </ul>
     );
   }
-  // Creates and deletes: the action says it all; their fields are the whole record.
-  if (entry.fields.length === 0 || /\.(create|delete)$/u.test(entry.action)) return null;
+  // Creates, deletes, archives and restores: the action says it all.
+  if (entry.fields.length === 0 || /\.(create|delete|archive|unarchive)$/u.test(entry.action))
+    return null;
   // Who changed the status is the row's actor already.
   const fields = entry.fields.filter((field) => field !== "status_changed_by" && !self(field));
   if (fields.length === 0) return null;

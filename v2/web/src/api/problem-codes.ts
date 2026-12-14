@@ -49,6 +49,10 @@ export const byCode: Record<string, MessageDescriptor> = {
   workspace_already_linked: msg`Your organization is already set up in Palemo. Sign in with Ecopa again.`,
   reconcile_unavailable: msg`Sync isn’t available. Turn on the integration, finish registration and add an API token first.`,
   ecopa_sub_taken: msg`This Ecopa account is already linked to another user.`,
+  // Division archive (contract-changes 2026-12-14): the API's `detail`, translated (its English
+  // text never reaches users; the named variant reads the same without the name).
+  division_archived: msg`This division is archived. Restore it to make changes.`,
+  division_not_archived: msg`This division is already active.`,
   // 412 / 428
   version_mismatch: msg`Someone else changed this since you opened it. Load the latest version to continue; your input is kept.`,
   precondition_required: msg`The app sent an incomplete request. Reload the page and try again.`,

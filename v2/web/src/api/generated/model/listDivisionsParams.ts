@@ -38,6 +38,8 @@ export type ListDivisionsParams = {
   q?: NameQueryParameter;
   /** Sort of name-ordered lists (divisions, teams, project templates). */
   sort?: NameSortParameter;
+  /** `true`: only archived divisions (admin only; other roles → 403 `forbidden`). `false` or omitted: only active divisions (the default for every role). Part of the cursor filter: a cursor issued for the other value → 400 `invalid_cursor`. */
+  archived?: boolean;
   /**
    * Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
    * @maxLength 512

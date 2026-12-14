@@ -5,7 +5,8 @@
 -- with_divisions / with_teams select the branches (?type); by_text + q is the word-prefix name
 -- filter (app_prefix_tsquery, 000014; evaluated once as an InitPlan) on the index-ordered walk,
 -- bounded by the organization's divisions/teams. Same deleted rule as the share validation
--- (KnowledgeExistingDivisions / KnowledgeExistingTeams).
+-- (KnowledgeExistingDivisions / KnowledgeExistingTeams). Archived divisions and their teams are
+-- left out (migration 000034; existing shares are kept).
 
 -- name: ListShareTargets :many
 SELECT b.type, b.id, b.name, b.division_id
@@ -15,6 +16,7 @@ FROM (
    WHERE d.tenant_id = @tenant_id
      AND d.deleted_at IS NULL
      AND @with_divisions::boolean
+     AND d.archived_at IS NULL
      AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, d.name) @@ (SELECT app_prefix_tsquery(@q::text))))
      AND (d.name, d.id) > (@after_name::text, @after_id::uuid)
    ORDER BY d.name, d.id
@@ -25,6 +27,7 @@ FROM (
    WHERE tm.tenant_id = @tenant_id
      AND tm.deleted_at IS NULL
      AND @with_teams::boolean
+     AND tm.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
      AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, tm.name) @@ (SELECT app_prefix_tsquery(@q::text))))
      AND (tm.name, tm.id) > (@after_name::text, @after_id::uuid)
    ORDER BY tm.name, tm.id
@@ -41,6 +44,7 @@ FROM (
    WHERE d.tenant_id = @tenant_id
      AND d.deleted_at IS NULL
      AND @with_divisions::boolean
+     AND d.archived_at IS NULL
      AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, d.name) @@ (SELECT app_prefix_tsquery(@q::text))))
      AND (d.name, d.id) < (@before_name::text, @before_id::uuid)
    ORDER BY d.name DESC, d.id DESC
@@ -51,6 +55,7 @@ FROM (
    WHERE tm.tenant_id = @tenant_id
      AND tm.deleted_at IS NULL
      AND @with_teams::boolean
+     AND tm.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
      AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, tm.name) @@ (SELECT app_prefix_tsquery(@q::text))))
      AND (tm.name, tm.id) < (@before_name::text, @before_id::uuid)
    ORDER BY tm.name DESC, tm.id DESC

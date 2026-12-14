@@ -35,7 +35,12 @@ export function OrgPage() {
     <div>
       <PageHeader title={title} actions={<AddDivisionButton />} />
       <OrgSectionNav />
-      <DivisionsSection query={divisions} q={search.q} canManage={canManage} />
+      <DivisionsSection
+        query={divisions}
+        q={search.q}
+        archived={search.archived === true}
+        canManage={canManage}
+      />
     </div>
   );
 }

@@ -716,7 +716,7 @@ export const useDeleteProjectTemplate = <TError = ErrorType<BadRequestResponse |
 }
 
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+ * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
  * @summary List projects with progress and risk
  */
 export const listProjects = async (params?: ListProjectsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectList> => {
@@ -764,7 +764,7 @@ export type ListProjectsQueryError = ErrorType<InvalidCursorResponse | Unauthori
 
 
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+ * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
  * @summary List projects with progress and risk
  */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -778,7 +778,7 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+ * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
  * @summary List projects with progress and risk
  */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -792,7 +792,7 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+ * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
  * @summary List projects with progress and risk
  */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -800,7 +800,7 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name.
+ * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
  * @summary List projects with progress and risk
  */
 export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -829,7 +829,7 @@ export const getCreateProjectUrl = () => {
 }
 
 /**
- * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create a project, optionally from a template (division member or supervisor, manager)
  */
 export const createProject = async (projectCreate: ProjectCreate,
@@ -883,7 +883,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateProjectMutationVariables = {data: BodyType<ProjectCreate>;headers: CreateProjectHeaders}
 
     /**
- * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`.
+ * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
  * @summary Create a project, optionally from a template (division member or supervisor, manager)
  */
 export const useCreateProject = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1018,7 +1018,7 @@ export const getUpdateProjectUrl = (projectId: string,) => {
 }
 
 /**
- * Requires `If-Match`.
+ * Requires `If-Match`. 409 `division_archived` when the division of the target is archived.
  * @summary Update a project
  */
 export const updateProject = async (projectId: string,
@@ -1073,7 +1073,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateProjectMutationVariables = {projectId: string;data: BodyType<ProjectUpdate>;headers: UpdateProjectHeaders}
 
     /**
- * Requires `If-Match`.
+ * Requires `If-Match`. 409 `division_archived` when the division of the target is archived.
  * @summary Update a project
  */
 export const useUpdateProject = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1095,7 +1095,7 @@ export const useUpdateProject = <TError = ErrorType<BadRequestResponse | Unautho
 }
 
 /**
- * 409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it.
+ * 409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) a project
  */
 export const deleteProject = async (projectId: string,
@@ -1149,7 +1149,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteProjectMutationVariables = {projectId: string;headers?: DeleteProjectHeaders}
 
     /**
- * 409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it.
+ * 409 `project_has_tasks` while tasks exist; cancel it with PATCH `status: cancelled` instead. A completed project can be deleted only by an admin or manager (403 `forbidden` for supervisors and the creator). `If-Match` is optional here (412 when stale); clients should always send it. 409 `division_archived` when the division of the target is archived.
  * @summary Delete (soft) a project
  */
 export const useDeleteProject = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1299,7 +1299,7 @@ export const getSetProjectPeopleUrl = (projectId: string,) => {
 }
 
 /**
- * Requires `If-Match`. Replaces the complete list of members and reviewers.
+ * Requires `If-Match`. Replaces the complete list of members and reviewers. 409 `division_archived` when the division of the target is archived.
  * @summary Replace members and reviewers of a project
  */
 export const setProjectPeople = async (projectId: string,
@@ -1354,7 +1354,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetProjectPeopleMutationVariables = {projectId: string;data: BodyType<PeoplePut>;headers: SetProjectPeopleHeaders}
 
     /**
- * Requires `If-Match`. Replaces the complete list of members and reviewers.
+ * Requires `If-Match`. Replaces the complete list of members and reviewers. 409 `division_archived` when the division of the target is archived.
  * @summary Replace members and reviewers of a project
  */
 export const useSetProjectPeople = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1376,7 +1376,7 @@ export const useSetProjectPeople = <TError = ErrorType<BadRequestResponse | Unau
 }
 
 /**
- * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this project
  */
 export const addProjectKnowledgeLink = async (projectId: string,
@@ -1431,7 +1431,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AddProjectKnowledgeLinkMutationVariables = {projectId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddProjectKnowledgeLinkHeaders}
 
     /**
- * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content).
+ * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
  * @summary Link a knowledge item to this project
  */
 export const useAddProjectKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1454,7 +1454,7 @@ export const useAddProjectKnowledgeLink = <TError = ErrorType<BadRequestResponse
 }
 
 /**
- * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this project
  */
 export const removeProjectKnowledgeLink = async (projectId: string,
@@ -1508,7 +1508,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveProjectKnowledgeLinkMutationVariables = {projectId: string;knowledgeId: string}
 
     /**
- * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`).
+ * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
  * @summary Remove a knowledge link from this project
  */
 export const useRemoveProjectKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

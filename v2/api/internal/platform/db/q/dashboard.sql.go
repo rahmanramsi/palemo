@@ -18,13 +18,13 @@ WITH kr AS (
     SELECT k.division_id, k.objective_id, k.weight::float8 AS weight,
            r.ach, r.mon,
            CASE WHEN r.mon THEN NULL
-                WHEN r.ach > $5::float8 THEN $5::float8 ELSE r.ach END AS cach,
-           progress_kpi_risk(r.ach, o.year, $6::date, r.mon, k.actual_source, k.aggregation, k.frequency) AS risk,
-           kpi_checkin_needs(k.actual_source, k.frequency, o.year, $6::date, ck.has_due, ck.overdue_have) AS needs,
-           kpi_checkin_overdue(k.actual_source, k.frequency, o.year, $6::date, ck.overdue_have) AS overdue
+                WHEN r.ach > $6::float8 THEN $6::float8 ELSE r.ach END AS cach,
+           progress_kpi_risk(r.ach, o.year, $7::date, r.mon, k.actual_source, k.aggregation, k.frequency) AS risk,
+           kpi_checkin_needs(k.actual_source, k.frequency, o.year, $7::date, ck.has_due, ck.overdue_have) AS needs,
+           kpi_checkin_overdue(k.actual_source, k.frequency, o.year, $7::date, ck.overdue_have) AS overdue
     FROM kpis k
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-        AND o.deleted_at IS NULL AND o.year = $7::smallint
+        AND o.deleted_at IS NULL AND o.year = $8::smallint
     LEFT JOIN LATERAL (
         SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
         FROM tasks t
@@ -34,8 +34,8 @@ WITH kr AS (
     LEFT JOIN LATERAL (
         SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
                (array_agg(ci.value::float8 ORDER BY ci.period_start DESC))[1] AS latest,
-               bool_or(ci.period_start = kpi_checkin_due_period(k.frequency, o.year, $6::date)) AS has_due,
-               count(*) FILTER (WHERE ci.period_start < kpi_overdue_before(k.frequency, o.year, $6::date)) AS overdue_have
+               bool_or(ci.period_start = kpi_checkin_due_period(k.frequency, o.year, $7::date)) AS has_due,
+               count(*) FILTER (WHERE ci.period_start < kpi_overdue_before(k.frequency, o.year, $7::date)) AS overdue_have
         FROM kpi_checkins ci
         WHERE ci.tenant_id = k.tenant_id AND ci.kpi_id = k.id AND k.actual_source = 'checkins'
     ) ck ON true
@@ -51,6 +51,7 @@ WITH kr AS (
     WHERE k.tenant_id = $1
       AND k.deleted_at IS NULL
       AND NOT ($2::boolean AND k.division_id <> ALL($3::uuid[]))
+      AND k.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
 ),
 ka AS (
     SELECT kr.division_id,
@@ -82,12 +83,13 @@ oa AS (
         GROUP BY kr.objective_id
     ) w ON w.objective_id = ob.id
     CROSS JOIN LATERAL (
-        SELECT progress_year_risk(w.ach, $7::smallint, $6::date) AS risk
+        SELECT progress_year_risk(w.ach, $8::smallint, $7::date) AS risk
     ) r
     WHERE ob.tenant_id = $1
       AND ob.deleted_at IS NULL
-      AND ob.year = $7::smallint
+      AND ob.year = $8::smallint
       AND NOT ($2::boolean AND ob.division_id <> ALL($3::uuid[]))
+      AND ob.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
     GROUP BY ob.division_id
 ),
 pa AS (
@@ -104,13 +106,14 @@ pa AS (
     CROSS JOIN LATERAL (
         SELECT progress_risk(
                    CASE WHEN c.total = 0 THEN 0::float8 ELSE c.done::float8 / c.total::float8 * 100 END,
-                   progress_span_elapsed(p.start_date, p.finish_date, $6::date),
-                   $6::date > p.finish_date) AS risk
+                   progress_span_elapsed(p.start_date, p.finish_date, $7::date),
+                   $7::date > p.finish_date) AS risk
     ) r
     WHERE p.tenant_id = $1
       AND p.deleted_at IS NULL
       AND p.status = 'active'
       AND NOT ($2::boolean AND p.division_id <> ALL($3::uuid[]))
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
     GROUP BY p.division_id
 )
 SELECT d.id, d.name,
@@ -152,14 +155,16 @@ LEFT JOIN pa ON pa.division_id = d.id
 WHERE d.tenant_id = $1
   AND d.deleted_at IS NULL
   AND NOT ($2::boolean AND d.id <> ALL($3::uuid[]))
+  AND NOT ($4::boolean AND d.archived_at IS NOT NULL)
 ORDER BY d.name, d.id
-LIMIT $4
+LIMIT $5
 `
 
 type DashboardDivisionSummariesParams struct {
 	TenantID       uuid.UUID
 	Restricted     bool
 	DivisionIds    []uuid.UUID
+	HideArchived   bool
 	RowLimit       int32
 	AchievementCap float64
 	Today          pgtype.Date
@@ -238,6 +243,10 @@ type DashboardDivisionSummariesRow struct {
 // divisions); otherwise division_ids is the complete visible set, written as
 // NOT (restricted AND division_id <> ALL(ids)) because OR is banned by the tenant rule.
 // Open task statuses: todo, in_progress, review, revision.
+// Archived divisions (migration 000034): hide_archived = true leaves them out of the overview
+// (rows, totals, division count) and of durations without ?division_id=; false for the
+// dashboard of one division (opened directly). The predicate sits in every CTE so the
+// aggregates never compute archived rows.
 // J-M1 overview (and the summary of one division with restricted = true, ids = {id}): one row
 // per visible division ordered by name, at most @row_limit rows. Totals and the visible
 // division count are window aggregates over ALL visible divisions (evaluated before LIMIT).
@@ -246,6 +255,7 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 		arg.TenantID,
 		arg.Restricted,
 		arg.DivisionIds,
+		arg.HideArchived,
 		arg.RowLimit,
 		arg.AchievementCap,
 		arg.Today,
@@ -327,22 +337,24 @@ FROM (
       AND p.completed_at >= $3::timestamptz
       AND p.completed_at < $4::timestamptz
       AND NOT ($5::boolean AND p.division_id <> ALL($6::uuid[]))
-      AND p.type IS NOT DISTINCT FROM coalesce($7::text, p.type)
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+      AND p.type IS NOT DISTINCT FROM coalesce($8::text, p.type)
     GROUP BY p.type
 ) g
 ORDER BY g.project_count DESC, g.project_type NULLS LAST
-LIMIT $8
+LIMIT $9
 `
 
 type DashboardDurationsParams struct {
-	Tz          string
-	TenantID    uuid.UUID
-	DoneFrom    pgtype.Timestamptz
-	DoneTo      pgtype.Timestamptz
-	Restricted  bool
-	DivisionIds []uuid.UUID
-	ProjectType pgtype.Text
-	RowLimit    int32
+	Tz           string
+	TenantID     uuid.UUID
+	DoneFrom     pgtype.Timestamptz
+	DoneTo       pgtype.Timestamptz
+	Restricted   bool
+	DivisionIds  []uuid.UUID
+	HideArchived bool
+	ProjectType  pgtype.Text
+	RowLimit     int32
 }
 
 type DashboardDurationsRow struct {
@@ -371,6 +383,7 @@ func (q *Queries) DashboardDurations(ctx context.Context, arg DashboardDurations
 		arg.DoneTo,
 		arg.Restricted,
 		arg.DivisionIds,
+		arg.HideArchived,
 		arg.ProjectType,
 		arg.RowLimit,
 	)

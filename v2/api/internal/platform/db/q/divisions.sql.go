@@ -15,7 +15,7 @@ import (
 const createDivision = `-- name: CreateDivision :one
 INSERT INTO divisions (tenant_id, name, vision)
 VALUES ($1, $2, $3::text)
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 `
 
 type CreateDivisionParams struct {
@@ -25,13 +25,14 @@ type CreateDivisionParams struct {
 }
 
 type CreateDivisionRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 // Duplicate name among non-deleted divisions -> 23505
@@ -47,6 +48,7 @@ func (q *Queries) CreateDivision(ctx context.Context, arg CreateDivisionParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -93,7 +95,7 @@ func (q *Queries) DeleteDivisionSupervisors(ctx context.Context, arg DeleteDivis
 
 const getDivision = `-- name: GetDivision :one
 
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -104,13 +106,14 @@ type GetDivisionParams struct {
 }
 
 type GetDivisionRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 // W3 list search/sort (GET /divisions, /teams, /project-templates): q is the
@@ -142,8 +145,62 @@ func (q *Queries) GetDivision(ctx context.Context, arg GetDivisionParams) (GetDi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ArchivedAt,
 	)
 	return i, err
+}
+
+const guardDivisions = `-- name: GuardDivisions :many
+SELECT d.id, d.name, d.archived_at
+FROM divisions d
+WHERE d.tenant_id = $1
+  AND d.deleted_at IS NULL
+  AND d.id IN (
+    SELECT unnest($2::uuid[])
+    UNION
+    SELECT t.division_id FROM teams t
+    WHERE t.tenant_id = $1 AND t.id = ANY($3::uuid[]) AND t.deleted_at IS NULL)
+ORDER BY d.id
+FOR KEY SHARE OF d
+`
+
+type GuardDivisionsParams struct {
+	TenantID    uuid.UUID
+	DivisionIds []uuid.UUID
+	TeamIds     []uuid.UUID
+}
+
+type GuardDivisionsRow struct {
+	ID         uuid.UUID
+	Name       string
+	ArchivedAt pgtype.Timestamptz
+}
+
+// Archive guard (authoritative re-check inside a mutation transaction,
+// org.RequireActiveDivisions): the divisions written by the request, given
+// directly or through teams. FOR KEY SHARE does not block other mutations
+// (they take the same lock) but conflicts with the FOR UPDATE of
+// archive/unarchive (LockDivision), so an archive can never commit between
+// a mutation's check and its commit. Every row is returned (and locked); the
+// caller refuses the archived ones.
+func (q *Queries) GuardDivisions(ctx context.Context, arg GuardDivisionsParams) ([]GuardDivisionsRow, error) {
+	rows, err := q.db.Query(ctx, guardDivisions, arg.TenantID, arg.DivisionIds, arg.TeamIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GuardDivisionsRow{}
+	for rows.Next() {
+		var i GuardDivisionsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ArchivedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertDivisionSupervisors = `-- name: InsertDivisionSupervisors :many
@@ -237,18 +294,20 @@ func (q *Queries) ListDivisionSupervisors(ctx context.Context, arg ListDivisionS
 }
 
 const listDivisions = `-- name: ListDivisions :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
-  AND strpos(lower(name), $2::text) > 0
-  AND (name, id) > ($3::text, $4::uuid)
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND strpos(lower(name), $3::text) > 0
+  AND (name, id) > ($4::text, $5::uuid)
 ORDER BY name, id
-LIMIT $5
+LIMIT $6
 `
 
 type ListDivisionsParams struct {
 	TenantID  uuid.UUID
+	Archived  bool
 	Q         string
 	AfterName string
 	AfterID   uuid.UUID
@@ -256,18 +315,20 @@ type ListDivisionsParams struct {
 }
 
 type ListDivisionsRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([]ListDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, listDivisions,
 		arg.TenantID,
+		arg.Archived,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -288,6 +349,7 @@ func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -300,18 +362,20 @@ func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([
 }
 
 const listDivisionsBefore = `-- name: ListDivisionsBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
-  AND strpos(lower(name), $2::text) > 0
-  AND (name, id) < ($3::text, $4::uuid)
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND strpos(lower(name), $3::text) > 0
+  AND (name, id) < ($4::text, $5::uuid)
 ORDER BY name DESC, id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListDivisionsBeforeParams struct {
 	TenantID   uuid.UUID
+	Archived   bool
 	Q          string
 	BeforeName string
 	BeforeID   uuid.UUID
@@ -319,18 +383,20 @@ type ListDivisionsBeforeParams struct {
 }
 
 type ListDivisionsBeforeRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListDivisionsBefore(ctx context.Context, arg ListDivisionsBeforeParams) ([]ListDivisionsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsBefore,
 		arg.TenantID,
+		arg.Archived,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -351,6 +417,7 @@ func (q *Queries) ListDivisionsBefore(ctx context.Context, arg ListDivisionsBefo
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -363,18 +430,20 @@ func (q *Queries) ListDivisionsBefore(ctx context.Context, arg ListDivisionsBefo
 }
 
 const listDivisionsByCreated = `-- name: ListDivisionsByCreated :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
-  AND strpos(lower(name), $2::text) > 0
-  AND (created_at, id) > ($3::timestamptz, $4::uuid)
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND strpos(lower(name), $3::text) > 0
+  AND (created_at, id) > ($4::timestamptz, $5::uuid)
 ORDER BY created_at, id
-LIMIT $5
+LIMIT $6
 `
 
 type ListDivisionsByCreatedParams struct {
 	TenantID uuid.UUID
+	Archived bool
 	Q        string
 	AfterAt  pgtype.Timestamptz
 	AfterID  uuid.UUID
@@ -382,18 +451,20 @@ type ListDivisionsByCreatedParams struct {
 }
 
 type ListDivisionsByCreatedRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListDivisionsByCreated(ctx context.Context, arg ListDivisionsByCreatedParams) ([]ListDivisionsByCreatedRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsByCreated,
 		arg.TenantID,
+		arg.Archived,
 		arg.Q,
 		arg.AfterAt,
 		arg.AfterID,
@@ -414,6 +485,7 @@ func (q *Queries) ListDivisionsByCreated(ctx context.Context, arg ListDivisionsB
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -426,18 +498,20 @@ func (q *Queries) ListDivisionsByCreated(ctx context.Context, arg ListDivisionsB
 }
 
 const listDivisionsByCreatedBefore = `-- name: ListDivisionsByCreatedBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
-  AND strpos(lower(name), $2::text) > 0
-  AND (created_at, id) < ($3::timestamptz, $4::uuid)
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND strpos(lower(name), $3::text) > 0
+  AND (created_at, id) < ($4::timestamptz, $5::uuid)
 ORDER BY created_at DESC, id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListDivisionsByCreatedBeforeParams struct {
 	TenantID uuid.UUID
+	Archived bool
 	Q        string
 	BeforeAt pgtype.Timestamptz
 	BeforeID uuid.UUID
@@ -445,18 +519,20 @@ type ListDivisionsByCreatedBeforeParams struct {
 }
 
 type ListDivisionsByCreatedBeforeRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListDivisionsByCreatedBefore(ctx context.Context, arg ListDivisionsByCreatedBeforeParams) ([]ListDivisionsByCreatedBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsByCreatedBefore,
 		arg.TenantID,
+		arg.Archived,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -477,6 +553,7 @@ func (q *Queries) ListDivisionsByCreatedBefore(ctx context.Context, arg ListDivi
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -489,33 +566,41 @@ func (q *Queries) ListDivisionsByCreatedBefore(ctx context.Context, arg ListDivi
 }
 
 const listDivisionsLast = `-- name: ListDivisionsLast :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
-  AND strpos(lower(name), $2::text) > 0
+  AND (archived_at IS NOT NULL) = $2::boolean
+  AND strpos(lower(name), $3::text) > 0
 ORDER BY name DESC, id DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListDivisionsLastParams struct {
 	TenantID uuid.UUID
+	Archived bool
 	Q        string
 	RowLimit int32
 }
 
 type ListDivisionsLastRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListDivisionsLast(ctx context.Context, arg ListDivisionsLastParams) ([]ListDivisionsLastRow, error) {
-	rows, err := q.db.Query(ctx, listDivisionsLast, arg.TenantID, arg.Q, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listDivisionsLast,
+		arg.TenantID,
+		arg.Archived,
+		arg.Q,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -531,6 +616,7 @@ func (q *Queries) ListDivisionsLast(ctx context.Context, arg ListDivisionsLastPa
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -543,20 +629,22 @@ func (q *Queries) ListDivisionsLast(ctx context.Context, arg ListDivisionsLastPa
 }
 
 const listVisibleDivisions = `-- name: ListVisibleDivisions :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
   AND id = ANY($2::uuid[])
-  AND strpos(lower(name), $3::text) > 0
-  AND (name, id) > ($4::text, $5::uuid)
+  AND (archived_at IS NOT NULL) = $3::boolean
+  AND strpos(lower(name), $4::text) > 0
+  AND (name, id) > ($5::text, $6::uuid)
 ORDER BY name, id
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleDivisionsParams struct {
 	TenantID    uuid.UUID
 	DivisionIds []uuid.UUID
+	Archived    bool
 	Q           string
 	AfterName   string
 	AfterID     uuid.UUID
@@ -564,19 +652,21 @@ type ListVisibleDivisionsParams struct {
 }
 
 type ListVisibleDivisionsRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListVisibleDivisions(ctx context.Context, arg ListVisibleDivisionsParams) ([]ListVisibleDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleDivisions,
 		arg.TenantID,
 		arg.DivisionIds,
+		arg.Archived,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -597,6 +687,7 @@ func (q *Queries) ListVisibleDivisions(ctx context.Context, arg ListVisibleDivis
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -609,20 +700,22 @@ func (q *Queries) ListVisibleDivisions(ctx context.Context, arg ListVisibleDivis
 }
 
 const listVisibleDivisionsBefore = `-- name: ListVisibleDivisionsBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
   AND id = ANY($2::uuid[])
-  AND strpos(lower(name), $3::text) > 0
-  AND (name, id) < ($4::text, $5::uuid)
+  AND (archived_at IS NOT NULL) = $3::boolean
+  AND strpos(lower(name), $4::text) > 0
+  AND (name, id) < ($5::text, $6::uuid)
 ORDER BY name DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleDivisionsBeforeParams struct {
 	TenantID    uuid.UUID
 	DivisionIds []uuid.UUID
+	Archived    bool
 	Q           string
 	BeforeName  string
 	BeforeID    uuid.UUID
@@ -630,19 +723,21 @@ type ListVisibleDivisionsBeforeParams struct {
 }
 
 type ListVisibleDivisionsBeforeRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListVisibleDivisionsBefore(ctx context.Context, arg ListVisibleDivisionsBeforeParams) ([]ListVisibleDivisionsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleDivisionsBefore,
 		arg.TenantID,
 		arg.DivisionIds,
+		arg.Archived,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -663,6 +758,7 @@ func (q *Queries) ListVisibleDivisionsBefore(ctx context.Context, arg ListVisibl
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -675,20 +771,22 @@ func (q *Queries) ListVisibleDivisionsBefore(ctx context.Context, arg ListVisibl
 }
 
 const listVisibleDivisionsByCreated = `-- name: ListVisibleDivisionsByCreated :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
   AND id = ANY($2::uuid[])
-  AND strpos(lower(name), $3::text) > 0
-  AND (created_at, id) > ($4::timestamptz, $5::uuid)
+  AND (archived_at IS NOT NULL) = $3::boolean
+  AND strpos(lower(name), $4::text) > 0
+  AND (created_at, id) > ($5::timestamptz, $6::uuid)
 ORDER BY created_at, id
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleDivisionsByCreatedParams struct {
 	TenantID    uuid.UUID
 	DivisionIds []uuid.UUID
+	Archived    bool
 	Q           string
 	AfterAt     pgtype.Timestamptz
 	AfterID     uuid.UUID
@@ -696,19 +794,21 @@ type ListVisibleDivisionsByCreatedParams struct {
 }
 
 type ListVisibleDivisionsByCreatedRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListVisibleDivisionsByCreated(ctx context.Context, arg ListVisibleDivisionsByCreatedParams) ([]ListVisibleDivisionsByCreatedRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleDivisionsByCreated,
 		arg.TenantID,
 		arg.DivisionIds,
+		arg.Archived,
 		arg.Q,
 		arg.AfterAt,
 		arg.AfterID,
@@ -729,6 +829,7 @@ func (q *Queries) ListVisibleDivisionsByCreated(ctx context.Context, arg ListVis
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -741,20 +842,22 @@ func (q *Queries) ListVisibleDivisionsByCreated(ctx context.Context, arg ListVis
 }
 
 const listVisibleDivisionsByCreatedBefore = `-- name: ListVisibleDivisionsByCreatedBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
   AND id = ANY($2::uuid[])
-  AND strpos(lower(name), $3::text) > 0
-  AND (created_at, id) < ($4::timestamptz, $5::uuid)
+  AND (archived_at IS NOT NULL) = $3::boolean
+  AND strpos(lower(name), $4::text) > 0
+  AND (created_at, id) < ($5::timestamptz, $6::uuid)
 ORDER BY created_at DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListVisibleDivisionsByCreatedBeforeParams struct {
 	TenantID    uuid.UUID
 	DivisionIds []uuid.UUID
+	Archived    bool
 	Q           string
 	BeforeAt    pgtype.Timestamptz
 	BeforeID    uuid.UUID
@@ -762,19 +865,21 @@ type ListVisibleDivisionsByCreatedBeforeParams struct {
 }
 
 type ListVisibleDivisionsByCreatedBeforeRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListVisibleDivisionsByCreatedBefore(ctx context.Context, arg ListVisibleDivisionsByCreatedBeforeParams) ([]ListVisibleDivisionsByCreatedBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleDivisionsByCreatedBefore,
 		arg.TenantID,
 		arg.DivisionIds,
+		arg.Archived,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -795,6 +900,7 @@ func (q *Queries) ListVisibleDivisionsByCreatedBefore(ctx context.Context, arg L
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -807,37 +913,41 @@ func (q *Queries) ListVisibleDivisionsByCreatedBefore(ctx context.Context, arg L
 }
 
 const listVisibleDivisionsLast = `-- name: ListVisibleDivisionsLast :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1
   AND deleted_at IS NULL
   AND id = ANY($2::uuid[])
-  AND strpos(lower(name), $3::text) > 0
+  AND (archived_at IS NOT NULL) = $3::boolean
+  AND strpos(lower(name), $4::text) > 0
 ORDER BY name DESC, id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListVisibleDivisionsLastParams struct {
 	TenantID    uuid.UUID
 	DivisionIds []uuid.UUID
+	Archived    bool
 	Q           string
 	RowLimit    int32
 }
 
 type ListVisibleDivisionsLastRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListVisibleDivisionsLast(ctx context.Context, arg ListVisibleDivisionsLastParams) ([]ListVisibleDivisionsLastRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleDivisionsLast,
 		arg.TenantID,
 		arg.DivisionIds,
+		arg.Archived,
 		arg.Q,
 		arg.RowLimit,
 	)
@@ -856,6 +966,7 @@ func (q *Queries) ListVisibleDivisionsLast(ctx context.Context, arg ListVisibleD
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -868,7 +979,8 @@ func (q *Queries) ListVisibleDivisionsLast(ctx context.Context, arg ListVisibleD
 }
 
 const lockDivision = `-- name: LockDivision :one
-SELECT id, version
+
+SELECT id, version, archived_at
 FROM divisions
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR UPDATE
@@ -880,16 +992,67 @@ type LockDivisionParams struct {
 }
 
 type LockDivisionRow struct {
-	ID      uuid.UUID
-	Version int32
+	ID         uuid.UUID
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
+// Archive state (migration 000034): every list query takes @archived
+// (false = active divisions only, the default of GET /divisions; true = only
+// archived ones, GET /divisions?archived=true, admin). Reads by id
+// (GetDivision) return archived divisions too.
 // Row lock to serialize PUT /divisions/{id}/supervisors and similar
 // whole-set replacements. Zero rows = not found.
 func (q *Queries) LockDivision(ctx context.Context, arg LockDivisionParams) (LockDivisionRow, error) {
 	row := q.db.QueryRow(ctx, lockDivision, arg.TenantID, arg.ID)
 	var i LockDivisionRow
-	err := row.Scan(&i.ID, &i.Version)
+	err := row.Scan(&i.ID, &i.Version, &i.ArchivedAt)
+	return i, err
+}
+
+const setDivisionArchived = `-- name: SetDivisionArchived :one
+UPDATE divisions
+SET archived_at = CASE WHEN $1::boolean THEN now() END,
+    version = version + 1
+WHERE tenant_id = $2 AND id = $3 AND deleted_at IS NULL
+  AND (archived_at IS NULL) = $1::boolean
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+`
+
+type SetDivisionArchivedParams struct {
+	Archive  bool
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type SetDivisionArchivedRow struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
+}
+
+// Archive / unarchive (POST /divisions/{id}/archive|unarchive), after
+// LockDivision (FOR UPDATE) in the same transaction. The WHERE re-states the
+// expected state, so zero rows = the state changed meanwhile (cannot happen
+// under the row lock; the caller maps it to the 409 of the action).
+func (q *Queries) SetDivisionArchived(ctx context.Context, arg SetDivisionArchivedParams) (SetDivisionArchivedRow, error) {
+	row := q.db.QueryRow(ctx, setDivisionArchived, arg.Archive, arg.TenantID, arg.ID)
+	var i SetDivisionArchivedRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Name,
+		&i.Vision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Version,
+		&i.ArchivedAt,
+	)
 	return i, err
 }
 
@@ -899,7 +1062,7 @@ SET name = coalesce($1::text, name),
     vision = CASE WHEN $2::boolean THEN $3::text ELSE vision END,
     version = version + 1
 WHERE tenant_id = $4 AND id = $5 AND version = $6 AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 `
 
 type UpdateDivisionParams struct {
@@ -912,13 +1075,14 @@ type UpdateDivisionParams struct {
 }
 
 type UpdateDivisionRow struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 // If-Match update. name: NULL = unchanged. vision is nullable in the contract,
@@ -944,6 +1108,7 @@ func (q *Queries) UpdateDivision(ctx context.Context, arg UpdateDivisionParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.ArchivedAt,
 	)
 	return i, err
 }

@@ -80,15 +80,18 @@ func tenantOut(t org.Tenant) gen.Tenant {
 func divisionOut(ctx context.Context) func(org.Division) gen.Division {
 	p, _ := authz.PrincipalFrom(ctx)
 	return func(d org.Division) gen.Division {
-		f := authz.DivisionFlags(p, d.ID)
+		// The flags follow the division's own archive state (the principal
+		// set is loaded before an archive/unarchive in this request).
+		f := authz.DivisionFlags(p.WithDivisionArchived(d.ID, d.ArchivedAt != nil), d.ID)
 		return gen.Division{
 			Id: d.ID, Name: d.Name, Vision: nullableStr(d.Vision), Mission: legacyMissionOut(d.Missions), Missions: missionsOut(d.Missions),
 			Supervisors: peopleOut(d.Supervisors, maxSupervisors), TeamCount: d.TeamCount, MemberCount: d.MemberCount, ObjectiveCount: d.ObjectiveCount, Version: d.Version,
 			Permissions: gen.DivisionPermissions{CanEdit: f.CanEdit, CanCreateObjective: f.CanCreateObjective,
 				CanManageSupervisors: f.CanManageSupervisors, CanCreateProject: f.CanCreateProject,
 				CanCreateTask: f.CanCreateTask, CanCreateKnowledge: f.CanCreateKnowledge, CanViewDashboard: f.CanViewDashboard,
-				CanManageTeams: f.CanManageTeams},
-			CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+				CanManageTeams: f.CanManageTeams, CanArchive: f.CanArchive},
+			ArchivedAt: nullableTimeOut(d.ArchivedAt),
+			CreatedAt:  d.CreatedAt, UpdatedAt: d.UpdatedAt,
 		}
 	}
 }
@@ -207,7 +210,7 @@ func (h *OrgHandlers) ListDivisions(ctx context.Context, req gen.ListDivisionsRe
 	if err != nil {
 		return nil, err
 	}
-	page, err := h.orgSvc().ListDivisions(ctx, lq, nl)
+	page, err := h.orgSvc().ListDivisions(ctx, lq, nl, req.Params.Archived != nil && *req.Params.Archived)
 	if err != nil {
 		return nil, err
 	}
@@ -295,6 +298,34 @@ func (h *OrgHandlers) SetDivisionSupervisors(ctx context.Context, req gen.SetDiv
 		return nil, err
 	}
 	return gen.SetDivisionSupervisors200JSONResponse{Body: divisionOut(ctx)(d), Headers: gen.SetDivisionSupervisors200ResponseHeaders{
+		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+// ArchiveDivision archives a division (admin, idempotent, If-Match).
+func (h *OrgHandlers) ArchiveDivision(ctx context.Context, req gen.ArchiveDivisionRequestObject) (gen.ArchiveDivisionResponseObject, error) {
+	version, err := ParseIfMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.orgSvc().ArchiveDivision(ctx, req.DivisionId, version, true)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ArchiveDivision200JSONResponse{Body: divisionOut(ctx)(d), Headers: gen.ArchiveDivision200ResponseHeaders{
+		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+// UnarchiveDivision restores an archived division (admin, idempotent, If-Match).
+func (h *OrgHandlers) UnarchiveDivision(ctx context.Context, req gen.UnarchiveDivisionRequestObject) (gen.UnarchiveDivisionResponseObject, error) {
+	version, err := ParseIfMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.orgSvc().ArchiveDivision(ctx, req.DivisionId, version, false)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UnarchiveDivision200JSONResponse{Body: divisionOut(ctx)(d), Headers: gen.UnarchiveDivision200ResponseHeaders{
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 

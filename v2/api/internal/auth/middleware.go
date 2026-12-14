@@ -44,6 +44,10 @@ const (
              JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
              WHERE tm.tenant_id = $1 AND tm.user_id = $2
              ORDER BY t.division_id LIMIT 1000) AS member,
+       ARRAY(SELECT d.id
+             FROM divisions d
+             WHERE d.tenant_id = $1 AND d.archived_at IS NOT NULL AND d.deleted_at IS NULL
+             ORDER BY d.id LIMIT 1000) AS archived,
        (SELECT tn.timezone FROM tenants tn WHERE tn.id = $1) AS timezone
 FROM users u
 WHERE u.tenant_id = $1 AND u.id = $2`
@@ -114,7 +118,7 @@ func (s *Service) load(ctx context.Context, tenantID, userID, sessionID uuid.UUI
 	_, err := br.Exec()
 	if err == nil {
 		err = br.QueryRow().Scan(&role, &id.Email, &id.Name, &id.Locale, &id.LocaleFollowBrowser, &id.Theme, &deactivated,
-			&id.Principal.PlatformAdmin, &id.EcopaLinked, &id.Principal.SupervisedDivisionIDs, &id.Principal.MemberDivisionIDs, &timezone)
+			&id.Principal.PlatformAdmin, &id.EcopaLinked, &id.Principal.SupervisedDivisionIDs, &id.Principal.MemberDivisionIDs, &id.Principal.ArchivedDivisionIDs, &timezone)
 	}
 	if err == nil && touch {
 		_, err = br.Exec()

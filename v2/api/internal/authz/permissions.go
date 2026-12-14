@@ -216,6 +216,8 @@ type DivisionPermissions struct {
 	// CanManageTeams: createTeam in d, updateTeam/deleteTeam/setTeamMembers
 	// on its teams (the same decisions the team routes use).
 	CanManageTeams bool
+	// CanArchive: archiveDivision and unarchiveDivision (admin).
+	CanArchive bool
 }
 
 // DivisionFlags computes the flags of division d for p (same actions as
@@ -237,5 +239,6 @@ func DivisionFlags(p Principal, d uuid.UUID) DivisionPermissions {
 		CanViewDashboard: Can(p, ActionDashboardDivision, r),
 		CanManageTeams: Can(p, ActionTeamCreate, r) && Can(p, ActionTeamUpdate, r) &&
 			Can(p, ActionTeamSetMembers, r),
+		CanArchive: Can(p, ActionDivisionArchive, r),
 	}
 }

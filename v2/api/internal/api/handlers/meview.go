@@ -94,9 +94,25 @@ func MeFrom(id auth.Identity, t q.GetTenantRow) gen.Me {
 		PlatformAdmin:         p.PlatformAdmin,
 		IdentityProvider:      identityProvider(id.Provider),
 		EcopaProfileUrl:       nullable.NewNullNullable[string](),
-		SupervisedDivisionIds: nonNil(p.SupervisedDivisionIDs),
-		MemberDivisionIds:     nonNil(p.MemberDivisionIDs),
+		SupervisedDivisionIds: nonNil(activeDivisions(p, p.SupervisedDivisionIDs)),
+		MemberDivisionIds:     nonNil(activeDivisions(p, p.MemberDivisionIDs)),
 	}
+}
+
+// activeDivisions leaves archived divisions (000034) out of ids (a set
+// already loaded with the principal; no query). The principal keeps them:
+// members still read their archived division when they open it.
+func activeDivisions(p authz.Principal, ids []uuid.UUID) []uuid.UUID {
+	if len(p.ArchivedDivisionIDs) == 0 {
+		return ids
+	}
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		if !p.DivisionArchived(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func identityProvider(p auth.Provider) gen.IdentityProvider {

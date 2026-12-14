@@ -2,7 +2,10 @@ package authz
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"sync/atomic"
+	"uuid"
 
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 )
@@ -35,10 +38,16 @@ func MustPrincipal(ctx context.Context) (Principal, error) {
 }
 
 // Check records that a handler made its resource-level authorization
-// decision. The server installs one per request for operations whose policy
-// is ResHandler and fails the request (500) if the handler returns success
-// without calling Require.
-type Check struct{ done atomic.Bool }
+// decision. The server installs one per request; for operations whose policy
+// is ResHandler it fails the request (500) if the handler returns success
+// without calling Require. It also records the divisions of the division
+// write actions Require allowed, which handlers.Deps.InTx re-checks against
+// the archive state inside the mutation transaction (WrittenDivisions).
+type Check struct {
+	done atomic.Bool
+	mu   sync.Mutex
+	divs []uuid.UUID
+}
 
 // WithCheck returns ctx carrying c.
 func WithCheck(ctx context.Context, c *Check) context.Context {
@@ -57,8 +66,28 @@ func Require(ctx context.Context, a Action, res Resource) error {
 	if err != nil {
 		return err
 	}
+	d := Decide(p, a, res)
 	if c, ok := ctx.Value(checkKey).(*Check); ok {
 		c.done.Store(true)
+		if d.Allowed() && divisionWrite(a) {
+			c.mu.Lock()
+			if !slices.Contains(c.divs, res.DivisionID) {
+				c.divs = append(c.divs, res.DivisionID)
+			}
+			c.mu.Unlock()
+		}
 	}
-	return Decide(p, a, res).Err()
+	return d.Err()
+}
+
+// WrittenDivisions returns the divisions of the division write actions that
+// Require allowed so far in this request (nil when none or no Check).
+func WrittenDivisions(ctx context.Context) []uuid.UUID {
+	c, ok := ctx.Value(checkKey).(*Check)
+	if !ok {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.divs)
 }

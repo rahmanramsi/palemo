@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * The caller's time entries (J-S3), newest first (`started_at` DESC, then id). Optional filters: `task_id`; `from` (inclusive) and `to` (exclusive) on `started_at`. When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Reading the list first auto-closes an active entry older than 12 hours (see `startTimer`).
+ * The caller's time entries (J-S3), newest first (`started_at` DESC, then id). Optional filters: `task_id`; `from` (inclusive) and `to` (exclusive) on `started_at`. When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Reading the list first auto-closes an active entry older than 12 hours (see `startTimer`). Entries on tasks of archived divisions are still listed (personal history).
  * @summary My time entries
  */
 export const listMyTimeEntriesQueryTaskIdMax = 36;
@@ -123,7 +123,7 @@ export const GetMyActiveTimeEntryResponse = zod.object({
 })
 
 /**
- * Starts the caller's timer on a task (J-S3). The start time is the server's clock; clients never send times. Only the task's assignee may track time, on a task that is not `done`/`rejected` (409 `task_closed`) and not in a completed/cancelled project (409 `project_closed`); other readers get 403 `timer_not_assignee`. One running timer per user: starting while one runs → 409 `timer_already_running` (the running timer is never stopped silently). An active entry older than 12 hours is first auto-closed at `started_at + 12h` (`auto_closed = true`). The server also ends a running timer when its task is approved/rejected, reassigned or deleted (audited as a system action).
+ * Starts the caller's timer on a task (J-S3). The start time is the server's clock; clients never send times. Only the task's assignee may track time, on a task that is not `done`/`rejected` (409 `task_closed`) and not in a completed/cancelled project (409 `project_closed`); other readers get 403 `timer_not_assignee`. One running timer per user: starting while one runs → 409 `timer_already_running` (the running timer is never stopped silently). An active entry older than 12 hours is first auto-closed at `started_at + 12h` (`auto_closed = true`). The server also ends a running timer when its task is approved/rejected, reassigned or deleted (audited as a system action). 409 `division_archived` when the task's division is archived (stopping a running timer stays allowed).
  * @summary Start a timer on a task
  */
 export const startTimerHeaderIdempotencyKeyMin = 8;

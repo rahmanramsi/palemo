@@ -32,6 +32,10 @@
 -- divisions); otherwise division_ids is the complete visible set, written as
 -- NOT (restricted AND division_id <> ALL(ids)) because OR is banned by the tenant rule.
 -- Open task statuses: todo, in_progress, review, revision.
+-- Archived divisions (migration 000034): hide_archived = true leaves them out of the overview
+-- (rows, totals, division count) and of durations without ?division_id=; false for the
+-- dashboard of one division (opened directly). The predicate sits in every CTE so the
+-- aggregates never compute archived rows.
 
 -- J-M1 overview (and the summary of one division with restricted = true, ids = {id}): one row
 -- per visible division ordered by name, at most @row_limit rows. Totals and the visible
@@ -74,6 +78,7 @@ WITH kr AS (
     WHERE k.tenant_id = @tenant_id
       AND k.deleted_at IS NULL
       AND NOT (@restricted::boolean AND k.division_id <> ALL(@division_ids::uuid[]))
+      AND k.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
 ),
 ka AS (
     SELECT kr.division_id,
@@ -111,6 +116,7 @@ oa AS (
       AND ob.deleted_at IS NULL
       AND ob.year = @year::smallint
       AND NOT (@restricted::boolean AND ob.division_id <> ALL(@division_ids::uuid[]))
+      AND ob.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
     GROUP BY ob.division_id
 ),
 pa AS (
@@ -134,6 +140,7 @@ pa AS (
       AND p.deleted_at IS NULL
       AND p.status = 'active'
       AND NOT (@restricted::boolean AND p.division_id <> ALL(@division_ids::uuid[]))
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
     GROUP BY p.division_id
 )
 SELECT d.id, d.name,
@@ -175,6 +182,7 @@ LEFT JOIN pa ON pa.division_id = d.id
 WHERE d.tenant_id = @tenant_id
   AND d.deleted_at IS NULL
   AND NOT (@restricted::boolean AND d.id <> ALL(@division_ids::uuid[]))
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
 ORDER BY d.name, d.id
 LIMIT @row_limit;
 
@@ -427,6 +435,7 @@ FROM (
       AND p.completed_at >= @done_from::timestamptz
       AND p.completed_at < @done_to::timestamptz
       AND NOT (@restricted::boolean AND p.division_id <> ALL(@division_ids::uuid[]))
+      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND p.type IS NOT DISTINCT FROM coalesce(sqlc.narg(project_type)::text, p.type)
     GROUP BY p.type
 ) g

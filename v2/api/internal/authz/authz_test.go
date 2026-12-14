@@ -199,3 +199,67 @@ func TestPoliciesUseKnownActions(t *testing.T) {
 		}
 	}
 }
+
+// Archived divisions (000034): write actions → 409 division_archived, but
+// only after the 404/403 rules (the archive state is never revealed to a
+// caller without the right); reads, the division dashboard and
+// archive/unarchive stay allowed; Require records the written division for
+// the in-transaction re-check.
+func TestDecideArchivedDivision(t *testing.T) {
+	t.Parallel()
+	tenant, divA, divB, self := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	archived := []uuid.UUID{divA}
+	admin := Principal{TenantID: tenant, UserID: self, Role: RoleAdmin, ArchivedDivisionIDs: archived}
+	staffA := Principal{TenantID: tenant, UserID: self, Role: RoleStaff, MemberDivisionIDs: []uuid.UUID{divA}, ArchivedDivisionIDs: archived}
+	staffB := Principal{TenantID: tenant, UserID: self, Role: RoleStaff, MemberDivisionIDs: []uuid.UUID{divB}, ArchivedDivisionIDs: archived}
+	inA := Resource{DivisionID: divA}
+	for _, c := range []struct {
+		name string
+		p    Principal
+		a    Action
+		r    Resource
+		want Effect
+		code string
+	}{
+		{"admin rename archived", admin, ActionDivisionRename, inA, Conflict, CodeDivisionArchived},
+		{"admin objective write", admin, ActionObjectiveWrite, inA, Conflict, CodeDivisionArchived},
+		{"member task create", staffA, ActionTaskCreate, inA, Conflict, CodeDivisionArchived},
+		{"PIC check-in", staffA, ActionKpiUpdateActual, Resource{DivisionID: divA, IsPIC: true}, Conflict, CodeDivisionArchived},
+		{"assignee timer start", staffA, ActionTimeStart, Resource{DivisionID: divA, IsAssignee: true}, Conflict, CodeDivisionArchived},
+		{"member knowledge create", staffA, ActionKnowledgeCreate, inA, Conflict, CodeDivisionArchived},
+		{"member not entitled stays 403", staffA, ActionObjectiveWrite, inA, Deny, CodeForbidden},
+		{"unreadable stays 404", staffB, ActionTaskCreate, inA, Hide, ""},
+		{"member reads", staffA, ActionTaskRead, inA, Allow, ""},
+		{"admin dashboard", admin, ActionDashboardDivision, inA, Allow, ""},
+		{"admin unarchive", admin, ActionDivisionArchive, inA, Allow, ""},
+		{"other division unaffected", staffB, ActionTaskCreate, Resource{DivisionID: divB}, Allow, ""},
+	} {
+		d := Decide(c.p, c.a, c.r)
+		if d.Effect != c.want || (c.code != "" && d.Code != c.code) {
+			t.Errorf("%s: %+v, want effect %d code %q", c.name, d, c.want, c.code)
+		}
+	}
+	if f := DivisionFlags(staffA, divA); f.CanCreateTask || f.CanCreateKnowledge {
+		t.Errorf("flags of an archived division = %+v", f)
+	}
+	if f := DivisionFlags(admin, divA); !f.CanArchive || f.CanEdit || !f.CanViewDashboard {
+		t.Errorf("admin flags of an archived division = %+v", f)
+	}
+	if p := admin.WithDivisionArchived(divA, false); p.DivisionArchived(divA) || !admin.DivisionArchived(divA) {
+		t.Error("WithDivisionArchived must return a modified copy")
+	}
+
+	// Require records only allowed division write actions.
+	active := Principal{TenantID: tenant, UserID: self, Role: RoleAdmin}
+	ctx := WithCheck(WithPrincipal(t.Context(), active), &Check{})
+	_ = Require(ctx, ActionTaskRead, Resource{DivisionID: divA})
+	_ = Require(ctx, ActionDivisionArchive, Resource{DivisionID: divA})
+	if got := WrittenDivisions(ctx); len(got) != 0 {
+		t.Fatalf("reads/archive recorded %v", got)
+	}
+	_ = Require(ctx, ActionObjectiveWrite, Resource{DivisionID: divB})
+	_ = Require(ctx, ActionTaskCreate, Resource{DivisionID: divB})
+	if got := WrittenDivisions(ctx); len(got) != 1 || got[0] != divB {
+		t.Fatalf("recorded %v, want [divB]", got)
+	}
+}

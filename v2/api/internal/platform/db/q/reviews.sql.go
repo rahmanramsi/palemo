@@ -31,6 +31,7 @@ WITH drive AS MATERIALIZED (
          WHERE r.tenant_id = rr.tenant_id AND r.id = rr.review_id
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
        AND rr.tenant_id = $1 AND rr.user_id = $3::uuid
@@ -42,6 +43,7 @@ WITH drive AS MATERIALIZED (
        AND r.tenant_id = $1 AND r.reviewer_pool = 'assigned_reviewers'
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $3::uuid
                    OFFSET 0)
@@ -56,6 +58,7 @@ WITH drive AS MATERIALIZED (
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
          LIMIT $2) dv
      LIMIT $2)
     UNION ALL
@@ -64,6 +67,7 @@ WITH drive AS MATERIALIZED (
      WHERE r.tenant_id = $1 AND r.reviewer_pool = $5::text
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
      LIMIT $2)
 )
 SELECT count(*)::int AS n
@@ -333,6 +337,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
 FROM (SELECT x.id
       FROM reviews x
       WHERE x.tenant_id = $1 AND x.decided_by = $2::uuid
+        AND x.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
         AND (x.decided_at, x.id) < ($3::timestamptz, $4::uuid)
         AND EXISTS (SELECT 1 FROM tasks xt
                     WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL)
@@ -476,6 +481,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
 FROM (SELECT x.id
       FROM reviews x
       WHERE x.tenant_id = $1 AND x.decided_by = $2::uuid
+        AND x.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
         AND (x.decided_at, x.id) > ($3::timestamptz, $4::uuid)
         AND EXISTS (SELECT 1 FROM tasks xt
                     WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL)
@@ -629,6 +635,7 @@ WITH drive AS MATERIALIZED (
          WHERE r.tenant_id = rr.tenant_id AND r.id = rr.review_id
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
            AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
@@ -644,6 +651,7 @@ WITH drive AS MATERIALIZED (
        AND r.tenant_id = $1 AND r.reviewer_pool = 'assigned_reviewers'
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
        AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $3::uuid
@@ -660,6 +668,7 @@ WITH drive AS MATERIALIZED (
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
            AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
          ORDER BY r.submitted_at, r.id
          LIMIT $2) dv
@@ -671,6 +680,7 @@ WITH drive AS MATERIALIZED (
      WHERE r.tenant_id = $1 AND r.reviewer_pool = $7::text
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
        AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
      ORDER BY r.submitted_at, r.id
      LIMIT $2)
@@ -848,6 +858,7 @@ WITH drive AS MATERIALIZED (
          WHERE r.tenant_id = rr.tenant_id AND r.id = rr.review_id
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
            AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
@@ -863,6 +874,7 @@ WITH drive AS MATERIALIZED (
        AND r.tenant_id = $1 AND r.reviewer_pool = 'assigned_reviewers'
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
        AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $3::uuid
@@ -879,6 +891,7 @@ WITH drive AS MATERIALIZED (
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
            AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
          ORDER BY r.submitted_at DESC, r.id DESC
          LIMIT $2) dv
@@ -890,6 +903,7 @@ WITH drive AS MATERIALIZED (
      WHERE r.tenant_id = $1 AND r.reviewer_pool = $7::text
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
+       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
        AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
      ORDER BY r.submitted_at DESC, r.id DESC
      LIMIT $2)

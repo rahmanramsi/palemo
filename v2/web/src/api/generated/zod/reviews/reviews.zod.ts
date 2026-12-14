@@ -111,7 +111,7 @@ export const GetReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseReviewersItemTeamsItemNameMax)
@@ -121,7 +121,7 @@ export const GetReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseSubmittedByTeamsItemNameMax)
@@ -133,7 +133,7 @@ export const GetReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseDecidedByOneTeamsItemNameMax)
@@ -149,7 +149,7 @@ export const GetReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseTaskAssigneeOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseTaskAssigneeOneTeamsItemNameMax)
@@ -176,7 +176,7 @@ export const GetReviewResponse = zod.object({
 })
 
 /**
- * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`.
+ * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`. 409 `division_archived` when the task's division is archived.
  * @summary Approve, request revision, or reject
  */
 export const decideReviewPathReviewIdMax = 36;
@@ -256,7 +256,7 @@ export const DecideReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseReviewersItemNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseReviewersItemTeamsItemNameMax)
@@ -266,7 +266,7 @@ export const DecideReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseSubmittedByNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseSubmittedByTeamsItemNameMax)
@@ -278,7 +278,7 @@ export const DecideReviewResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseDecidedByOneNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseDecidedByOneTeamsItemNameMax)

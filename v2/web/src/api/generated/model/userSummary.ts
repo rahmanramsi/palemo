@@ -39,7 +39,7 @@ export interface UserSummary {
   name: string;
   role?: Role;
   /**
-     * Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.
+     * Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.
      * @maxItems 200
      */
   division_ids?: string[];

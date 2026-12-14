@@ -49,7 +49,7 @@ import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskHelp } from "@/shared/display/risk-help";
 import { RiskBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
-import { useDivisionLookup } from "@/shared/lookups/divisions";
+import { useRecordDivisionLookup } from "@/shared/lookups/divisions";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 import { useLegacySearchParam } from "@/shared/lib/legacy-search";
 import { recallListSearch } from "@/shared/lib/list-memory";
@@ -66,7 +66,8 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const { t } = useLingui();
   const search = projectRoute.useSearch();
   const access = useProjectAccess();
-  const divisions = useDivisionLookup();
+  // Includes an archived division (not in the shared lookup), read by id.
+  const divisions = useRecordDivisionLookup(project.division_id);
   const active = project.status === "active";
   // Display only: the API decides (403 is shown in the dialogs). All from `project.permissions`.
   const canManage = access.canManage(project);

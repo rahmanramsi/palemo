@@ -89,14 +89,15 @@ type ChecklistItem struct {
 }
 
 type Division struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	Name      string
-	Vision    pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	Version   int32
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	DeletedAt  pgtype.Timestamptz
+	Version    int32
+	ArchivedAt pgtype.Timestamptz
 }
 
 type DivisionMission struct {

@@ -123,6 +123,9 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 	}
 	filters["visible"] = visibilityKey(vis)
 	fh := pagination.FilterHash("kpis:objective_year_desc,objective_name,objective_id,position,id", filters)
+	// Archived divisions (000034) are hidden unless the list is scoped to one
+	// division or objective (pic_id=me alone is not a scope).
+	hide := lp.DivisionID == nil && lp.ObjectiveID == nil
 
 	var year pgtype.Int2
 	if lp.Year != nil {
@@ -191,14 +194,14 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 				// No ?risk=: keyset + LIMIT first, task counts for the page only.
 				if backward {
 					rs, err := qq.ListKpisAcrossPageBefore(ctx, q.ListKpisAcrossPageBeforeParams{
-						Today: today, TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs),
+						Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
 						Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
 						BeforePosition: bp, BeforeID: id, RowLimit: limit,
 					})
 					return convRows(rs, func(r q.ListKpisAcrossPageBeforeRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
 				}
 				rs, err := qq.ListKpisAcrossPage(ctx, q.ListKpisAcrossPageParams{
-					Today: today, TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs),
+					Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
 					Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
 					AfterPosition: bp, AfterID: id, RowLimit: limit,
 				})
@@ -206,14 +209,14 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 			}
 			if backward {
 				rs, err := qq.ListKpisAcrossBefore(ctx, q.ListKpisAcrossBeforeParams{
-					Today: today, TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs),
+					Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
 					Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
 					BeforePosition: bp, BeforeID: id, Risk: risk, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListKpisAcrossBeforeRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
 			}
 			return qq.ListKpisAcross(ctx, q.ListKpisAcrossParams{
-				Today: today, TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs),
+				Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
 				Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
 				AfterPosition: bp, AfterID: id, Risk: risk, RowLimit: limit,
 			})

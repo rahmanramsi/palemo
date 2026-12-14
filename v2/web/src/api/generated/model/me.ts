@@ -45,12 +45,12 @@ export interface Me {
   tone: Tone;
   permissions: MePermissions;
   /**
-     * Divisions this user supervises (empty unless role is supervisor).
+     * Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).
      * @maxItems 100
      */
   supervised_division_ids: string[];
   /**
-     * Divisions the user belongs to through team membership.
+     * Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).
      * @maxItems 100
      */
   member_division_ids: string[];

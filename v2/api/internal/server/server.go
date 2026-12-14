@@ -348,12 +348,12 @@ func guard(logger *slog.Logger) gen.StrictMiddlewareFunc {
 			if !known {
 				return nil, fmt.Errorf("authz: operation %s has no policy", operation)
 			}
-			if pol.Resource != authz.ResHandler {
-				return f(ctx, w, r, request)
-			}
+			// Every operation gets a Check: it also records the divisions
+			// written through authz.Require for the archive re-check in
+			// handlers.Deps.InTx.
 			c := &authz.Check{}
 			resp, err := f(authz.WithCheck(ctx, c), w, r, request)
-			if err == nil && !c.Done() {
+			if err == nil && pol.Resource == authz.ResHandler && !c.Done() {
 				logger.ErrorContext(ctx, "handler returned without an authorization decision", slog.String("operation", id))
 				return nil, fmt.Errorf("authz: %s did not call authz.Require", id)
 			}

@@ -1,7 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { ifMatch } from "@/api/client";
+import { createIdempotencyKey, ifMatch } from "@/api/client";
 import {
+  archiveDivision,
+  unarchiveDivision,
   useCreateDivision as useCreateDivisionMutation,
   useCreateTeam as useCreateTeamMutation,
   useSetDivisionSupervisors as useSetDivisionSupervisorsMutation,
@@ -17,7 +19,13 @@ import type { Tone } from "@/api/generated/model/tone";
 import { getListPeopleQueryKey } from "@/api/generated/endpoints/users/users";
 import { meQueryOptions } from "@/app/session";
 import type { Tenant } from "@/api/generated/model/tenant";
-import { storeDivision, storeTeam, storeTenant } from "@/features/org/queries";
+import type { Division } from "@/api/generated/model/division";
+import {
+  refreshAfterArchiveChange,
+  storeDivision,
+  storeTeam,
+  storeTenant,
+} from "@/features/org/queries";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
 type Versioned = { id: string; version: number };
@@ -62,6 +70,41 @@ export function useSetDivisionSupervisors() {
       }),
     isPending: mutation.isPending,
   };
+}
+
+/**
+ * POST /divisions/{id}/archive with If-Match from the division version and an Idempotency-Key
+ * made once per user action (a retry of the same action resends it). Plain function, not a hook:
+ * an "Undo" in a toast may run after the component that started it has unmounted.
+ */
+export async function archiveDivisionAction(
+  queryClient: QueryClient,
+  division: Versioned,
+  idempotencyKey: string = createIdempotencyKey(),
+): Promise<Division> {
+  const archived = await archiveDivision(division.id, {
+    "Idempotency-Key": idempotencyKey,
+    "If-Match": ifMatch(division.version),
+  });
+  await refreshAfterArchiveChange(queryClient, archived);
+  return archived;
+}
+
+/**
+ * POST /divisions/{id}/unarchive ("Restore", and "Undo" after archiving with the version the
+ * archive response returned). Same headers and cache refresh as archiveDivisionAction.
+ */
+export async function unarchiveDivisionAction(
+  queryClient: QueryClient,
+  division: Versioned,
+  idempotencyKey: string = createIdempotencyKey(),
+): Promise<Division> {
+  const restored = await unarchiveDivision(division.id, {
+    "Idempotency-Key": idempotencyKey,
+    "If-Match": ifMatch(division.version),
+  });
+  await refreshAfterArchiveChange(queryClient, restored);
+  return restored;
 }
 
 /** POST /teams with an Idempotency-Key. */

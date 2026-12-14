@@ -14,6 +14,7 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND k.deleted_at IS NULL
   AND k.kind = ANY(@kinds::text[])
   AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
@@ -30,6 +31,7 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = @tenant_id
+  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
   AND k.deleted_at IS NULL
   AND k.kind = ANY(@kinds::text[])
   AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
@@ -54,6 +56,7 @@ WHERE k.tenant_id = @tenant_id
          SELECT i.updated_at, i.id FROM knowledge_items i
          WHERE i.tenant_id = @tenant_id AND i.division_id = dv.division_id AND i.deleted_at IS NULL
            AND i.kind = ANY(@kinds::text[])
+           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
            AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                      WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                      ELSE true END)
@@ -66,6 +69,7 @@ WHERE k.tenant_id = @tenant_id
          AND i.author_id = @author_id
          AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
          AND i.kind = ANY(@kinds::text[])
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
          AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                    WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                    ELSE true END)
@@ -80,6 +84,7 @@ WHERE k.tenant_id = @tenant_id
          AND sd.deleted_at IS NULL AND i.deleted_at IS NULL
          AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
          AND i.kind = ANY(@kinds::text[])
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
          AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                    WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                    ELSE true END)
@@ -94,6 +99,7 @@ WHERE k.tenant_id = @tenant_id
          AND st.deleted_at IS NULL AND i.deleted_at IS NULL
          AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
          AND i.kind = ANY(@kinds::text[])
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
          AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                    WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                    ELSE true END)
@@ -118,6 +124,7 @@ WHERE k.tenant_id = @tenant_id
          SELECT i.updated_at, i.id FROM knowledge_items i
          WHERE i.tenant_id = @tenant_id AND i.division_id = dv.division_id AND i.deleted_at IS NULL
            AND i.kind = ANY(@kinds::text[])
+           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
            AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                      WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                      ELSE true END)
@@ -130,6 +137,7 @@ WHERE k.tenant_id = @tenant_id
          AND i.author_id = @author_id
          AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
          AND i.kind = ANY(@kinds::text[])
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
          AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                    WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                    ELSE true END)
@@ -144,6 +152,7 @@ WHERE k.tenant_id = @tenant_id
          AND sd.deleted_at IS NULL AND i.deleted_at IS NULL
          AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
          AND i.kind = ANY(@kinds::text[])
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
          AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                    WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                    ELSE true END)
@@ -158,6 +167,7 @@ WHERE k.tenant_id = @tenant_id
          AND st.deleted_at IS NULL AND i.deleted_at IS NULL
          AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
          AND i.kind = ANY(@kinds::text[])
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
          AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
                    WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
                    ELSE true END)

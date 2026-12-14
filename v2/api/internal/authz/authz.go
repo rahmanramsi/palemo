@@ -59,6 +59,13 @@ type Principal struct {
 	// Use Loc() (never nil) for "today", due, week and risk.
 	TimeZone string
 	Location *time.Location
+	// ArchivedDivisionIDs: the tenant's archived divisions
+	// (divisions.archived_at, migration 000034), loaded with the principal on
+	// every request (capped at 1000; the in-transaction re-check
+	// org.RequireActiveDivisions stays authoritative). Archived divisions stay
+	// readable exactly as before; Decide refuses every division write action
+	// on them with 409 division_archived (see divisionWrite).
+	ArchivedDivisionIDs []uuid.UUID
 	// PlatformAdmin is users.platform_admin (Ecopa Platform Owner), loaded
 	// with the principal on every request. It only unlocks /platform/*
 	// (ActionPlatform*); it never widens tenant data access.
@@ -72,6 +79,26 @@ func (p Principal) Loc() *time.Location {
 		return p.Location
 	}
 	return tz.LoadOrDefault(tz.Default)
+}
+
+// DivisionArchived reports whether division d is archived.
+func (p Principal) DivisionArchived(d uuid.UUID) bool {
+	return slices.Contains(p.ArchivedDivisionIDs, d)
+}
+
+// WithDivisionArchived returns p with division d's archive state set to
+// archived (a copy; p is not modified). Used to compute the flags of a
+// division whose state changed after the principal was loaded.
+func (p Principal) WithDivisionArchived(d uuid.UUID, archived bool) Principal {
+	if p.DivisionArchived(d) == archived {
+		return p
+	}
+	if archived {
+		p.ArchivedDivisionIDs = append(slices.Clone(p.ArchivedDivisionIDs), d)
+	} else {
+		p.ArchivedDivisionIDs = slices.DeleteFunc(slices.Clone(p.ArchivedDivisionIDs), func(x uuid.UUID) bool { return x == d })
+	}
+	return p
 }
 
 // SeesAllDivisions is true for roles that read every division (admin, manager).
@@ -180,6 +207,9 @@ const (
 	Deny  Effect = iota // 403
 	Allow               // proceed
 	Hide                // 404, do not reveal existence
+	// Conflict (409 with Code): the caller may perform the action in
+	// general, but the target's state refuses it (archived division).
+	Conflict
 )
 
 // Decision is the result of Decide. Code refines the problem code for Deny.
@@ -202,7 +232,25 @@ const (
 	CodeTimerNotAssignee = "timer_not_assignee"
 	// CodePlatformAdminRequired: /platform/* without users.platform_admin.
 	CodePlatformAdminRequired = "platform_admin_required"
+	// CodeDivisionArchived (409): a division write action on an archived
+	// division (openapi.yaml Conflict).
+	CodeDivisionArchived = "division_archived"
 )
+
+// DivisionArchivedDetail is the problem detail of CodeDivisionArchived.
+// name may be empty when the caller does not know it (Decide is pure).
+func DivisionArchivedDetail(name string) string {
+	if name == "" {
+		return "This division is archived; restore it to make changes."
+	}
+	return "Division \"" + name + "\" is archived; restore it to make changes."
+}
+
+// ErrDivisionArchived is the 409 division_archived error for name ("" when
+// unknown).
+func ErrDivisionArchived(name string) error {
+	return apperr.New(apperr.ErrConflict, CodeDivisionArchived, DivisionArchivedDetail(name))
+}
 
 // Err converts a non-Allow decision into the domain error mapped by httpx
 // (Hide → 404 not_found, Deny → 403 with Code). It returns nil for Allow.
@@ -212,6 +260,8 @@ func (d Decision) Err() error {
 		return nil
 	case Hide:
 		return apperr.ErrNotFound
+	case Conflict:
+		return ErrDivisionArchived("")
 	default:
 		code := d.Code
 		if code == "" {
@@ -244,7 +294,22 @@ func pastYear(admin bool, r Resource) Decision {
 
 // Decide is the central authorization rule table. It is pure and total:
 // an unknown action or an invalid role is denied.
+//
+// Archived divisions (migration 000034): after the normal rule allowed a
+// division write action (divisionWrite) on an archived division, the
+// decision becomes Conflict (409 division_archived). The order 404 → 403 →
+// 409 never reveals the archive state to a caller without the right, and
+// every permission flag computed through Can turns false for records of an
+// archived division.
 func Decide(p Principal, a Action, r Resource) Decision {
+	d := decide(p, a, r)
+	if d.Effect == Allow && divisionWrite(a) && p.DivisionArchived(r.DivisionID) {
+		return Decision{Effect: Conflict, Code: CodeDivisionArchived}
+	}
+	return d
+}
+
+func decide(p Principal, a Action, r Resource) Decision {
 	if !p.Role.Valid() || p.UserID == uuid.Nil() || p.TenantID == uuid.Nil() {
 		return deny
 	}
@@ -336,7 +401,7 @@ func Decide(p Principal, a Action, r Resource) Decision {
 
 	// Structure changes are admin only (J-A1).
 	case ActionDivisionRename, ActionDivisionSetSupervisors, ActionTeamCreate,
-		ActionTeamUpdate, ActionTeamSetMembers:
+		ActionTeamUpdate, ActionTeamSetMembers, ActionDivisionArchive:
 		return decideIf(admin)
 
 	// Vision/mission (J-V0, Q5): supervisor of the division, manager, admin.

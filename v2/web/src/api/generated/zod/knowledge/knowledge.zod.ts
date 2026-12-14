@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
+ * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
  * @summary Knowledge items I may read
  */
 export const listKnowledgeQueryDivisionIdMax = 36;
@@ -96,7 +96,7 @@ export const ListKnowledgeResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeResponseItemsItemAuthorNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(listKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeResponseItemsItemAuthorTeamsItemNameMax)
@@ -114,7 +114,7 @@ export const ListKnowledgeResponse = zod.object({
 })
 
 /**
- * Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only).
+ * Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
  * @summary Create a knowledge item
  */
 export const createKnowledgeHeaderIdempotencyKeyMin = 8;
@@ -240,7 +240,7 @@ export const CreateKnowledgeResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeResponseAuthorNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(createKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeResponseAuthorTeamsItemNameMax)
@@ -400,7 +400,7 @@ export const GetKnowledgeResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeResponseAuthorNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(getKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeResponseAuthorTeamsItemNameMax)
@@ -461,7 +461,7 @@ export const GetKnowledgeResponse = zod.object({
 })
 
 /**
- * Author, supervisors of the owning division, managers and admins (403 otherwise; 404 when not readable). `shares`, when present, replaces the whole share list. The owning division cannot change. Request body limit 192 KiB (413). Audited without the body.
+ * Author, supervisors of the owning division, managers and admins (403 otherwise; 404 when not readable). `shares`, when present, replaces the whole share list. The owning division cannot change. Request body limit 192 KiB (413). Audited without the body. 409 `division_archived` when the division of the target is archived.
  * @summary Update a knowledge item
  */
 export const updateKnowledgePathKnowledgeIdMax = 36;
@@ -589,7 +589,7 @@ export const UpdateKnowledgeResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKnowledgeResponseAuthorNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(updateKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKnowledgeResponseAuthorTeamsItemNameMax)
@@ -650,7 +650,7 @@ export const UpdateKnowledgeResponse = zod.object({
 })
 
 /**
- * Same permission as update. The item disappears from lists, search and reads (404 afterwards). Audited.
+ * Same permission as update. The item disappears from lists, search and reads (404 afterwards). Audited. 409 `division_archived` when the division of the target is archived.
  * @summary Delete a knowledge item (soft delete)
  */
 export const deleteKnowledgePathKnowledgeIdMax = 36;
@@ -690,6 +690,7 @@ export const GetKnowledgeDocumentResponse = zod.unknown()
  * Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm, stored as is; macros are never run) and `application/octet-stream`. The stored media type follows the package's main part (`[Content_Types].xml`) when it declares one, so a macro-enabled package is stored and served as `.docm` whatever the declared type; otherwise the declared type is kept (`application/octet-stream` → `.docx`). Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
  * Limits (lenient validation, owner directive 2026-12-13): at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`. Large images, many entries, macros and unknown parts are accepted.
  * After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type and extraction status only, never the content. Rate limited (429).
+ * 409 `division_archived` when the division of the target is archived.
  * @summary Upload or replace the knowledge item's .docx document
  */
 export const putKnowledgeDocumentPathKnowledgeIdMax = 36;
@@ -796,7 +797,7 @@ export const PutKnowledgeDocumentResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(putKnowledgeDocumentResponseAuthorNameMax).describe('Display name.'),
   "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(putKnowledgeDocumentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Omitted when empty.'),
+  "division_ids": zod.array(zod.uuid()).max(putKnowledgeDocumentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(putKnowledgeDocumentResponseAuthorTeamsItemNameMax)
@@ -888,7 +889,7 @@ export const GetKnowledgeDocumentMediaQueryParams = zod.object({
 export const GetKnowledgeDocumentMediaResponse = zod.unknown()
 
 /**
- * Any authenticated member of the organization. Lists every non-deleted division and team of the organization (not limited to the divisions the caller can read), for the knowledge share picker. Items carry only `type`, `id`, `name` and, for teams, `division_id`: no members, supervisors, vision/mission or counts. Ordered by name, then id (divisions and teams interleaved when `type` is omitted). Reading a division or team itself still follows `GET /divisions/{id}` / `GET /teams/{id}` visibility. Rate limited as a search endpoint when `q` is set.
+ * Any authenticated member of the organization. Lists every non-deleted division and team of the organization (not limited to the divisions the caller can read), for the knowledge share picker. Items carry only `type`, `id`, `name` and, for teams, `division_id`: no members, supervisors, vision/mission or counts. Ordered by name, then id (divisions and teams interleaved when `type` is omitted). Reading a division or team itself still follows `GET /divisions/{id}` / `GET /teams/{id}` visibility. Rate limited as a search endpoint when `q` is set. Archived divisions and the teams of archived divisions are not listed (existing shares are kept).
  * @summary Divisions and teams that can be share targets (picker)
  */
 export const listShareTargetsQueryQMin = 1;

@@ -272,7 +272,7 @@ export const getDecideReviewUrl = (reviewId: string,) => {
 }
 
 /**
- * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`.
+ * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`. 409 `division_archived` when the task's division is archived.
  * @summary Approve, request revision, or reject
  */
 export const decideReview = async (reviewId: string,
@@ -327,7 +327,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DecideReviewMutationVariables = {reviewId: string;data: BodyType<ReviewDecisionRequest>;headers: DecideReviewHeaders}
 
     /**
- * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`.
+ * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`. 409 `division_archived` when the task's division is archived.
  * @summary Approve, request revision, or reject
  */
 export const useDecideReview = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

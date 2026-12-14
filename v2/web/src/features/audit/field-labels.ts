@@ -10,6 +10,7 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   assignee_id: msg`Assignee`,
   audit_retention_days: msg`Audit log retention`,
   app_access_status: msg`App access`,
+  archived_at: msg`Archived`,
   auto_closed: msg`Stopped automatically`,
   baseline: msg`Starting value`,
   body: msg`Text`,

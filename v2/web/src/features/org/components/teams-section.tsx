@@ -43,7 +43,7 @@ export function TeamsSection({
   const list = useListSearch();
 
   const createOverlay = useOverlayParam("new");
-  const createOpen = createOverlay.value === "team";
+  const createOpen = canManage && createOverlay.value === "team";
   const createMounted = useMountAfterFirstOpen(createOpen);
 
   const teamOverlay = useOverlayParam("team");

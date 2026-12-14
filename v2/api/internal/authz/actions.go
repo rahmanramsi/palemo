@@ -66,26 +66,29 @@ const (
 	ActionDivisionRename         Action = "division.rename"         // name: admin
 	ActionDivisionUpdateProfile  Action = "division.update_profile" // vision/mission: admin, manager, supervisor
 	ActionDivisionSetSupervisors Action = "division.set_supervisors"
-	ActionTeamRead               Action = "team.read"
-	ActionTeamCreate             Action = "team.create"
-	ActionTeamUpdate             Action = "team.update"
-	ActionTeamSetMembers         Action = "team.set_members"
-	ActionObjectiveRead          Action = "objective.read"
-	ActionObjectiveWrite         Action = "objective.write" // create/update/delete/people/weights
-	ActionKpiRead                Action = "kpi.read"
-	ActionKpiWrite               Action = "kpi.write"
-	ActionKpiUpdateActual        Action = "kpi.update_actual"
-	ActionProjectRead            Action = "project.read"
-	ActionProjectCreate          Action = "project.create"
-	ActionProjectWrite           Action = "project.write"      // update/delete
-	ActionProjectSetPeople       Action = "project.set_people" // members and reviewers: not the creator
-	ActionProjectReopen          Action = "project.reopen"     // leave completed (→ active|cancelled): admin, manager
-	ActionTaskRead               Action = "task.read"
-	ActionTaskCreate             Action = "task.create"
-	ActionTaskUpdate             Action = "task.update" // incl. checklist
-	ActionTaskDelete             Action = "task.delete"
-	ActionTaskManage             Action = "task.manage" // reassign, reschedule, re-parent, rename: not the assignee alone
-	ActionTaskSubmit             Action = "task.submit"
+	// Archive/unarchive a division (admin). Never refused for being archived:
+	// it is the action that changes that state.
+	ActionDivisionArchive  Action = "division.archive"
+	ActionTeamRead         Action = "team.read"
+	ActionTeamCreate       Action = "team.create"
+	ActionTeamUpdate       Action = "team.update"
+	ActionTeamSetMembers   Action = "team.set_members"
+	ActionObjectiveRead    Action = "objective.read"
+	ActionObjectiveWrite   Action = "objective.write" // create/update/delete/people/weights
+	ActionKpiRead          Action = "kpi.read"
+	ActionKpiWrite         Action = "kpi.write"
+	ActionKpiUpdateActual  Action = "kpi.update_actual"
+	ActionProjectRead      Action = "project.read"
+	ActionProjectCreate    Action = "project.create"
+	ActionProjectWrite     Action = "project.write"      // update/delete
+	ActionProjectSetPeople Action = "project.set_people" // members and reviewers: not the creator
+	ActionProjectReopen    Action = "project.reopen"     // leave completed (→ active|cancelled): admin, manager
+	ActionTaskRead         Action = "task.read"
+	ActionTaskCreate       Action = "task.create"
+	ActionTaskUpdate       Action = "task.update" // incl. checklist
+	ActionTaskDelete       Action = "task.delete"
+	ActionTaskManage       Action = "task.manage" // reassign, reschedule, re-parent, rename: not the assignee alone
+	ActionTaskSubmit       Action = "task.submit"
 	// Link/unlink knowledge on a task (owner decision 4a): division supervisor,
 	// manager, admin, creator or the assignee (any task status).
 	ActionTaskLinkKnowledge Action = "task.link_knowledge"
@@ -111,7 +114,7 @@ const (
 func scoped(a Action) bool {
 	switch a {
 	case ActionDivisionRead, ActionDivisionRename, ActionDivisionUpdateProfile,
-		ActionDivisionSetSupervisors, ActionTeamRead, ActionTeamCreate, ActionTeamUpdate,
+		ActionDivisionSetSupervisors, ActionDivisionArchive, ActionTeamRead, ActionTeamCreate, ActionTeamUpdate,
 		ActionTeamSetMembers, ActionObjectiveRead, ActionObjectiveWrite, ActionKpiRead,
 		ActionKpiWrite, ActionKpiUpdateActual, ActionProjectRead, ActionProjectCreate,
 		ActionProjectWrite, ActionProjectSetPeople, ActionProjectReopen, ActionTaskRead, ActionTaskCreate, ActionTaskUpdate,
@@ -121,4 +124,19 @@ func scoped(a Action) bool {
 		return true
 	}
 	return false
+}
+
+// divisionWrite reports whether a is a division-scoped action that changes
+// the division or a record inside it: refused with 409 division_archived on
+// an archived division (Decide) and re-checked inside the mutation
+// transaction (Require records the division; handlers.Deps.InTx checks it).
+// Reads, the division dashboard and archive/unarchive itself are not writes.
+func divisionWrite(a Action) bool {
+	switch a {
+	case ActionDivisionRead, ActionTeamRead, ActionObjectiveRead, ActionKpiRead, ActionProjectRead,
+		ActionTaskRead, ActionReviewRead, ActionKnowledgeRead, ActionDashboardDivision,
+		ActionDivisionArchive:
+		return false
+	}
+	return scoped(a)
 }

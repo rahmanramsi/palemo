@@ -520,6 +520,9 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	}
 	filters["visible"] = visibilityKey(vis)
 	fh := pagination.FilterHash("objectives:year_desc,name,id", filters)
+	// Archived divisions (000034) are hidden unless the list is scoped to one
+	// division or mission (opened directly).
+	hide := lp.DivisionID == nil && lp.MissionID == nil
 
 	var year pgtype.Int2
 	if lp.Year != nil {
@@ -572,26 +575,26 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 				// No ?risk=: plain keyset; achievement/risk of the page come from kpisOf.
 				if backward {
 					rs, err := qq.ListObjectivesPageBefore(ctx, q.ListObjectivesPageBeforeParams{
-						TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs),
+						TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
 						Year: year, MissionID: lp.MissionID, BeforeYear: by, BeforeName: bn, BeforeID: id, RowLimit: limit,
 					})
 					return convRows(rs, func(r q.ListObjectivesPageBeforeRow) objRow { return objRow(r) }), err
 				}
 				rs, err := qq.ListObjectivesPage(ctx, q.ListObjectivesPageParams{
-					TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs),
+					TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
 					Year: year, MissionID: lp.MissionID, AfterYear: by, AfterName: bn, AfterID: id, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListObjectivesPageRow) objRow { return objRow(r) }), err
 			}
 			if backward {
 				rs, err := qq.ListObjectivesBefore(ctx, q.ListObjectivesBeforeParams{
-					Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
+					Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
 					Year: year, MissionID: lp.MissionID, BeforeYear: by, BeforeName: bn, BeforeID: id, Risk: risk, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListObjectivesBeforeRow) objRow { return objRow(r) }), err
 			}
 			rs, err := qq.ListObjectives(ctx, q.ListObjectivesParams{
-				Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
+				Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
 				Year: year, MissionID: lp.MissionID, AfterYear: by, AfterName: bn, AfterID: id, Risk: risk, RowLimit: limit,
 			})
 			return convRows(rs, func(r q.ListObjectivesRow) objRow { return objRow(r) }), err

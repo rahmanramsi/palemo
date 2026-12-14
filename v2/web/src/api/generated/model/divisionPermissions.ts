@@ -45,4 +45,6 @@ export interface DivisionPermissions {
   can_view_dashboard: boolean;
   /** `POST /teams` in this division, and `PATCH /teams/{id}` and `PUT /teams/{id}/members` for its teams (admin). Same authorization decisions as those endpoints (true only when all three are allowed). */
   can_manage_teams: boolean;
+  /** `POST /divisions/{id}/archive` and `POST /divisions/{id}/unarchive` (admin). One flag for both: use `archived_at` to pick the action. */
+  can_archive: boolean;
 }
