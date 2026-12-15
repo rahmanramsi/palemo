@@ -6,6 +6,7 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
   const title = `${j.uid("task lepas")} ${j.project}`;
   const main = page.getByRole("main");
   const dialog = page.getByRole("dialog", { name: "Create task" });
+  let dueIso = "";
 
   await j.step(1, "Klik Create task", async () => {
     await main.getByRole("button", { name: "Create task" }).click();
@@ -17,7 +18,11 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
     await expect(dialog.getByRole("button", { name: "Remove Dev Staff" })).toBeVisible();
     await dialog.getByRole("button", { name: "Choose date" }).click();
     await page.getByRole("button", { name: /^Today, / }).click();
-    await expect(dialog.getByRole("textbox", { name: "Due date" })).not.toHaveValue("");
+    const due = dialog.getByRole("textbox", { name: "Due date" });
+    await expect(due).not.toHaveValue("");
+    const picked = new Date(`${await due.inputValue()} 12:00`);
+    expect(Number.isNaN(picked.getTime()), "tanggal terbaca").toBe(false);
+    dueIso = `${picked.getFullYear()}-${String(picked.getMonth() + 1).padStart(2, "0")}-${String(picked.getDate()).padStart(2, "0")}`;
   });
 
   await j.step(3, "Simpan task", async () => {
@@ -28,21 +33,22 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
     const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
     await expect(card).toBeVisible();
     await expect(card.locator("time")).toBeVisible();
-    await expect(card.getByText("Today", { exact: true })).toBeVisible();
+    await expect(card.locator("time")).toHaveAttribute("datetime", dueIso);
+    await expect(card.getByText("Today", { exact: true })).toHaveCount(0);
   });
 
   await j.step(4, "Buka task dari toast \"Open task\"", async () => {
     await page.getByRole("dialog", { name: `Task “${title}” created` }).getByRole("button", { name: "Open task" }).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(main.getByText("Dev Staff").first()).toBeVisible();
-    await expect(main.getByText("To do", { exact: true }).first()).toBeVisible();
-    await expect(main.getByRole("definition").filter({ hasText: "Today" })).toBeVisible();
+    await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();
+    await expect(main.getByRole("definition").locator(`time[datetime="${dueIso}"]`).first()).toBeVisible();
   });
 
   await j.step(5, "Muat ulang: task tetap ada", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByText("To do", { exact: true }).first()).toBeVisible();
+    await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();
     await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
   });
 });

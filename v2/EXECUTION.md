@@ -31,7 +31,7 @@ Web memakai kontrak `openapi.yaml` (Orval) dan boleh mulai dari mock selama endp
 
 ### Evaluasi akhir setelah gelombang 5 (permintaan pemilik, 2026-12-11)
 Setelah gelombang 5 lulus, jalankan satu putaran evaluasi + perbaikan (subthread dengan bb workflows):
-- **Web, UI/UX:** setiap layar diperiksa terhadap `v2/web/UX-GUIDELINES.md` ([UX: Checklist review](web/UX-GUIDELINES.md#checklist-review),
+- **Web, UI/UX:** setiap layar diperiksa terhadap `v2/web/UX-GUIDELINES.md` ([UX: Checklist review](docs/design/review-checklist.md),
   §13 keputusan), `v2/web/research/react-best-practices.md`, dan skill PLAN §10:
   - `better-interface` (aksesibilitas, layout, tulisan, tipografi, warna);
   - `fix-layout-shift`, `break-ui`, `interrupt-ui`, `mobile-native`;
@@ -612,7 +612,7 @@ Diputuskan koordinator atas arahan pemilik "jangan menunggu aku konfirmasi" (sem
 - **Terbuka untuk ronde web berikut:** F4 jalur "KPI saya" bagi staf PIC saat tidak ada yang jatuh tempo
   (keputusan koordinator: bagian "KPI saya" di Pekerjaan saya dari `GET /kpis?pic_id=me`, butuh PLAN §4 +
   kunci tab `pic`); JR-3 grafik menarik garis datar untuk periode tanpa check-in (putus garisnya);
-  BB-4 tautkan knowledge dari kartu KPI membuka tab KPI baru (dibiarkan, aturan [UX: Penempatan form](web/UX-GUIDELINES.md#penempatan-form)); JR-5 alt "Gambar n".
+  BB-4 tautkan knowledge dari kartu KPI membuka tab KPI baru (dibiarkan, aturan [UX: Penempatan form](docs/design/forms.md#penempatan-form)); JR-5 alt "Gambar n".
 
 ### Verifikasi koordinator thr_bu4v3b4n54 (API celah 4) — 2026-12-14
 - Dijalankan sendiri: make check 0; go test -race -tags devlogin 0; openapi-breaking 0; oasdiff changelog vs
@@ -929,3 +929,74 @@ detail objective, detail review (4). Dikerjakan paralel per area yang tidak bers
 - Antre: `simplify-shell.md` (shell dan `src/shared/**`), karena dipakai semua layar dan akan bentrok dengan ketiga ronde di atas.
 Thread yang menunggu harness kini diminta menjalankan perintah tunggu di latar agar tidak berhenti dalam keadaan idle.
 - Heartbeat melaporkan penanda selesai `thr_cbjhs7wzs3`; verifikasinya sudah tercatat di atas (results.json 70/70, screenshot Board dilihat). Tidak ada tindakan baru.
+- Commit `6d9fd63` di `v2-checkpoint` (1.171 file, lewat indeks sementara; cabang `upgrade/laravel-latest` dan staging Laravel tidak tersentuh), push ke origin. Snapshot ini memuat pekerjaan yang masih berjalan; `journeys/test-results` dikecualikan; pemindaian rahasia bersih.
+
+### Verifikasi harness paralel (`thr_xctt9ypnxf`)
+
+- `JOURNEY_WORKERS=N` dengan DB salinan per worker (`palemo_v2_journeys_<i>` dari template), API port `8100+i`, prefix objek `journeys/w<i>/`,
+  lock `.run.lock`. Suite cepat 70/70: 7,5 menit dengan 4 worker vs 25,4 menit dengan 1 worker; video manusiawi 4 worker tidak lebih patah.
+- Diperiksa koordinator: `pool.sh status` (lock bebas, template ada), typecheck harness lulus. Semua thread yang berjalan diminta memakai pool
+  dan tidak lagi memakai mode 1 worker 8098, yang tidak dilindungi lock.
+- Catatan keamanan: `pgrep -fl`/`ps` dengan env di macOS menampilkan variabel lingkungan proses bb, yang memuat kunci API pihak ketiga.
+  Output itu hanya muncul di keluaran alat lokal, tidak ditulis ke file repo atau dikirim keluar. Thread diminta tidak memakai perintah itu.
+
+## README terlalu panjang (2026-12-15)
+
+Pemilik menilai README sangat panjang. Ukuran: api 1.183 baris, web/src/shared 563, journeys 444, api/db 395, web 327; tidak ada README di
+root `v2/`. Ronde penulisan ulang sebelumnya merapikan struktur tetapi tidak memisahkan README dari dokumentasi rinci. Riset konvensi README
+proyek open source berjalan di agen latar (`v2/web/research/readme-conventions.md`). Restrukturisasi dokumen diantrekan sampai thread yang
+sedang berjalan selesai, karena mereka masih memperbarui README, PLAN, dan UX-GUIDELINES (tumpang tindih file).
+- Brief `docs-restructure.md` disiapkan: wajib skill technical-writing-style-guide, tanpa konteks percakapan, lebih sederhana; README root baru, README per folder pendek, rincian ke `docs/` tanpa kehilangan informasi.
+- Riset README selesai (`v2/web/research/readme-conventions.md`): README aplikasi open source median 72 baris teks. Usulan: README root ≤80, ARCHITECTURE.md, CONTRIBUTING.md, README folder ≤60–120, rincian ke `docs/` (how-to, reference, explanation, decisions). Tahap 1 tanpa memindahkan UX-GUIDELINES/JOURNEYS/PLAN karena dirujuk AGENTS.md dan skrip.
+
+### Verifikasi Wordcraft ronde 2, Board/bundle, dan penyederhanaan divisi
+
+- `thr_6tve3m3z3v`: tab Mailings/Developer/Citations/Help disembunyikan lewat `tools.customizeRibbon`; Share Wordcraft membuka dialog Bagikan
+  Palemo (klik ditangkap di 24 px kanan baris tab, perlu diukur ulang saat Wordcraft naik versi); dokumen baru memakai font Inter dan tag id-ID;
+  ribbon ringkas dan penggaris mati secara default. Tidak bisa: menyembunyikan status bar, "Loading fonts…", UI Wordcraft berbahasa Indonesia.
+- `thr_jp54r3daqa`: Board selebar konten (5 kolom tanpa scroll di 1280), panel Info di detail project, kartu ringkas; entry 500,53 → 444,82 kB
+  (zod keluar dari entry). Belum: chip "tanpa PIC" sebagai filter (butuh parameter API baru).
+- `thr_ypvb3it7ag`: beranda supervisor tetap Divisi saya dengan tiga angka yang bisa ditindak; Overview satu angka per kartu dan satu "Cara membaca";
+  detail objective/KPI dan daftar KPI disederhanakan; 9/9 rekaman manusiawi lulus.
+- Koordinator: web typecheck lulus di pohon kerja; `results.json` 69 lulus, 1 gagal (J-A2, area log audit `thr_pizh292nci`), 3 dilewati
+  (J-W10–W12, menunggu integrasi Wordcraft). J-T1 dan J-V2 juga terdampak perubahan review; diteruskan ke `thr_pizh292nci`.
+- Keamanan: dua thread mencetak env proses lewat `pgrep -fl`, termasuk kunci API Cloudflare dan token bb, ke keluaran alat lokal. Disarankan rotasi.
+- Ronde shell dimulai sekarang (`thr_zc5vprzs4p`, brief `simplify-shell-full.md`) tanpa menunggu `thr_pizh292nci`, karena area fiturnya tidak
+  bersinggungan; komponen bersama dijaga kompatibel. Keputusan bar tab: dimatikan secara default dan bisa dinyalakan di Pengaturan (paling mudah dibalik).
+
+### Verifikasi integrasi Wordcraft (`thr_232fs9prnb`) dan penyederhanaan admin (`thr_pizh292nci`)
+
+- Integrasi: tautan dari editor (ikon dan Ctrl+K saat ada seleksi), komentar diekstrak di server saat simpan (migrasi 000041,
+  `open_comment_count`, filter, `GET /knowledge/{id}/comments`), watermark draf di editor dan PDF, DOCX tersimpan bersih. J-W10–W12 lulus.
+  Belum: backfill komentar dokumen lama, watermark pada unduhan DOCX draf, notifikasi. Filter memakai `resolved=true|false`.
+- Admin: review, log audit, user, workload, durasi disederhanakan; 7/7 rekaman manusiawi lulus, 17/18 cepat. J-V5 desktop gagal di form
+  "Create project" sejak build 16:22, di luar file thread itu; diteruskan ke `thr_zc5vprzs4p`.
+- Thread admin sempat terkena batas akun (429) setelah menulis ringkasan; pool akun pulih pukul 17:49.
+- Restrukturisasi README tahap 1 dimulai sekarang (`thr_bb3777q8gq`), paralel dengan ronde shell: hanya README, ARCHITECTURE.md, CONTRIBUTING.md, docs/**.
+- J-V5 desktop lulus kembali (`thr_zc5vprzs4p`): panel Info di detail project dipisah dari "Members and reviewers"; spec J-V5, J-T2, J-W3 disesuaikan. Suite penuh berjalan lewat pool.
+
+### Verifikasi README tahap 1 (`thr_bb3777q8gq`)
+
+- Total README 2.912 → 481 baris; README root baru 68 baris; `ARCHITECTURE.md` 189, `CONTRIBUTING.md` 172; rincian di `docs/` (how-to, reference,
+  explanation, decisions ADR 0001–0005). Pemeriksa: 496 tautan relatif valid, 175 butir pemetaan diperiksa, tanpa jejak percakapan.
+- Koordinator: README root dibaca utuh; grep jejak percakapan pada README, ARCHITECTURE, CONTRIBUTING, dan `docs/` kosong; ukuran tiap README di bawah batas.
+- Lanjutan di `pipeline-next`: cek tautan ulang setelah ronde shell, pemasangan ke 8081, lalu tahap 2 (UX-GUIDELINES, JOURNEYS, PLAN ke `docs/`).
+
+### Verifikasi ronde shell (`thr_zc5vprzs4p`) dan pemasangan ke 8081
+
+- Shell: bar halaman terbuka mati secara default (preferensi `users.workspace_tabs`, migrasi 000042, `PATCH /me` aditif), "Terakhir dibuka" di menu akun,
+  timer di kaki sidebar (desktop), badge hanya untuk pengecualian, ID/pembuat dipindah ke bagian Info, glosarium id (Proyek, Tugas, Pengetahuan,
+  Pengguna, Tinjauan, Sasaran; KPI dan PIC tetap), filter > 3 isian dilipat, checklist kejelasan di UX-GUIDELINES dan `screen-budget.jsonl` di harness.
+  Suite cepat 73/73 lewat pool, 13/13 manusiawi.
+- Gerbang koordinator di pohon kerja: `make check` 0; web typecheck, lint, test (65) 0.
+- Pemasangan 8081: backup `palemo_v2-pre-deploy-1833.dump`, migrasi 37 → 42 (backfill PIC dan reviewer terisi), build API `devlogin` dan web mode dev
+  ke `web-dist-dev`, restart, `readyz` 200. Login Staff, Supervisor, Manager, Admin berhasil tanpa error halaman atau 5xx; screenshot di `deploy-smoke/`.
+- README tahap 2 berjalan paralel di `thr_zt3ebs9m67`; `EXECUTION.md` tetap di tempatnya.
+
+### Verifikasi koordinator — dokumentasi tahap 2 (thr_zt3ebs9m67)
+
+- Pemeriksa tautan dijalankan ulang: 657 tautan, 0 rusak.
+- Grep jejak (`thr_`, koordinator, ronde, diminta, pemilik) di `docs/design`, `docs/journeys`, `docs/plans`, `docs/explanation`, `docs/decisions`: hanya istilah domain (divisi pemilik, pemilik platform, "Revisi diminta"), tidak ada jejak percakapan.
+- Lima file lama tinggal pengalih 3 baris. `EXECUTION.md` tetap di tempat.
+- `journeys/scripts/report.mjs` membaca `docs/journeys/` dan berjalan dengan exit 0.
+- Status: diterima. Antrean kosong.

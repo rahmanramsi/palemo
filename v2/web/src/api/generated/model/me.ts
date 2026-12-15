@@ -43,6 +43,8 @@ export interface Me {
   locale_preference: Locale | null;
   theme: ThemeMode;
   tone: Tone;
+  /** Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way. */
+  workspace_tabs: boolean;
   permissions: MePermissions;
   /**
      * Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).

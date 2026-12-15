@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { withoutInferredOrigin } from "@/app/navigation-origin";
+import { usePreferences } from "@/app/preferences";
 import { useSession } from "@/app/session";
 import { onSessionReset } from "@/app/session-cache";
 import { toast } from "@/components/ui/toast-manager";
@@ -66,9 +67,10 @@ export default function WorkspaceTabsController() {
   const { i18n } = useLingui();
   const activeId = getTabsState().activeId;
   const labelOf = useTabLabels(activeId);
-  const live = useRef({ labelOf, i18n });
+  const { workspaceTabs } = usePreferences();
+  const live = useRef({ labelOf, i18n, workspaceTabs });
   useLayoutEffect(() => {
-    live.current = { labelOf, i18n };
+    live.current = { labelOf, i18n, workspaceTabs };
   });
 
   const ownerFromMeNotClient = me ? `${me.tenant.id}:${me.user.id}` : null;
@@ -86,13 +88,13 @@ export default function WorkspaceTabsController() {
   useEffect(() => {
     let lastPath: string | null = null;
     const onEviction = (eviction: Eviction) => {
-      if (!window.matchMedia(MD_QUERY).matches) {
+      if (!live.current.workspaceTabs || !window.matchMedia(MD_QUERY).matches) {
         dismissEvictionNotice();
         return;
       }
       const label = live.current.labelOf(eviction.closed);
       let done = false;
-      showEvictionNotice(label, () => {
+      showEvictionNotice(live.current.i18n, label, () => {
         if (done) return;
         done = true;
         const { show } = undoEviction(eviction);
@@ -124,6 +126,7 @@ export default function WorkspaceTabsController() {
           href: location.href,
           entryKey: location.state.__TSR_key ?? location.state.key,
           pathChanged,
+          pinsHold: live.current.workspaceTabs,
         });
         if (result.kind === "refused") {
           const limit = TAB_LIMIT;

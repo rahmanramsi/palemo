@@ -20,6 +20,13 @@ function shown(utc: number): string {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function dayLabel(utc: number): RegExp {
+  const d = new Date(utc);
+  return new RegExp(`\\b${LONG_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}(st|nd|rd|th), ${d.getUTCFullYear()}\\b`);
+}
+
 test("J-M4 Durasi project selesai per tipe", async ({ j, page }) => {
   const main = page.getByRole("main");
   const type = `${j.uid("tipe")} ${j.project}`;
@@ -93,10 +100,15 @@ test("J-M4 Durasi project selesai per tipe", async ({ j, page }) => {
     await expectRow(rows.first(), { count: "1", average: "10", median: "10", range: "10", planned: "12", onTime: "1 of 1" });
   });
 
-  await j.step(7, `Rentang selesai sampai ${shown(today - DAY_MS)}: keadaan kosong dengan "Clear filters"`, async () => {
-    const to = main.getByRole("textbox", { name: "Completed to" });
-    await to.fill(typed(today - DAY_MS));
-    await to.press("Tab");
+  await j.step(7, `Rentang selesai hanya ${shown(today - DAY_MS)} (pemilih rentang): keadaan kosong dengan "Clear filters"`, async () => {
+    await expect(main.getByText(/MM\/DD\/YYYY/)).toHaveCount(0);
+    await main.getByRole("button", { name: /^Completion date: / }).click();
+    const picker = page.getByRole("dialog", { name: "Completion date" });
+    const day = picker.getByRole("button", { name: dayLabel(today - DAY_MS) });
+    await day.click();
+    await day.click();
+    await expect(picker).toBeHidden();
+    await expect(main.getByRole("button", { name: `Completion date: ${shown(today - DAY_MS)}` })).toBeVisible();
     await expect(main.getByText("No results for these filters")).toBeVisible();
     await expect(table).toHaveCount(0);
     await expect(main.getByRole("button", { name: "Clear filters" })).toBeVisible();

@@ -33,7 +33,7 @@ test("J-R2 Membuat task tindak lanjut untuk KPI berisiko", async ({ j, page }) =
 
   await j.step(1, "Overview › Operations overview › KPIs needing attention: pilih KPI berisiko dengan penanggung jawab", async () => {
     await main.getByRole("region", { name: /^Divisions/ }).getByRole("link", { name: "Operations", exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Operations overview" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
     const rows = main.getByRole("table", { name: "KPIs needing attention" }).getByRole("rowgroup").nth(1).getByRole("row");
     const candidate = rows.filter({ hasText: /At risk|Late/ }).filter({ hasNotText: "JRN" }).filter({ has: page.getByRole("cell", { name: /^Dev (Staff|Supervisor)$/ }) }).first();
     await expect(candidate).toBeVisible();

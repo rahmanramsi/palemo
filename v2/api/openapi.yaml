@@ -244,7 +244,7 @@ paths:
       operationId: updateMe
       tags:
         - Me
-      summary: Update own preferences (locale, theme)
+      summary: Update own preferences (locale, theme, workspace tabs)
       description: "Changes the caller's own preferences only. `/me` is not versioned, so no `If-Match` is needed."
       requestBody:
         description: "Preferences to change; omitted members are left unchanged."
@@ -7228,6 +7228,7 @@ components:
         - locale_preference
         - theme
         - tone
+        - workspace_tabs
         - permissions
         - supervised_division_ids
         - member_division_ids
@@ -7255,6 +7256,9 @@ components:
           $ref: "#/components/schemas/ThemeMode"
         tone:
           $ref: "#/components/schemas/Tone"
+        workspace_tabs:
+          type: boolean
+          description: "Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way."
         permissions:
           $ref: "#/components/schemas/MePermissions"
         supervised_division_ids:
@@ -7329,6 +7333,9 @@ components:
           description: "Explicit UI language; null clears the choice so the language follows the browser (`Me.locale_preference` becomes null). Omitted = unchanged."
         theme:
           $ref: "#/components/schemas/ThemeMode"
+        workspace_tabs:
+          type: boolean
+          description: Show the open-pages tab strip. Omitted = unchanged.
     WorkspaceTabRouteId:
       type: string
       maxLength: 128

@@ -23,6 +23,16 @@
   :root {
     --shell-header-bar-h: 3rem;
   }
+  :root:not([data-workspace-tabs="on"]) {
+    --shell-header-h: 0px;
+  }
+  :root:not([data-workspace-tabs="on"]) [data-slot="top-bar"] {
+    border-bottom-width: 0;
+  }
+  :root:not([data-workspace-tabs="on"]) [data-slot="top-bar"] > :not([data-slot="route-pending"]),
+  :root:not([data-workspace-tabs="on"]) #boot-shell .boot-top {
+    display: none;
+  }
 }
 :root:has([data-sticky-footer]) {
   --sticky-footer-h: 8rem;
@@ -55,8 +65,20 @@
   :root[data-sidebar="collapsed"] [data-sidebar-surface] > a:first-child > :first-child {
     margin-inline: auto;
   }
+  :root[data-sidebar="collapsed"] [data-sidebar-timer] {
+    flex-direction: column;
+    gap: calc(var(--spacing) * 0.5);
+  }
+  :root[data-sidebar="collapsed"] [data-sidebar-timer] > a {
+    flex: none;
+    min-height: calc(var(--spacing) * 8);
+  }
+  :root[data-sidebar="collapsed"] [data-sidebar-rail-only] {
+    display: block;
+  }
   :root[data-sidebar="collapsed"] [data-sidebar-surface] a > span:nth-child(2),
   :root[data-sidebar="collapsed"] [data-sidebar-surface] [data-nav-group-label],
+  :root[data-sidebar="collapsed"] [data-sidebar-wide-only],
   :root[data-sidebar="collapsed"] [data-sidebar-account-text] {
     position: absolute;
     width: 1px;

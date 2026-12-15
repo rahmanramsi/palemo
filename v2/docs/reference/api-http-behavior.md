@@ -1,0 +1,212 @@
+# Perilaku HTTP API
+
+Referensi perilaku HTTP API Palemo v2: rantai middleware, probe, shutdown, timeout, error, cache,
+rate limit, paginasi, dan perilaku kontrak khusus. Variabel yang disebut di sini dijelaskan di
+[Konfigurasi API](api-config.md).
+
+## Rantai request
+
+`server.NewHandler` menyusun rantai berikut, dari lapisan terluar ke dalam:
+
+1. `RequestIDTrusting`: `X-Request-Id` dari klien hanya diterima bila peer adalah proxy tepercaya
+   (`TRUSTED_PROXY_CIDRS`) dan nilainya paling panjang 64 karakter dari `[A-Za-z0-9._-]`. Selain
+   itu API membuat UUIDv7, sehingga klien tidak bisa memalsukan ID yang muncul di log dan audit.
+2. `RecordRoute`, lalu `AccessLog`.
+3. `Recover`, `APISecurityHeaders`, dan `NoStore`.
+4. `BodyLimitRoutes`: batas global `HTTP_MAX_BODY_BYTES`, dengan batas yang sama besarnya dengan
+   batas per operasi untuk unggahan dokumen (50 MiB) dan impor KPI (10 MiB).
+5. `RequireJSONExcept` (`415`), kecuali unggahan dokumen dan impor.
+6. `CrossOrigin` (`http.CrossOriginProtection`, `403 cross_origin_blocked`). Tidak ada middleware
+   CORS, karena aplikasi web berada di origin yang sama.
+7. `Deadline`: default `HTTP_HANDLER_TIMEOUT`, dengan tabel per route untuk dokumen, impor, dan
+   dashboard.
+8. Middleware sesi. Sebelum lookup, hanya request tanpa cookie yang ditolak lebih dulu oleh
+   pembatas kegagalan per IP (`auth.FailureLimit`, kelas rate limit `Unauthenticated`). Request yang membawa cookie selalu di-resolve, jadi
+   sesi yang sah tidak pernah ikut tertahan oleh klien lain di balik IP atau NAT yang sama. Cookie
+   yang tidak sah dihitung sebagai kegagalan dan mendapat `429` setelah anggaran IP habis.
+9. Rate limit, lalu penyaji SPA dan editor.
+10. Router dan binding parameter hasil generate.
+11. Middleware per route, dari luar ke dalam: `DocumentDeadlines`, `OperationBodyLimits`,
+    pra-pemeriksaan authz, dan `RequiredMembers`.
+12. Decode body strict, lalu middleware strict: konteks request, `ImportPreparse`, idempotency, dan
+    guard authz.
+13. Handler.
+
+Alasan urutan di bagian dalam rantai:
+
+- **Pra-pemeriksaan authz** memutuskan policy `ResNone`, `ResDivisionPath`, dan `ResUserPath`
+  sebelum body di-decode, sehingga request terlarang tidak pernah membaca body.
+- **Guard authz** gagal tertutup: operasi `ResHandler` yang selesai sukses tanpa memanggil
+  `authz.Require` dijawab `500`, dan transaksi idempotency ikut di-rollback.
+- **`RequiredMembers`** menjawab `422 required` untuk member JSON wajib yang tidak ada atau `null`,
+  bila field hasil generate-nya bukan pointer. Tanpa middleware ini nilai tersebut di-decode
+  sebagai nilai nol, mis. `value: 0` pada check-in KPI. Middleware ini memakai `io.ReadAll`, jadi
+  harus berada di dalam `OperationBodyLimits`.
+- **Batas body per operasi** hanya ada bila `maxLength` atau `maxItems` di skema mengizinkan body
+  sah di atas 64 KiB (dihitung dengan 4 byte per karakter), atau bila kontraknya lebih ketat.
+- **`ImportPreparse`** berada di luar idempotency dan hanya untuk `commitObjectiveImport`. File
+  `.xlsx` dibaca dan di-parse sebelum koneksi pool atau transaksi dipegang. Request yang toh akan
+  ditolak handler (body kosong, `Idempotency-Key` tidak sah, media type salah, tanpa izin tulis
+  objective di divisi itu, atau file kosong atau di atas 10 MiB) diteruskan tanpa di-parse.
+- **`DocumentDeadlines`** hanya berlaku untuk `PUT` dan `GET /knowledge/{knowledge_id}/document`
+  serta `GET /knowledge/{knowledge_id}/document/versions/{version_id}/file`, dan berjalan setelah sesi di-resolve, sehingga hanya request terautentikasi yang mendapat
+  deadline koneksi lebih panjang. Unduhan yang gagal setelah header terkirim memutus koneksi
+  (`http.ErrAbortHandler`), bukan menambahkan dokumen problem ke body yang sudah setengah jalan.
+
+## Probe
+
+- `GET /livez` membalas `200 {"status":"ok"}` selama proses melayani HTTP dan tidak pernah menyentuh database.
+- `GET /readyz` melakukan ping database (2 detik) dan membalas `503` dengan kode
+  `database_unavailable` atau `shutting_down`.
+- Saat semua koneksi pool sedang dipinjam, `/readyz` membalas `200` tanpa ping bila ping terakhir
+  berhasil kurang dari 30 detik lalu (`RecentPingWindow`) atau jumlah acquire bertambah sejak probe
+  terakhir. Pool yang sibuk tetapi bergerak tidak dianggap tidak siap.
+- Keduanya berada di luar `/api/v1`, tanpa autentikasi, dan `no-store`.
+
+## Shutdown
+
+Saat menerima sinyal, API melakukan langkah berikut secara berurutan:
+
+1. Readiness dimatikan: `/readyz` membalas `503`.
+2. API tetap melayani request selama `SHUTDOWN_DRAIN_DELAY`.
+3. `Server.Shutdown(HTTP_SHUTDOWN_TIMEOUT)` menunggu request yang sedang berjalan.
+4. Pembersihan berkala sesi dan idempotency dihentikan.
+5. `jobs.Stop` River berhenti dengan rapi, paling lama 10 detik. Job yang sedang berjalan
+   diselesaikan.
+6. Pool database ditutup.
+
+River dijalankan dengan `context.WithoutCancel`, karena membatalkan konteks start River berarti
+penghentian mendadak. Penghentian River hanya lewat `jobs.Stop` pada langkah 5.
+
+Sinyal kedua langsung menghentikan proses.
+
+## Pemetaan timeout
+
+Error timeout dipetakan di `httpx.ProblemFor`, semuanya dengan `Retry-After: 1` dan tanpa teks
+Postgres:
+
+| Penyebab | Respons |
+|---|---|
+| `context.DeadlineExceeded` | `503 timeout` |
+| SQLSTATE `57014` (statement timeout atau query dibatalkan) | `503 query_timeout`. Bukan `504`, karena API adalah server asal, bukan gateway. |
+| SQLSTATE `25P03`, `25P04` (idle in transaction, transaction timeout) | `503 transaction_timeout` |
+| SQLSTATE `55P03` (lock timeout), `40P01` (deadlock), `40001` (serialization failure) | `409 lock_timeout`. Bisa diulang: transaksi sudah di-rollback dan tidak ada yang diterapkan. |
+
+`timeoutProblem` memeriksa `context.DeadlineExceeded` sebelum SQLSTATE `57014`. Saat deadline
+request habis, pgx membatalkan statement, dan Postgres juga melaporkan pembatalan itu sebagai
+`57014`; urutan ini membuat kasus tersebut tetap dilaporkan sebagai `503 timeout`.
+
+Transaksi dashboard (`dashboard.Service.inTx`) memasang dua setelan lokal transaksi:
+
+- `db.SetLocalStatementTimeout` 10 detik: di atas default 5 detik, tetapi di bawah
+  `transaction_timeout` 15 detik dan deadline route dashboard 20 detik.
+- `db.SetLocalJITOff`: query agregat dashboard melewati `jit_above_cost`, dan emisi JIT (puluhan
+  milidetik) lebih mahal daripada penghematannya pada query interaktif yang pendek.
+
+## Pemetaan error
+
+Status HTTP untuk error domain hanya ditentukan di `httpx.ProblemFor`:
+
+| Error | Status |
+|---|---|
+| Tidak ditemukan, atau milik tenant lain | `404` |
+| Terlarang | `403` |
+| Belum terautentikasi | `401` |
+| Validasi (`errors[].field`) | `422` |
+| Body terlalu besar | `413` |
+| Konflik atau pelanggaran unik | `409` |
+| Versi basi | `412` |
+| Lainnya | `500` tanpa detail internal |
+
+`apperr.New(kind, code, detail)` memberi `code` yang stabil dan `detail` yang aman untuk klien.
+
+## Error untuk klien
+
+- `apperr.Error` punya tiga bagian. `Detail` dikirim ke klien apa adanya, jadi tidak pernah berisi
+  SQL, stack trace, atau identifier tenant lain. `Err` hanya dicatat di log. `Code` adalah
+  `snake_case` stabil untuk logika klien.
+- Akses ke resource tenant lain dilaporkan sebagai `apperr.ErrNotFound`, tidak pernah
+  `ErrForbidden`, agar keberadaan resource tenant lain tidak terungkap.
+- Error request dan parameter dari kode hasil generate tidak pernah mengirim teks decoder atau
+  binder ke klien, karena teks itu memuat nama tipe Go. `apicodec.RequestBodyErrorHandler` dan
+  `ParamErrorHandler` mengirim pesan tetap; penyebabnya hanya dicatat. Error handler yang tidak
+  dikenal menjadi `500 internal` tanpa detail, dan penyebabnya dicatat oleh `httpx.WriteError`.
+- Validator item array membangun path field dengan `apperr.Index` (mis. `tasks[1].checklist[0]`),
+  sama dengan bentuk `field` di `ProblemFieldError` dan error decode.
+- Request yang kliennya sudah pergi (konteks dibatalkan) dicatat di level INFO dan dijawab `499`
+  tanpa body. Kasus ini bukan kegagalan server, dan `AccessLog` tidak menaikkannya ke level ERROR.
+
+## Cache dan CORS
+
+- Setiap respons `/api/v1` membawa `Cache-Control: no-store` (middleware `NoStore` sebelum routing,
+  sehingga respons error pun membawanya).
+- Tidak ada middleware CORS. Aplikasi web berada di origin yang sama, dan header
+  `Access-Control-*` tidak pernah dikirim.
+- Gambar dokumen knowledge (`getKnowledgeDocumentMedia`) adalah pengecualian dan dikirim
+  `Cache-Control: private, max-age=86400`. URL-nya membawa versi dokumen (`v`, 16 karakter hex
+  pertama SHA-256 dokumen, `knowledge.MediaVersion`), jadi isinya tidak pernah basi, dan gambarnya
+  tetap dibatasi hak akses. Gambar versi tertentu (`getKnowledgeDocumentVersionMedia`) memakai
+  header yang sama tanpa `v`, karena versi dokumen tidak pernah berubah.
+- `logout` dan `logoutAll` mengirim `Clear-Site-Data: "cache"`, agar gambar yang di-cache privat itu
+  tidak bisa dibuka lagi dari cache browser di perangkat bersama setelah keluar.
+
+## Encoding JSON
+
+json/v2 meng-encode `nullable.Nullable` yang tidak diisi sebagai nilai nol `T`. `httpx.MarshalOptions`
+membuat nilai yang tidak diisi dan `null` sama-sama di-encode sebagai JSON `null`. Pakai opsi ini
+untuk setiap respons json/v2; `apicodec.Codec`, `httpx.WriteJSON`, audit, dan idempotency sudah
+memakainya.
+
+## Rate limit
+
+Rate limit disimpan di memori per proses, dengan jendela tetap dan paling banyak 100000 key yang
+dilacak (`defaultMaxTrackedKeys`). Saat batas itu tercapai, entri kedaluwarsa dibuang lebih dulu,
+lalu entri yang paling cepat kedaluwarsa (`evictSoonestExpiring`). Request tidak pernah ditolak
+karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
+
+## Paginasi
+
+- Cursor tidak ditandatangani. Isinya JSON base64url berisi versi, arah, nilai sort, id, dan hash
+  filter (`pagination.FilterHash`, SHA-256 tanpa kunci dari sort dan filter). Mengubah cursor hanya
+  memindahkan posisi di query yang sama, yang sudah dibatasi tenant dan filter; otorisasi dan filter
+  tenant tidak pernah diambil dari cursor. Hash filter yang tidak cocok, member yang tidak dikenal,
+  atau versi yang salah menghasilkan `400 invalid_cursor`.
+- Filter opsional baru masuk hash hanya bila diisi. Contohnya `users.Service.List` menambahkan
+  `ecopa_linked` hanya bila filter itu dikirim, sehingga cursor yang dibuat sebelum filter itu ada
+  tetap berlaku.
+- `GetObjectiveBoundary`, lookup batas keyset daftar objective, ikut membaca baris yang sudah
+  di-soft-delete. Batas yang dihapus di antara dua pemuatan halaman tetap punya posisi
+  `(year, name)` yang sah. Visibilitas divisinya tetap diperiksa.
+- Lookup anak di activity (`activity.maxChildren`, 1000) dibatasi di setiap lookup. Anak task dan id
+  item checklist yang dihapus diurutkan `id DESC`, jadi event anak tertua yang tidak ikut. KPI
+  objective dan tim divisi diurutkan `id` naik, jadi yang terbaru yang tidak ikut. Urutan by id
+  membuat himpunan yang dipertahankan deterministik di antara request.
+
+## Perilaku kontrak khusus
+
+- **Field respons lama**: `risk` pada objective dan KPI melaporkan `not_measured` sebagai
+  `on_track`, dan `actual_source` melaporkan KPI berbasis check-in sebagai `manual`, karena enum
+  respons tidak bisa ditambah tanpa breaking change. Nilai lengkapnya ada di `risk_status` dan
+  `actual_source_v2`.
+- **PATCH KPI tanpa perubahan**: `UpdateKpi` membandingkan patch dengan nilai saat ini setelah
+  memeriksa versi. Bila tidak ada yang berubah, respons `200` membawa versi dan ETag yang sama,
+  tanpa penulisan dan tanpa audit. Hanya `412` yang berarti konflik.
+- **Body Markdown knowledge** (`knowBody`) disimpan persis seperti yang dikirim: paling besar
+  `knowledge.MaxBodyBytes` (64 KiB), UTF-8 valid, dan tanpa NUL. Server tidak men-trim, tidak
+  menyanitasi, dan tidak pernah merender body itu atau mengembalikan HTML. Perenderan yang aman
+  dilakukan aplikasi web.
+- **Tab halaman terbuka** (`/me/workspace-tabs`) adalah state UI: tanpa audit dan tanpa `Idempotency-Key`. `PUT` bersifat
+  idempoten dan diberi versi lewat `If-Match` (`0` sebelum penulisan pertama). Scope
+  `(tenant_id, user_id)` selalu diambil dari principal sesi. Allowlist `workspaceTabRoutes` masih
+  menerima beberapa route id dan key search lama (`edit` untuk project, `template`, `cursor`, dan id
+  route platform Ecopa lama) agar tab yang sudah tersimpan tetap sah; klien tidak perlu
+  mengirimnya. Key search teks bebas (`q`, `project_type`) tidak pernah disimpan: `PUT` menolaknya
+  dengan `422 unknown_field`, dan `GET` membuangnya dari tab lama.
+- **Nama referensi** (`refnames.Resolve`) hanya mengembalikan nama tampilan untuk record hidup yang
+  boleh dibaca pemanggil menurut aturan `GET` record itu sendiri. Selain itu id-nya tidak muncul,
+  sehingga nama tidak pernah mengungkap keberadaan record yang tidak terbaca. Nama tampilan user
+  berlaku untuk seluruh tenant. Paling banyak 1000 id per jenis.
+
+Perilaku kontrak yang belum tercermin di skema OpenAPI dicatat sebagai keputusan:
+[`mission_id` wajib saat membuat objective](../decisions/0001-mission-id-wajib-saat-membuat-objective.md) dan
+[`If-Match` pada hapus](../decisions/0002-if-match-pada-hapus.md).

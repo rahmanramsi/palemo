@@ -76,7 +76,7 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
 
   await j.step(3, "Overview › Operations overview: baca jumlah Overdue tasks", async () => {
     await main.getByRole("region", { name: /^Divisions/ }).getByRole("link", { name: "Operations", exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Operations overview" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
     overdueBefore = Number(await overdueCount().textContent());
     expect(overdueBefore).toBeGreaterThan(0);
   });
@@ -140,11 +140,11 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
 
   await j.step(9, "Operations overview: jumlah Overdue tasks berkurang 1", async () => {
     if (!j.isMobile) {
-      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Operations overview", exact: true }).click();
+      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Operations performance", exact: true }).click();
     } else {
-      await main.getByRole("link", { name: "Operations overview", exact: true }).filter({ visible: true }).click();
+      await main.getByRole("link", { name: "Operations performance", exact: true }).filter({ visible: true }).click();
     }
-    await expect(main.getByRole("heading", { level: 1, name: "Operations overview" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
     await expect(overdueCount()).toHaveText(String(overdueBefore - 1));
   });
 

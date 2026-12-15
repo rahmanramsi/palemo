@@ -50,6 +50,7 @@ export interface Visit {
   href: string;
   entryKey: string | undefined;
   pathChanged: boolean;
+  pinsHold?: boolean;
 }
 
 export interface Eviction {
@@ -118,12 +119,11 @@ export function visit(location: Visit): VisitResult {
   let next = [...tabs];
   let eviction: Eviction | undefined;
   if (next.length >= TAB_LIMIT) {
-    const victim = next
-      .filter((t) => !t.pinned)
-      .reduce<Tab | undefined>(
-        (lru, t) => (!lru || t.lastActiveAt < lru.lastActiveAt ? t : lru),
-        undefined,
-      );
+    const evictable = location.pinsHold === false ? next : next.filter((t) => !t.pinned);
+    const victim = evictable.reduce<Tab | undefined>(
+      (lru, t) => (!lru || t.lastActiveAt < lru.lastActiveAt ? t : lru),
+      undefined,
+    );
     if (!victim) return { kind: "refused", previous: active };
     const index = next.indexOf(victim);
     next.splice(index, 1);

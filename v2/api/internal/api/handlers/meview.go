@@ -73,8 +73,9 @@ func MeFrom(id auth.Identity, t q.GetTenantRow) gen.Me {
 			}
 			return nullable.NewNullableWithValue(gen.Locale(id.Locale))
 		}(),
-		Theme: gen.ThemeMode(id.Theme),
-		Tone:  gen.Tone(t.Tone),
+		Theme:         gen.ThemeMode(id.Theme),
+		Tone:          gen.Tone(t.Tone),
+		WorkspaceTabs: id.WorkspaceTabs,
 		Permissions: gen.MePermissions{
 			ManageOrganization:  g.ManageOrganization,
 			ManageUsers:         g.ManageUsers,

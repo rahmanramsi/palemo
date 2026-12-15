@@ -160,7 +160,6 @@ function TaskLayout({ task }: { task: TaskDetail }) {
       navArea={navArea}
       originDivision={{ id: task.division_id, name: task.context.division_name }}
       status={<TaskStatusBadge status={task.status} />}
-      recordId={task.id}
       meta={
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {task.assignees.length > 0 ? (
@@ -205,8 +204,13 @@ function TaskLayout({ task }: { task: TaskDetail }) {
               ),
             }
           : null,
-        { label: t`Division`, value: task.context.division_name },
       ]}
+      info={{
+        recordId: task.id,
+        createdAt: task.created_at,
+        updatedAt: task.updated_at,
+        facts: [{ label: t`Division`, value: task.context.division_name }],
+      }}
       main={
         <>
           <TaskDetailsSection task={task} />
@@ -249,7 +253,7 @@ function TaskKnowledgeSection({ task }: { task: TaskDetail }) {
       canLink={task.permissions?.can_link_knowledge === true}
       divisionId={task.division_id}
       title={t`Standards`}
-      card
+      card={task.related_knowledge.length > 0}
       headingId="task-knowledge-heading"
       footer={
         <Link

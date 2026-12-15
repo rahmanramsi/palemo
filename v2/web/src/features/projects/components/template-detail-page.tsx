@@ -3,7 +3,6 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { Suspense, useState } from "react";
 
-import { RelativeTime } from "@/shared/display/relative-time";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { ProjectTemplateDetail } from "@/api/generated/model/projectTemplateDetail";
 import { buttonVariants } from "@/components/ui/button";
@@ -101,8 +100,12 @@ function TemplateView({ template }: { template: ProjectTemplateDetail }) {
           label: t`Duration`,
           value: <TemplateEndDay days={template.duration_days} taskCount={template.task_count} />,
         },
-        { label: t`Updated`, value: <RelativeTime timestamp={template.updated_at} /> },
       ]}
+      info={{
+        recordId: template.id,
+        createdAt: template.created_at,
+        updatedAt: template.updated_at,
+      }}
       main={
         <TemplatePreview
           templateId={templateId}
@@ -153,8 +156,7 @@ export function TemplateDetailPage() {
       objectName={t`Project template`}
       errorTitle={t`Template couldn’t be loaded`}
       unavailable={unavailable}
-      aside={false}
-      facts={3}
+      facts={2}
     />
   );
 }

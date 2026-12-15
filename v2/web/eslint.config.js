@@ -28,7 +28,7 @@ const noReactLazyDestructure = {
 
 const localRules = { rules: { "no-comments": noCommentsRule } };
 
-const FIELD_GUIDE = "See UX-GUIDELINES.md §8.6 (K-UX16).";
+const FIELD_GUIDE = "See v2/docs/design/fields-and-pickers.md.";
 
 const fieldComponents =
   "/^(Input|Textarea|SelectTrigger|SelectValue|ComboboxInput|ComboboxTrigger|ComboboxChips|ComboboxChipsInput|InputGroup|InputGroupInput|InputGroupTextarea|InputGroupButton|DateField|SelectField|SelectControl|NumberInput)$/";

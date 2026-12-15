@@ -12,7 +12,7 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
   const kpiA = `${objective} · KPI A`;
   const kpiB = `${objective} · KPI B`;
   const bar = page.getByRole("progressbar", { name: "Achievement", exact: true });
-  const source = page.getByRole("definition").filter({ hasText: /^Measured \d+ of \d+ KPIs?/ });
+  const source = page.getByRole("main").getByText(/^Measured \d+ of \d+ KPIs?/);
   let before = "";
 
   await j.step(1, "Siapkan objective JRN dengan dua KPI dan realisasi (50 dan 80)", async () => {

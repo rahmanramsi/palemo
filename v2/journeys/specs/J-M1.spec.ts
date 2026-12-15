@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
+import { openDetailInfo } from "../lib/detail";
 
 type DivisionRow = {
   name: string;
@@ -104,9 +105,9 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
   }
 
   await j.step(1, "Overview: bandingkan capaian dan risiko setiap divisi di tabel Divisions", async () => {
-    await expect(main.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    await main.getByRole("button", { name: "About Sort order" }).click();
-    await expect(page.getByText("Late first, then at risk, then by name")).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
+    await main.getByRole("button", { name: "How to read" }).click();
+    await expect(page.getByRole("dialog", { name: "How to read" }).getByText("Late first, then at risk, then by name")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(async () => {
       const rows = await readAllDivisionPages();
@@ -134,11 +135,11 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
   await j.step(2, "Buka divisi dengan risiko terbanyak: angka Ringkasan sama dengan baris tabel", async () => {
     const w = worst!;
     await main.getByRole("region", { name: `Divisions ${year}` }).getByRole("link", { name: w.name, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: `${w.name} overview` })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: `${w.name} performance` })).toBeVisible();
     await expect(statTile("Objective achievement")).toContainText(w.objectiveAchievement);
     await expect(statTile("KPI achievement")).toContainText(w.kpiAchievement);
-    await expect(riskTileCount(`Objectives ${year}`, "At risk")).toHaveText(String(w.objectivesAtRisk));
-    await expect(riskTileCount(`KPIs ${year}`, "At risk")).toHaveText(String(w.kpisAtRisk));
+    await expectTileAtRisk("Objective achievement", w.objectivesAtRisk);
+    await expectTileAtRisk("KPI achievement", w.kpisAtRisk);
     const link = main.getByRole("region", { name: "KPIs needing attention" }).getByRole("link", { name: /^All at risk \(\d+\)$/ });
     allAtRisk = Number(((await link.textContent()) ?? "").match(/\((\d+)\)/)?.[1]);
     expect(allAtRisk, "All at risk = jumlah KPI berisiko di tabel").toBe(w.kpisAtRisk);
@@ -199,14 +200,12 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     return main.getByText(label, { exact: true }).first().locator("xpath=../..");
   }
 
-  function riskTileCount(heading: string, term: string): Locator {
-    return main
-      .getByRole("heading", { level: 2, name: heading })
-      .locator("xpath=ancestor::section[1]")
-      .getByRole("term")
-      .filter({ hasText: new RegExp(`^${term}$`) })
-      .locator("xpath=following-sibling::*[1]");
+  async function expectTileAtRisk(heading: string, count: number) {
+    const tile = statTile(heading);
+    if (count > 0) await expect(tile.getByText(new RegExp(`^${count} at risk$`))).toBeVisible();
+    else await expect(tile.getByText(/^\d+ at risk$/)).toHaveCount(0);
   }
+
 
   function kpiItems(): Locator {
     const coll = main.getByRole(j.isMobile ? "list" : "table", { name: new RegExp(`^KPIs ${year}$`) });
@@ -245,6 +244,7 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     await expect(main.getByText("At risk", { exact: true }).first()).toBeVisible();
     const more = main.getByRole("button", { name: "Show details" });
     if (await more.isVisible()) await more.click();
+    await openDetailInfo(main);
     const direction = ((await definition("Direction").textContent()) ?? "").trim();
     expect(direction).toMatch(/^(Higher|Lower) is better$/);
     const last = definition("Last actual");
@@ -273,7 +273,7 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
   async function expectOverviewActive() {
     const nav = page.getByRole("navigation", { name: "Main" });
     const active = nav.locator('a[aria-current="page"]').filter({ visible: true });
-    await expect(active.filter({ hasText: /^Overview$/ }).first(), "nav tetap di Overview").toBeVisible();
+    await expect(active.filter({ hasText: /^Performance$/ }).first(), "nav tetap di Performance").toBeVisible();
     await expect(nav.locator('[aria-current="page"]').filter({ visible: true }), "tepat satu item nav aktif").toHaveCount(1);
   }
 });

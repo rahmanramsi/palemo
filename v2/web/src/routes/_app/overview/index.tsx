@@ -10,7 +10,7 @@ import {
   yearParam,
 } from "@/shared/lib/search";
 
-const title = msg`Overview`;
+const title = msg`Performance`;
 
 const searchSchema = listSearchSchema({
   year: yearParam,

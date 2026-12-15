@@ -13,6 +13,7 @@ import { themeIcons, themeLabels } from "@/app/shell/preference-labels";
 import { useSignOut } from "@/app/sign-out";
 import { SidebarAccountContent, sidebarAccountClass } from "@/app/shell/sidebar-account";
 import { UserAvatar, useUserSummary } from "@/app/shell/user-summary";
+import { RecentPagesMenuGroup } from "@/app/workspace-tabs";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
 
 const SignOutAllDialog = lazyWithRetry(() => import("@/app/shell/sign-out-all-dialog"));
 
@@ -70,6 +72,9 @@ function AccountMenu({ trigger, placement }: { trigger: ReactElement; placement:
   const router = useRouter();
   useEffect(() => installSessionSync(queryClient, router), [queryClient, router]);
   const roleText = user.roleText;
+  const { workspaceTabs } = usePreferences();
+  const isMedium = useMediaQuery(MD_QUERY);
+  const showRecent = !workspaceTabs || !isMedium;
   return (
     <>
       <DropdownMenu>
@@ -93,6 +98,11 @@ function AccountMenu({ trigger, placement }: { trigger: ReactElement; placement:
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          {showRecent ? (
+            <Suspense fallback={null}>
+              <RecentPagesMenuGroup />
+            </Suspense>
+          ) : null}
           <ThemeChoices />
           <DropdownMenuSeparator />
           <DropdownMenuItem render={<Link to="/settings" />}>

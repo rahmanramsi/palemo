@@ -1,8 +1,12 @@
 import { msg } from "@lingui/core/macro";
-import { Plural, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import { ClockIcon, UsersIcon } from "lucide-react";
+import { getRouteApi, Link, type LinkOptions } from "@tanstack/react-router";
+import { UsersIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { Risk } from "@/api/generated/model/risk";
+import type { RiskCounts } from "@/api/generated/model/riskCounts";
 
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -13,15 +17,13 @@ import {
 } from "@/features/dashboard/components/dashboard-controls";
 import { DivisionTopLists } from "@/features/dashboard/components/division-top-lists";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
-import { RiskTile } from "@/features/dashboard/components/risk-counts";
+import { RiskLine } from "@/features/dashboard/components/risk-counts";
 import { NotMeasured, StatTile } from "@/features/dashboard/components/stat-tile";
 import {
   prefetchOverview,
   prefetchWorkload,
   useDashboardDivision,
 } from "@/features/dashboard/queries";
-import { KPI_ACHIEVEMENT_CAP } from "@/shared/display/capped-achievement-help";
-import { StatusBadge } from "@/shared/display/status-badge";
 import { LoadingStatus, skeletonPulseClass } from "@/shared/async/skeletons";
 import { PAGE_HEADING_ID, PageHeader } from "@/shared/components/page";
 import { DetailBreadcrumb } from "@/shared/detail/detail-page";
@@ -31,7 +33,7 @@ import { useFormat } from "@/shared/lib/format";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 
-const fallbackTitle = msg`Division overview`;
+const fallbackTitle = msg`Division performance`;
 const routeApi = getRouteApi("/_app/overview/");
 const headingClass =
   "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] font-bold tracking-[-0.02em] [overflow-wrap:anywhere] scroll-mt-(--shell-header-h)";
@@ -52,14 +54,14 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   const projectsArea = useRoleHasArea("/projects");
   const knownName = useDivisionLookup().data?.byId.get(divisionId)?.name;
   const heading = data?.division.name ?? knownName;
-  useRecordPageDocumentTitle(heading, t`Overview`);
+  useRecordPageDocumentTitle(heading, t`Performance`);
 
   if (query.error && !data)
     return (
       <DashboardError
         error={query.error}
         onRetry={() => void query.refetch()}
-        title={t`Division overview couldn’t be loaded`}
+        title={t`Division performance couldn’t be loaded`}
         header={
           <>
             <PageHeader title={fallbackTitle} />
@@ -71,7 +73,6 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
       />
     );
 
-  const cap = KPI_ACHIEVEMENT_CAP;
   const percent = (value: number | null | undefined) =>
     value === undefined ? undefined : value === null ? <NotMeasured /> : format.percent(value);
 
@@ -81,19 +82,19 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
         <div onMouseEnter={prefetchAll} onFocus={prefetchAll} className="min-w-0">
           <DetailBreadcrumb
             crumbs={[
-              { label: t`Overview`, link: { to: "/overview", search: { year: search.year } } },
+              { label: t`Performance`, link: { to: "/overview", search: { year: search.year } } },
             ]}
-            current={heading !== undefined ? t`${heading} overview` : ""}
+            current={heading !== undefined ? t`${heading} performance` : ""}
           />
         </div>
         <h1
           id={PAGE_HEADING_ID}
           tabIndex={-1}
           className={`${headingClass} line-clamp-2`}
-          title={heading !== undefined ? t`${heading} overview` : undefined}
+          title={heading !== undefined ? t`${heading} performance` : undefined}
         >
           {heading !== undefined ? (
-            t`${heading} overview`
+            t`${heading} performance`
           ) : (
             <span
               aria-hidden="true"
@@ -109,7 +110,13 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <AsOfLine data={data} />
             <ReadingGuide
-              topics={["risk", "project-risk", "time-elapsed"]}
+              topics={[
+                "division-achievement",
+                "kpi-actuals",
+                "risk",
+                "project-risk",
+                "time-elapsed",
+              ]}
               year={year}
               elapsedPercent={data?.year_elapsed_percent}
             />
@@ -125,130 +132,177 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             {t`Weekly workload`}
           </Link>
         </div>
-        <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          aria-busy={busy || undefined}
+          className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5"
+        >
           <StatTile
-            label={t`Objective achievement`}
-            value={percent(data?.objective_achievement)}
-            help={t`Mean of measured objectives’ achievement. Each KPI counts at most ${cap}%.`}
-            busy={busy}
-          />
-          <StatTile
-            label={t`KPI achievement`}
-            value={percent(data?.kpi_achievement)}
-            help={t`Mean of KPIs with an actual. Each KPI counts at most ${cap}%.`}
+            label={t`Overdue tasks`}
+            value={
+              data ? (
+                <TileLink
+                  link={{ to: "/overview/overdue-tasks", search: { division: divisionId } }}
+                >
+                  {format.number(data.overdue_task_count)}
+                </TileLink>
+              ) : undefined
+            }
             busy={busy}
           />
           <StatTile
             label={t`KPIs needing actuals`}
             value={
               data ? (
-                data.kpis_needing_checkin > 0 ? (
-                  <Link
-                    to="/division/kpis"
-                    search={{
+                <TileLink
+                  link={{
+                    to: "/division/kpis",
+                    search: {
                       from: "overview",
                       division: divisionId,
                       year: search.year,
                       needs_checkin: true,
+                    },
+                  }}
+                >
+                  {format.number(data.kpis_needing_checkin)}
+                </TileLink>
+              ) : undefined
+            }
+            busy={busy}
+          />
+          <StatTile
+            label={t`Objective achievement`}
+            value={
+              data ? (
+                <TileLink
+                  link={{
+                    to: "/division",
+                    search: { from: "overview", division: divisionId, year: search.year },
+                  }}
+                >
+                  {percent(data.objective_achievement)}
+                </TileLink>
+              ) : undefined
+            }
+            note={
+              data ? (
+                <AttentionNote
+                  counts={data.objectives}
+                  link={(risk) => ({
+                    to: "/division",
+                    search: { from: "overview", division: divisionId, year: search.year, risk },
+                  })}
+                />
+              ) : null
+            }
+            busy={busy}
+          />
+          <StatTile
+            label={t`KPI achievement`}
+            value={
+              data ? (
+                <TileLink
+                  link={{
+                    to: "/division/kpis",
+                    search: { from: "overview", division: divisionId, year: search.year },
+                  }}
+                >
+                  {percent(data.kpi_achievement)}
+                </TileLink>
+              ) : undefined
+            }
+            note={
+              data ? (
+                <AttentionNote
+                  counts={data.kpis}
+                  link={(risk) => ({
+                    to: "/division/kpis",
+                    search: { from: "overview", division: divisionId, year: search.year, risk },
+                  })}
+                />
+              ) : null
+            }
+            busy={busy}
+          />
+          <StatTile
+            label={t`Active projects`}
+            value={
+              data ? (
+                projectsArea ? (
+                  <TileLink
+                    link={{
+                      to: "/projects",
+                      search: { from: "overview", division_id: divisionId, status: "active" },
                     }}
-                    className="underline underline-offset-4"
                   >
-                    {format.number(data.kpis_needing_checkin)}
-                  </Link>
+                    {format.number(data.projects.total)}
+                  </TileLink>
                 ) : (
-                  format.number(0)
+                  format.number(data.projects.total)
                 )
               ) : undefined
             }
             note={
-              data && data.kpis_checkin_overdue > 0 ? (
-                <StatusBadge tone="late" icon={ClockIcon}>
-                  <Plural
-                    value={data.kpis_checkin_overdue}
-                    one="# KPI overdue"
-                    other="# KPIs overdue"
-                  />
-                </StatusBadge>
+              data ? (
+                <AttentionNote
+                  counts={data.projects}
+                  link={
+                    projectsArea
+                      ? (risk) => ({
+                          to: "/projects",
+                          search: {
+                            from: "overview",
+                            division_id: divisionId,
+                            status: "active",
+                            risk,
+                          },
+                        })
+                      : undefined
+                  }
+                />
               ) : null
             }
-            help={t`No actual for the period yet. Overdue from day 7 after the period ends.`}
             busy={busy}
-          />
-          <StatTile
-            label={t`Overdue tasks`}
-            value={
-              data ? (
-                data.overdue_task_count > 0 ? (
-                  <Link
-                    to="/overview/overdue-tasks"
-                    search={{ division: divisionId }}
-                    className="underline underline-offset-4"
-                  >
-                    {format.number(data.overdue_task_count)}
-                  </Link>
-                ) : (
-                  format.number(0)
-                )
-              ) : undefined
-            }
-            help={t`Open tasks past their due date`}
-            busy={busy}
-          />
-        </div>
-        <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-3">
-          <RiskTile
-            label={t`Objectives ${year}`}
-            counts={data?.objectives}
-            busy={busy}
-            countLink={(risk) => ({
-              to: "/division",
-              search: { from: "overview", division: divisionId, year: search.year, risk },
-            })}
-            notMeasuredLink={{
-              to: "/division",
-              search: {
-                from: "overview",
-                division: divisionId,
-                year: search.year,
-                risk: "not_measured",
-              },
-            }}
-          />
-          <RiskTile
-            label={t`KPIs ${year}`}
-            counts={data?.kpis}
-            busy={busy}
-            monitoring
-            countLink={(risk) => ({
-              to: "/division/kpis",
-              search: { from: "overview", division: divisionId, year: search.year, risk },
-            })}
-            notMeasuredLink={{
-              to: "/division/kpis",
-              search: {
-                from: "overview",
-                division: divisionId,
-                year: search.year,
-                risk: "not_measured",
-              },
-            }}
-          />
-          <RiskTile
-            label={t`Active projects`}
-            counts={data?.projects}
-            busy={busy}
-            countLink={
-              projectsArea
-                ? (risk) => ({
-                    to: "/projects",
-                    search: { from: "overview", division_id: divisionId, status: "active", risk },
-                  })
-                : undefined
-            }
           />
         </div>
         <DivisionTopLists query={query} data={data} />
       </div>
     </>
+  );
+}
+
+function TileLink({ link, children }: { link: LinkOptions; children: ReactNode }) {
+  return (
+    <Link {...link} className="rounded-sm underline underline-offset-4 hover:decoration-2">
+      {children}
+    </Link>
+  );
+}
+
+function AttentionNote({
+  counts,
+  link,
+}: {
+  counts: RiskCounts;
+  link?: ((risk: Risk) => LinkOptions) | undefined;
+}) {
+  const { t } = useLingui();
+  const format = useFormat();
+  const late = format.number(counts.late);
+  const atRisk = format.number(counts.at_risk);
+  if (counts.late === 0 && counts.at_risk === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-x-3 text-sm">
+      {counts.late > 0 ? (
+        <RiskLine status="late" link={link?.("late")}>
+          {t`${late} late`}
+        </RiskLine>
+      ) : null}
+      {counts.at_risk > 0 ? (
+        <RiskLine status="at_risk" link={link?.("at_risk")}>
+          {t`${atRisk} at risk`}
+        </RiskLine>
+      ) : null}
+    </span>
   );
 }

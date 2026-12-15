@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
 import type { DashboardKpiItem } from "@/api/generated/model/dashboardKpiItem";
-import { CappedAchievementHelp } from "@/shared/display/capped-achievement-help";
 import { KpiLink } from "@/shared/display/kpi-link";
 import type { DashboardObjectiveItem } from "@/api/generated/model/dashboardObjectiveItem";
 import type { DashboardProjectItem } from "@/api/generated/model/dashboardProjectItem";
@@ -16,7 +15,7 @@ import { DueDate } from "@/shared/display/due-date";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskHeader } from "@/shared/display/risk-help";
 import { RiskBadge } from "@/shared/display/status-badge";
-import { TaskStatusBadge } from "@/shared/display/task-status";
+import { TaskStatusMark } from "@/shared/display/task-status";
 import { useFormat } from "@/shared/lib/format";
 
 type QueryState = {
@@ -65,7 +64,7 @@ function Section<T>({
       </div>
       <DataTable<T>
         caption={title}
-        errorTitle={t`Division overview couldn’t be loaded`}
+        errorTitle={t`Division performance couldn’t be loaded`}
         query={asListQuery({ ...query, isPending: !data && !query.error, data }, pick)}
         getRowKey={getRowKey}
         skeletonRows={3}
@@ -77,11 +76,7 @@ function Section<T>({
             {card(row)}
           </div>
         )}
-        empty={
-          <p className="rounded-xl border border-dashed border-input px-4 py-6 text-center text-sm text-muted-foreground">
-            {empty}
-          </p>
-        }
+        empty={<p className="py-2 text-sm text-muted-foreground">{empty}</p>}
       />
     </section>
   );
@@ -274,12 +269,7 @@ export function DivisionTopLists({
           },
           {
             id: "achievement",
-            header: (
-              <span className="inline-flex items-center gap-1">
-                {t`Achievement`}
-                <CappedAchievementHelp />
-              </span>
-            ),
+            header: t`Achievement`,
             className: "w-40",
             cell: (o) => <ProgressBar value={o.achievement} label={t`Achievement`} />,
           },
@@ -433,21 +423,21 @@ export function DivisionTopLists({
           {
             id: "due",
             header: t`Due`,
-            cell: (task) => <DueDate dueDate={task.due_date} label={false} />,
+            cell: (task) => <DueDate dueDate={task.due_date} label={false} overdueAs="text" />,
           },
           {
             id: "status",
             header: t`Status`,
             skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusBadge status={task.status} />,
+            cell: (task) => <TaskStatusMark status={task.status} />,
           },
         ]}
         card={(task) => (
           <>
             {taskLink(task)}
             <span className="text-sm text-muted-foreground">{assignee(task)}</span>
-            <DueDate dueDate={task.due_date} className="text-sm" />
-            <TaskStatusBadge status={task.status} />
+            <DueDate dueDate={task.due_date} overdueAs="text" className="text-sm" />
+            <TaskStatusMark status={task.status} />
           </>
         )}
       />

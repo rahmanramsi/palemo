@@ -91,7 +91,7 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
     await expect(main.getByText("Rejected", { exact: true }).first()).toBeVisible();
     await expect(main.getByText(new RegExp(`^Rejected ${today}.* by Dev Supervisor$`))).toBeVisible();
     const history = main.getByRole("region", { name: "Review history" });
-    await expect(history.getByText(/Submission #1\s*Rejected/)).toBeVisible();
+    await expect(history.getByText(/Submission\s*Rejected/)).toBeVisible();
     await expect(history.getByText(reason)).toBeVisible();
     await expect(main.getByRole("button", { name: /Resubmit for review|Submit for review/ })).toHaveCount(0);
   });

@@ -11,6 +11,7 @@ import { useSession } from "@/app/session";
 import { themeLabels } from "@/app/shell/preference-labels";
 import { useUserSummary } from "@/app/shell/user-summary";
 import { buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/shared/components/page";
 import {
@@ -54,6 +55,20 @@ function ProfileSection() {
         </a>
       ) : null}
     </SettingsCard>
+  );
+}
+
+function WorkspaceTabsToggle() {
+  const { t } = useLingui();
+  const id = useId();
+  const { workspaceTabs, setWorkspaceTabs } = usePreferences();
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox id={id} checked={workspaceTabs} onCheckedChange={setWorkspaceTabs} />
+      <Label htmlFor={id} className="font-normal">
+        {t`Open pages bar`}
+      </Label>
+    </div>
   );
 }
 
@@ -114,6 +129,7 @@ export function SettingsPage() {
               if (isThemeMode(value)) setThemeMode(value);
             }}
           />
+          <WorkspaceTabsToggle />
         </SettingsCard>
       </SettingsSections>
     </SettingsFrame>

@@ -15,7 +15,7 @@ import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { useObjectiveAccess } from "@/features/objectives/access";
 import { DivisionSectionNav } from "@/features/objectives/components/division-section-nav";
 import {
-  actionFactCount,
+  useExpectedActionFactCount,
   useDivisionActionFacts,
   useDivisionFacts,
 } from "@/features/objectives/components/division-facts";
@@ -102,6 +102,7 @@ export function DivisionFrame({
   const crumbs = useDivisionCrumbs(division);
   const nav = <DivisionSectionNav divisionId={divisionId} year={year} division={division} />;
   const perms = usePermissions();
+  const expectedFacts = useExpectedActionFactCount(divisionId);
   const expectsActions = perms?.manage_organization === true || perms?.manage_objectives === true;
   if (!division) {
     return (
@@ -109,7 +110,7 @@ export function DivisionFrame({
         <DetailHeaderSkeleton
           crumb={area.parent}
           meta={false}
-          facts={actionFactCount(perms?.manage_objectives === true)}
+          facts={expectedFacts}
           objectName={i18n._(sectionLabels[section])}
           context={switcher}
           intro={<StatementsSkeleton />}

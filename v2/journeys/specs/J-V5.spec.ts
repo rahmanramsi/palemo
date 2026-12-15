@@ -10,7 +10,7 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
   const task = `${project} · laporan`;
   const submitNote = "JRN siap direview";
   const main = page.getByRole("main");
-  const panel = page.getByRole("region", { name: "Info" });
+  const panel = page.getByRole("region", { name: "Members and reviewers" });
   const people = page.getByRole("dialog", { name: "Members and reviewers", exact: true });
 
   await j.login("supervisor");

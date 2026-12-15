@@ -34,4 +34,6 @@ export interface MeUpdate {
   /** Explicit UI language; null clears the choice so the language follows the browser (`Me.locale_preference` becomes null). Omitted = unchanged. */
   locale?: Locale | null;
   theme?: ThemeMode;
+  /** Show the open-pages tab strip. Omitted = unchanged. */
+  workspace_tabs?: boolean;
 }

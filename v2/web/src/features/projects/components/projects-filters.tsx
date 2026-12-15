@@ -27,7 +27,10 @@ export function ProjectsFilters() {
         label={t`Filter projects`}
         search={<ListSearchBox q={q} placeholder={t`Project name`} />}
         activeCount={[status, risk, divisionId].filter(Boolean).length}
-        className="md:grid-cols-2 lg:max-w-5xl lg:grid-cols-4"
+        primary={2}
+        moreActiveCount={divisionId ? 1 : 0}
+        onClearAll={() => list.clearFilters(["status", "risk", "division_id"])}
+        className="lg:max-w-5xl"
       >
         <SelectField
           label={t`Status`}

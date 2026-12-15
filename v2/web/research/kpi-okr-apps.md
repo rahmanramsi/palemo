@@ -492,7 +492,7 @@ Konteks Palemo yang dibandingkan:
   - Link ke halaman ini dari: nama KPI di detail objective, Divisi › KPI, "KPI yang perlu diperbarui", dan
     daftar "perlu perhatian" di Ringkasan divisi.
   - Sheet riwayat di detail objective boleh tetap ada sebagai jalan pintas, atau diganti link "Riwayat" ke
-    halaman ini. Pilihan kedua lebih sederhana dan sesuai [UX: Modal berisi satu tugas pendek](../UX-GUIDELINES.md#modal-berisi-satu-tugas-pendek): overlay tidak berisi link ke halaman lain.
+    halaman ini. Pilihan kedua lebih sederhana dan sesuai [UX: Modal berisi satu tugas pendek](../../docs/design/navigation.md#modal-berisi-satu-tugas-pendek): overlay tidak berisi link ke halaman lain.
   - Halaman ini juga menjadi tab di Halaman terbuka (dedup per `kpiId`).
 - **Tambah: tampilan "Per bulan" di Divisi › KPI.**
   - Parameter `view=periods`: baris = KPI, kolom = Jan–Des (atau Q1–Q4), lalu "Hasil" dan "Status".

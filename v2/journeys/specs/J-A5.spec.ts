@@ -33,7 +33,7 @@ test("J-A5 Mengarsipkan dan memulihkan divisi", async ({ j, page }) => {
     const dlg = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /Arsipkan/ })).first();
     await expect(dlg).toBeVisible();
     await expect(dlg).toContainText(division);
-    await expect(dlg).toContainText("Disembunyikan dari Ringkasan, daftar, dan pilihan");
+    await expect(dlg).toContainText("Disembunyikan dari Kinerja, daftar, dan pilihan");
     await expect(dlg).toContainText("Data tetap disimpan");
     await expect(dlg).toContainText("Bisa dipulihkan");
     await dlg.getByRole("button", { name: /^Arsipkan/ }).click();
@@ -49,7 +49,7 @@ test("J-A5 Mengarsipkan dan memulihkan divisi", async ({ j, page }) => {
     await expect(page.getByRole("main").getByText("Diarsipkan", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Hanya lihat").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Ubah supervisor" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^(Buat tim|Buat objective|Ubah nama divisi)$/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(Buat tim|Buat sasaran|Ubah nama divisi)$/ })).toHaveCount(0);
   });
 
   await j.step(4, "Pulihkan divisi", async () => {

@@ -9,6 +9,7 @@ import { useSession } from "@/app/session";
 import { BrandMark } from "@/app/shell/brand-mark";
 import { SidebarAccountMenu } from "@/app/shell/lazy-menus";
 import { SidebarNavLists } from "@/app/shell/sidebar-link";
+import { SidebarTimer } from "@/features/time-tracking/shell";
 import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
 
 const SidebarTooltipNav = lazyWithRetry(() => import("@/app/shell/sidebar-tooltip-nav"));
@@ -58,6 +59,9 @@ export function Sidebar() {
       </nav>
       {isDesktop ? (
         <div className="mt-3 border-t border-sidebar-border pt-3">
+          <Suspense fallback={null}>
+            <SidebarTimer />
+          </Suspense>
           <SidebarAccountMenu />
         </div>
       ) : null}

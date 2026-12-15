@@ -4,6 +4,7 @@
     themeMode: "palemo-theme-mode",
     tone: "palemo-tone",
     locale: "palemo-locale",
+    workspaceTabs: "palemo-workspace-tabs",
     sidebar: "palemo-sidebar",
     bootNav: "palemo-boot-nav",
     bootSwitcher: "palemo-boot-switcher",
@@ -38,6 +39,9 @@
 
   var locale = readPreference(storageKeys.locale);
   if (locale === "en" || locale === "id") root.lang = locale;
+
+  if (readPreference(storageKeys.workspaceTabs) === "on")
+    root.setAttribute("data-workspace-tabs", "on");
 
   if (readPreference(storageKeys.sidebar) === "collapsed")
     root.setAttribute("data-sidebar", "collapsed");

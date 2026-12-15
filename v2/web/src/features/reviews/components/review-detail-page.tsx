@@ -16,10 +16,8 @@ import {
   ReviewStatusCard,
 } from "@/features/reviews/components/review-decision-area";
 import { ReviewHistory, ReviewStatusBadge } from "@/features/reviews/components/review-meta";
-import {
-  ReviewTaskSummary,
-  submitterIsOnlyPic,
-} from "@/features/reviews/components/review-task-summary";
+import { ReviewTaskSummary } from "@/features/reviews/components/review-task-summary";
+import { submitterIsOnlyPic } from "@/features/reviews/people";
 import { isUuid, useReview, useReviewedTask } from "@/features/reviews/queries";
 import { DetailPage } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
@@ -43,7 +41,7 @@ function ReviewHistoryDisclosure({ reviews }: { reviews: readonly Review[] }) {
         <Button
           type="button"
           variant="ghost"
-          className="-ms-2 h-auto min-h-9 justify-start px-2 font-heading text-base font-semibold pointer-coarse:min-h-11"
+          className="-ms-2 h-auto min-h-9 justify-start px-2 font-heading text-lg font-semibold pointer-coarse:min-h-11"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((v) => !v)}

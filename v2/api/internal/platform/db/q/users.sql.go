@@ -597,15 +597,17 @@ const updateUserPreferences = `-- name: UpdateUserPreferences :one
 UPDATE users
 SET locale = coalesce($1::text, locale),
     locale_follow_browser = coalesce($2::boolean, locale_follow_browser),
-    theme = coalesce($3::text, theme)
-WHERE tenant_id = $4 AND id = $5
-RETURNING locale, locale_follow_browser, theme
+    theme = coalesce($3::text, theme),
+    workspace_tabs = coalesce($4::boolean, workspace_tabs)
+WHERE tenant_id = $5 AND id = $6
+RETURNING locale, locale_follow_browser, theme, workspace_tabs
 `
 
 type UpdateUserPreferencesParams struct {
 	Locale        pgtype.Text
 	FollowBrowser pgtype.Bool
 	Theme         pgtype.Text
+	WorkspaceTabs pgtype.Bool
 	TenantID      uuid.UUID
 	ID            uuid.UUID
 }
@@ -614,6 +616,7 @@ type UpdateUserPreferencesRow struct {
 	Locale              string
 	LocaleFollowBrowser bool
 	Theme               string
+	WorkspaceTabs       bool
 }
 
 func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPreferencesParams) (UpdateUserPreferencesRow, error) {
@@ -621,10 +624,16 @@ func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPrefe
 		arg.Locale,
 		arg.FollowBrowser,
 		arg.Theme,
+		arg.WorkspaceTabs,
 		arg.TenantID,
 		arg.ID,
 	)
 	var i UpdateUserPreferencesRow
-	err := row.Scan(&i.Locale, &i.LocaleFollowBrowser, &i.Theme)
+	err := row.Scan(
+		&i.Locale,
+		&i.LocaleFollowBrowser,
+		&i.Theme,
+		&i.WorkspaceTabs,
+	)
 	return i, err
 }

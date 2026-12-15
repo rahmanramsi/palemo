@@ -67,6 +67,9 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
 
   await j.step(4, "Penulis: Knowledge › filter Comments = Has open comments, badge 1 comment", async () => {
     await j.nav("Knowledge");
+    const more = main.getByRole("search", { name: "Search knowledge" }).getByRole("button", { name: /^Filters\b/ });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
     await main.getByRole("combobox", { name: "Comments" }).click();
     await page.getByRole("option", { name: "Has open comments" }).click();
     const row = main.getByRole("row", { name: new RegExp(title) });

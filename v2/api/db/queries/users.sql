@@ -97,9 +97,10 @@ FOR NO KEY UPDATE;
 UPDATE users
 SET locale = coalesce(sqlc.narg(locale)::text, locale),
     locale_follow_browser = coalesce(sqlc.narg(follow_browser)::boolean, locale_follow_browser),
-    theme = coalesce(sqlc.narg(theme)::text, theme)
+    theme = coalesce(sqlc.narg(theme)::text, theme),
+    workspace_tabs = coalesce(sqlc.narg(workspace_tabs)::boolean, workspace_tabs)
 WHERE tenant_id = @tenant_id AND id = @id
-RETURNING locale, locale_follow_browser, theme;
+RETURNING locale, locale_follow_browser, theme, workspace_tabs;
 
 -- name: GetPrincipal :one
 SELECT id, tenant_id, email, display_name, role, locale, theme, deactivated_at

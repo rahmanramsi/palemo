@@ -18,17 +18,44 @@ export function dueInfo(
   return { state: days < 0 ? "overdue" : days === 0 ? "today" : "upcoming", days };
 }
 
+export function OverdueMark({
+  dueDate,
+  closed = false,
+  as = "badge",
+  className,
+}: {
+  dueDate: string | null;
+  closed?: boolean;
+  as?: "badge" | "text";
+  className?: string;
+}) {
+  const format = useFormat();
+  if (!dueDate || closed) return null;
+  const { state, days } = dueInfo(dueDate, format.timeZone);
+  if (state !== "overdue") return null;
+  const text = plural(-days, { one: "Overdue by # day", other: "Overdue by # days" });
+  if (as === "text")
+    return <span className={cn("text-sm text-muted-foreground", className)}>{text}</span>;
+  return (
+    <StatusBadge tone="neutral" icon={CalendarX2Icon} {...(className ? { className } : {})}>
+      {text}
+    </StatusBadge>
+  );
+}
+
 export function DueDate({
   dueDate,
   closed = false,
   stacked = false,
   label = true,
+  overdueAs = "badge",
   className,
 }: {
   dueDate: string | null;
   closed?: boolean;
   stacked?: boolean;
   label?: boolean;
+  overdueAs?: "badge" | "text";
   className?: string;
 }) {
   const { t } = useLingui();
@@ -40,20 +67,6 @@ export function DueDate({
       </span>
     );
   }
-  const { state, days } = dueInfo(dueDate, format.timeZone);
-  const late = !closed && state === "overdue";
-  const lateDays = -days;
-  const context = closed
-    ? null
-    : state === "overdue"
-      ? plural(lateDays, { one: "Overdue by # day", other: "Overdue by # days" })
-      : state === "today"
-        ? t`Today`
-        : days === 1
-          ? t`Tomorrow`
-          : days <= 7
-            ? plural(days, { one: "In # day", other: "In # days" })
-            : null;
   const date = format.date(dueDate);
   return (
     <span
@@ -70,11 +83,7 @@ export function DueDate({
           {label ? t`Due ${date}` : date}
         </time>
       </span>
-      {context ? (
-        <StatusBadge tone="neutral" icon={late ? CalendarX2Icon : undefined}>
-          {context}
-        </StatusBadge>
-      ) : null}
+      <OverdueMark dueDate={dueDate} closed={closed} as={overdueAs} />
     </span>
   );
 }

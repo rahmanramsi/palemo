@@ -44,7 +44,8 @@ test("J-W1 Membaca SOP warisan KPI dari task dan menautkan SOP lain", { tag: "@m
     await main.getByRole("region", { name: "KPIs" }).getByRole("link", { name: kpi, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     const knowledge = main.getByRole("region", { name: "Knowledge", exact: true });
-    await knowledge.getByRole("button", { name: "Link knowledge" }).click();
+    await expect(knowledge).toHaveCount(0);
+    await main.getByRole("button", { name: "Link knowledge" }).click();
     await pickKnowledge(page, knowledge, INHERITED_SOP, j.isMobile);
     await expect(knowledge.getByRole("link", { name: INHERITED_SOP, exact: true })).toBeVisible();
   });

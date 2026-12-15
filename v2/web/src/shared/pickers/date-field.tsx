@@ -166,6 +166,7 @@ export function DateField({
           ref={inputRef}
           type="text"
           autoComplete="off"
+          placeholder={props.placeholder ?? pattern}
           disabled={disabled}
           value={text}
           aria-invalid={textError !== null || ariaInvalid || undefined}
@@ -209,12 +210,9 @@ export function DateField({
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
-      <p
-        id={hintId}
-        className="font-numeric text-sm leading-normal text-muted-foreground tabular-nums"
-      >
+      <span id={hintId} className="sr-only">
         {pattern}
-      </p>
+      </span>
       {ownError ? <FieldErrorMessage id={errorId} messages={[ownError]} /> : null}
       <span role="status" className="sr-only">
         {announcement}

@@ -110,7 +110,11 @@ export function AuditPage() {
                 rowHeader: true,
                 className: "whitespace-nowrap",
                 skeletonWidth: "6rem",
-                cell: (e) => <AuditTime event={e} />,
+                cell: (e) => (
+                  <span className="relative z-10">
+                    <AuditTime event={e} />
+                  </span>
+                ),
               },
               {
                 id: "actor",
@@ -137,7 +141,10 @@ export function AuditPage() {
               <div className="relative grid gap-1.5 rounded-xl border bg-card p-3 text-sm">
                 <div className="grid min-w-0 gap-0.5">
                   <OpenEventButton event={e} onOpen={open} className="after:rounded-xl" />
-                  <AuditTime event={e} className="text-xs text-muted-foreground" />
+                  <AuditTime
+                    event={e}
+                    className="relative z-10 w-fit text-xs text-muted-foreground"
+                  />
                 </div>
                 <AuditActor event={e} />
                 <div className="min-w-0 text-muted-foreground">
@@ -185,11 +192,11 @@ export function AuditPage() {
             entityFiltered={search.entity_id}
             onShowEntityEvents={(event) => {
               if (!event.entity_id) return;
-              overlay.close({ force: true });
               list.setFilters({
                 entity_type: event.entity_type,
                 entity_id: event.entity_id,
                 user_id: undefined,
+                event: undefined,
               });
             }}
           />

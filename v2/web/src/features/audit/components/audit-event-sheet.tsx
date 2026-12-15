@@ -13,7 +13,7 @@ import {
   AuditTime,
 } from "@/features/audit/components/audit-cells";
 import { AuditDiff } from "@/features/audit/components/audit-diff";
-import { entityTypeLabel } from "@/features/audit/labels";
+import { entityNameOf, entityTypeLabel } from "@/features/audit/labels";
 import { ErrorState } from "@/shared/async/error-state";
 import { DetailSummary } from "@/shared/detail/detail-summary";
 import { CopyButton } from "@/shared/display/copy-button";
@@ -69,7 +69,6 @@ export default function AuditEventSheet({
               status={<AuditAction event={event} />}
               facts={[
                 { label: t`By`, value: <AuditActor event={event} /> },
-                { label: t`Entity`, value: <AuditEntityLink event={event} /> },
                 { label: t`Entity type`, value: entityTypeLabel(i18n, event.entity_type) },
                 ...(event.entity_id
                   ? [
@@ -78,6 +77,9 @@ export default function AuditEventSheet({
                         value: <CopyValue value={event.entity_id} copyLabel={t`Copy entity ID`} />,
                       },
                     ]
+                  : []),
+                ...(entityNameOf(event)
+                  ? [{ label: t`Entity`, value: <AuditEntityLink event={event} /> }]
                   : []),
                 ...(event.request_id
                   ? [

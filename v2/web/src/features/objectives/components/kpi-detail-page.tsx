@@ -9,7 +9,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { Fragment, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { useGetObjective } from "@/api/generated/endpoints/objectives/objectives";
 import type { Kpi } from "@/api/generated/model/kpi";
@@ -210,6 +210,7 @@ function KpiView({
 
   const lastCheckin = <KpiLastCheckinTrend kpi={kpi} empty={t`None`} showEntered />;
   const hasCheckins = (kpi.periods ?? []).some((p) => p.checkin !== null);
+  const knowledgeLinks = kpi.knowledge_links ?? [];
   const details: { label: string; value: ReactNode }[] = [
     { label: t`Starting value`, value: <KpiBaselineValue kpi={kpi} /> },
     { label: t`Direction`, value: i18n._(directionLabels[kpi.direction]) },
@@ -230,7 +231,6 @@ function KpiView({
     <DetailPage
       title={name}
       module={t`KPIs`}
-      recordId={kpi.id}
       crumbs={crumbs}
       navArea={navArea}
       metaLinesOnPhone={2}
@@ -252,13 +252,16 @@ function KpiView({
           />
         </span>
       }
-      meta={
-        objective ? (
-          <span className="font-numeric tabular-nums">
-            {`${objective.division_name} · ${objective.year}`}
-          </span>
-        ) : null
-      }
+      meta={objective ? <span className="font-numeric tabular-nums">{objective.year}</span> : null}
+      info={{
+        recordId: kpi.id,
+        createdAt: kpi.created_at,
+        updatedAt: kpi.updated_at,
+        facts: [
+          ...details,
+          objective ? { label: t`Division`, value: objective.division_name } : null,
+        ],
+      }}
       primaryAction={primaryAction}
       overflowActions={more}
       banner={
@@ -337,29 +340,19 @@ function KpiView({
         <RecordActivityButton type="kpi" id={kpi.id} version={kpi.version} recordName={kpi.name} />
       }
       aside={
-        <>
-          <DetailSection id="kpi-details-heading" title={t`Details`} card>
-            <dl className="grid grid-cols-[fit-content(60%)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              {details.map((d) => (
-                <Fragment key={d.label}>
-                  <dt className="text-muted-foreground">{d.label}</dt>
-                  <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{d.value}</dd>
-                </Fragment>
-              ))}
-            </dl>
-          </DetailSection>
+        knowledgeLinks.length > 0 || perms?.can_link_knowledge === true ? (
           <KnowledgeLinksSection
             targetType="kpi"
             targetId={kpi.id}
-            links={kpi.knowledge_links ?? []}
+            links={knowledgeLinks}
             canLink={perms?.can_link_knowledge === true}
             divisionId={kpi.division_id}
-            card
+            card={knowledgeLinks.length > 0}
             headingId={KNOWLEDGE_HEADING_ID}
             autoOpen={linkKnowledge.autoOpen}
             onAutoOpened={linkKnowledge.onAutoOpened}
           />
-        </>
+        ) : null
       }
     >
       {checkinMounted ? (

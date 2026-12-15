@@ -17,8 +17,8 @@ const queueRows = (page: Page) =>
     .or(page.getByRole("list", { name: "Waiting reviews" }).getByRole("listitem"));
 
 const badge = async (page: Page) => {
-  const name = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Review queue \d+ waiting for review$/ }).first().ariaSnapshot();
-  return Number(/(\d+) waiting for review/.exec(name)?.[1] ?? NaN);
+  const name = await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Review queue\s*, \d+ waiting$/ }).first().ariaSnapshot();
+  return Number(/, (\d+) waiting\b/.exec(name)?.[1] ?? NaN);
 };
 
 const readQueue = async (page: Page): Promise<QueueRow[]> => {
@@ -83,14 +83,16 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     await expect(main.getByRole("heading", { level: 1, name: approved })).toBeVisible();
     const showDetails = main.getByRole("button", { name: "Show details" });
     if (await showDetails.isVisible()) await showDetails.click();
-    for (const label of ["Submitted by", "Submitted", "PIC", "Part of"]) {
+    const samePerson = (await main.getByText("Submitted by (PIC)", { exact: true }).count()) > 0;
+    const labels = samePerson ? ["Submitted by (PIC)", "Submitted", "Part of"] : ["Submitted by", "Submitted", "PIC", "Part of"];
+    for (const label of labels) {
       await expect(main.getByText(label, { exact: true }).first()).toBeVisible();
     }
     const submitted = main.getByRole("region", { name: "Submitted work" });
     await expect(submitted).toBeVisible();
     await expect(submitted.getByRole("heading", { name: "Description" })).toBeVisible();
     await expect(submitted.getByRole("heading", { name: "Checklist" })).toBeVisible();
-    const noteHeading = submitted.getByRole("heading", { name: /^Note from / });
+    const noteHeading = submitted.getByRole("heading", { name: samePerson ? /^Note$/ : /^Note from / });
     if (await noteHeading.count()) await expect(noteHeading.locator("xpath=following-sibling::*[1]")).not.toBeEmpty();
   });
 
@@ -132,7 +134,7 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     const row = decidedRows().filter({ hasText: approved }).first();
     await expect(row).toContainText("Approved");
     await row.getByRole("link", { name: approved }).click();
-    await page.getByRole("link", { name: "Open task" }).click();
+    await page.getByRole("link", { name: "Task page" }).click();
     await expect(main.getByRole("heading", { level: 1, name: approved })).toBeVisible();
     await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
   });
@@ -144,7 +146,7 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     const row = decidedRows().filter({ hasText: revised }).first();
     await expect(row).toContainText("Revision requested");
     await row.getByRole("link", { name: revised }).click();
-    await page.getByRole("link", { name: "Open task" }).click();
+    await page.getByRole("link", { name: "Task page" }).click();
     await expect(main.getByRole("heading", { level: 1, name: revised })).toBeVisible();
     await expect(main.getByText(/Needs revision/).first()).toBeVisible();
     await expect(main.getByRole("region", { name: "Review history" }).getByText(note)).toBeVisible();

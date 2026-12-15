@@ -6,7 +6,7 @@ import type { Task } from "@/api/generated/model/task";
 import { DueDate } from "@/shared/display/due-date";
 import { PicAvatars } from "@/shared/display/pic-avatars";
 import { TaskParent } from "@/shared/display/task-parent";
-import { TaskStatusBadge } from "@/shared/display/task-status";
+import { TaskStatusMark } from "@/shared/display/task-status";
 
 export const TASK_CARD_MIN_H = "min-h-[7.5rem]";
 
@@ -34,7 +34,7 @@ export function MyTaskCard({
             {task.title}
           </Link>
         </Heading>
-        <TaskStatusBadge status={task.status} />
+        <TaskStatusMark status={task.status} className="shrink-0" />
       </div>
       {task.assignees.length > 1 ? (
         <PicAvatars
@@ -43,7 +43,9 @@ export function MyTaskCard({
           className="relative z-10 w-fit text-sm text-muted-foreground"
         />
       ) : null}
-      <TaskParent context={task.context} compact className="relative z-10 w-fit max-w-full" />
+      {task.context.type === "standalone" ? null : (
+        <TaskParent context={task.context} compact className="relative z-10 w-fit max-w-full" />
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <DueDate
           dueDate={task.due_date}

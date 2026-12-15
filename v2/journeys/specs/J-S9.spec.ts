@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
+import { openDetailInfo } from "../lib/detail";
 import { picSummary } from "../lib/people";
 
 const OBJECTIVE = "Menjaga layanan operasional tepat waktu";
@@ -47,15 +48,12 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     await expect(main.getByRole("heading", { level: 1, name: OBJECTIVE })).toBeVisible();
   });
 
-  await j.step(3, "Objective: KPI saya tampil dengan PIC saya, bobot, dan capaian", async () => {
+  await j.step(3, "Objective: KPI saya dan KPI orang lain tampil dengan capaian", async () => {
     await expect(main.getByRole("progressbar", { name: "Achievement", exact: true })).toHaveAttribute("aria-valuetext", /\d+%/);
     const mine = kpiItem(MY_KPI);
     await expect(mine).toBeVisible();
-    await expect(picSummary(definitionOf(mine, "Person in charge"))).toHaveText("PIC: Dev Staff");
-    await expect(definitionOf(mine, "Weight")).toHaveText(/^\d+%$/);
     await expect(mine.getByRole("progressbar", { name: `Achievement of ${MY_KPI}` })).toHaveAttribute("aria-valuetext", /\d+%/);
     await expect(kpiItem(OTHERS_KPI)).toBeVisible();
-    await expect(definitionOf(kpiItem(OTHERS_KPI), "Person in charge")).not.toContainText("Dev Staff");
   });
 
   await j.step(4, "Baca saja: tanpa kontrol ubah objective/KPI; KPI orang lain tanpa aksi", async () => {
@@ -69,12 +67,23 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     await expect(menu).toBeHidden();
   });
 
-  await j.step(5, "Buka KPI saya: tetap baca saja, kembali ke objective lewat breadcrumb", async () => {
+  await j.step(5, "Buka KPI saya: PIC saya dan bobot, tetap baca saja, kembali ke objective lewat breadcrumb", async () => {
     await kpiItem(MY_KPI).getByRole("link", { name: MY_KPI, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: MY_KPI })).toBeVisible();
+    await expect(picSummary(definitionOf(main, "Person in charge"))).toHaveText("PIC: Dev Staff");
+    await openDetailInfo(main);
+    await expect(definitionOf(main, "Weight")).toHaveText(/^\d+%$/);
     await expectNoEditControls(main);
     const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
     await breadcrumb.getByRole("link", { name: OBJECTIVE }).click();
+    await expect(main.getByRole("heading", { level: 1, name: OBJECTIVE })).toBeVisible();
+  });
+
+  await j.step(6, "Buka KPI orang lain: PIC bukan saya, kembali ke objective", async () => {
+    await kpiItem(OTHERS_KPI).getByRole("link", { name: OTHERS_KPI, exact: true }).click();
+    await expect(main.getByRole("heading", { level: 1, name: OTHERS_KPI })).toBeVisible();
+    await expect(definitionOf(main, "Person in charge")).not.toContainText("Dev Staff");
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: OBJECTIVE }).click();
     await expect(main.getByRole("heading", { level: 1, name: OBJECTIVE })).toBeVisible();
   });
 });

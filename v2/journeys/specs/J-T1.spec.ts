@@ -105,7 +105,7 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
     await page.getByRole("option", { name: "Decided" }).click();
     await main.getByRole("link", { name: title, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await main.getByRole("link", { name: "Open task" }).click();
+    await main.getByRole("link", { name: "Task page" }).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
@@ -128,7 +128,7 @@ async function findCard(page: Page, title: string): Promise<void> {
   await page.getByRole("option", { name: "All open" }).click();
   await main.getByRole("searchbox", { name: "Search" }).fill(title);
   await expect(cards(page, title)).toHaveCount(1);
-  await expect(cards(page, title)).toContainText("To do");
+  await expect(cards(page, title)).not.toContainText(/In progress|In review|Done/);
 }
 
 function queueLink(page: Page, title: string) {

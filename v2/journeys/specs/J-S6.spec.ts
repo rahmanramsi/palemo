@@ -91,7 +91,7 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
     const alert = main.getByRole("alert").filter({ hasText: "Revision requested" });
     await expect(alert).toContainText(revisionNote);
     const history = main.getByRole("region", { name: "Review history" });
-    await expect(history.getByText(/Submission #1\s*Revision requested/)).toBeVisible();
+    await expect(history.getByText(/Submission\s*Revision requested/)).toBeVisible();
     await expect(history.getByText(submitNote)).toBeVisible();
     await expect(history.getByText(revisionNote)).toBeVisible();
     await expect(main.getByRole("button", { name: "Resubmit for review" })).toBeVisible();
@@ -102,7 +102,7 @@ async function reviewBadge(page: Page): Promise<number> {
   const link = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Review queue\b/ }).first();
   await expect(link).toBeVisible();
   const name = await link.ariaSnapshot();
-  return Number(/(\d+) waiting for review/.exec(name)?.[1] ?? 0);
+  return Number(/, (\d+) waiting\b/.exec(name)?.[1] ?? 0);
 }
 
 async function clickNextThroughQueueUntilVisible(page: Page, target: Locator) {

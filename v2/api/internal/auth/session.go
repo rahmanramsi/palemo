@@ -79,6 +79,7 @@ type Identity struct {
 	LocaleFollowBrowser bool
 	BrowserLocale       string
 	Theme               string
+	WorkspaceTabs       bool
 	Provider            Provider
 	EcopaLinked         bool
 }

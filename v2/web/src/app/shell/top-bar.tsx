@@ -3,11 +3,11 @@ import { useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
+import { usePreferences } from "@/app/preferences";
 import { BrandMark } from "@/app/shell/brand-mark";
 import { UserMenu } from "@/app/shell/lazy-menus";
 import { useAreaLabel, usePageTitle, useTitleOverride } from "@/app/shell/use-page-title";
-import { EvictionNotice, OpenPagesButton, TabStrip } from "@/app/workspace-tabs";
-import { ShellTimer } from "@/features/time-tracking/shell";
+import { OpenPagesButton, TabStrip } from "@/app/workspace-tabs";
 import { useMediaQuery } from "@/shared/overlays/use-media-query";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { HeadingDuplicate } from "@/app/shell/heading-duplicate-watch";
@@ -28,6 +28,7 @@ export function TopBar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isLarge = useMediaQuery(LG_QUERY);
   const isMedium = useMediaQuery(MD_QUERY);
+  const { workspaceTabs } = usePreferences();
   const watchKey = `${pathname}\n${text}`;
   const [heading, setHeading] = useState<HeadingDuplicate>({ key: "", visible: false });
   const [reported, setReported] = useState(false);
@@ -68,11 +69,6 @@ export function TopBar() {
           >
             {text}
           </p>
-          {isMedium && !isLarge ? (
-            <Suspense fallback={null}>
-              <EvictionNotice />
-            </Suspense>
-          ) : null}
         </div>
         {isLarge ? null : (
           <Suspense fallback={null}>
@@ -80,22 +76,16 @@ export function TopBar() {
           </Suspense>
         )}
         <div data-slot="workspace-tabs" className="hidden h-full min-w-0 flex-1 lg:flex">
-          {isLarge ? (
+          {isLarge && workspaceTabs ? (
             <Suspense fallback={null}>
               <div className="h-full min-w-0 flex-1">
                 <TabStrip />
               </div>
-              <EvictionNotice className="static max-w-88 shrink-0 has-[*]:ps-2" />
             </Suspense>
           ) : null}
         </div>
-        <div data-slot="timer" className="hidden w-44 shrink-0 md:block">
-          <Suspense fallback={null}>
-            <ShellTimer />
-          </Suspense>
-        </div>
         <div data-slot="open-pages" className="hidden size-9 shrink-0 md:block lg:hidden">
-          {isMedium && !isLarge ? (
+          {isMedium && !isLarge && workspaceTabs ? (
             <Suspense fallback={null}>
               <OpenPagesButton />
             </Suspense>

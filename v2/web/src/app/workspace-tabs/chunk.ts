@@ -1,4 +1,4 @@
 export { default as WorkspaceTabsController } from "./controller";
 export { TabStrip } from "./tab-strip";
 export { OpenPagesButton } from "./open-pages-button";
-export { EvictionNotice } from "./eviction-notice";
+export { RecentPagesMenuGroup } from "./recent-pages";

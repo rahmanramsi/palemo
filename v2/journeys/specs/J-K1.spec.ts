@@ -7,21 +7,28 @@ test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async (
   const stamp = mission.replace("JRN misi ", "");
   let vision = "";
 
+  async function openAbout() {
+    const about = page.getByRole("region", { name: "About division" });
+    const toggle = about.getByRole("button", { name: "About division" });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    return about;
+  }
+
   async function expectMissionFullyInViewport() {
-    const header = page.getByRole("region", { name: "Vision and mission of Operations" });
+    const header = await openAbout();
     await expect(header.getByText(vision)).toBeVisible();
     const item = header.getByRole("listitem").filter({ hasText: mission });
-    const shown = () => expect(item).toBeInViewport({ ratio: 1, timeout: 2000 }).then(() => true, () => false);
-    if (!(await shown())) await header.getByRole("button", { name: "Show more" }).click();
+    await item.scrollIntoViewIfNeeded();
     await expect(item).toBeVisible();
     await expect(item).toHaveText(new RegExp(`^\\d+\\s*${mission}$`));
     await expect(item).toBeInViewport({ ratio: 1 });
   }
 
-  await j.step(1, "Edit vision dan Add mission di header: ubah visi, tambah misi JRN", async () => {
+  await j.step(1, "Buka \"About division\", Edit vision dan Add mission: ubah visi, tambah misi JRN", async () => {
     await expect(page.getByRole("heading", { level: 1, name: "Operations" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit vision and mission" })).toHaveCount(0);
-    const header = page.getByRole("region", { name: "Vision and mission of Operations" });
+    const header = await openAbout();
     await header.getByRole("button", { name: "Edit vision" }).click();
     const visionDialog = page.getByRole("dialog", { name: "Edit vision" });
     const visionBox = visionDialog.getByRole("textbox", { name: "Vision" });
@@ -44,14 +51,18 @@ test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async (
     await expect(page.getByRole("heading", { level: 2, name: "Objectives 2027" })).toBeVisible();
   });
 
-  await j.step(3, "Create objective di misi baru: judul JRN objective", async () => {
+  await j.step(3, "Create objective, pilih misi baru di dialog: judul JRN objective", async () => {
     const group = page.getByRole("region", { name: new RegExp(`^Mission \\d+ · ${mission}$`) });
     await expect(group).toBeVisible();
-    await group.getByRole("button", { name: /^Create objective for mission \d+$/ }).click();
+    await expect(group.getByRole("button", { name: /Create objective/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Create objective", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Create objective" });
     await dialog.getByRole("textbox", { name: /Objective name/ }).fill(objective);
     await expect(dialog.getByRole("combobox", { name: /^Year/ })).toHaveText(/2027/);
-    await expect(dialog.getByRole("combobox", { name: /^Mission/ })).toHaveValue(new RegExp(mission));
+    const missionBox = dialog.getByRole("combobox", { name: /^Mission/ });
+    await missionBox.click();
+    await page.getByRole("option", { name: new RegExp(mission) }).click();
+    await expect(missionBox).toHaveValue(new RegExp(mission));
     await dialog.getByRole("button", { name: "Create objective" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
@@ -61,7 +72,8 @@ test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async (
   await j.step(4, "Muat ulang, lalu kembali ke Operations: misi, visi, objective 2027 tetap", async () => {
     await j.reload();
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
-    await expect(page.getByText("Operations · 2027")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Operations", exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("2027", { exact: true }).first()).toBeVisible();
     await page.getByRole("navigation", { name: /breadcrumb/i }).getByRole("link", { name: "Operations" }).click();
     await expectMissionFullyInViewport();
     if ((await page.getByRole("combobox", { name: "Year" }).textContent())?.trim() !== "2027") {

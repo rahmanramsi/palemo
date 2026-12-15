@@ -10,8 +10,10 @@ import { changeLocale, isLocale, type Locale } from "@/app/i18n";
 import {
   applyThemeMode,
   applyTone,
+  applyWorkspaceTabs,
   readThemeMode,
   readTone,
+  readWorkspaceTabs,
   storageKeys,
   subscribeSystemDark,
   writePreference,
@@ -28,6 +30,8 @@ interface Preferences {
   locale: Locale;
   localePreference: Locale | null;
   setLocale: (locale: Locale | null) => void;
+  workspaceTabs: boolean;
+  setWorkspaceTabs: (on: boolean) => void;
 }
 
 const PreferencesContext = createContext<Preferences | null>(null);
@@ -43,6 +47,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [cachedTone] = useState<Tone>(readTone);
   const tone = me?.tone ?? cachedTone;
   const locale: Locale = isLocale(i18n.locale) ? i18n.locale : "en";
+  const [cachedWorkspaceTabs] = useState<boolean>(readWorkspaceTabs);
+  const workspaceTabs = me ? me.workspace_tabs : cachedWorkspaceTabs;
   const serverLocale = me?.locale;
   const serverTone = me?.tone;
 
@@ -54,6 +60,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [themeMode]);
 
   useEffect(() => {
+    applyWorkspaceTabs(workspaceTabs);
+    writePreference(storageKeys.workspaceTabs, workspaceTabs ? "on" : "off");
+  }, [workspaceTabs]);
+
+  useEffect(() => {
     if (!serverTone) return;
     applyTone(serverTone);
     writePreference(storageKeys.tone, serverTone);
@@ -62,6 +73,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (serverLocale && serverLocale !== locale) void changeLocale(serverLocale);
   }, [serverLocale, locale]);
+
+  const [serverLocaleShownOnce, setServerLocaleShownOnce] = useState(false);
+  const serverLocaleActive = serverLocale !== undefined && serverLocale === locale;
+  if (serverLocaleActive && !serverLocaleShownOnce) setServerLocaleShownOnce(true);
+  const holdFirstPaintForServerLocale =
+    !serverLocaleShownOnce && serverLocale !== undefined && !serverLocaleActive;
 
   const saveWithoutMutationObserver = (data: MeUpdate) =>
     void queryClient
@@ -112,9 +129,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       if (me) saveWithoutMutationObserver({ locale: next });
       else if (next) void changeLocale(next);
     },
+    workspaceTabs,
+    setWorkspaceTabs: (on) => {
+      if (me) saveWithoutMutationObserver({ workspace_tabs: on });
+    },
   };
 
-  return <PreferencesContext value={value}>{children}</PreferencesContext>;
+  return (
+    <PreferencesContext value={value}>
+      {holdFirstPaintForServerLocale ? null : children}
+    </PreferencesContext>
+  );
 }
 
 export function usePreferences(): Preferences {

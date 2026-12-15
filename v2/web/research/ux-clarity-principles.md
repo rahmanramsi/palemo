@@ -5,7 +5,7 @@ Status: riset, belum keputusan. Tanggal akses semua sumber: 2026-12-15.
 Konteks: pemilik produk menilai UI Palemo v2 "sangat penuh". Dokumen ini mengumpulkan temuan dari
 sumber primer tentang cara merancang layar yang punya satu tujuan jelas dan tidak membingungkan,
 lalu menurunkannya menjadi aturan yang bisa diuji per layar. Setiap topik dibandingkan dengan
-[UX-GUIDELINES.md](../UX-GUIDELINES.md).
+[UX-GUIDELINES.md](../../docs/design/README.md).
 
 ## Cara membaca
 
@@ -97,7 +97,7 @@ Batas verifikasi:
 
 | ID | Aturan | Cek |
 |---|---|---|
-| T1 | Setiap layar punya pernyataan tujuan satu baris di rencana web: role, "Saya perlu … agar …", satu tugas utama, dan aksi utama. | Pernyataan tujuan ada di [PLAN.md](../PLAN.md) sebelum layar dibangun. |
+| T1 | Setiap layar punya pernyataan tujuan satu baris di rencana web: role, "Saya perlu … agar …", satu tugas utama, dan aksi utama. | Pernyataan tujuan ada di [PLAN.md](../../docs/plans/web-screen-map.md) sebelum layar dibangun. |
 | T2 | Paling banyak satu tombol primary per halaman. Sheet, dialog, atau panel samping yang sedang terbuka boleh punya satu primary sendiri. | Hitung tombol varian `default` per tampilan. |
 | T3 | Paling banyak tiga tombol terlihat di header atau toolbar satu area (satu primary dan paling banyak dua sekunder). Aksi lain masuk menu **Lainnya**. *Aturan proyek*, diturunkan dari batas grup tombol Carbon (dua atau tiga aksi). | Hitung tombol terlihat di header pada 1280 px. |
 | T4 | `<h1>` menyebut objek atau tugas, bukan nama fitur generik ("Antrean review", bukan "Dashboard"). | Baca `<h1>` tanpa konteks lain: tugasnya bisa ditebak. |
@@ -105,11 +105,11 @@ Batas verifikasi:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Satu halaman, satu pekerjaan](../UX-GUIDELINES.md#satu-halaman-satu-pekerjaan),
-  [Satu tombol utama per tampilan](../UX-GUIDELINES.md#satu-tombol-utama-per-tampilan),
-  [Satu header detail](../UX-GUIDELINES.md#satu-header-detail),
-  [Setiap layar tercatat di rencana web](../UX-GUIDELINES.md#setiap-layar-tercatat-di-rencana-web-sebelum-dibangun).
-- **Bertentangan (kecil)**: di bagian [Prinsip](../UX-GUIDELINES.md#prinsip), "satu tombol primary"
+- **Sudah**: [Satu halaman, satu pekerjaan](../../docs/design/navigation.md#satu-halaman-satu-pekerjaan),
+  [Satu tombol utama per tampilan](../../docs/design/ui-messages.md#satu-tombol-utama-per-tampilan),
+  [Satu header detail](../../docs/design/detail-pages.md#satu-header-detail),
+  [Setiap layar tercatat di rencana web](../../docs/design/navigation-pages-and-settings.md#setiap-layar-tercatat-di-rencana-web-sebelum-dibangun).
+- **Bertentangan (kecil)**: di bagian [Prinsip](../../docs/design/README.md#prinsip), "satu tombol primary"
   diberi status P (panduan praktisi), padahal aturan yang sama di bagian Penulisan UI berstatus V
   dengan sumber GOV.UK. Atlassian dan Carbon juga menyatakannya; statusnya bisa dinaikkan ke V.
 - **Belum ada**: pernyataan kebutuhan user per layar (T1), batas jumlah tombol sekunder yang
@@ -169,10 +169,10 @@ Batas verifikasi:
 ### Status di UX-GUIDELINES
 
 - **Sudah**: **Field lain** untuk field kosong
-  ([Isi utama dan panel metadata](../UX-GUIDELINES.md#isi-utama-dan-panel-metadata)), menu
+  ([Isi utama dan panel metadata](../../docs/design/detail-pages.md#isi-utama-dan-panel-metadata)), menu
   **Lainnya** untuk aksi sekunder, total bobot berjalan (K5), **Halaman terbuka** sebagai riwayat
   (pengenalan), sidebar dikelompokkan bila lebih dari 7 item (sejalan dengan K6),
-  [Urutan bagian menurut frekuensi](../UX-GUIDELINES.md#urutan-bagian-menurut-frekuensi) (K3).
+  [Urutan bagian menurut frekuensi](../../docs/design/detail-pages.md#urutan-bagian-menurut-frekuensi) (K3).
 - **Belum ada**: batas pilihan utama per layar (K1), batas dua tingkat disclosure (K2), dan aturan
   label pemicu disclosure (K4).
 
@@ -238,14 +238,14 @@ Batas verifikasi:
 ### Status di UX-GUIDELINES
 
 - **Sudah**: token spacing dan radius, heading kata benda pendek
-  ([Heading berupa kata benda pendek dan paralel](../UX-GUIDELINES.md#heading-berupa-kata-benda-pendek-dan-paralel)),
+  ([Heading berupa kata benda pendek dan paralel](../../docs/design/ui-writing.md#heading-berupa-kata-benda-pendek-dan-paralel)),
   kolom tabel diurutkan menurut prioritas untuk ponsel
-  ([Penerapan per layar](../UX-GUIDELINES.md#penerapan-per-layar)), merah bukan untuk lama menunggu
+  ([Penerapan per layar](../../docs/design/data-tables.md#penerapan-per-layar)), merah bukan untuk lama menunggu
   atau beban kerja.
-- **Bertentangan**: bagian [Divisi, objective, KPI, dan editor bobot](../UX-GUIDELINES.md#divisi-objective-kpi-dan-editor-bobot)
+- **Bertentangan**: bagian [Divisi, objective, KPI, dan editor bobot](../../docs/design/screen-patterns.md#divisi-objective-kpi-dan-editor-bobot)
   menetapkan 10 kolom KPI (nama, satuan, nilai awal, target, realisasi, capaian %, bobot %,
   penanggung jawab, sumber realisasi, risiko), sedangkan tabel
-  [Penerapan per layar](../UX-GUIDELINES.md#penerapan-per-layar) menetapkan 8 kolom tanpa satuan dan
+  [Penerapan per layar](../../docs/design/data-tables.md#penerapan-per-layar) menetapkan 8 kolom tanpa satuan dan
   nilai awal. Selain tidak konsisten, 10 kolom default melebihi D5 dan berlawanan dengan arahan NN/g
   (kolom menurut kepentingan, sisanya bisa dibuka). Penilaian ini inferensi dari sumber.
 - **Belum ada**: squint test (D1), batas ukuran teks (D2), larangan kartu bersarang (D3), kebijakan
@@ -288,11 +288,11 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Satu navigasi utama per breakpoint](../UX-GUIDELINES.md#satu-navigasi-utama-per-breakpoint)
-  dengan `aria-current`, [Sidebar dua level dan breadcrumb di level ketiga](../UX-GUIDELINES.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga),
-  [Lebar navigasi terbatas](../UX-GUIDELINES.md#lebar-navigasi-terbatas) (sidebar sekarang 5–8
+- **Sudah**: [Satu navigasi utama per breakpoint](../../docs/design/navigation.md#satu-navigasi-utama-per-breakpoint)
+  dengan `aria-current`, [Sidebar dua level dan breadcrumb di level ketiga](../../docs/design/navigation.md#sidebar-dua-level-dan-breadcrumb-di-level-ketiga),
+  [Lebar navigasi terbatas](../../docs/design/navigation.md#lebar-navigasi-terbatas) (sidebar sekarang 5–8
   item per role di `src/app/navigation.ts`, dalam batas 10),
-  [Tautan menyebut tujuannya](../UX-GUIDELINES.md#tautan-menyebut-tujuannya), glosarium, review
+  [Tautan menyebut tujuannya](../../docs/design/ui-messages.md#tautan-menyebut-tujuannya), glosarium, review
   berikutnya terbuka setelah keputusan (N3 untuk antrean review).
 - **Belum ada**: N3 sebagai aturan umum untuk semua layar (saat ini hanya untuk antrean review), dan
   pemeriksaan "masuk dari tautan langsung" (N1).
@@ -334,13 +334,13 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Satu header detail](../UX-GUIDELINES.md#satu-header-detail),
-  [Ringkasan fakta kunci](../UX-GUIDELINES.md#ringkasan-fakta-kunci) (≤ 5 pasangan, tidak
-  mengulang status), [Isi utama dan panel metadata](../UX-GUIDELINES.md#isi-utama-dan-panel-metadata),
-  [Bagian dulu, tab hanya bila berat](../UX-GUIDELINES.md#bagian-dulu-tab-hanya-bila-berat),
-  [Keadaan kosong berisi judul, satu kalimat, dan satu aksi](../UX-GUIDELINES.md#keadaan-kosong-berisi-judul-satu-kalimat-dan-satu-aksi),
-  [Model edit sesuai ukuran](../UX-GUIDELINES.md#model-edit-sesuai-ukuran),
-  [State tanggal dipisah dari status risiko](../UX-GUIDELINES.md#state-tanggal-dipisah-dari-status-risiko).
+- **Sudah**: [Satu header detail](../../docs/design/detail-pages.md#satu-header-detail),
+  [Ringkasan fakta kunci](../../docs/design/detail-pages.md#ringkasan-fakta-kunci) (≤ 5 pasangan, tidak
+  mengulang status), [Isi utama dan panel metadata](../../docs/design/detail-pages.md#isi-utama-dan-panel-metadata),
+  [Bagian dulu, tab hanya bila berat](../../docs/design/detail-pages.md#bagian-dulu-tab-hanya-bila-berat),
+  [Keadaan kosong berisi judul, satu kalimat, dan satu aksi](../../docs/design/ui-messages.md#keadaan-kosong-berisi-judul-satu-kalimat-dan-satu-aksi),
+  [Model edit sesuai ukuran](../../docs/design/detail-pages.md#model-edit-sesuai-ukuran),
+  [State tanggal dipisah dari status risiko](../../docs/design/ui-messages.md#state-tanggal-dipisah-dari-status-risiko).
 - **Bertentangan (perlu dicek di layar)**: kartu **Pekerjaan saya** memuat asal task, status, dan
   tenggat; bila asal ditampilkan sebagai badge, itu metadata deskriptif yang menurut Atlassian
   bukan lozenge (H2). Pedoman tidak menyebut bentuknya.
@@ -377,8 +377,8 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Halaman awal per role](../UX-GUIDELINES.md#halaman-awal-per-role), prinsip
-  "Journey dulu", [Dashboard](../UX-GUIDELINES.md#dashboard) (bar dan garis, tanpa gauge atau donut,
+- **Sudah**: [Halaman awal per role](../../docs/design/navigation.md#halaman-awal-per-role), prinsip
+  "Journey dulu", [Dashboard](../../docs/design/screen-patterns.md#dashboard) (bar dan garis, tanpa gauge atau donut,
   divisi berisiko di atas), bagian **KPI yang perlu diperbarui** hanya tampil bila ada isinya (B5).
 - **Bertentangan (inferensi)**: beranda supervisor adalah **Divisi saya** (progres divisi), dan
   review yang menunggu hanya muncul sebagai badge di navigasi. Menurut B1, review yang menunggu
@@ -420,8 +420,8 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Konfirmasi dan urungkan](../UX-GUIDELINES.md#konfirmasi-dan-urungkan) (F3),
-  [Model edit sesuai ukuran](../UX-GUIDELINES.md#model-edit-sesuai-ukuran), WCAG 3.3.7 dengan
+- **Sudah**: [Konfirmasi dan urungkan](../../docs/design/interaction-and-motion.md#konfirmasi-dan-urungkan) (F3),
+  [Model edit sesuai ukuran](../../docs/design/detail-pages.md#model-edit-sesuai-ukuran), WCAG 3.3.7 dengan
   divisi default dari `/me`, form satu kolom, satu tombol primary per form.
 - **Belum ada**: aturan umum "default = nilai paling umum" (F1) dan pencatatan jumlah langkah
   journey (F2).
@@ -469,12 +469,12 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: [Label, bukan kalimat](../UX-GUIDELINES.md#label-bukan-kalimat),
-  [Tanpa sapaan, permohonan, maaf, atau tanda seru](../UX-GUIDELINES.md#tanpa-sapaan-permohonan-maaf-atau-tanda-seru)
-  (W3), [Tidak lucu, kata pendek dan polos](../UX-GUIDELINES.md#tidak-lucu-kata-pendek-dan-polos)
-  (sejalan dengan W1), [Glosarium](../UX-GUIDELINES.md#glosarium) (W4),
-  [Aturan sistem di tooltip, popover, atau halaman bantuan](../UX-GUIDELINES.md#aturan-sistem-di-tooltip-popover-atau-halaman-bantuan),
-  [Hapus teks yang tidak dibutuhkan](../UX-GUIDELINES.md#hapus-teks-yang-tidak-dibutuhkan).
+- **Sudah**: [Label, bukan kalimat](../../docs/design/ui-writing.md#label-bukan-kalimat),
+  [Tanpa sapaan, permohonan, maaf, atau tanda seru](../../docs/design/ui-writing.md#tanpa-sapaan-permohonan-maaf-atau-tanda-seru)
+  (W3), [Tidak lucu, kata pendek dan polos](../../docs/design/ui-writing.md#tidak-lucu-kata-pendek-dan-polos)
+  (sejalan dengan W1), [Glosarium](../../docs/design/glossary.md#glosarium) (W4),
+  [Aturan sistem di tooltip, popover, atau halaman bantuan](../../docs/design/ui-writing.md#aturan-sistem-di-tooltip-popover-atau-halaman-bantuan),
+  [Hapus teks yang tidak dibutuhkan](../../docs/design/ui-writing.md#hapus-teks-yang-tidak-dibutuhkan).
   Pedoman Palemo lebih ketat dari sumber dalam satu hal: keadaan kosong dibatasi satu kalimat
   (Atlassian dan Primer membolehkan 1–2), dan ini sejalan dengan COGA 4.4.5.
 - **Belum ada**: rujukan ke pedoman lokalisasi Microsoft untuk bahasa Indonesia, contoh kata
@@ -525,7 +525,7 @@ Setiap layar menjawab tiga pertanyaan tanpa scroll di 360 px dan 1280 px:
 
 ### Status di UX-GUIDELINES
 
-- **Sudah**: setiap aturan punya baris **Cek**; [Checklist review](../UX-GUIDELINES.md#checklist-review)
+- **Sudah**: setiap aturan punya baris **Cek**; [Checklist review](../../docs/design/review-checklist.md#checklist-review)
   mewajibkan journey role berhasil dari halaman awal tanpa mengetik URL (bentuk otomatis M5);
   hitungan primary (M1) ada di beberapa aturan.
 - **Belum ada**: M2, uji tujuan (M3), first-click (M4), SEQ (M6), dan SUS atau UMUX-Lite (M7).

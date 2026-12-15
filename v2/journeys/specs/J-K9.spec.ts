@@ -97,7 +97,8 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
     await page.getByRole("option", { name: new RegExp(`^${PIC_NAME}`) }).click();
     await sup.getByRole("button", { name: "Simpan supervisor" }).click();
     await expect(sup).toBeHidden();
-    await expect(main.getByRole("definition").filter({ hasText: PIC_NAME })).toBeVisible();
+    await main.getByRole("button", { name: "Tentang divisi" }).click();
+    await expect(main.getByRole("region", { name: "Tentang divisi" }).getByRole("definition").filter({ hasText: PIC_NAME })).toBeVisible();
     await j.account("Keluar");
   });
 
@@ -105,7 +106,8 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
 
   await j.step(2, `Siapkan KPI ${YEAR} divisi itu lewat Import from Excel (3 KPI)`, async () => {
     await openDivision(page, j, division);
-    await main.getByRole("link", { name: "Import from Excel" }).click();
+    await main.getByRole("button", { name: "More objective actions" }).click();
+    await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
     const download = page.waitForEvent("download");
     await main.getByRole("button", { name: "Download template" }).click();
@@ -122,14 +124,16 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
   await j.step(3, `Export Excel ${YEAR}, ubah target "${revisedKpi.name}" menjadi ${newTarget}`, async () => {
     await chooseYear(main, page, YEAR);
     const download = page.waitForEvent("download");
-    await main.getByRole("button", { name: "Export Excel" }).click();
+    await main.getByRole("button", { name: "More objective actions" }).click();
+    await page.getByRole("menuitem", { name: "Export Excel" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe(`KPI ${division} ${YEAR}.xlsx`);
     await reviseTarget((await file.path())!, revised, revisedKpi.name, newTarget);
   });
 
   await j.step(4, "Import from Excel: unggah file revisi, pratinjau 1 Updated, sisanya Unchanged, 0 Error", async () => {
-    await main.getByRole("link", { name: "Import from Excel" }).click();
+    await main.getByRole("button", { name: "More objective actions" }).click();
+    await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
     await upload(page, main, revised);
     const preview = main.getByRole("region", { name: "Preview" });

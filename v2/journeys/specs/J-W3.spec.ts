@@ -39,7 +39,7 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
     await page.getByRole("textbox", { name: /^End date/ }).fill("12/31/2026");
     await main.getByRole("button", { name: "Create project" }).click();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
-    const panel = page.getByRole("region", { name: "Info" });
+    const panel = page.getByRole("region", { name: "Members and reviewers" });
     await panel.getByRole("button", { name: "Manage members and reviewers" }).click();
     const people = page.getByRole("dialog", { name: "Members and reviewers", exact: true });
     await people.getByRole("combobox", { name: "Members" }).click();

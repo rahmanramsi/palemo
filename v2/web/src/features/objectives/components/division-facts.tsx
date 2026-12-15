@@ -13,7 +13,13 @@ import { RelativeTime } from "@/shared/display/relative-time";
 import { useFormat } from "@/shared/lib/format";
 import { usePermissions } from "@/shared/lib/permissions";
 
-export const actionFactCount = (managesObjectives: boolean) => (managesObjectives ? 3 : 0);
+export function useExpectedActionFactCount(divisionId: string | undefined): number {
+  const { me } = useSession();
+  const permissions = usePermissions();
+  if (permissions?.manage_objectives !== true) return 0;
+  const supervises = divisionId !== undefined && me?.supervised_division_ids.includes(divisionId);
+  return supervises && permissions.review_tasks === true ? 3 : 2;
+}
 
 const countLinkClass =
   "font-numeric rounded-sm text-foreground tabular-nums underline underline-offset-4 hover:text-primary";

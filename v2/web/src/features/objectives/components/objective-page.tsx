@@ -22,7 +22,6 @@ import { currentYear } from "@/features/objectives/year";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailOwner } from "@/shared/detail/detail-owner-meta";
 import { DetailPage, DetailSection, type DetailCrumb } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
@@ -101,19 +100,17 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
     <DetailPage
       title={name}
       module={t`Objectives`}
-      recordId={objective.id}
       crumbs={crumbs}
       navArea={divisionArea.to}
-      metaLinesOnPhone={2}
       status={<RiskStatusBadge status={objective.risk_status} />}
-      meta={
-        <>
-          <span className="font-numeric tabular-nums">
-            {`${objective.division_name} · ${year}`}
-          </span>
-          <DetailOwner user={objective.created_by_user} />
-        </>
-      }
+      meta={<span className="font-numeric tabular-nums">{year}</span>}
+      info={{
+        recordId: objective.id,
+        createdBy: objective.created_by_user,
+        createdAt: objective.created_at,
+        updatedAt: objective.updated_at,
+        facts: [{ label: t`Division`, value: objective.division_name }],
+      }}
       primaryAction={
         canEdit ? (
           <Button
@@ -172,14 +169,16 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
               </p>
             </DetailSection>
           ) : null}
-          <KnowledgeLinksSection
-            targetType="objective"
-            targetId={objective.id}
-            links={objective.knowledge_links}
-            canLink={perms?.can_link_knowledge === true}
-            divisionId={objective.division_id}
-            headingId="objective-knowledge-heading"
-          />
+          {objective.knowledge_links.length > 0 || perms?.can_link_knowledge === true ? (
+            <KnowledgeLinksSection
+              targetType="objective"
+              targetId={objective.id}
+              links={objective.knowledge_links}
+              canLink={perms?.can_link_knowledge === true}
+              divisionId={objective.division_id}
+              headingId="objective-knowledge-heading"
+            />
+          ) : null}
         </>
       }
       activity={
@@ -272,7 +271,6 @@ export function ObjectivePage() {
   return (
     <DetailFallback
       actions={perms?.manage_objectives === true ? "row" : false}
-      metaLinesOnPhone={2}
       query={query}
       validId={isRecordId(objectiveId)}
       objectName={t`Objective`}

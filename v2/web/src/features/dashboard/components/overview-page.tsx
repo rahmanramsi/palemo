@@ -27,7 +27,7 @@ import { ProgressBar } from "@/shared/display/progress-bar";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-const title = msg`Overview`;
+const title = msg`Performance`;
 const routeApi = getRouteApi("/_app/overview/");
 
 function riskTier(d: DashboardDivisionSummary): number {
@@ -62,7 +62,7 @@ function OverviewContent() {
       <DashboardError
         error={query.error}
         onRetry={() => void query.refetch()}
-        title={t`Overview couldn’t be loaded`}
+        title={t`Performance couldn’t be loaded`}
         header={
           <>
             <PageHeader title={title} />

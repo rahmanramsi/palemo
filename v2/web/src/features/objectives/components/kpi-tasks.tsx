@@ -11,7 +11,8 @@ import { KpiLink } from "@/shared/display/kpi-link";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
-import { TaskStatusBadge } from "@/shared/display/task-status";
+import { OverdueMark } from "@/shared/display/due-date";
+import { TaskStatusMark } from "@/shared/display/task-status";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { PicCell } from "@/shared/display/pic-avatars";
@@ -29,7 +30,13 @@ function TaskRow({ task }: { task: Task }) {
       >
         {task.title}
       </Link>
-      <TaskStatusBadge status={task.status} className="w-fit" />
+      <span className="flex flex-wrap items-center gap-1.5 max-sm:empty:hidden">
+        <TaskStatusMark status={task.status} />
+        <OverdueMark
+          dueDate={task.due_date}
+          closed={task.status === "done" || task.status === "rejected"}
+        />
+      </span>
       <PicCell people={task.assignees} className="text-sm text-muted-foreground" />
       <span className="font-numeric text-sm tabular-nums text-muted-foreground sm:text-right">
         {due ? t`Due ${due}` : t`No due date`}

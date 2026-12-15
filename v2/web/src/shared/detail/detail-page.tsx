@@ -7,6 +7,7 @@ import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
+import { DetailInfo, type DetailInfoProps } from "@/shared/detail/detail-info";
 import { useCopyRecordIdAction } from "@/shared/detail/detail-id";
 import {
   useDetailBarHeight,
@@ -149,6 +150,7 @@ export interface DetailPageProps {
   childList?: ReactNode;
   aside?: ReactNode;
   asideTop?: ReactNode;
+  info?: DetailInfoProps | undefined;
   activity?: ReactNode;
   decisionBar?: ReactNode;
   children?: ReactNode;
@@ -178,6 +180,7 @@ export function DetailPage({
   childList,
   aside,
   asideTop,
+  info,
   activity,
   decisionBar,
   children,
@@ -243,7 +246,13 @@ export function DetailPage({
         {intro}
       </header>
       {sectionNav}
-      <DetailBody main={main} childList={childList} aside={aside} asideTop={asideTop} />
+      <DetailBody
+        main={main}
+        childList={childList}
+        aside={aside}
+        asideTop={asideTop}
+        info={info ? <DetailInfo {...info} /> : null}
+      />
       {decisionBar ? (
         <div
           className={cn(
@@ -270,14 +279,16 @@ export function DetailBody({
   childList,
   aside,
   asideTop,
+  info,
 }: {
   main: ReactNode;
   childList?: ReactNode;
   aside?: ReactNode;
   asideTop?: ReactNode;
+  info?: ReactNode;
 }) {
   const { t } = useLingui();
-  const twoColumns = Boolean(aside) || Boolean(asideTop);
+  const twoColumns = Boolean(aside) || Boolean(asideTop) || Boolean(info);
   return (
     <div
       className={cn(
@@ -300,7 +311,7 @@ export function DetailBody({
           {asideTop}
         </div>
       ) : null}
-      {aside ? (
+      {aside || info ? (
         <aside
           aria-label={t`Side panel`}
           className={cn(
@@ -309,6 +320,7 @@ export function DetailBody({
           )}
         >
           {aside}
+          {info}
         </aside>
       ) : null}
     </div>

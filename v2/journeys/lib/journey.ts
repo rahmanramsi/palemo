@@ -7,6 +7,7 @@ import { summarizeError } from "./errors";
 import { overlayInit } from "./overlay";
 import { bindKeyboard, installHumanActions, isHumanPace, Pacer, setActivePacer } from "./pace";
 import { DIRS, FFMPEG } from "./paths";
+import { measureScreenBudget, recordScreenBudget } from "./screen-budget";
 import { isPool, poolBaseURL } from "./pool";
 
 const ENCODER_THREADS_PER_POOL_WORKER = process.env.FFMPEG_THREADS ?? (isPool ? "2" : "");
@@ -184,6 +185,7 @@ export const test = base.extend<{ j: Journey }>({
           if (s.status === "passed" && captionReadTimeLeft > 0) await page.waitForTimeout(captionReadTimeLeft).catch(() => undefined);
           s.endMs = now();
           s.screenshot = await shot(n, text, s.status === "failed");
+          recordScreenBudget(id, project, n, await measureScreenBudget(page));
         }
       });
     };

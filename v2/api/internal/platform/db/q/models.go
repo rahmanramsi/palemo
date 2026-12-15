@@ -615,6 +615,7 @@ type User struct {
 	EcopaAccessEventAt   pgtype.Timestamptz
 	EcopaSyncedAt        pgtype.Timestamptz
 	LocaleFollowBrowser  bool
+	WorkspaceTabs        bool
 }
 
 type UserWorkspaceTab struct {

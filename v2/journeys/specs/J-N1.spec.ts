@@ -5,26 +5,34 @@ const SUPERVISOR_EMAIL = "w2sup-coordsmoke-1796962515@palemo.test";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-async function openPagesList(page: Page, isMobile: boolean): Promise<Locator> {
-  if (isMobile) {
-    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "More" }).click();
-    const sheet = page.getByRole("dialog", { name: "More" });
-    await expect(sheet).toBeVisible();
-    return sheet;
-  }
-  const more = page.getByRole("banner").getByRole("button", { name: /more open pages$/ });
-  if (await more.isVisible()) {
-    await more.click();
-    return page.getByRole("dialog", { name: "Open pages" });
-  }
+async function recentlyOpened(page: Page, isMobile: boolean): Promise<Locator> {
+  const trigger = isMobile
+    ? page.getByRole("banner").getByRole("button", { name: /account menu for / })
+    : page.getByRole("button", { name: /Account menu$/ });
+  await trigger.click();
+  const group = page.getByRole("group", { name: "Recently opened" });
+  await expect(group).toBeVisible();
+  return group;
+}
+
+function openPagesStrip(page: Page): Locator {
   return page.getByRole("banner").getByRole("navigation", { name: "Open pages" });
 }
 
-async function closeOpenPagesList(page: Page) {
-  if (await page.getByRole("dialog", { name: /^(Open pages|More)$/ }).count()) await page.keyboard.press("Escape");
+async function setOpenPagesBar(page: Page, j: { account(item: string): Promise<void> }, on: boolean) {
+  await j.account("My settings");
+  await expect(page.getByRole("heading", { level: 1, name: "My settings" })).toBeVisible();
+  const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: "Close notification" });
+  await expect(async () => {
+    if ((await toasts.count()) > 0) await toasts.first().press("Enter");
+    await expect(toasts).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  const toggle = page.getByRole("checkbox", { name: "Open pages bar" });
+  if ((await toggle.isChecked()) !== on) await toggle.click();
+  await expect(toggle).toBeChecked({ checked: on });
 }
 
-test("J-N1 Kembali ke KPI yang sedang diisi lewat Open pages setelah memeriksa antrean review", { tag: "@mobile" }, async ({ j, page }) => {
+test("J-N1 Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeriksa antrean review", { tag: "@mobile" }, async ({ j, page }) => {
   const objective = `${j.uid("objective N1")} ${j.project}`;
   const kpi = `${objective} · KPI`;
   const main = page.getByRole("main");
@@ -36,6 +44,8 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Open pages setelah memeriksa a
   await j.login("supervisor", { as: "Supervisor (W2 Smoke Sup)", email: SUPERVISOR_EMAIL });
 
   await j.step(1, "Divisi saya: buat objective JRN dengan satu KPI, buka Detail KPI", async () => {
+    await setOpenPagesBar(page, j, false);
+    await j.nav("My division");
     await page.getByRole("button", { name: "Create objective", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Create objective" });
     await dialog.getByRole("textbox", { name: /Objective name/ }).fill(objective);
@@ -65,10 +75,11 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Open pages setelah memeriksa a
     await expect(main.getByRole("heading", { level: 1, name: review })).toBeVisible();
   });
 
-  await j.step(3, "Kembali ke KPI lewat Open pages: Detail KPI yang sama, nav My division aktif", async () => {
-    const list = await openPagesList(page, j.isMobile);
-    await list.getByRole("link", { name: kpi, exact: true }).click();
-    await closeOpenPagesList(page);
+  await j.step(3, "Kembali ke KPI lewat menu akun › Recently opened: Detail KPI yang sama, nav My division aktif", async () => {
+    await expect(openPagesStrip(page)).toHaveCount(0);
+    const recent = await recentlyOpened(page, j.isMobile);
+    expect(await recent.getByRole("menuitem").count()).toBeLessThanOrEqual(6);
+    await recent.getByRole("menuitem", { name: kpi, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     await expect(activeNav()).toHaveText(/^My division$/);
   });
@@ -84,26 +95,43 @@ test("J-N1 Kembali ke KPI yang sedang diisi lewat Open pages setelah memeriksa a
     await expect(dialog).toBeHidden();
   });
 
-  await j.step(5, "Tutup tab review di Open pages", async () => {
-    const list = await openPagesList(page, j.isMobile);
-    const close = list.getByRole("button", { name: new RegExp(`^Close .*${escapeRe(review)}`) }).first();
-    if (!j.isMobile) await list.getByRole("link", { name: new RegExp(escapeRe(review)) }).first().hover().catch(() => undefined);
-    await close.click();
-    await expect(list.getByRole("link", { name: new RegExp(escapeRe(review)) })).toHaveCount(0);
-    await closeOpenPagesList(page);
+  await j.step(5, "My settings: nyalakan Open pages bar, kembali ke KPI lewat strip (desktop) atau Recently opened (ponsel), tutup tab review di strip", async () => {
+    await setOpenPagesBar(page, j, true);
+    if (j.isMobile) {
+      const recent = await recentlyOpened(page, true);
+      await recent.getByRole("menuitem", { name: kpi, exact: true }).click();
+      await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+      return;
+    }
+    await page.getByRole("button", { name: /Account menu$/ }).click();
+    await expect(page.getByRole("group", { name: "Recently opened" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    const strip = openPagesStrip(page);
+    await strip.getByRole("link", { name: kpi, exact: true }).click();
+    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    const reviewTab = strip.getByRole("link", { name: new RegExp(escapeRe(review)) }).first();
+    await reviewTab.hover().catch(() => undefined);
+    await strip.getByRole("button", { name: new RegExp(`^Close .*${escapeRe(review)}`) }).first().click();
+    await expect(strip.getByRole("link", { name: new RegExp(escapeRe(review)) })).toHaveCount(0);
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
   });
 
-  await j.step(6, "Muat ulang: realisasi tampil di tabel periode; tab KPI ada, tab review tidak kembali", async () => {
+  await j.step(6, "Muat ulang: realisasi tampil di tabel periode; tab KPI tetap, tab review tidak kembali", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     const periods = main.getByRole("region", { name: "Periods" });
     const row = periods.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${period}\\b`) }) })
       .or(periods.getByRole("listitem").filter({ hasText: new RegExp(`^${period}`) }));
     await expect(row.first()).toContainText(value);
-    const list = await openPagesList(page, j.isMobile);
-    await expect(list.getByRole("link", { name: kpi, exact: true })).toHaveCount(1);
-    await expect(list.getByRole("link", { name: new RegExp(escapeRe(review)) })).toHaveCount(0);
-    await closeOpenPagesList(page);
+    if (!j.isMobile) {
+      const strip = openPagesStrip(page);
+      await expect(strip.getByRole("link", { name: kpi, exact: true })).toHaveCount(1);
+      await expect(strip.getByRole("link", { name: new RegExp(escapeRe(review)) })).toHaveCount(0);
+    }
+  });
+
+  await j.step(7, "My settings: matikan lagi Open pages bar; strip hilang", async () => {
+    await setOpenPagesBar(page, j, false);
+    await expect(openPagesStrip(page)).toHaveCount(0);
   });
 });

@@ -134,7 +134,7 @@ export default function ArchiveDivisionDialog({
       title={t`Archive ${name}?`}
       description={
         <span className="grid gap-1">
-          <span className="block">{t`Hidden from Overview, lists and pickers`}</span>
+          <span className="block">{t`Hidden from Performance, lists and pickers`}</span>
           <span className="block">{t`Data is kept`}</span>
           <span className="block">{t`Can be restored`}</span>
         </span>

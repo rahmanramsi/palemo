@@ -383,6 +383,8 @@ function KnowledgeArticle({ item }: { item: KnowledgeDetail }) {
     body = <p className="text-sm text-muted-foreground">{t`No text yet`}</p>;
   }
 
+  const canShare = editable && !viewingVersion;
+  const shareIsPrimary = canShare && isAuthor && item.status === "draft";
   let primaryAction: ReactNode = null;
   if (viewingVersion) {
     const restoreNumber = viewed?.number;
@@ -407,7 +409,10 @@ function KnowledgeArticle({ item }: { item: KnowledgeDetail }) {
       <Link
         to="/knowledge/$id/edit"
         params={{ id: item.id }}
-        className={buttonVariants({ className: "pointer-coarse:h-11" })}
+        className={buttonVariants({
+          variant: shareIsPrimary ? "outline" : "default",
+          className: "pointer-coarse:h-11",
+        })}
       >
         <PencilIcon aria-hidden="true" data-icon="inline-start" />
         {t`Edit`}
@@ -415,7 +420,6 @@ function KnowledgeArticle({ item }: { item: KnowledgeDetail }) {
     );
   }
 
-  const canShare = editable && !viewingVersion;
   const shareControls = canShare ? (
     <span className="flex items-center gap-2">
       <span className="max-md:hidden">
@@ -423,7 +427,7 @@ function KnowledgeArticle({ item }: { item: KnowledgeDetail }) {
       </span>
       <Button
         type="button"
-        variant={isAuthor && item.status === "draft" ? "default" : "outline"}
+        variant={shareIsPrimary ? "default" : "outline"}
         className="pointer-coarse:h-11 max-sm:w-11 max-sm:px-0"
         aria-label={t`Share`}
         onClick={() => open("share")}

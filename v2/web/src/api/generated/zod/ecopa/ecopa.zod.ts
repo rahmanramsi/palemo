@@ -241,6 +241,7 @@ export const CreateEcopaWorkspaceResponse = zod.object({
   "locale_preference": zod.union([zod.enum(['en', 'id']).default(createEcopaWorkspaceResponseLocalePreferenceOneDefault).describe('UI language. Default `en`.'),zod.null()]).describe('The user\'s explicit language choice; null = follow the browser language (`PATCH /me` with `"locale": null`).'),
   "theme": zod.enum(['light', 'dark', 'system']).default(createEcopaWorkspaceResponseThemeDefault).describe('Per-user colour scheme preference. Default `system`.'),
   "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(createEcopaWorkspaceResponseToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
+  "workspace_tabs": zod.boolean().describe('Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way.'),
   "permissions": zod.object({
   "manage_organization": zod.boolean().describe('Divisions, teams, supervisors (admin). Nav entry "Organization".'),
   "manage_users": zod.boolean().describe('Users and roles (admin).'),

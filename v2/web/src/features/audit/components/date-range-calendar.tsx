@@ -39,7 +39,7 @@ function RangeCalendar({
   const [start, setStart] = useState<string | null>(null);
   const from = zoned(start ?? value.from, timeZone);
   const to = start ? from : zoned(value.to || value.from, timeZone);
-  const month = from ?? to;
+  const month = to ?? from;
   const hasValue = Boolean(value.from || value.to);
   return (
     <div className="grid gap-2 p-2">
@@ -130,7 +130,12 @@ export default function DateRangePopup({
         onOpenChange(next);
       }}
     >
-      <PopoverContent anchor={anchorRef} align="start" finalFocus={anchorRef} className="w-auto p-0">
+      <PopoverContent
+        anchor={anchorRef}
+        align="start"
+        finalFocus={anchorRef}
+        className="w-auto p-0"
+      >
         <PopoverTitle className="sr-only">{title}</PopoverTitle>
         <RangeCalendar value={value} onChange={onChange} />
       </PopoverContent>

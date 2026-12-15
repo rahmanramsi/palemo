@@ -14,7 +14,7 @@ import { DetailBreadcrumb, detailHeadingClass } from "@/shared/detail/detail-pag
 import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 import { DueDate } from "@/shared/display/due-date";
 import { TaskParent } from "@/shared/display/task-parent";
-import { TaskStatusBadge } from "@/shared/display/task-status";
+import { TaskStatusMark } from "@/shared/display/task-status";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { PicCell } from "@/shared/display/pic-avatars";
 
@@ -36,7 +36,7 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
   const search = routeApi.useSearch();
   const name = useDivisionLookup().data?.byId.get(divisionId)?.name;
   const title = t`Overdue tasks`;
-  useRecordPageDocumentTitle(name, title, t`Overview`);
+  useRecordPageDocumentTitle(name, title, t`Performance`);
   const query = useListTasks(
     {
       division_id: divisionId,
@@ -58,9 +58,9 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
       <header className="grid gap-2">
         <DetailBreadcrumb
           crumbs={[
-            { label: t`Overview`, link: { to: "/overview" } },
+            { label: t`Performance`, link: { to: "/overview" } },
             {
-              label: name !== undefined ? t`${name} overview` : t`Division overview`,
+              label: name !== undefined ? t`${name} performance` : t`Division performance`,
               link: { to: "/overview", search: { division: divisionId } },
             },
           ]}
@@ -96,14 +96,14 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
             id: "due",
             header: t`Due`,
             width: "11rem",
-            cell: (task) => <DueDate dueDate={task.due_date} label={false} />,
+            cell: (task) => <DueDate dueDate={task.due_date} label={false} overdueAs="text" />,
           },
           {
             id: "status",
             header: t`Status`,
             width: "9rem",
             skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusBadge status={task.status} />,
+            cell: (task) => <TaskStatusMark status={task.status} />,
           },
         ]}
         renderCard={(task) => (
@@ -112,8 +112,8 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
             <TaskParent context={task.context} compact />
             <span className="text-sm text-muted-foreground">{assignee(task)}</span>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <DueDate dueDate={task.due_date} label={false} />
-              <TaskStatusBadge status={task.status} />
+              <DueDate dueDate={task.due_date} label={false} overdueAs="text" />
+              <TaskStatusMark status={task.status} />
             </div>
           </div>
         )}

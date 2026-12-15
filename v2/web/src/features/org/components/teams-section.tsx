@@ -1,5 +1,5 @@
 import { Plural, useLingui } from "@lingui/react/macro";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { PlusIcon, UsersIcon } from "lucide-react";
 import { Suspense } from "react";
 
@@ -56,13 +56,16 @@ export function TeamsSection({
   ) : null;
 
   const teamButton = (team: Team) => (
-    <button
-      type="button"
-      onClick={() => teamOverlay.open(team.id)}
+    <Link
+      from="/org/divisions/$divisionId/"
+      to="."
+      search={(prev) => ({ ...prev, team: team.id })}
+      state={(prev) => ({ ...prev, palemoOverlay: "team" })}
+      resetScroll={false}
       className="min-w-0 text-left font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline"
     >
       {team.name}
-    </button>
+    </Link>
   );
 
   return (

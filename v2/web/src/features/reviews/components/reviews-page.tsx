@@ -49,8 +49,7 @@ export function ReviewsPage() {
 
   const pending = status === "pending";
   const items = query.data?.items ?? [];
-  const showScope =
-    pending && items.some((r) => r.reviewer_scope !== "division_supervisors");
+  const showScope = pending && items.some((r) => r.reviewer_scope !== "division_supervisors");
   const columns: DataTableColumn<ReviewQueueItem>[] = [
     {
       id: "task",

@@ -10,6 +10,7 @@ type EmptyStateProps = {
   action?: ReactNode;
   onClearFilters?: () => void;
   icon?: ReactNode;
+  compact?: boolean;
   className?: string | undefined;
 } & (
   | {
@@ -26,9 +27,22 @@ export function EmptyState({
   action,
   onClearFilters,
   icon,
+  compact = false,
   className,
 }: EmptyStateProps) {
   const noResults = kind === "no-results";
+  if (compact && !noResults)
+    return (
+      <div
+        className={cn(
+          "flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground",
+          className,
+        )}
+      >
+        <p>{title}</p>
+        {action}
+      </div>
+    );
   return (
     <div
       className={cn(

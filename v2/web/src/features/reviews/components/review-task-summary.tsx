@@ -3,6 +3,7 @@ import { CheckSquareIcon, SquareIcon } from "lucide-react";
 
 import type { ReviewQueueItem } from "@/api/generated/model/reviewQueueItem";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
+import { submitterIsOnlyPic } from "@/features/reviews/people";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 
@@ -40,12 +41,6 @@ function Checklist({ task }: { task: TaskDetail }) {
       </ul>
     </div>
   );
-}
-
-export function submitterIsOnlyPic(review: ReviewQueueItem, task: TaskDetail | undefined) {
-  const submitterId = review.submitted_by.id;
-  if (task) return task.assignees.length === 1 && task.assignees[0]?.id === submitterId;
-  return review.task.assignee?.id === submitterId;
 }
 
 export function ReviewTaskSummary({

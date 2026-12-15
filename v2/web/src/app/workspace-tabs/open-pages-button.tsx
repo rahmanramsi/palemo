@@ -51,7 +51,7 @@ export function OpenPagesButton({ hidden }: { hidden?: number } = {}) {
           <SheetTitle>{t`Open pages`}</SheetTitle>
         </SheetHeader>
         <div className="overflow-y-auto overscroll-contain px-4 pt-1 pb-4">
-          <OpenPagesList onNavigate={() => setOpen(false)} rowClass={rowClass} titled={false} />
+          <OpenPagesList onNavigate={() => setOpen(false)} rowClass={rowClass} />
         </div>
       </SheetContent>
     </Sheet>

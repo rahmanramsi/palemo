@@ -83,7 +83,7 @@ test("J-M3 Mereview task supervisor lewat antrean bersama", async ({ j, page }) 
     await page.getByRole("option", { name: /Decided|Approved|All|Done/ }).first().click();
     await main.getByRole("link", { name: title, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    const open = main.getByRole("link", { name: "Open task" });
+    const open = main.getByRole("link", { name: "Task page" });
     if (await open.isVisible().catch(() => false)) {
       await open.click();
       await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();

@@ -8,7 +8,7 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
   const team = "Ops Team";
   const task = `${j.uid("tugas A6")} ${j.project}`;
   const main = page.getByRole("main");
-  const users = () => page.getByRole("table", { name: "User" });
+  const users = () => page.getByRole("table", { name: "Pengguna" });
   const userRow = () => users().getByRole("row").filter({ hasText: email });
   const divNav = () => page.getByRole("navigation", { name: "Divisi" });
   const memberRow = () => page.getByRole("table", { name: "Anggota" }).getByRole("row", { name: new RegExp(`^${name}\\b`) });
@@ -16,13 +16,13 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
   await j.login("admin");
 
   await j.step(1, "User › Tambah user JRN dengan role Staff", async () => {
-    await j.nav("User");
-    await page.getByRole("button", { name: "Tambah user" }).click();
-    const dlg = page.getByRole("dialog", { name: "Tambah user" });
+    await j.nav("Pengguna");
+    await page.getByRole("button", { name: "Tambah pengguna" }).click();
+    const dlg = page.getByRole("dialog", { name: "Tambah pengguna" });
     await dlg.getByRole("textbox", { name: /^Nama lengkap/ }).fill(name);
     await dlg.getByRole("textbox", { name: /^Email kerja/ }).fill(email);
-    await expect(dlg.getByRole("combobox", { name: /^Role/ })).toHaveText(/Staff/);
-    await dlg.getByRole("button", { name: "Tambah user" }).click();
+    await expect(dlg.getByRole("combobox", { name: /^Peran/ })).toHaveText(/Staff/);
+    await dlg.getByRole("button", { name: "Tambah pengguna" }).click();
     await expect(dlg).toBeHidden();
     await page.getByRole("searchbox", { name: "Cari" }).fill(email);
     await expect(userRow()).toContainText("Staff");
@@ -35,7 +35,7 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
     await expect(page.getByRole("heading", { level: 1, name: "Operations" })).toBeVisible();
     await divNav().getByRole("link", { name: "Tim" }).click();
     const teams = page.getByRole("region", { name: "Tim" });
-    await teams.getByRole("table", { name: "Tim" }).getByRole("button", { name: team }).click();
+    await teams.getByRole("table", { name: "Tim" }).getByRole("link", { name: team }).click();
     const sheet = page.getByRole("dialog", { name: team, exact: true });
     await sheet.getByRole("combobox", { name: "Anggota" }).fill(name);
     await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();

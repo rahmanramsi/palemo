@@ -23,7 +23,7 @@ import {
   ProjectStatusBadge,
   TaskCount,
 } from "@/features/projects/components/project-cells";
-import { ProjectInfoSection } from "@/features/projects/components/project-info-section";
+import { ProjectPeopleSection } from "@/features/projects/components/project-info-section";
 import {
   ProjectBanner,
   ProjectCompletedOn,
@@ -68,6 +68,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const canDelete = access.canDelete(project);
   const canComplete = active && access.canComplete(project);
   const canReopen = project.status === "completed" && access.canReopen(project);
+  const canLinkKnowledge = project.permissions?.can_link_knowledge === true;
 
   const people = useOverlayParam("people");
   const peopleOpen = canEditPeople && people.value === "edit";
@@ -168,7 +169,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     <DetailPage
       title={project.name}
       module={t`Projects`}
-      recordId={project.id}
       metaLinesOnPhone={2}
       crumbs={[
         {
@@ -188,21 +188,12 @@ function ProjectView({ project }: { project: ProjectDetail }) {
         </>
       }
       meta={
-        <>
-          <span className="max-w-[40ch] min-w-0">
-            <DivisionName
-              lookup={divisions.data}
-              divisionId={project.division_id}
-              isPending={divisions.isPending}
-            />
+        project.pics.length > 0 ? (
+          <span className="inline-flex min-w-0 items-center gap-1.5" data-project-pics="">
+            {t`PIC`}
+            <PicAvatars people={project.pics} withName className="text-foreground" />
           </span>
-          {project.pics.length > 0 ? (
-            <span className="inline-flex min-w-0 items-center gap-1.5" data-project-pics="">
-              {t`PIC`}
-              <PicAvatars people={project.pics} withName className="text-foreground" />
-            </span>
-          ) : null}
-        </>
+        ) : null
       }
       primaryAction={
         canEdit ? (
@@ -255,18 +246,39 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       childList={board ? undefined : tasksSection}
       aside={
         <>
-          <ProjectInfoSection project={project} manageButton={managePeopleButton} />
-          <KnowledgeLinksSection
-            targetType="project"
-            targetId={project.id}
-            links={project.knowledge_links}
-            canLink={project.permissions?.can_link_knowledge === true}
-            divisionId={project.division_id}
-            card
-            headingId="project-knowledge-heading"
-          />
+          <ProjectPeopleSection project={project} manageButton={managePeopleButton} />
+          {project.knowledge_links.length > 0 || canLinkKnowledge ? (
+            <KnowledgeLinksSection
+              targetType="project"
+              targetId={project.id}
+              links={project.knowledge_links}
+              canLink={canLinkKnowledge}
+              divisionId={project.division_id}
+              card={project.knowledge_links.length > 0}
+              headingId="project-knowledge-heading"
+            />
+          ) : null}
         </>
       }
+      info={{
+        recordId: project.id,
+        createdBy: project.created_by_user,
+        createdAt: project.created_at,
+        updatedAt: project.updated_at,
+        facts: [
+          {
+            label: t`Division`,
+            value: (
+              <DivisionName
+                lookup={divisions.data}
+                divisionId={project.division_id}
+                isPending={divisions.isPending}
+              />
+            ),
+          },
+          project.project_type ? { label: t`Project type`, value: project.project_type } : null,
+        ],
+      }}
     >
       {peopleMounted ? (
         <Suspense fallback={null}>

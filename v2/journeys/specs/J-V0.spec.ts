@@ -11,7 +11,7 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
   const objective = j.uid("objective V0");
   const kpi = `${objective} · KPI`;
   const main = page.getByRole("main");
-  const coverage = page.getByRole("definition").filter({ hasText: /^Measured \d+ of \d+ KPIs?/ });
+  const coverage = page.getByRole("main").getByText(/^Measured \d+ of \d+ KPIs?/);
   const myKpis = main.getByRole("region", { name: /^My KPIs \d{4}$/ });
 
   await j.login("supervisor");
@@ -42,12 +42,16 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
   });
 
-  await j.step(3, "Muat ulang: KPI tampil dengan PIC dan target; catat \"Measured n of m\"", async () => {
+  await j.step(3, "Muat ulang: KPI tampil dengan target, \"Measured n of m\" dicatat; Detail KPI menampilkan PIC", async () => {
     await j.reload();
     const row = kpiItem(page, kpi);
-    await expect(row).toContainText("Dev Staff");
     await expect(row).toContainText(/100/);
     await expect(coverage).toHaveText(/^Measured 0 of 1 KPI/);
+    await row.getByRole("link", { name: kpi, exact: true }).click();
+    await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
+    await expect(main.getByRole("term").filter({ hasText: /^Person in charge$/ }).locator("xpath=following-sibling::*[1]")).toContainText("Dev Staff");
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: objective }).click();
+    await expect(main.getByRole("heading", { level: 1, name: objective })).toBeVisible();
   });
 
   await j.step(4, "Supervisor keluar", async () => {

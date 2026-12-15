@@ -11,11 +11,9 @@ import { useTabLabels } from "./titles";
 export function OpenPagesList({
   onNavigate,
   rowClass,
-  titled = true,
 }: {
   onNavigate: () => void;
   rowClass: string;
-  titled?: boolean;
 }) {
   const { t } = useLingui();
   const router = useRouter();
@@ -23,16 +21,7 @@ export function OpenPagesList({
   const labelOf = useTabLabels(state.activeId);
   if (state.tabs.length === 0) return null;
   return (
-    <nav
-      aria-labelledby={titled ? "more-open-pages" : undefined}
-      aria-label={titled ? undefined : t`Open pages`}
-      className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5", titled && "border-t pt-6")}
-    >
-      {titled ? (
-        <h2 id="more-open-pages" className="px-3 text-xs font-semibold text-muted-foreground">
-          {t`Open pages`}
-        </h2>
-      ) : null}
+    <nav aria-label={t`Open pages`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
       <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
         {state.tabs.map((tab) => {
           const label = labelOf(tab);

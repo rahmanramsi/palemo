@@ -85,6 +85,7 @@ export const GetMeResponse = zod.object({
   "locale_preference": zod.union([zod.enum(['en', 'id']).default(getMeResponseLocalePreferenceOneDefault).describe('UI language. Default `en`.'),zod.null()]).describe('The user\'s explicit language choice; null = follow the browser language (`PATCH /me` with `"locale": null`).'),
   "theme": zod.enum(['light', 'dark', 'system']).default(getMeResponseThemeDefault).describe('Per-user colour scheme preference. Default `system`.'),
   "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(getMeResponseToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
+  "workspace_tabs": zod.boolean().describe('Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way.'),
   "permissions": zod.object({
   "manage_organization": zod.boolean().describe('Divisions, teams, supervisors (admin). Nav entry "Organization".'),
   "manage_users": zod.boolean().describe('Users and roles (admin).'),
@@ -112,14 +113,15 @@ export const GetMeResponse = zod.object({
 
 /**
  * Changes the caller's own preferences only. `/me` is not versioned, so no `If-Match` is needed.
- * @summary Update own preferences (locale, theme)
+ * @summary Update own preferences (locale, theme, workspace tabs)
  */
 export const updateMeBodyLocaleOneDefault = `en`;
 export const updateMeBodyThemeDefault = `system`;
 
 export const UpdateMeBody = zod.object({
   "locale": zod.union([zod.enum(['en', 'id']).default(updateMeBodyLocaleOneDefault).describe('UI language. Default `en`.'),zod.null()]).optional().describe('Explicit UI language; null clears the choice so the language follows the browser (`Me.locale_preference` becomes null). Omitted = unchanged.'),
-  "theme": zod.enum(['light', 'dark', 'system']).default(updateMeBodyThemeDefault).describe('Per-user colour scheme preference. Default `system`.')
+  "theme": zod.enum(['light', 'dark', 'system']).default(updateMeBodyThemeDefault).describe('Per-user colour scheme preference. Default `system`.'),
+  "workspace_tabs": zod.boolean().optional().describe('Show the open-pages tab strip. Omitted = unchanged.')
 }).describe('Own preferences. Omitted fields are unchanged (an empty object is a no-op). The tone is a tenant setting (`PATCH /tenant`), not editable here.')
 
 export const updateMeResponseUserNameMax = 200;
@@ -176,6 +178,7 @@ export const UpdateMeResponse = zod.object({
   "locale_preference": zod.union([zod.enum(['en', 'id']).default(updateMeResponseLocalePreferenceOneDefault).describe('UI language. Default `en`.'),zod.null()]).describe('The user\'s explicit language choice; null = follow the browser language (`PATCH /me` with `"locale": null`).'),
   "theme": zod.enum(['light', 'dark', 'system']).default(updateMeResponseThemeDefault).describe('Per-user colour scheme preference. Default `system`.'),
   "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(updateMeResponseToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
+  "workspace_tabs": zod.boolean().describe('Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way.'),
   "permissions": zod.object({
   "manage_organization": zod.boolean().describe('Divisions, teams, supervisors (admin). Nav entry "Organization".'),
   "manage_users": zod.boolean().describe('Users and roles (admin).'),

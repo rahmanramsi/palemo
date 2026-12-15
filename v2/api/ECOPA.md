@@ -5,8 +5,10 @@
 
 Dokumen ini menggantikan `specs/plans/ecopa-child-app-integration.md` (rencana untuk aplikasi
 Laravel lama) **untuk v2**. File lama tidak diubah; bagian yang tidak berlaku lagi dicatat di §15.
-Keputusan arsitektur v2 (`PLAN.md` K1–K9, K2′, §2a) tetap berlaku kecuali penyimpangan yang dicatat
+Keputusan arsitektur v2 ([ADR 0007–0017](../docs/decisions/README.md)) tetap berlaku kecuali penyimpangan yang dicatat
 eksplisit di §2.
+Kode K1–K9 di dokumen ini adalah nomor keputusan lama: K1 = ADR 0007, K2 = 0008, K2′ = 0009,
+K3 = 0010, K4 = 0011, K5 = 0012, K6 = 0013, K7 = 0014, K8 = 0015, dan K9 = 0016.
 
 ---
 
@@ -65,8 +67,8 @@ Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
 
 | # | Di PLAN / migrasi | Untuk Ecopa | Keputusan |
 |---|---|---|---|
-| P1 | K4 dan §2a: "OIDC + PKCE" | Standar melarang mengarang PKCE; Ecopa tidak mengiklankannya | PKCE **otomatis**: aktif hanya kalau discovery mengiklankan `S256` di `code_challenge_methods_supported`. Untuk Ecopa hasilnya mati, untuk Keycloak lokal hidup (bisa dipaksa `off` agar meniru Ecopa). Pengganti proteksinya: state sekali pakai yang terikat cookie browser (§6) |
-| P2 | K4: `oidc_sid` + index | Ecopa tidak mengirim `sid` | Kolom tetap ada (berguna untuk IdP lain dan Keycloak). Logout Ecopa selalu mencabut per `sub` |
+| P1 | [0011](../docs/decisions/0011-sesi-di-server-tanpa-token-csrf.md) dan [0017](../docs/decisions/0017-standar-api-rest.md): "OIDC + PKCE" | Standar melarang mengarang PKCE; Ecopa tidak mengiklankannya | PKCE **otomatis**: aktif hanya kalau discovery mengiklankan `S256` di `code_challenge_methods_supported`. Untuk Ecopa hasilnya mati, untuk Keycloak lokal hidup (bisa dipaksa `off` agar meniru Ecopa). Pengganti proteksinya: state sekali pakai yang terikat cookie browser (§6) |
+| P2 | [0011](../docs/decisions/0011-sesi-di-server-tanpa-token-csrf.md): `oidc_sid` + index | Ecopa tidak mengirim `sid` | Kolom tetap ada (berguna untuk IdP lain dan Keycloak). Logout Ecopa selalu mencabut per `sub` |
 | P3 | go-oidc `NewProvider(issuerURL)` | Issuer `"ecopa"` ≠ URL discovery, jadi `NewProvider` gagal (`IssuerMismatchError`) | Discovery diambil sendiri dari `{ecopa_url}/.well-known/openid-configuration`, lalu `oidc.ProviderConfig{...}.NewProvider`. Jangan memakai `InsecureIssuerURLContext` |
 | P4 | `oidc.Config{ClientID: client_id}` | `aud` = origin redirect URI | `oidc.Config{ClientID: origin(redirect_uri), SupportedSigningAlgs: ["RS256"]}` |
 | P5 | `users UNIQUE (tenant_id, email)` (000001) | Email adalah atribut yang bisa berubah. Dua akun Ecopa bisa bertukar email, atau email Ecopa bisa bentrok dengan user dev lokal. Upsert berdasarkan `sub` bisa gagal | Migrasi fase 8: ganti dengan unique parsial `WHERE ecopa_sub IS NULL` (hanya akun non-Ecopa). Tambah index non-unik `(tenant_id, email)` untuk pencarian |
@@ -95,7 +97,7 @@ pada tag `v3.22.0`). Celah-celah ini harus ditutup sendiri di lapisan v2:
 
 ## 3. Pemetaan kontrak #01–#09 ke v2
 
-Paket baru (mengikuti PLAN §4):
+Paket baru (mengikuti [struktur kode awal](../docs/plans/api-plan.md#struktur-kode-awal)):
 
 ```
 internal/
@@ -136,7 +138,7 @@ logging, `MaxBytesReader`, dan rate limit per IP.
 
 ### 3a. Kontrak #07 dan claim Ecopa
 - `role`, `app_role`, `app_scopes`, `division(s)`, `ecopa_role`, dan email **tidak pernah** dipakai
-  untuk otorisasi bisnis. Otorisasi tetap memakai `authz` + data lokal (PLAN Q1–Q7).
+  untuk otorisasi bisnis. Otorisasi tetap memakai `authz` + data lokal ([0022](../docs/decisions/0022-supervisor-per-divisi-manager-global-review-per-task.md), [0023](../docs/decisions/0023-hak-akses-struktur-kerja.md)).
 - Satu-satunya pemakaian `app_role`: di kasus onboarding 2, untuk memutuskan *apakah wizard boleh
   ditampilkan* (sesuai teks standar "only for `app_role = "admin"`"). Ini keputusan onboarding,
   bukan hak akses ke data. Setelah tenant dibuat, role lokal yang berlaku.
@@ -687,7 +689,7 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 
 | Bagian lama | Status untuk v2 |
 |---|---|
-| "Kondisi sekarang" (tabel status Palemo lama, `notification_delivery_settings.ecopa_*`, `users.external_id`, webhook GitHub, `development-session`, cookie `npms_session`) | **Tidak berlaku.** v2 tidak memakai kode, skema, atau kontrak lama (PLAN §1) |
+| "Kondisi sekarang" (tabel status Palemo lama, `notification_delivery_settings.ecopa_*`, `users.external_id`, webhook GitHub, `development-session`, cookie `npms_session`) | **Tidak berlaku.** v2 tidak memakai kode, skema, atau kontrak lama ([0006](../docs/decisions/0006-penulisan-ulang-tanpa-migrasi.md)) |
 | D1 `tenants.ecopa_organization_id` | Berlaku, sudah ada di migrasi 000001 |
 | D2 multi-organisasi sejak awal | Berlaku |
 | D3 role default `staff`, `admin_bootstrap` → `admin` | Berlaku, dilengkapi E6 |
@@ -695,7 +697,7 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 | D5 "login lokal / fallback hybrid", `development-session` | **Diganti** dengan dev login v2 (hanya env dev, fase 1) |
 | D6 pengecualian `tenant_id` untuk tabel config | Berlaku, juga untuk tabel instance lain di §10 |
 | D7 kredensial notifikasi Ecopa / `EcopaNotificationProvider` | **Tidak berlaku.** v2 v1 tidak punya integrasi notifikasi Ecopa |
-| "Spec yang harus diperbarui lebih dulu" (`auth-sso.md`, `ecopa-architecture-guidelines.md`, `01-domain-model.md`, `05-…`) | **Bukan prasyarat v2.** v2 mengikuti `PLAN.md` dan dokumen ini. Pembaruan spec lama dilakukan saat v2 menjadi aplikasi utama (PLAN §8) |
+| "Spec yang harus diperbarui lebih dulu" (`auth-sso.md`, `ecopa-architecture-guidelines.md`, `01-domain-model.md`, `05-…`) | **Bukan prasyarat v2.** v2 mengikuti [keputusan arsitektur](../docs/decisions/README.md) dan dokumen ini. Pembaruan spec lama dilakukan saat v2 menjadi aplikasi utama ([rencana API](../docs/plans/api-plan.md#risiko)) |
 | Fase 0.1 sesi Laravel database/Redis + `user_sessions` | **Diganti** dengan tabel `sessions` v2 (K4), sudah ada di 000001 |
 | Fase 0.2 prasyarat otorisasi (`updateReview`, `updateTask`, Laravel Policy/Gate) | **Tidak berlaku.** Otorisasi v2 dibangun dari nol di `authz` (fase 1–3) |
 | Fase 0.3 nginx/PHP-FPM, pengecualian CSRF Laravel | **Diganti**: satu binary Go menyajikan semuanya; route root didaftarkan sebelum fallback SPA; endpoint server-ke-server di luar `CrossOriginProtection` (§3) |
@@ -706,7 +708,7 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 | Fase 5 back-channel logout | Berlaku; ditambah pemeriksaan `iat`/`kid` sendiri (§2) |
 | Fase 6 retensi audit per tenant + job pembersihan | **Ditunda** (P9/E10) |
 | Fase 7 "Artisan command" rekonsiliasi | **Diganti** dengan worker River (§11) |
-| Strategi tes "Feature test per kontrak", harness `tmp/upgrade/` | **Diganti** dengan tes keamanan inti lean (PLAN §7) + IdP lokal (§16, §17) |
+| Strategi tes "Feature test per kontrak", harness `tmp/upgrade/` | **Diganti** dengan tes keamanan inti lean ([0019](../docs/decisions/0019-api-hanya-tes-keamanan-inti.md)) + IdP lokal (§16, §17) |
 | Pertanyaan terbuka 4 (notifikasi) dan 5 (`users.team_id` kosong) | **Tidak berlaku.** v2 tidak punya `team_id` di user; user tanpa divisi/tim tetap valid |
 
 ---
@@ -728,7 +730,7 @@ semuanya, jadi lapis ini yang menjalankan tes wajib:
   menghitung jumlah request;
 - pengirim webhook HMAC (secret registrasi dan operasional), termasuk duplikat dan urutan terbalik;
 - `/api/apps/{slug}/accesses` dengan pagination dan mode error.
-Postgres nyata (port 55432, role aplikasi) supaya RLS ikut teruji (PLAN §7). Kunci RSA uji dibuat
+Postgres nyata (port 55432, role aplikasi) supaya RLS ikut teruji ([0019](../docs/decisions/0019-api-hanya-tes-keamanan-inti.md)). Kunci RSA uji dibuat
 saat tes berjalan dan tidak di-commit.
 
 Fake Ecopa juga bisa dijalankan manual sebagai server:

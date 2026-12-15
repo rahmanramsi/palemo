@@ -165,10 +165,8 @@ export function DivisionAbout({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="grid gap-3">
-      <h2 id={headingId} className="sr-only">
-        {t`About division`}
-      </h2>
       <Button
+        id={headingId}
         type="button"
         variant="ghost"
         size="sm"

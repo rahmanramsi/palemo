@@ -21,7 +21,7 @@ import { DataTable } from "@/shared/data-table/data-table";
 import { DueDate } from "@/shared/display/due-date";
 import { PicCell } from "@/shared/display/pic-avatars";
 import { TaskParent } from "@/shared/display/task-parent";
-import { TaskStatusBadge } from "@/shared/display/task-status";
+import { TaskStatusMark } from "@/shared/display/task-status";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 
 const routeApi = getRouteApi("/_app/division/tasks");
@@ -85,7 +85,7 @@ function DivisionTaskTable({
           header: t`Status`,
           width: "9rem",
           skeletonWidth: "5rem",
-          cell: (task) => <TaskStatusBadge status={task.status} />,
+          cell: (task) => <TaskStatusMark status={task.status} />,
         },
         {
           id: "pic",
@@ -106,7 +106,7 @@ function DivisionTaskTable({
         <div className="relative grid gap-1.5 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
           <div className="flex items-start justify-between gap-2">
             <TaskLink task={task} stretched />
-            <TaskStatusBadge status={task.status} />
+            <TaskStatusMark status={task.status} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
             <PicCell people={task.assignees} />

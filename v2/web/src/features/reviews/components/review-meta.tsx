@@ -78,10 +78,12 @@ function ReviewEntry({
   review,
   highlightRevision,
   showScope,
+  numbered,
 }: {
   review: Review;
   highlightRevision: boolean;
   showScope: boolean;
+  numbered: boolean;
 }) {
   const { t } = useLingui();
   const no = review.submission_no;
@@ -92,7 +94,7 @@ function ReviewEntry({
     <li className="grid gap-2 rounded-xl border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-numeric text-sm font-medium tabular-nums">
-          {no > 1 ? t`Submission #${no}` : t`Submission`}
+          {numbered ? t`Submission #${no}` : t`Submission`}
         </span>
         <ReviewStatusBadge status={review.status} />
       </div>
@@ -151,6 +153,7 @@ export function ReviewHistory({
           review={review}
           highlightRevision={highlightRevision}
           showScope={showScope}
+          numbered={reviews.length > 1 || review.submission_no > 1}
         />
       ))}
     </ol>

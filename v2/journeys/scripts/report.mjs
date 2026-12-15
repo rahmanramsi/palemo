@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.JOURNEYS_OUT ?? "/Users/vantage/.bb/thread-storage/thr_7yu9vzp8fd/journeys";
-const CATALOG = path.resolve(HERE, "../../JOURNEYS.md");
+const CATALOG_DIR = path.resolve(HERE, "../../docs/journeys");
 const REC_DIR = path.join(OUT, "records");
 const REVIEW = path.resolve(HERE, "../review.json");
 const review = fs.existsSync(REVIEW) ? JSON.parse(fs.readFileSync(REVIEW, "utf8")) : { defects: [], rejected: [], notes: {} };
@@ -13,18 +13,20 @@ const defectsOf = (id) => (review.defects ?? []).filter((d) => d.journeys?.inclu
 
 function readCatalog() {
   const map = new Map();
-  if (!fs.existsSync(CATALOG)) return map;
+  if (!fs.existsSync(CATALOG_DIR)) return map;
+  const files = fs.readdirSync(CATALOG_DIR).filter((f) => f.endsWith(".md") && f !== "README.md");
+  for (const file of files) {
   let section = "";
   let cur = null;
   let last = null;
-  for (const line of fs.readFileSync(CATALOG, "utf8").split("\n")) {
-    const h2 = line.match(/^## (.+)/);
-    if (h2) {
-      section = h2[1].trim();
+  for (const line of fs.readFileSync(path.join(CATALOG_DIR, file), "utf8").split("\n")) {
+    const h1 = line.match(/^# (.+)/);
+    if (h1) {
+      section = h1[1].trim();
       cur = null;
       continue;
     }
-    const h3 = line.match(/^### (J-[A-Z]+\d+[a-z]?)\s*[—–-]\s*(.+)$/);
+    const h3 = line.match(/^## (J-[A-Z]+\d+[a-z]?)\s*[—–-]\s*(.+)$/);
     if (h3) {
       cur = { id: h3[1], title: h3[2].trim(), section, goal: "", role: "", mobile: false };
       map.set(cur.id, cur);
@@ -43,6 +45,7 @@ function readCatalog() {
     if (role) { cur.role = role[1].trim().replace(/`/g, ""); last = "role"; }
     const mob = line.match(/^\s*-\s*\*\*Ponsel[^*]*:\*\*\s*(\S+)/i);
     if (mob) cur.mobile = /^ya/i.test(mob[1]);
+  }
   }
   return map;
 }

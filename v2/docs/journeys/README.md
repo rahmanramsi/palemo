@@ -1,0 +1,154 @@
+# User journey Palemo v2
+
+Halaman ini memuat aturan user journey Palemo v2 dan indeks ID-nya. Katalog journey dibagi per role.
+Setiap journey menjelaskan apa yang ingin dicapai user, dari mana ia mulai, langkah yang ia lakukan,
+dan apa yang harus terlihat atau tersimpan agar journey dianggap berhasil. Setiap journey punya uji
+Playwright `journeys/specs/ID.spec.ts` yang menjalankan langkahnya di aplikasi dan merekam prosesnya
+sebagai video.
+
+| Katalog | Isi |
+|---|---|
+| [Shell dan navigasi](shell.md) | Journey navigasi yang berlaku untuk semua role (`J-N`). |
+| [Staff](staff.md) | Staff, penanggung jawab KPI, dan penulis knowledge. |
+| [Supervisor](supervisor.md) | Supervisor divisi dan reviewer. |
+| [Manager](manager.md) | Manager yang memantau semua divisi. |
+| [Admin](admin.md) | Admin organisasi dan pemilik platform. |
+
+Cara menjalankan uji ada di [README journeys](../../journeys/README.md). Hasil run terbaru dan daftar
+cacat dicatat di [log](../log/README.md).
+
+## Format entri
+
+Setiap entri memakai field berikut:
+
+| Field | Isi |
+|---|---|
+| **Role** | Akun yang menjalankan journey. |
+| **Tujuan** | Kebutuhan user, ditulis sebagai cerita user. |
+| **Titik awal** | Layar tempat journey dimulai, selalu dicapai dari beranda. |
+| **Langkah** | Langkah bernomor yang dilakukan user. |
+| **Kriteria berhasil** | Hal yang harus terlihat atau tersimpan. |
+| **Data** | Data seed atau data uji yang dipakai. |
+| **Ponsel (360×780)** | `ya` bila journey juga diuji di lebar ponsel. |
+
+Awalan `J-S`, `J-V`, `J-M`, dan `J-A` menandai journey utama staff, supervisor, manager, dan admin.
+Awalan `J-N`, `J-K`, `J-W`, dan `J-R` menandai journey lintas fitur: navigasi, KPI, pekerjaan dan
+knowledge, serta laporan. ID tidak pernah dipakai ulang, termasuk ID journey yang sudah digabung
+(lihat [Journey yang digabung](#journey-yang-digabung)). Laporan PDF (`J-A4`) belum dibangun,
+sehingga belum punya journey.
+
+Format heading dan nama field dibaca oleh `journeys/scripts/report.mjs` dari setiap file katalog di
+folder ini: h1 file diawali nama role, journey memakai h2 `## ID — Judul`, dan field memakai label
+tebal di atas. Pertahankan format ini saat menambah journey.
+
+## Aturan journey
+
+- **Titik awal selalu beranda setelah login.** Login memakai tombol dev **Sign in as…** di halaman
+  masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff → My work, Supervisor →
+  Divisi saya (Operations), Manager → Overview, Admin → Organisasi.
+- **Tanpa mengetik URL.** Navigasi hanya lewat sidebar, bottom nav, sheet **More**, tautan, tombol,
+  tab **Open pages**, pencarian, dan keyboard. Bila tujuan hanya tercapai dengan mengetik URL,
+  lewat kontrol tersembunyi, atau melewati teks yang menyesatkan, itu cacat aplikasi bertingkat high.
+  Jangan mengakalinya di skrip uji.
+- **Kriteria berhasil** adalah hal yang harus terlihat atau tersimpan. Hal yang tersimpan dicek lagi
+  setelah muat ulang atau setelah record dibuka ulang lewat navigasi.
+- **Bahasa UI:** akun staff, supervisor, dan manager memakai bahasa browser (Inggris di uji
+  otomatis); akun admin menyimpan preferensi Bahasa Indonesia. Nama tombol di katalog ditulis sesuai
+  bahasa akun.
+- **Data:**
+  - Divisi **Operations** (misi 3 "Layanan andal") punya KPI seed dengan penanggung jawab staff atau
+    supervisor: "Tiket selesai tepat waktu", "Inspeksi keselamatan dilakukan", "Volume permintaan
+    layanan" (hanya dipantau), "Skor kepuasan pelanggan", dan "Laporan audit internal selesai".
+  - **Business Development 2027** hanya dibaca atau dipratinjau; impor tidak pernah dikonfirmasi ke
+    divisi itu. Journey impor mengimpor ke divisi JRN yang dibuat journey itu sendiri.
+  - Record yang dibuat journey diberi awalan **JRN**. `‹waktu›` di nama data uji adalah cap waktu
+    saat journey berjalan, agar nama tidak bentrok antar-run.
+  - Database uji adalah salinan `palemo_v2_journeys`, yang di-reset sebelum semua journey dijalankan.
+    Database dev (`palemo_v2`, API di port 8081) tidak dipakai.
+- **Ponsel (360×780):** journey bertanda `ya` juga dijalankan di proyek Playwright `mobile` (tag
+  `@mobile`), minimal satu per role.
+- **Akun dev:** `staff@palemo.test`, `supervisor@palemo.test`, `manager@palemo.test`,
+  `admin@palemo.test`, dan Platform owner (`platform-owner@palemo.test`). Journey yang perlu orang
+  kedua dalam role yang sama, user dari divisi lain, atau user yang baru dibuat masuk lewat formulir
+  dev **Other email** dengan email user seed atau user JRN.
+- **Kriteria lintas akun:** bila tujuan journey melibatkan orang lain, hasilnya diperiksa dari akun
+  orang itu, mis. staff melihat KPI yang ditugaskan di My KPIs.
+- **Tempo rekaman:** rekaman memakai tempo manusiawi (kursor meluncur, mengetik per karakter, jeda
+  membaca). Rinciannya ada di [README journeys](../../journeys/README.md#tempo-rekaman).
+
+
+## Journey yang digabung
+
+Journey berikut tidak lagi punya spec atau entri sendiri. Isinya sudah tercakup di journey tujuan,
+dan ID-nya tidak dipakai ulang.
+
+| ID lama | Judul lama | Digabung ke |
+|---|---|---|
+| J-S2 | Membuka task dengan checklist, standar, dan riwayat | J-W1 |
+| J-S5 | Mengajukan review | J-S6 |
+| J-V1 | Antrean review dengan konteks | J-V2 |
+| J-K4 | Menelusuri risiko sampai KPI penyebab dan trennya | J-M1 |
+| J-K7 | Mengekspor Excel KPI divisi dan mengunduh template | J-K2 |
+
+## Indeks ID
+
+Tabel ini mendaftar setiap ID journey yang aktif, urut menurut awalan dan nomor. Sebelum memberi ID
+baru, cari ID di tabel ini dan di [Journey yang digabung](#journey-yang-digabung).
+
+| ID | Journey | Katalog |
+|---|---|---|
+| [J-A1](admin.md#j-a1--menyiapkan-divisi-tim-anggota-supervisor) | Menyiapkan divisi: tim, anggota, supervisor | Admin |
+| [J-A2](admin.md#j-a2--mengubah-role-user-dan-memastikan-aksesnya-ikut-berubah) | Mengubah role user dan memastikan aksesnya ikut berubah | Admin |
+| [J-A3](admin.md#j-a3--menelusuri-jejak-perubahan-di-log-audit) | Menelusuri jejak perubahan di Log audit | Admin |
+| [J-A5](admin.md#j-a5--mengarsipkan-dan-memulihkan-divisi) | Mengarsipkan dan memulihkan divisi | Admin |
+| [J-A6](admin.md#j-a6--menyiapkan-karyawan-baru-sampai-siap-ditugasi) | Menyiapkan karyawan baru sampai siap ditugasi | Admin |
+| [J-A7](admin.md#j-a7--menonaktifkan-user-yang-keluar-dari-organisasi) | Menonaktifkan user yang keluar dari organisasi | Admin |
+| [J-A8](admin.md#j-a8--mengatur-integrasi-ecopa-sebagai-pemilik-platform) | Mengatur integrasi Ecopa sebagai pemilik platform | Admin |
+| [J-K1](supervisor.md#j-k1--mengubah-visi-menambah-misi-membuat-objective-tahun-depan) | Mengubah visi, menambah misi, membuat objective tahun depan | Supervisor |
+| [J-K2](manager.md#j-k2--mengimpor-objective-dan-kpi-divisi-dari-excel) | Mengimpor objective dan KPI divisi dari Excel | Manager |
+| [J-K3](staff.md#j-k3--penanggung-jawab-mengisi-realisasi-kpi-dan-melihat-riwayatnya) | Penanggung jawab mengisi realisasi KPI dan melihat riwayatnya | Staff |
+| [J-K5](supervisor.md#j-k5--menandai-kpi-hanya-dipantau) | Menandai KPI "hanya dipantau" | Supervisor |
+| [J-K6](supervisor.md#j-k6--kpis-to-update-isi-realisasi-yang-jatuh-tempo) | "KPIs to update": isi realisasi yang jatuh tempo | Supervisor |
+| [J-K8](staff.md#j-k8--pic-memperbaiki-realisasi-kpi-yang-salah-diisi) | PIC memperbaiki realisasi KPI yang salah diisi | Staff |
+| [J-K9](manager.md#j-k9--merevisi-target-kpi-massal-lewat-ekspor-dan-impor-excel) | Merevisi target KPI massal lewat ekspor dan impor Excel | Manager |
+| [J-M1](manager.md#j-m1--membandingkan-divisi-dan-menelusuri-risiko-sampai-kpi-penyebab) | Membandingkan divisi dan menelusuri risiko sampai KPI penyebab | Manager |
+| [J-M2](manager.md#j-m2--membuat-project-dari-template-dengan-tanggal-yang-benar) | Membuat project dari template dengan tanggal yang benar | Manager |
+| [J-M3](manager.md#j-m3--mereview-task-supervisor-lewat-antrean-bersama) | Mereview task supervisor lewat antrean bersama | Manager |
+| [J-M4](manager.md#j-m4--durasi-project-selesai-per-tipe) | Durasi project selesai per tipe | Manager |
+| [J-M5](manager.md#j-m5--membuat-template-project) | Membuat template project | Manager |
+| [J-M6](manager.md#j-m6--membandingkan-peringkat-divisi-antartahun) | Membandingkan peringkat divisi antartahun | Manager |
+| [J-N1](shell.md#j-n1--kembali-ke-kpi-yang-sedang-diisi-lewat-recently-opened-setelah-memeriksa-antrean-review) | Kembali ke KPI yang sedang diisi lewat Recently opened setelah memeriksa antrean review | Shell dan navigasi |
+| [J-N2](shell.md#j-n2--keluar-dari-aplikasi-di-perangkat-bersama) | Keluar dari aplikasi di perangkat bersama | Shell dan navigasi |
+| [J-N3](shell.md#j-n3--mengubah-bahasa-dan-tema-di-pengaturan-saya) | Mengubah bahasa dan tema di Pengaturan saya | Shell dan navigasi |
+| [J-R1](manager.md#j-r1--menindaklanjuti-task-terlambat-sebuah-divisi) | Menindaklanjuti task terlambat sebuah divisi | Manager |
+| [J-R2](manager.md#j-r2--membuat-task-tindak-lanjut-untuk-kpi-berisiko) | Membuat task tindak lanjut untuk KPI berisiko | Manager |
+| [J-S1](staff.md#j-s1--melihat-pekerjaan-terlambat-hari-ini-dan-minggu-ini) | Melihat pekerjaan terlambat, hari ini, dan minggu ini | Staff |
+| [J-S3](staff.md#j-s3--mencatat-waktu-dengan-timer) | Mencatat waktu dengan timer | Staff |
+| [J-S4](staff.md#j-s4--mengerjakan-checklist) | Mengerjakan checklist | Staff |
+| [J-S6](staff.md#j-s6--melihat-alasan-revisi-lalu-memperbaiki-lintas-role) | Melihat alasan revisi lalu memperbaiki (lintas role) | Staff |
+| [J-S7](staff.md#j-s7--membuat-task-lepas-untuk-diri-sendiri) | Membuat task lepas untuk diri sendiri | Staff |
+| [J-S8](staff.md#j-s8--menyelesaikan-task-sampai-done-setelah-revisi-lintas-role) | Menyelesaikan task sampai Done setelah revisi (lintas role) | Staff |
+| [J-S9](staff.md#j-s9--melihat-kontribusi-kpi-saya-di-objective-divisi-baca-saja) | Melihat kontribusi KPI saya di objective divisi (baca saja) | Staff |
+| [J-T1](supervisor.md#j-t1--menugaskan-task-ke-dua-pic-dengan-reviewer-khusus-sampai-disetujui) | Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui | Supervisor |
+| [J-T2](supervisor.md#j-t2--memindahkan-task-project-di-board-sampai-done) | Memindahkan task project di Board sampai Done | Supervisor |
+| [J-V0](supervisor.md#j-v0--menambah-kpi-dengan-pic-lalu-pic-mengisi-realisasinya) | Menambah KPI dengan PIC lalu PIC mengisi realisasinya | Supervisor |
+| [J-V0b](supervisor.md#j-v0b--memperbarui-nilai-periode-kpi-dan-melihat-capaian) | Memperbarui nilai periode KPI dan melihat capaian | Supervisor |
+| [J-V2](supervisor.md#j-v2--memutuskan-review-yang-paling-lama-menunggu-setujui-dan-minta-revisi) | Memutuskan review yang paling lama menunggu: setujui dan minta revisi | Supervisor |
+| [J-V3](supervisor.md#j-v3--memindahkan-task-dari-anggota-yang-padat-ke-anggota-lain-lewat-workload) | Memindahkan task dari anggota yang padat ke anggota lain lewat Workload | Supervisor |
+| [J-V4](supervisor.md#j-v4--menindaklanjuti-kpi-berisiko-yang-belum-diisi-dengan-task-untuk-pic-nya) | Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-nya | Supervisor |
+| [J-V5](supervisor.md#j-v5--menetapkan-anggota-dan-reviewer-project-lalu-review-masuk-ke-reviewer-yang-ditunjuk) | Menetapkan anggota dan reviewer project lalu review masuk ke reviewer yang ditunjuk | Supervisor |
+| [J-V6](supervisor.md#j-v6--menugaskan-task-ke-anggota-tim-dan-anggota-menemukannya-di-my-work) | Menugaskan task ke anggota tim dan anggota menemukannya di My work | Supervisor |
+| [J-V7](supervisor.md#j-v7--menolak-task-dengan-alasan-dan-staff-melihat-akibatnya) | Menolak task dengan alasan dan staff melihat akibatnya | Supervisor |
+| [J-W1](staff.md#j-w1--membaca-sop-warisan-kpi-dari-task-dan-menautkan-sop-lain) | Membaca SOP warisan KPI dari task dan menautkan SOP lain | Staff |
+| [J-W2](staff.md#j-w2--menerbitkan-sop-tertaut-kpi-dan-memperbaruinya-untuk-tim) | Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim | Staff |
+| [J-W3](supervisor.md#j-w3--membatalkan-project-dengan-alasan-dan-semua-pihak-melihatnya) | Membatalkan project dengan alasan dan semua pihak melihatnya | Supervisor |
+| [J-W4](admin.md#j-w4--mengatur-masa-retensi-log-audit-dan-zona-waktu-organisasi) | Mengatur masa retensi log audit dan zona waktu organisasi | Admin |
+| [J-W5](staff.md#j-w5--mencari-sop-dan-mengunduh-dokumennya) | Mencari SOP dan mengunduh dokumennya | Staff |
+| [J-W6](staff.md#j-w6--membuka-riwayat-versi-dokumen-membaca-versi-1-dan-memulihkannya) | Membuka riwayat versi dokumen, membaca versi 1, dan memulihkannya | Staff |
+| [J-W7](supervisor.md#j-w7--menyelesaikan-project-dan-melihatnya-di-project-durations) | Menyelesaikan project dan melihatnya di Project durations | Supervisor |
+| [J-W8](supervisor.md#j-w8--supervisor-menulis-knowledge-untuk-divisinya-divisi-lain-tidak-melihatnya) | Supervisor menulis knowledge untuk divisinya; divisi lain tidak melihatnya | Supervisor |
+| [J-W9](staff.md#j-w9--staff-membuat-dokumen-baru-menyimpannya-sebagai-draf-lalu-membagikannya-ke-divisi) | Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagikannya ke divisi | Staff |
+| [J-W10](staff.md#j-w10--menautkan-task-dari-dalam-editor) | Menautkan task dari dalam editor | Staff |
+| [J-W11](staff.md#j-w11--reviewer-berkomentar-di-wordcraft-penulis-melihatnya-di-palemo) | Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo | Staff |
+| [J-W12](staff.md#j-w12--draf-tampil-dengan-watermark-file-tersimpan-tanpa-watermark) | Draf tampil dengan watermark, file tersimpan tanpa watermark | Staff |
+

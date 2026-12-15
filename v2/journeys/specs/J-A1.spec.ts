@@ -5,7 +5,12 @@ test("J-A1 Menyiapkan divisi: tim, anggota, supervisor", async ({ j, page }) => 
   const division = j.uid("divisi");
   const team = "JRN tim";
   const divisionList = () => page.getByRole("table", { name: "Divisi" });
-  const header = () => page.getByRole("main");
+  const about = async () => {
+    const region = page.getByRole("region", { name: "Tentang divisi" });
+    const toggle = region.getByRole("button", { name: "Tentang divisi" });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    return region;
+  };
   const divNav = () => page.getByRole("navigation", { name: "Divisi" });
 
   await j.step(1, `Buat divisi "${division}"`, async () => {
@@ -32,7 +37,7 @@ test("J-A1 Menyiapkan divisi: tim, anggota, supervisor", async ({ j, page }) => 
     await page.getByRole("option", { name: /^Dev Supervisor/ }).click();
     await dlg.getByRole("button", { name: "Simpan supervisor" }).click();
     await expect(dlg).toBeHidden();
-    await expect(header().getByRole("definition").filter({ hasText: "Dev Supervisor" })).toBeVisible();
+    await expect((await about()).getByRole("definition").filter({ hasText: "Dev Supervisor" })).toBeVisible();
   });
 
   await j.step(3, `Tim › buat tim "${team}", tambah anggota Dev Staff`, async () => {
@@ -43,7 +48,7 @@ test("J-A1 Menyiapkan divisi: tim, anggota, supervisor", async ({ j, page }) => 
     await dlg.getByRole("textbox", { name: /^Nama tim/ }).fill(team);
     await dlg.getByRole("button", { name: "Buat tim" }).click();
     await expect(dlg).toBeHidden();
-    await teams.getByRole("table", { name: "Tim" }).getByRole("button", { name: team }).click();
+    await teams.getByRole("table", { name: "Tim" }).getByRole("link", { name: team }).click();
     const edit = page.getByRole("dialog", { name: team, exact: true });
     await edit.getByRole("combobox", { name: "Anggota" }).fill("Dev Staff");
     await page.getByRole("option", { name: /^Dev Staff/ }).click();
@@ -62,7 +67,7 @@ test("J-A1 Menyiapkan divisi: tim, anggota, supervisor", async ({ j, page }) => 
   await j.step(5, "Muat ulang: supervisor, tim, dan anggota tetap", async () => {
     await j.reload();
     await expect(page.getByRole("heading", { level: 1, name: division })).toBeVisible();
-    await expect(header().getByRole("definition").filter({ hasText: "Dev Supervisor" })).toBeVisible();
+    await expect((await about()).getByRole("definition").filter({ hasText: "Dev Supervisor" })).toBeVisible();
     const row = page.getByRole("table", { name: "Anggota" }).getByRole("row", { name: /^Dev Staff\b/ });
     await expect(row).toContainText(team);
     await divNav().getByRole("link", { name: "Tim" }).click();

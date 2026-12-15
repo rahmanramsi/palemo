@@ -8,7 +8,7 @@ test("J-T2 Memindahkan task project di Board sampai Done", { tag: "@mobile" }, a
   const project = j.uid("project T2");
   const title = `${project} · papan`;
   const main = page.getByRole("main");
-  const panel = page.getByRole("region", { name: "Info" });
+  const panel = page.getByRole("region", { name: "Members and reviewers" });
   const people = page.getByRole("dialog", { name: "Members and reviewers", exact: true });
 
   await j.login("supervisor", { as: "Supervisor (persiapan)" });

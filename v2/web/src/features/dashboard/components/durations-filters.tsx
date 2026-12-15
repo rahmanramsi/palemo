@@ -2,10 +2,10 @@ import { useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 
 import { Label } from "@/components/ui/label";
+import { DateRangeField } from "@/features/audit/components/date-range-field";
 import { ProjectTypePicker } from "@/features/dashboard/components/project-type-picker";
 import { CollapsibleFilters } from "@/shared/data-table/collapsible-filters";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { DateField } from "@/shared/pickers/date-field";
 import { DivisionSelectField } from "@/shared/pickers/division-select";
 
 export function DurationsFilters({
@@ -26,13 +26,15 @@ export function DurationsFilters({
   rangeError: string | undefined;
 }) {
   const { t } = useLingui();
-  const fromId = useId();
-  const toId = useId();
+  const rangeId = useId();
   const errorId = useId();
   const list = useListSearch();
 
-  const setDate = (key: "from" | "to", value: string, fallback: string) =>
-    list.setFilters({ [key]: value && value !== fallback ? value : undefined });
+  const setRange = (next: { from: string; to: string }) =>
+    list.setFilters({
+      from: next.from && next.from !== defaultFrom ? next.from : undefined,
+      to: next.to && next.to !== defaultTo ? next.to : undefined,
+    });
 
   const activeCount = [projectType, divisionId, from !== defaultFrom, to !== defaultTo].filter(
     Boolean,
@@ -42,7 +44,7 @@ export function DurationsFilters({
       <CollapsibleFilters
         label={t`Filter project durations`}
         activeCount={activeCount}
-        className="md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
+        className="md:grid-cols-3 lg:grid-cols-[repeat(3,minmax(0,16rem))]"
       >
         <ProjectTypePicker
           value={projectType}
@@ -56,25 +58,14 @@ export function DurationsFilters({
           onValueChange={(id) => list.setFilters({ division_id: id })}
         />
         <div className="grid content-start gap-1.5">
-          <Label htmlFor={fromId}>{t`Completed from`}</Label>
-          <DateField
-            id={fromId}
-            value={from}
-            max={to || undefined}
-            aria-invalid={rangeError ? true : undefined}
-            aria-describedby={rangeError ? errorId : undefined}
-            onValueChange={(v) => setDate("from", v, defaultFrom)}
-          />
-        </div>
-        <div className="grid content-start gap-1.5">
-          <Label htmlFor={toId}>{t`Completed to`}</Label>
-          <DateField
-            id={toId}
-            value={to}
-            min={from || undefined}
-            aria-invalid={rangeError ? true : undefined}
-            aria-describedby={rangeError ? errorId : undefined}
-            onValueChange={(v) => setDate("to", v, defaultTo)}
+          <Label htmlFor={rangeId}>{t`Completion date`}</Label>
+          <DateRangeField
+            id={rangeId}
+            value={{ from, to }}
+            onChange={setRange}
+            invalid={Boolean(rangeError)}
+            describedBy={rangeError ? errorId : undefined}
+            title={t`Completion date`}
           />
         </div>
       </CollapsibleFilters>

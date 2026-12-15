@@ -1,5 +1,5 @@
 {
-  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in v2/JOURNEYS.md get { tag: '@mobile' }. Merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) are never reused.",
+  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in v2/docs/journeys/ get { tag: '@mobile' }. Merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) are never reused.",
   "groups": [
     {
       "key": "staff",

@@ -157,7 +157,10 @@ export function UsersPage() {
           cardSkeletonClassName="h-[8.125rem]"
           empty={
             hasFilters ? (
-              <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(userFilterKeys)} />
+              <EmptyState
+                kind="no-results"
+                onClearFilters={() => list.clearFilters(userFilterKeys)}
+              />
             ) : (
               <EmptyState
                 kind="no-data"

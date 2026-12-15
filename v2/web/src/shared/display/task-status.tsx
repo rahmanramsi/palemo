@@ -13,6 +13,7 @@ import {
 
 import type { TaskStatus } from "@/api/generated/model/taskStatus";
 import { StatusBadge, type StatusTone } from "@/shared/display/status-badge";
+import { cn } from "@/shared/lib/utils";
 
 export const taskStatusLabels: Record<TaskStatus, MessageDescriptor> = {
   todo: msg`To do`,
@@ -47,5 +48,27 @@ export function TaskStatusBadge({ status, className }: { status: TaskStatus; cla
     <StatusBadge tone={tones[status]} icon={icons[status]} {...(className ? { className } : {})}>
       {i18n._(taskStatusLabels[status])}
     </StatusBadge>
+  );
+}
+
+export type TaskStatusDisplay = "badge" | "text" | "none";
+
+const exceptionStatuses: ReadonlySet<TaskStatus> = new Set<TaskStatus>(["revision", "rejected"]);
+
+export function taskStatusDisplay(status: TaskStatus): TaskStatusDisplay {
+  if (exceptionStatuses.has(status)) return "badge";
+  return status === "todo" ? "none" : "text";
+}
+
+export function TaskStatusMark({ status, className }: { status: TaskStatus; className?: string }) {
+  const { i18n } = useLingui();
+  const display = taskStatusDisplay(status);
+  if (display === "none") return null;
+  if (display === "badge")
+    return <TaskStatusBadge status={status} {...(className ? { className } : {})} />;
+  return (
+    <span className={cn("text-sm text-muted-foreground", className)}>
+      {i18n._(taskStatusLabels[status])}
+    </span>
   );
 }

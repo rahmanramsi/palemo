@@ -3222,6 +3222,9 @@ type Me struct {
 	// Tone Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.
 	Tone Tone   `json:"tone"`
 	User MeUser `json:"user"`
+
+	// WorkspaceTabs Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way.
+	WorkspaceTabs bool `json:"workspace_tabs"`
 }
 
 // MePermissions Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.
@@ -3274,6 +3277,9 @@ type MeUpdate struct {
 
 	// Theme Per-user colour scheme preference. Default `system`.
 	Theme *ThemeMode `json:"theme,omitempty"`
+
+	// WorkspaceTabs Show the open-pages tab strip. Omitted = unchanged.
+	WorkspaceTabs *bool `json:"workspace_tabs,omitempty"`
 }
 
 // MeUser defines model for MeUser.
@@ -5783,7 +5789,7 @@ type ServerInterface interface {
 	// GetMe Current user, tenant, role, preferences and display-only permission flags
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
-	// UpdateMe Update own preferences (locale, theme)
+	// UpdateMe Update own preferences (locale, theme, workspace tabs)
 	// (PATCH /me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
 	// ListRecentKnowledge Knowledge items I opened most recently
@@ -50052,7 +50058,7 @@ type StrictServerInterface interface {
 	// GetMe Current user, tenant, role, preferences and display-only permission flags
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
-	// UpdateMe Update own preferences (locale, theme)
+	// UpdateMe Update own preferences (locale, theme, workspace tabs)
 	// (PATCH /me)
 	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
 	// ListRecentKnowledge Knowledge items I opened most recently

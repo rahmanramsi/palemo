@@ -44,11 +44,16 @@ test("J-W7 Menyelesaikan project dan melihatnya di Project durations", async ({ 
     await main.getByRole("link", { name: "Create project" }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Create project" })).toBeVisible();
     const division = main.getByRole("combobox", { name: /^Division/ });
-    if ((await division.inputValue()) !== "Operations") {
-      await page.getByRole("button", { name: "Show divisions" }).click();
-      await page.getByRole("option", { name: "Operations", exact: true }).click();
+    await expect(division.or(main.getByText("Division", { exact: true })).first()).toBeVisible();
+    if (await division.count()) {
+      if ((await division.inputValue()) !== "Operations") {
+        await page.getByRole("button", { name: "Show divisions" }).click();
+        await page.getByRole("option", { name: "Operations", exact: true }).click();
+      }
+      await expect(division).toHaveValue("Operations");
+    } else {
+      await expect(main).toContainText(/Division\s*Operations/);
     }
-    await expect(division).toHaveValue("Operations");
     await main.getByRole("textbox", { name: /^Project name/ }).fill(project);
     await main.getByRole("combobox", { name: "Project type" }).fill(type);
     await page.getByRole("option", { name: new RegExp(`^(Use “)?${type}”?$`) }).click();

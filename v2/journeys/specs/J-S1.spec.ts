@@ -32,7 +32,7 @@ test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobi
     await expect(cards.filter({ hasText: batch }).getByRole("heading", { level: 2 })).toHaveText(titles);
     for (const title of titles) {
       const card = cards.filter({ hasText: title });
-      await expect(card.getByText("Standalone task")).toBeVisible();
+      await expect(card.getByText("Standalone task")).toHaveCount(0);
       await expect(card.locator("time")).toHaveAttribute("datetime", planned.find((t) => t.title === title)!.due);
     }
   }

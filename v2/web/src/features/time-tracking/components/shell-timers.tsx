@@ -45,7 +45,7 @@ function useShellTimer() {
   return { entry, seconds, stop: stopAndAnnounce, isPending, container, liveRegion };
 }
 
-export function ShellTimer() {
+export function SidebarTimer() {
   const { t } = useLingui();
   const { entry, seconds, stop, isPending, container, liveRegion } = useShellTimer();
   if (!entry) return liveRegion;
@@ -56,19 +56,36 @@ export function ShellTimer() {
         ref={container}
         role="group"
         aria-label={t`Running timer`}
-        className="flex h-10 w-44 items-center gap-1 rounded-lg border bg-card ps-2.5 pe-0.5"
+        data-sidebar-timer=""
+        className="mb-3 flex items-center gap-1 rounded-lg border border-sidebar-border p-1 text-sidebar-foreground md:max-lg:flex-col md:max-lg:gap-0.5"
       >
-        <div className="grid min-w-0 flex-1 leading-tight">
-          <Link
-            to="/tasks/$taskId"
-            params={{ taskId: entry.task_id }}
-            title={entry.task_title}
-            className="truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
+        <Link
+          to="/tasks/$taskId"
+          params={{ taskId: entry.task_id }}
+          title={entry.task_title}
+          className="press flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:max-lg:min-h-8 md:max-lg:flex-none md:max-lg:justify-center"
+        >
+          <TimerIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-sidebar-active-foreground"
+          />
+          <span
+            data-sidebar-wide-only=""
+            className="grid min-w-0 flex-1 leading-tight md:max-lg:sr-only"
           >
-            {entry.task_title}
-          </Link>
-          <ElapsedClock seconds={seconds} className="text-sm font-semibold" />
-        </div>
+            <span className="truncate text-xs">{entry.task_title}</span>
+            <ElapsedClock
+              seconds={seconds}
+              className="text-sm font-semibold text-sidebar-active-foreground"
+            />
+          </span>
+        </Link>
+        <span data-sidebar-rail-only="" className="hidden md:max-lg:block" aria-hidden="true">
+          <ElapsedClock
+            seconds={seconds}
+            className="w-auto text-[0.625rem] font-semibold text-sidebar-active-foreground"
+          />
+        </span>
         <Button
           type="button"
           variant="ghost"
@@ -76,6 +93,7 @@ export function ShellTimer() {
           aria-label={t`Stop timer`}
           aria-disabled={isPending || undefined}
           onClick={stop}
+          className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <SquareIcon aria-hidden="true" className="fill-current" />
         </Button>

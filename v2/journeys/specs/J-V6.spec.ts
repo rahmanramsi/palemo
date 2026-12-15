@@ -53,8 +53,8 @@ test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di My work", 
     const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
     await expect(card).toBeVisible();
     await expect(card).toContainText(`Due ${due.shown}`);
-    await expect(card).toContainText("Standalone task");
-    await expect(card).toContainText("To do");
+    await expect(card).not.toContainText("Standalone task");
+    await expect(card).not.toContainText("To do");
   });
 
   await j.step(5, "Buka task: penerima Dev Staff dan tenggat yang sama, bisa mulai dikerjakan", async () => {

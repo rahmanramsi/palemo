@@ -23,7 +23,7 @@ import (
 const (
 	sqlSetTenantTransactionLocal = `SELECT set_config('app.tenant_id', $1, true)`
 
-	sqlPrincipal = `SELECT u.role, u.email, u.display_name, u.locale, u.locale_follow_browser, u.theme,
+	sqlPrincipal = `SELECT u.role, u.email, u.display_name, u.locale, u.locale_follow_browser, u.theme, u.workspace_tabs,
        (u.deactivated_at IS NOT NULL OR u.identity_status <> 'active' OR u.app_access_status <> 'active') AS blocked,
        u.platform_admin, u.ecopa_sub IS NOT NULL AS ecopa_linked,
        ARRAY(SELECT ds.division_id
@@ -99,7 +99,7 @@ func (s *Service) load(ctx context.Context, tenantID, userID, sessionID uuid.UUI
 	)
 	_, err := br.Exec()
 	if err == nil {
-		err = br.QueryRow().Scan(&role, &id.Email, &id.Name, &id.Locale, &id.LocaleFollowBrowser, &id.Theme, &signInBlocked,
+		err = br.QueryRow().Scan(&role, &id.Email, &id.Name, &id.Locale, &id.LocaleFollowBrowser, &id.Theme, &id.WorkspaceTabs, &signInBlocked,
 			&id.Principal.PlatformAdmin, &id.EcopaLinked, &id.Principal.SupervisedDivisionIDs, &id.Principal.MemberDivisionIDs, &id.Principal.ArchivedDivisionIDs, &timezone)
 	}
 	if err == nil && touch {

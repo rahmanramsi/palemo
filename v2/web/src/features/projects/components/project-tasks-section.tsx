@@ -13,7 +13,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/shared/display/status-badge";
-import { TaskStatusBadge } from "@/shared/display/task-status";
+import { OverdueMark } from "@/shared/display/due-date";
+import { TaskStatusMark } from "@/shared/display/task-status";
 import {
   isProjectTasksPreview,
   PROJECT_TASKS_PREVIEW,
@@ -64,9 +65,12 @@ function DueDate({ task, label = false }: { task: Task; label?: boolean }) {
   }
   const date = format.date(task.due_date);
   return (
-    <time dateTime={task.due_date} className="font-numeric tabular-nums whitespace-nowrap">
-      {label ? t`Due ${date}` : date}
-    </time>
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+      <time dateTime={task.due_date} className="font-numeric tabular-nums whitespace-nowrap">
+        {label ? t`Due ${date}` : date}
+      </time>
+      <OverdueMark dueDate={task.due_date} closed={CLOSED.includes(task.status)} />
+    </span>
   );
 }
 
@@ -135,10 +139,6 @@ function AssigneeCell({ task, assignable }: { task: Task; assignable: boolean })
       </DropdownMenu>
     </div>
   );
-}
-
-function StatusUnlessTodo({ task }: { task: Task }) {
-  return task.status === "todo" ? null : <TaskStatusBadge status={task.status} />;
 }
 
 export function ProjectTasksSection({
@@ -228,7 +228,7 @@ export function ProjectTasksSection({
               header: t`Status`,
               width: "10rem",
               skeletonWidth: "5rem",
-              cell: (task) => <StatusUnlessTodo task={task} />,
+              cell: (task) => <TaskStatusMark status={task.status} />,
             },
             {
               id: "assignee",
@@ -264,7 +264,7 @@ export function ProjectTasksSection({
                 <div className="min-w-0">
                   <TaskLink task={task} stretched />
                 </div>
-                <StatusUnlessTodo task={task} />
+                <TaskStatusMark status={task.status} className="shrink-0" />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
                 <AssigneeCell task={task} assignable={assignable} />
@@ -281,11 +281,7 @@ export function ProjectTasksSection({
                 onClearFilters={() => list.clearFilters(["q"])}
               />
             ) : (
-              <EmptyState
-                kind="no-data"
-                title={t`No tasks yet`}
-                {...(addButton ? { action: addButton } : {})}
-              />
+              <EmptyState kind="no-data" compact title={t`No tasks yet`} />
             )
           }
         />

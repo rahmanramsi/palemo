@@ -1,10 +1,15 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { CircleHelpIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { KPI_ACHIEVEMENT_CAP } from "@/shared/display/capped-achievement-help";
+import {
+  CappedAchievementRule,
+  KPI_ACHIEVEMENT_CAP,
+} from "@/shared/display/capped-achievement-help";
+import { RiskRules } from "@/shared/display/risk-help";
+import { TimeElapsedRule } from "@/shared/display/time-elapsed-help";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -14,6 +19,7 @@ export type ReadingGuideTopic =
   | "risk"
   | "project-risk"
   | "time-elapsed"
+  | "kpi-actuals"
   | "division-order";
 
 function Topic({ title, children }: { title: string; children: ReactNode }) {
@@ -73,7 +79,9 @@ export function ReadingGuide({
           <Topic title={t`Achievement`}>
             <li>{t`Weighted average of measured KPIs`}</li>
             <li>{t`KPIs without a value and monitoring KPIs are left out`}</li>
-            <li>{t`Each KPI counts at most ${KPI_ACHIEVEMENT_CAP}%.`}</li>
+            <li>
+              <CappedAchievementRule />
+            </li>
           </Topic>
         ) : null}
         {shows("division-achievement") ? (
@@ -88,30 +96,22 @@ export function ReadingGuide({
         ) : null}
         {shows("risk") ? (
           <Topic title={t`Risk`}>
-            <li>
-              <Trans>At risk: achievement more than 10 points behind the time elapsed</Trans>
-            </li>
-            <li>
-              <Trans>Late: the year has ended below 100%</Trans>
-            </li>
-            <li>
-              <Trans>Not measured yet: no actual entered</Trans>
-            </li>
+            <RiskRules />
           </Topic>
         ) : null}
         {shows("project-risk") ? (
           <Topic title={t`Project risk`}>
-            <li>
-              <Trans>At risk: tasks done more than 10 points behind the time elapsed</Trans>
-            </li>
-            <li>
-              <Trans>Late: past the finish date with open tasks</Trans>
-            </li>
+            <RiskRules kind="project" />
           </Topic>
         ) : null}
         {shows("time-elapsed") && year !== undefined ? (
           <Topic title={elapsed === undefined ? t`Time elapsed` : t`Time elapsed: ${elapsed}`}>
-            <li>{t`Days of ${year} passed ÷ days in ${year}`}</li>
+            <TimeElapsedRule year={year} />
+          </Topic>
+        ) : null}
+        {shows("kpi-actuals") ? (
+          <Topic title={t`KPIs needing actuals`}>
+            <li>{t`No actual for the period yet. Overdue from day 7 after the period ends.`}</li>
           </Topic>
         ) : null}
         {shows("division-order") ? (

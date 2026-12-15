@@ -14,7 +14,6 @@ import { themeLabels } from "@/app/shell/preference-labels";
 import { navLinkActiveOptions, ownedLinkProps } from "@/app/shell/sidebar-link";
 import { useCurrentNavHref } from "@/app/shell/use-page-title";
 import { useSignOut } from "@/app/sign-out";
-import { OpenPagesList } from "@/app/workspace-tabs/open-pages-list";
 import { UserAvatar, useUserSummary } from "@/app/shell/user-summary";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
@@ -149,7 +148,6 @@ export default function MoreSheet({
                 <NavList items={installation} onNavigate={navigate} />
               </nav>
             ) : null}
-            <OpenPagesList onNavigate={navigate} rowClass={rowClass} />
             <section aria-label={t`Account`} className="grid gap-2 border-t pt-6">
               <div className="flex min-w-0 items-start gap-3 px-3 pb-2">
                 <UserAvatar text={user.initials} />

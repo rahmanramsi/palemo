@@ -358,6 +358,40 @@ func TestGapsMeLocalePreference(t *testing.T) {
 	}
 }
 
+func TestMeWorkspaceTabsPreferenceIsOwnAndAudited(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	h := f.handler(t, handlers.New(f.deps()), server.Options{})
+	me := func(t *testing.T, cookie, method, body string) map[string]any {
+		t.Helper()
+		w := do(h, req(method, "/api/v1/me", cookie, body))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s /me = %d %s", method, w.Code, w.Body)
+		}
+		return decodeAny(t, w.Body.Bytes())
+	}
+	staff := f.addUser(t, f.tenant, "tabs-staff@example.test", "staff")
+	staffCookie := f.login(t, staff)
+	if m := me(t, f.cookie, http.MethodGet, ""); m["workspace_tabs"] != false {
+		t.Fatalf("default workspace_tabs = %v; want false", m["workspace_tabs"])
+	}
+	if m := me(t, f.cookie, http.MethodPatch, `{"workspace_tabs":true}`); m["workspace_tabs"] != true {
+		t.Fatalf("after enable = %v", m["workspace_tabs"])
+	}
+	if m := me(t, f.cookie, http.MethodPatch, `{"theme":"dark"}`); m["workspace_tabs"] != true || m["theme"] != "dark" {
+		t.Fatalf("theme change kept workspace_tabs = %v theme %v", m["workspace_tabs"], m["theme"])
+	}
+	if m := me(t, staffCookie, http.MethodGet, ""); m["workspace_tabs"] != false {
+		t.Fatalf("another user's preference leaked: %v", m["workspace_tabs"])
+	}
+	if w := do(h, req(http.MethodPatch, "/api/v1/me", f.cookie, `{"workspace_tabs":"yes"}`)); w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid workspace_tabs = %d %s", w.Code, w.Body)
+	}
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND before->'workspace_tabs' = 'false'::jsonb AND after->'workspace_tabs' = 'true'::jsonb`, f.admin); n != 1 {
+		t.Fatalf("audit events enabling workspace tabs = %d; want 1", n)
+	}
+}
+
 func TestGapsEcopaCodes(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

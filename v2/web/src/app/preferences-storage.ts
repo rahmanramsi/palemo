@@ -18,6 +18,7 @@ export const storageKeys = {
   themeMode: "palemo-theme-mode",
   tone: "palemo-tone",
   locale: "palemo-locale",
+  workspaceTabs: "palemo-workspace-tabs",
   bootNav: "palemo-boot-nav",
   bootSwitcher: "palemo-boot-switcher",
 } as const;
@@ -76,4 +77,13 @@ export function applyThemeMode(mode: ThemeMode): void {
 
 export function applyTone(tone: Tone): void {
   document.documentElement.dataset["tone"] = tone;
+}
+
+export function readWorkspaceTabs(): boolean {
+  return readPreference(storageKeys.workspaceTabs) === "on";
+}
+
+export function applyWorkspaceTabs(on: boolean): void {
+  if (on) document.documentElement.dataset["workspaceTabs"] = "on";
+  else delete document.documentElement.dataset["workspaceTabs"];
 }

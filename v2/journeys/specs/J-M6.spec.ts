@@ -65,9 +65,9 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
   }
 
   await j.step(1, `Overview ${thisYear}: peringkat divisi sesuai angka risiko`, async () => {
-    await expect(main.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    await main.getByRole("button", { name: "About Sort order" }).click();
-    await expect(page.getByText("Late first, then at risk, then by name")).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
+    await main.getByRole("button", { name: "How to read" }).click();
+    await expect(page.getByRole("dialog", { name: "How to read" }).getByText("Late first, then at risk, then by name")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(async () => {
       const rows = await readRanking(thisYear);
@@ -103,17 +103,17 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
   await j.step(4, `Buka divisi peringkat teratas ${nextYear}: Ringkasan tahun yang sama, angka sama dengan baris`, async () => {
     const top = ranking[0]!;
     await region(nextYear).getByRole("link", { name: top.name, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: `${top.name} overview` })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: `${top.name} performance` })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
     await expect(statTile("Objective achievement")).toContainText(top.objectiveAchievement);
     await expect(statTile("KPI achievement")).toContainText(top.kpiAchievement);
-    await expect(riskTileCount(`Objectives ${nextYear}`, "At risk")).toHaveText(String(top.objectivesAtRisk));
-    await expect(riskTileCount(`KPIs ${nextYear}`, "At risk")).toHaveText(String(top.kpisAtRisk));
+    await expectTileAtRisk("Objective achievement", top.objectivesAtRisk);
+    await expectTileAtRisk("KPI achievement", top.kpisAtRisk);
   });
 
   await j.step(5, `Kembali ke Overview lewat breadcrumb: tahun ${nextYear} tetap dipilih`, async () => {
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Overview", exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Performance", exact: true }).click();
+    await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));
     await expect(region(nextYear)).toBeVisible();
   });
@@ -122,12 +122,10 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     return main.getByText(label, { exact: true }).first().locator("xpath=../..");
   }
 
-  function riskTileCount(heading: string, term: string): Locator {
-    return main
-      .getByRole("heading", { level: 2, name: heading })
-      .locator("xpath=ancestor::section[1]")
-      .getByRole("term")
-      .filter({ hasText: new RegExp(`^${term}$`) })
-      .locator("xpath=following-sibling::*[1]");
+  async function expectTileAtRisk(heading: string, count: number) {
+    const tile = statTile(heading);
+    if (count > 0) await expect(tile.getByText(new RegExp(`^${count} at risk$`))).toBeVisible();
+    else await expect(tile.getByText(/^\d+ at risk$/)).toHaveCount(0);
   }
+
 });

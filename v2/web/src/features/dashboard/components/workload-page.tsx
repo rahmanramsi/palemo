@@ -16,6 +16,7 @@ import {
 import { StatTile } from "@/features/dashboard/components/stat-tile";
 import { WeekPicker } from "@/features/dashboard/components/week-picker";
 import { asListQuery } from "@/features/dashboard/list-adapter";
+import { pickWorkloadDivision } from "@/features/dashboard/workload-division";
 import { useDashboardWorkload } from "@/features/dashboard/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
@@ -76,19 +77,12 @@ export function DashboardWorkloadPage() {
     { limit: LOOKUP_LIMIT },
     { query: { enabled: allowed, staleTime: MEMBER_COUNTS_STALE_MS, select: selectMemberCounts } },
   ).data;
-  const hasMembers = (id: string | undefined) =>
-    id !== undefined && (memberCounts ? (memberCounts.get(id) ?? 0) > 0 : true);
-  const largest = memberCounts
-    ? options.reduce<string | undefined>(
-        (best, d) =>
-          (memberCounts.get(d.id) ?? 0) > (best ? (memberCounts.get(best) ?? 0) : 0) ? d.id : best,
-        undefined,
-      )
-    : undefined;
-  const available = new Set(options.map((d) => d.id));
-  const defaultId = [remembered, ...ownInPriority.filter(hasMembers), largest, options[0]?.id].find(
-    (id): id is string => typeof id === "string" && available.has(id),
-  );
+  const defaultId = pickWorkloadDivision({
+    options,
+    remembered,
+    own: ownInPriority,
+    memberCounts,
+  });
   const divisionId = search.division_id ?? (lookup.data ? defaultId : undefined);
   const currentWeek = isoWeekOf(todayInZone(format.timeZone));
   const week = search.week ?? currentWeek;

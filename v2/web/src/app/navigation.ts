@@ -56,7 +56,7 @@ const items = {
   overview: {
     id: "overview",
     to: "/overview",
-    label: msg`Overview`,
+    label: msg`Performance`,
     icon: LayoutDashboardIcon,
     permission: "view_dashboard",
   },

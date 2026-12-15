@@ -1,0 +1,161 @@
+# Glosarium dan istilah
+
+Satu konsep memakai satu istilah di seluruh UI. Halaman ini memuat aturan pemakaian istilah dan
+glosarium `en` / `id`.
+
+## Pakai glosarium di semua tempat
+
+- **Lakukan**: pakai istilah dari glosarium di bawah, sama di navigasi, heading, tombol, toast, dan
+  error.
+- **Jangan**: sinonim untuk konsep yang sama (`Objective` / `Sasaran` / `Goal`; `Realisasi` /
+  `Aktual`; `PIC` / `Penerima tugas` / `Assignee`).
+- **Cek**: nama objek di navigasi sama dengan di `<h1>` dan di toast setelah aksi. Cari sinonim di
+  `src/locales/{en,id}/messages.po`.
+- **Sumber**: Apple HIG writing,
+  [NN/g consistency and standards](https://www.nngroup.com/articles/consistency-and-standards/).
+- **Status**: V
+
+## Glosarium
+
+UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap. Istilah baru dicatat di sini sebelum dipakai.
+
+**Objek dan peran**
+
+| Konsep | `en` | `id` | Catatan |
+|---|---|---|---|
+| Objective | Objective | Sasaran | Bukan "Objective" atau "Goal" di `id`. |
+| KPI | KPI | KPI | Istilah baku organisasi, tidak diterjemahkan. |
+| Task | Task | Tugas | Task tanpa project atau KPI: `Standalone task` / `Tugas lepas`. |
+| Project | Project | Proyek | — |
+| Template | Template | Templat | Satu templat proyek (objek). |
+| Templat proyek (tujuan) | Project templates | Templat proyek | Satu nama untuk halaman, tombol di Project, dan breadcrumb. Form project baru tidak berisi tombol ke template, karena tombol itu meninggalkan form setengah terisi. |
+| Review | Review | Tinjauan | Kata kerja: tinjau, ditinjau. Status: `In review` / `Dalam tinjauan`. |
+| Item daftar periksa | Checklist item | Item daftar periksa | — |
+| Divisi | Division | Divisi | — |
+| Visi | Vision | Visi | Satu teks per divisi. |
+| Misi | Mission / Missions | Misi | Daftar bernomor per divisi. Label item `Mission 2` / `Misi 2`; opsi dan fakta `2 · TEKS_MISI`. Misi yang dilepas dari daftar = `Archived` / `Diarsipkan` (bukan "Dihapus"). Judul dialog dan aksi: `Vision and mission` / `Visi dan misi`. |
+| Anggota | Member | Anggota | — |
+| Peninjau | Reviewer | Peninjau | — |
+| Reviewer bawaan | Division supervisors (default) | Supervisor divisi (bawaan) | Reviewer bila belum ada yang ditugaskan, sama di objective, project, dan riwayat review task. Helper field: `Default: division supervisors` / `Bawaan: supervisor divisi`. Bukan "Belum ada reviewer". |
+| PIC (tugas) | PIC | PIC | Orang yang mengerjakan tugas; istilah baku organisasi, tidak diterjemahkan. Tugas bisa punya beberapa PIC; satu adalah `Primary PIC` / `PIC utama`. Bukan "Assignee" atau "Penerima tugas" di `en` maupun `id`. Tanpa PIC: `No PIC` / `Tanpa PIC`. |
+| Peninjau tugas | Reviewer | Peninjau | Peninjau efektif tugas; sumbernya di popover `Reviewer source` / `Sumber peninjau`, mis. `Set on this task` / `Diatur di tugas ini`. Tanpa pilihan: placeholder `Default: ‹nama›` / `Bawaan: ‹nama›`. |
+| Penanggung jawab (KPI) | Person in charge | Penanggung jawab | Bukan "PIC" di label, header, atau field audit. Nilai kosong di bawah label: `None` / `Tidak ada`. Tanpa label: `No person in charge` / `Tanpa penanggung jawab`. |
+| Pembuat record | Created by | Dibuat oleh | Pembuat objective, project, knowledge, dan template (label dan nama). Bukan "Owner"/"Pemilik", "By"/"Oleh", atau "Author"/"Penulis". Pelaku event audit tetap `By` / `Oleh`. |
+| Pengguna | User | Pengguna | — |
+| Peran | Role | Peran | Nama peran Staff, Supervisor, Manager, dan Admin tidak diterjemahkan. |
+| Organisasi | Organization | Organisasi | Tenant Palemo di semua tempat, termasuk onboarding (`Set up organization` / `Siapkan organisasi`, `Organization name` / `Nama organisasi`) dan pesan masuk Ecopa. Bukan "workspace". Organisasi di sisi Ecopa: `Ecopa organization` / `organisasi di Ecopa`. |
+| Pengetahuan | Knowledge | Pengetahuan | Nama area (navigasi, `<h1>`) berhuruf kapital. Di tengah label memakai sentence case: `All knowledge in Operations`. |
+
+**Nilai dan status**
+
+| Konsep | `en` | `id` | Catatan |
+|---|---|---|---|
+| Realisasi | Actual | Realisasi | Bukan "Aktual". KPI manual tanpa realisasi per periode memakai istilah ini. |
+| Realisasi per periode | Actual; daftar: `Period actuals` | Realisasi | Nilai KPI yang diisi penanggung jawab setiap periode. Bukan "check-in". Aksi: `Record actual` / `Isi realisasi`, `Edit actual` / `Ubah realisasi`, `Delete actual` / `Hapus realisasi`, `Save actual` / `Simpan realisasi`. Toast: `Actual saved` / `Realisasi disimpan`. Fakta: `Last actual` / `Realisasi terakhir`. Status: `Actual due` / `Perlu diisi`, `Actual overdue` / `Realisasi terlambat` (bukan `Late`, yang merupakan kata risiko). Filter: `Needs actual` / `Perlu isi realisasi`. Sumber realisasi: `Period actuals` / `Realisasi per periode`. Identifier, route, search param, dan field API tetap `checkin*`. |
+| Realisasi sampai saat ini | Actual to date | Realisasi s.d. saat ini | Agregat tahunan dari realisasi per periode. Dipakai di tempat yang bisa tertukar dengan realisasi periode: kolom di samping nilai periode, fakta header KPI di samping `Last actual`, dan kolom tabel KPI yang memuat baris `Last actual`. |
+| Target | Target | Target | — |
+| Bobot | Weight | Bobot | — |
+| Capaian | Achievement | Capaian | Bukan "Pencapaian". |
+| Progres | Progress | Progres | — |
+| Belum terukur | Not measured yet | Belum terukur | Capaian tanpa data (badge risiko, tile, sel). Bukan "No data" / "Belum ada data". |
+| Tenggat | Due / Due date | Tenggat / Tanggal tenggat | Bukan "Batas waktu". |
+| Terlambat | Overdue (task), Late (risiko) | Terlambat | Lihat [State tanggal dipisah dari status risiko](ui-messages.md#state-tanggal-dipisah-dari-status-risiko). |
+| Risiko | Risk | Risiko | — |
+| Sesuai rencana | On track | Sesuai rencana | Bukan "Sesuai jalur". |
+| Waktu berjalan | Time elapsed | Waktu berjalan | Bagian tahun yang sudah lewat (hari ke-n ÷ jumlah hari), pembanding capaian untuk risiko. Bukan "Tahun berjalan" / "Year elapsed". Cara hitung di popover **?**. |
+| Tampilkan lebih banyak | Show more / Show less | Tampilkan lebih banyak / Tampilkan lebih sedikit | Tombol buka-tutup teks panjang (pasangan label Google id), dengan `aria-expanded`. Bukan "Tampilkan teks lengkap" atau "Selengkapnya". |
+| Baru saja | just now | baru saja | Waktu relatif di bawah 1 menit; lihat [Bahasa, tanggal, dan angka](ui-writing.md#bahasa-tanggal-dan-angka). |
+| Berisiko | At risk | Berisiko | — |
+| Status review | Approved / Revision requested / Rejected | Disetujui / Revisi diminta / Ditolak | Judul pemberitahuan revisi di task: `Revision requested` dan `Reviewer NAMA`, bukan "NAMA requested a revision". `Needs revision` / `Perlu revisi` hanya status task. |
+| Hanya lihat | View only | Hanya lihat | Bukan "Read-only" / "Hanya baca". |
+| Tidak tersedia | Not available | Tidak tersedia | Bukan "Belum tersedia". |
+| Ditugaskan | Assigned | Ditugaskan | Bukan "ditunjuk". |
+| Tersingkat dan terlama | Shortest / Longest | Tersingkat / Terlama | Untuk durasi. Bukan "Tercepat", "Terpendek", atau "Terpanjang". |
+
+**Area dan pengaturan**
+
+| Konsep | `en` | `id` | Catatan |
+|---|---|---|---|
+| Pekerjaan saya | My work | Pekerjaan saya | Sama di sidebar, bottom nav, sheet **Lainnya**, dan `<h1>`. Tanpa label pendek; label bottom nav boleh dua baris. |
+| Antrean tinjauan | Review queue | Antrean tinjauan | Nama area berhuruf kapital di tautan (`Go to Review queue` / `Buka Antrean tinjauan`). Tanpa label pendek. |
+| Beban kerja | Workload | Beban kerja | — |
+| Kinerja | Performance | Kinerja | Beranda Manager di navigasi dan `<h1>`. Bukan "Overview" / "Ringkasan". |
+| Kinerja divisi | Division performance | Kinerja divisi | `<h1>`: `‹Divisi› performance` / `Kinerja ‹Divisi›`. Bukan "Division dashboard" atau "Division overview". |
+| Log audit | Audit log | Log audit | — |
+| Peristiwa audit | Audit event | Peristiwa audit | Bukan "entri audit". Kolom tabel log audit: `Event` / `Peristiwa` (bukan "Aksi", yang dipakai kolom aksi baris). |
+| Masa retensi | Retention period | Masa retensi | Label field masa retensi log audit (`Audit log retention` / `Masa retensi log audit`). Tombol: `Save retention period` / `Simpan masa retensi`. Bukan "masa simpan", yang bentrok dengan tombol Simpan. |
+| Pengaturan | Settings | Pengaturan | Bagian Organisasi (`/org/settings`). Area pribadi `/settings` bernama `My settings` / `Pengaturan saya` di menu akun, sheet **Lainnya**, dan `<h1>`, agar admin tidak melihat dua "Pengaturan". |
+| Tampilan | Appearance | Tampilan | — |
+| Zona waktu | Time zone | Zona waktu | — |
+
+**Aksi**
+
+| Konsep | `en` | `id` | Catatan |
+|---|---|---|---|
+| Tambah | Add | Tambah | Menambah item ke kumpulan yang ada, mis. `Add KPI` / `Tambah KPI` dan audit `KPI added` / `KPI ditambahkan`. |
+| Buat | Create | Buat | Membuat objek baru, mis. `Create division` / `Buat divisi`, `Create team` / `Buat tim`, cocok dengan audit `Division created`. |
+| Ubah | Edit / Rename | Ubah / Ubah nama | `en`: semua aksi, menu, dan judul dialog ubah memakai `Edit …` (`Edit role`, `Edit Ecopa link`), bukan "Change …". Tombol yang menerapkan perubahan memakai `Save …` / `Simpan …` (`Save role`, `Save time zone`). "Change" hanya di judul konfirmasi yang menyebut nilai baru (`Change the time zone to WITA (UTC+8), Central Indonesia?`). Bukan "Ganti"; "Ganti" hanya untuk Replace (mis. "Ganti token"). |
+| Hapus | Delete / Remove | Hapus | `en` membedakan Delete (permanen) dan Remove (dari kumpulan). Token API: `Delete API token` / `API token deleted`. |
+| Simpan | Save | Simpan | — |
+| Batal | Cancel | Batal | "Batalkan …" hanya untuk membatalkan objek (Batalkan proyek). Di dialog itu, tombol tutupnya `Keep project` / `Pertahankan proyek`, bukan "Batal". |
+| Urungkan | Undo | Urungkan | — |
+| Tidak bisa diurungkan | Can’t be undone | Tidak bisa diurungkan | "Dibatalkan" hanya untuk status Cancelled. |
+| Tutup | Close | Tutup | — |
+| Kembali | Back | Kembali | — |
+| Coba lagi | Try again | Coba lagi | — |
+| Ajukan tinjauan | Submit for review | Ajukan tinjauan | — |
+| Setujui dan tolak tugas | Approve task / Reject task | Setujui tugas / Tolak tugas | Tombol keputusan review sama dengan tombol konfirmasinya. Tombol revisi: `Request revision` / `Minta revisi`. |
+| Tugaskan | Assign | Tugaskan | — |
+| Keluar | Sign out | Keluar | — |
+| Kelola anggota dan peninjau | Manage members and reviewers | Kelola anggota dan peninjau | Tombol bagian anggota di sasaran dan proyek. Judul bagian dan sheet: `Members and reviewers` / `Anggota dan peninjau`. |
+| Tampilkan dan sembunyikan detail | Show details / Hide details | Tampilkan detail / Sembunyikan detail | Pasangan toggle yang sama di semua tempat. |
+
+**Kata umum**
+
+| Konsep | `en` | `id` | Catatan |
+|---|---|---|---|
+| Isian (form) | Field | Isian | Bukan "kolom" (kolom = kolom tabel). |
+| Formulir | Form | Formulir | Formulir = seluruh form; isian di dalamnya = field. |
+| Info | Info | Info | Bagian lipat di detail berisi ID, pembuat, dan waktu. |
+| Terakhir dibuka | Recently opened | Terakhir dibuka | Grup di menu akun. |
+| Istilah yang tetap | Timer, Email, Filter, Status, Admin | sama | Lazim di antarmuka berbahasa Indonesia dan tidak punya padanan yang lebih jelas. |
+| Kesalahan | Error | Kesalahan | Bukan "galat". |
+| Request | Request | Permintaan | Mis. `ID permintaan`, `Terlalu banyak permintaan`. Bukan "request" di `id`. |
+| Bawaan | Default | Bawaan | Bukan "default" di `id`. |
+| Dulu | First | dulu | "Simpan perubahan dulu", bukan "terlebih dahulu". |
+| Rahasia (kredensial) | Secret | Rahasia | Mis. `Client secret` / `Rahasia klien`. |
+| Slug | Slug | Slug | Pengenal teknis, tidak diterjemahkan (`Slug aplikasi`). |
+| Pengembangan | Development (lingkungan) | Pengembangan | `khusus pengembangan`, bukan "khusus development". |
+| Langkah-langkah kerja | Step-by-step instructions | Langkah-langkah kerja | Deskripsi jenis `Guide` / `Panduan` (bukan "Cara"). |
+| Pesan urutan tanggal | Enter an end date on or after the start date | Masukkan tanggal selesai pada atau setelah tanggal mulai | Semua filter rentang. Task: `Enter a due date on or after the start date`. |
+
+`NAMA` adalah nama orang; `TEKS_MISI` adalah isi misi.
+
+## Pesan error memakai kata dari label field
+
+- **Lakukan**: label `Target` → `Enter a target` / `Masukkan target`. Pesan inline dan ringkasan
+  error identik.
+- **Jangan**: label `Target` → `Goal amount is required` / `Jumlah sasaran wajib diisi`.
+- **Cek**: setiap pesan error menyebut field dengan kata yang sama dengan labelnya.
+- **Sumber**: [GOV.UK error message](https://design-system.service.gov.uk/components/error-message/).
+- **Status**: V
+
+## Satu kosakata per alur dan satu gaya label per form
+
+- **Lakukan**: tombol langkah `Next … Next … Done` / `Berikutnya … Berikutnya … Selesai`. Semua label
+  dalam satu form berupa pernyataan (`Due date` / `Tanggal tenggat`), atau semuanya pertanyaan.
+- **Jangan**: `Next … Continue … Proceed` / `Berikutnya … Lanjut … Teruskan`; satu form yang
+  mencampur `Due date` dengan `Who reviews this?`.
+- **Cek**: baca semua tombol dalam satu alur dan semua label dalam satu form.
+- **Sumber**: Apple HIG writing,
+  [GOV.UK structuring forms](https://www.gov.uk/service-manual/design/form-structure).
+- **Status**: V
+
+## String utuh dengan placeholder dan plural ICU
+
+- **Lakukan**: `{count, plural, one {# task} other {# tasks}}` / `{count, plural, other {# task}}`.
+- **Jangan**: menyambung potongan string (`"You have " + n + " tasks"` / `"Anda punya " + n + "
+  task"`).
+- **Cek**: ganti bahasa; urutan kata tetap wajar dan tidak ada potongan kalimat yang belum
+  diterjemahkan.
+- **Status**: P

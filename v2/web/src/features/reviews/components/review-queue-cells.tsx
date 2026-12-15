@@ -168,7 +168,13 @@ export function AssigneeName({ item }: { item: ReviewQueueItem }) {
   );
 }
 
-export function ReviewQueueCard({ item, showScope }: { item: ReviewQueueItem; showScope: boolean }) {
+export function ReviewQueueCard({
+  item,
+  showScope,
+}: {
+  item: ReviewQueueItem;
+  showScope: boolean;
+}) {
   const { t } = useLingui();
   const assignee = item.task.assignee?.name ?? t`No PIC`;
   const pending = item.status === "pending";

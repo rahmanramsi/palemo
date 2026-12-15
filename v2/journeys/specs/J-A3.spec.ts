@@ -2,11 +2,18 @@ import { expect, test } from "../lib/journey";
 
 test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("admin");
-  const filters = page.getByRole("search", { name: "Filter event audit" });
-  const events = () => page.getByRole("table", { name: /^Event audit/ }).or(page.getByRole("list", { name: /^Event audit/ })).first();
-  const detailBtn = () => page.getByRole("button", { name: /^Tampilkan perubahan/ });
-  const items = () => events().getByRole("row").filter({ has: detailBtn() })
-    .or(events().getByRole("listitem").filter({ has: detailBtn() }));
+  const filters = page.getByRole("search", { name: "Filter peristiwa audit" });
+  const events = () => page.getByRole("table", { name: /^Peristiwa audit/ }).or(page.getByRole("list", { name: /^Peristiwa audit/ })).first();
+  const eventBtn = () => page.locator("button[aria-haspopup=dialog]:not([data-base-ui-click-trigger]):not([aria-label])");
+  const items = () => events().getByRole("row").filter({ has: eventBtn() })
+    .or(events().getByRole("listitem").filter({ has: eventBtn() }));
+  const dlg = page.getByRole("dialog", { name: "Peristiwa audit", exact: true });
+  const panelEntityId = async () =>
+    ((await dlg.getByRole("term").filter({ hasText: "ID entitas" }).locator("xpath=following-sibling::*[1]").getByRole("code").textContent()) ?? "").trim();
+  const closePanel = async () => {
+    await dlg.getByRole("button", { name: "Tutup" }).last().click();
+    await expect(dlg).toBeHidden();
+  };
   let entityId = "";
 
   await j.step(1, "Buka Log audit", async () => {
@@ -40,34 +47,39 @@ test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async (
     }
   });
 
-  await j.step(3, "Buka detail event: pelaku, waktu, entitas, sebelum/sesudah", async () => {
-    await items().first().getByRole("button", { name: /^Tampilkan perubahan/ }).click();
-    const dlg = page.getByRole("dialog", { name: "Event audit", exact: true });
+  await j.step(3, "Klik baris: panel perubahan berisi pelaku, waktu, entitas, sebelum/sesudah", async () => {
+    await expect(items().first().getByText(/^…[0-9a-f]{8}$/)).toHaveCount(0);
+    await items().first().click();
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole("time").first()).toBeVisible();
     await expect(dlg.getByRole("definition").filter({ hasText: "Dev Admin" }).first()).toBeVisible();
     await expect(dlg.getByRole("term").filter({ hasText: "Tipe entitas" })).toBeVisible();
     await expect(dlg.getByRole("definition").filter({ hasText: /^Divisi$/ })).toBeVisible();
-    entityId = ((await dlg.getByRole("term").filter({ hasText: "ID entitas" }).locator("xpath=following-sibling::*[1]").getByRole("code").textContent()) ?? "").trim();
+    await expect(dlg.getByRole("button", { name: "Salin ID entitas" })).toBeVisible();
+    entityId = await panelEntityId();
     expect(entityId).toMatch(/^[0-9a-f-]{36}$/);
     const changes = dlg.getByRole("region", { name: "Perubahan" });
     await expect(changes.getByText("Sebelum").first()).toBeVisible();
     await expect(changes.getByText("Sesudah").first()).toBeVisible();
     await expect(dlg).not.toContainText(/password|kata sandi|token|secret|rahasia|cookie/i);
-    await dlg.getByRole("button", { name: "Tutup" }).last().click();
-    await expect(dlg).toBeHidden();
   });
 
-  await j.step(4, "Semua event entitas ini: hanya event entitas yang sama", async () => {
-    await items().first().getByRole("button", { name: "Semua event entitas ini" }).click();
+  await j.step(4, "Semua event entitas ini (dari panel): hanya event entitas yang sama", async () => {
+    await dlg.getByRole("button", { name: "Semua peristiwa entitas ini" }).click();
+    await expect(dlg).toBeHidden();
     await j.settle();
     const openFilters = page.getByRole("button", { name: "Filter", exact: true });
     if (j.isMobile && (await openFilters.isVisible())) await openFilters.click();
-    await expect(filters.getByRole("textbox", { name: "ID entitas" })).toHaveValue(entityId);
-    if (j.isMobile && (await page.getByRole("dialog", { name: /Filter/ }).isVisible())) await page.keyboard.press("Escape");
-    const short = entityId.slice(-8);
+    await expect(filters.getByRole("button", { name: /^Hapus filter: / })).toBeVisible();
+    await expect(filters.getByRole("textbox", { name: "ID entitas" })).toHaveCount(0);
     await expect(items().first()).toBeVisible();
     const n = await items().count();
-    for (let i = 0; i < Math.min(n, 10); i++) await expect(items().nth(i)).toContainText(short);
+    for (let i = 0; i < Math.min(n, 3); i++) {
+      await items().nth(i).click();
+      await expect(dlg).toBeVisible();
+      expect(await panelEntityId()).toBe(entityId);
+      await expect(dlg.getByRole("button", { name: "Semua peristiwa entitas ini" })).toHaveCount(0);
+      await closePanel();
+    }
   });
 });

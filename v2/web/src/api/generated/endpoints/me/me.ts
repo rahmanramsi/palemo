@@ -297,7 +297,7 @@ export const getUpdateMeUrl = () => {
 
 /**
  * Changes the caller's own preferences only. `/me` is not versioned, so no `If-Match` is needed.
- * @summary Update own preferences (locale, theme)
+ * @summary Update own preferences (locale, theme, workspace tabs)
  */
 export const updateMe = async (meUpdate: MeUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<Me> => {
 
@@ -350,7 +350,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * Changes the caller's own preferences only. `/me` is not versioned, so no `If-Match` is needed.
- * @summary Update own preferences (locale, theme)
+ * @summary Update own preferences (locale, theme, workspace tabs)
  */
 export const useUpdateMe = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMe>>, TError,UpdateMeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}

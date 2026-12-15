@@ -22,7 +22,10 @@ export default function NavBadge({ id, bar = false }: { id: string; bar?: boolea
       )}
     >
       <span aria-hidden="true">{label}</span>
-      <span className="sr-only">{t`${label} waiting for review`}</span>
+      <span className="sr-only">
+        <span>, </span>
+        {t`${label} waiting`}
+      </span>
     </span>
   );
 }

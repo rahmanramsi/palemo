@@ -84,6 +84,7 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   task_count: msg`Tasks`,
   target: msg`Target`,
   theme: msg`Theme`,
+  workspace_tabs: msg`Open pages bar`,
   task_id: msg`Task`,
   team_id: msg`Team`,
   team_ids: msg`Teams`,

@@ -17,7 +17,7 @@ export function notMeasuredExcludingMonitoring(counts: RiskCounts): number {
   return counts.not_measured - counts.monitoring;
 }
 
-function RiskLine({
+export function RiskLine({
   status,
   children,
   link,
@@ -173,7 +173,9 @@ export function RiskCountsInline({
   const atRisk = format.number(counts.at_risk);
   return (
     <span className="font-numeric grid justify-items-start gap-0.5 text-sm tabular-nums">
-      <span className={counts.total === 0 ? "text-muted-foreground" : undefined}>{total}</span>
+      <span className="text-muted-foreground">
+        {counts.total === 0 ? total : t`${total} total`}
+      </span>
       {counts.late > 0 ? (
         <RiskLine status="late" link={link?.("late")}>
           {t`${late} late`}

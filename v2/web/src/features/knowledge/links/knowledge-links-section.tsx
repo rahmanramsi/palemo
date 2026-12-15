@@ -179,6 +179,10 @@ export function KnowledgeLinksSection({
       </Button>
     ) : null;
 
+  if (links.length === 0 && !picking) {
+    return action ? <div id={headingId}>{action}</div> : null;
+  }
+
   return (
     <DetailSection
       id={headingId}
@@ -203,9 +207,7 @@ export function KnowledgeLinksSection({
           />
         </Suspense>
       ) : null}
-      {links.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t`No linked knowledge`}</p>
-      ) : (
+      {links.length === 0 ? null : (
         <ul className="grid gap-2">
           {links.map((entry) => {
             const from = inheritedFrom(entry);

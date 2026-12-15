@@ -28,15 +28,11 @@ export function KnowledgeFilters({ showDrafts }: { showDrafts: boolean }) {
             maxLength={Q_MAX}
             placeholder={t`Title or text`}
             hint={[t`“exact words” finds a phrase`, t`-word leaves out a word`]}
-            className="grid gap-1.5 md:col-span-2 lg:col-span-1"
+            className="grid gap-1.5 md:col-span-full"
           />
         }
         activeCount={[kind, divisionId, status, comments].filter(Boolean).length}
-        className={
-          showDrafts
-            ? "md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]"
-            : "md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]"
-        }
+        className={showDrafts ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"}
       >
         {showDrafts ? (
           <SelectField
