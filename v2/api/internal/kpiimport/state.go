@@ -10,9 +10,9 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 )
 
-// Read bounds (queries LIMIT cap+1).
 const (
 	maxObjectivesPerYear = 500
 	maxPeople            = 5000
@@ -39,10 +39,9 @@ type objState struct {
 	missionArchived bool
 	missionPos      int32
 	version         int32
-	kpis            []*kpiState // by position
+	kpis            []*kpiState
 }
 
-// kpiVals are the importable KPI fields (also the desired state).
 type kpiVals struct {
 	Name         string
 	Unit         *string
@@ -53,6 +52,7 @@ type kpiVals struct {
 	Source       string
 	Weight       int32
 	PicID        *uuid.UUID
+	PicIDs       []uuid.UUID
 	Frequency    kpiperiod.Frequency
 	Aggregation  kpiperiod.Aggregation
 	Definition   *string
@@ -133,9 +133,6 @@ func pgFloat(f *float64) pgtype.Float8 {
 	return pgtype.Float8{Float64: *f, Valid: true}
 }
 
-// loadState reads everything the plan compares against, in a fixed number
-// of bounded queries (no per-row statements). lock: commit (division and
-// objectives FOR UPDATE).
 func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, year int, lock bool) (*state, error) {
 	st := &state{tenantID: tenantID, divisionID: divisionID}
 	if lock {
@@ -144,7 +141,7 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 			return nil, err
 		}
 		st.divName, st.vision = d.Name, textPtr(d.Vision)
-		if _, err := qq.ImportLockObjectives(ctx, q.ImportLockObjectivesParams{TenantID: tenantID, DivisionID: divisionID, Year: int16(year)}); err != nil { //nolint:gosec // 2000..2100
+		if _, err := qq.ImportLockObjectives(ctx, q.ImportLockObjectivesParams{TenantID: tenantID, DivisionID: divisionID, Year: intconv.SaturateInt16(year)}); err != nil {
 			return nil, err
 		}
 	} else {
@@ -164,7 +161,7 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 	for _, r := range ms {
 		st.missions = append(st.missions, missionState{id: r.ID, position: r.Position, text: r.Text})
 	}
-	os, err := qq.ImportListObjectives(ctx, q.ImportListObjectivesParams{TenantID: tenantID, DivisionID: divisionID, Year: int16(year)}) //nolint:gosec // 2000..2100
+	os, err := qq.ImportListObjectives(ctx, q.ImportListObjectivesParams{TenantID: tenantID, DivisionID: divisionID, Year: intconv.SaturateInt16(year)})
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +204,15 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 		o.kpis = append(o.kpis, k)
 		kByID[k.id] = k
 		kIDs = append(kIDs, k.id)
+	}
+	pics, err := qq.KpiPicsFor(ctx, q.KpiPicsForParams{TenantID: tenantID, KpiIds: kIDs})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range pics {
+		if k := kByID[r.KpiID]; k != nil {
+			k.vals.PicIDs = append(k.vals.PicIDs, r.UserID)
+		}
 	}
 	ts, err := qq.ImportListTasks(ctx, q.ImportListTasksParams{TenantID: tenantID, KpiIds: kIDs})
 	if err != nil {

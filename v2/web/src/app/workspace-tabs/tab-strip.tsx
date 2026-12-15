@@ -1,8 +1,3 @@
-// "Open pages" strip in the top row beside the timer, lg and up (WT-9, WT-12). A <nav> of links with
-// aria-current (not a tablist): each tab is a link to its page, the close and menu buttons are
-// separate controls next to it (no nested interactive elements). Reorder by native drag and by
-// the menu's Move left/right (WT-10, SC 2.5.7). No global shortcuts (WT-11); inside the strip,
-// ←/→/Home/End move between tabs and Delete closes one.
 import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
@@ -34,24 +29,20 @@ export function TabStrip() {
   const list = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
 
-  // Keep the current tab in view when the strip scrolls (many tabs on a narrow lg window), also
-  // when the stored tabs arrive after a reload; clear of the faded edges (scroll-px-10).
   useEffect(() => {
     list.current
       ?.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId, tabs.length]);
 
-  // More tabs than fit: the clipped edge fades out, a mouse wheel scrolls the strip sideways, and a
-  // "+n" button (n = tabs cut off at either edge) opens the list of all open pages (JR5-03).
   const [overflow, setOverflow] = useState({ start: false, end: false, hidden: 0 });
   useEffect(() => {
     const ul = list.current;
     if (!ul) return;
     const update = () => {
-      const offset = Math.abs(ul.scrollLeft); // negative in RTL
-      const start = offset > 1;
-      const end = offset + ul.clientWidth < ul.scrollWidth - 1;
+      const offsetAlsoInRtl = Math.abs(ul.scrollLeft);
+      const start = offsetAlsoInRtl > 1;
+      const end = offsetAlsoInRtl + ul.clientWidth < ul.scrollWidth - 1;
       let hidden = 0;
       if (start || end) {
         const box = ul.getBoundingClientRect();
@@ -76,7 +67,6 @@ export function TabStrip() {
     update();
     const observer = new ResizeObserver(update);
     observer.observe(ul);
-    // Tab widths change when their titles load (≤ 8 tabs, WT-4).
     for (const li of ul.children) observer.observe(li);
     ul.addEventListener("scroll", update, { passive: true });
     ul.addEventListener("wheel", onWheel, { passive: false });
@@ -110,7 +100,6 @@ export function TabStrip() {
       const tab = tabs[index];
       if (!tab || !canClose(state, tab)) return;
       event.preventDefault();
-      // Focus stays in the strip: the next tab's link (or the previous one at the end).
       (links[index + 1] ?? links[index - 1])?.focus();
       closeTab(router, tab.id);
     } else if ((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") {
@@ -181,7 +170,6 @@ export function TabStrip() {
                 title={label}
                 draggable={false}
                 onClick={(event) => {
-                  // Ctrl/Cmd/Shift/middle click: the browser's own new tab or window (WT-3).
                   if (!isPlainClick(event)) return;
                   event.preventDefault();
                   openTab(router, tab);
@@ -199,9 +187,6 @@ export function TabStrip() {
                 ) : null}
                 <span className="truncate">{label}</span>
               </a>
-              {/* Over the end of the label: always on the current tab, else on hover/focus. The
-                  minimum width (min-w-32) keeps the middle of a tab clear of them; more tabs than
-                  fit scroll, with a faded edge. */}
               <div
                 className={cn(
                   "absolute inset-y-0 end-0 flex items-center gap-0.5 rounded-e-lg px-1",
@@ -231,10 +216,8 @@ export function TabStrip() {
   );
 }
 
-/** "⋯" menu of a tab: the menu itself is a lazy chunk, loaded on hover, focus or first click. */
 function TabMenuButton({ tab, label }: { tab: Tab; label: string }) {
   const { t } = useLingui();
-  // How the first open happened: from the keyboard, the lazy menu focuses its first item.
   const [load, setLoad] = useState<"pointer" | "keyboard" | null>(null);
   const className = controlClass;
   const placeholder = (
@@ -245,7 +228,6 @@ function TabMenuButton({ tab, label }: { tab: Tab; label: string }) {
       aria-haspopup="menu"
       onPointerEnter={() => void TabMenu.preload()}
       onFocus={() => void TabMenu.preload()}
-      // detail 0: Enter/Space, or Shift+F10 / the ContextMenu key (a synthetic click).
       onClick={(event) => setLoad(event.detail === 0 ? "keyboard" : "pointer")}
       className={className}
     >

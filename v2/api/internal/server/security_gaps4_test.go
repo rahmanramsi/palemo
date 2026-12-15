@@ -15,11 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// API gaps 4 (findings of web round thr_abex47c8tr): JR-1 deleting a
-// monitoring KPI keeps the objective's weights, F7 a PATCH /kpis/{id} that
-// changes nothing writes nothing, JR-6 knowledge link activity names the
-// knowledge item only for readers of it.
-
 func kpiWeights(t *testing.T, f *fixture, obj uuid.UUID) map[uuid.UUID]int {
 	t.Helper()
 	out := map[uuid.UUID]int{}
@@ -42,9 +37,6 @@ func kpiWeights(t *testing.T, f *fixture, obj uuid.UUID) map[uuid.UUID]int {
 	return out
 }
 
-// JR-1: 50/20/30 + one monitoring KPI; deleting the monitoring KPI leaves
-// 50/20/30 (no objective.set_kpi_weights event); deleting a scored KPI
-// re-splits the rest equally (createKpi rule).
 func TestDeleteMonitoringKpiKeepsWeights(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -72,7 +64,7 @@ func TestDeleteMonitoringKpiKeepsWeights(t *testing.T) {
 	check := func(stage string, want map[uuid.UUID]int) {
 		t.Helper()
 		got := kpiWeights(t, f, obj)
-		delete(got, uuid.MustParse(noTarget)) // no target = monitoring; its stored weight is not scored
+		delete(got, uuid.MustParse(noTarget))
 		if len(got) != len(want) {
 			t.Fatalf("%s: weights %v, want %v", stage, got, want)
 		}
@@ -100,7 +92,6 @@ func TestDeleteMonitoringKpiKeepsWeights(t *testing.T) {
 		t.Fatalf("kpi.delete audit rows = %d, want 2", n)
 	}
 
-	// Deleting a scored KPI re-splits the remaining scored KPIs (50/50).
 	mustStatus(t, do(h, req(http.MethodDelete, "/api/v1/kpis/"+ids[0], f.cookie, "")), http.StatusNoContent)
 	check("after deleting a scored KPI", map[uuid.UUID]int{uuid.MustParse(ids[1]): 50, uuid.MustParse(ids[2]): 50})
 	if n := events(); n != before+1 {
@@ -108,9 +99,6 @@ func TestDeleteMonitoringKpiKeepsWeights(t *testing.T) {
 	}
 }
 
-// F7: a PATCH that changes nothing is a no-op (same ETag, no audit row),
-// for the full-field path and the PIC actual-only path; If-Match and
-// authorization still apply; another tenant's KPI stays 404.
 func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -136,11 +124,8 @@ func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	if n := audits(); n != n0 {
 		t.Fatalf("no-op PATCH wrote %d audit rows", n-n0)
 	}
-	// Stale If-Match is still 412 even when nothing would change.
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, f.cookie, same, "999")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 
-	// PIC actual-only: the first value changes (version +1, audited), the
-	// same value again is a no-op.
 	picCookie := f.login(t, pic)
 	v1 := etagOf(t, do(h, withIfMatch(http.MethodPatch, path, picCookie, `{"actual":42}`, v0)))
 	if v1 == v0 || audits() != n0+1 {
@@ -149,7 +134,6 @@ func TestKpiPatchWithoutChangeIsNoop(t *testing.T) {
 	if v := etagOf(t, do(h, withIfMatch(http.MethodPatch, path, picCookie, `{"actual":42}`, v1))); v != v1 || audits() != n0+1 {
 		t.Fatalf("no-op actual PATCH: ETag %s → %s, audits %d", v1, v, audits())
 	}
-	// A no-op body never widens rights: the PIC still may not send other fields.
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, picCookie, `{"name":"Revenue"}`, v1)), http.StatusForbidden, httpx.CodeForbidden)
 
 	other := f.db.SeedTenant(t, "Other")
@@ -174,8 +158,6 @@ type linkActivityPage struct {
 	} `json:"items"`
 }
 
-// knowledgeNames maps knowledge id → after_name (create) / before_name
-// (delete) of the page's knowledge_link entries, "" for a null name.
 func knowledgeNames(t *testing.T, p linkActivityPage, action string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -201,10 +183,6 @@ func knowledgeNames(t *testing.T, p linkActivityPage, action string) map[string]
 	return out
 }
 
-// JR-6: knowledge_link.create/delete entries in the activity of a project,
-// KPI, objective and task carry knowledge_id; the name is the knowledge
-// title only for a caller who may read the item (else null, the title never
-// appears in the body).
 func TestKnowledgeLinkActivityNames(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -246,14 +224,12 @@ func TestKnowledgeLinkActivityNames(t *testing.T) {
 			}
 		})
 	}
-	// Deleted knowledge: no name for anyone.
 	f.exec(t, f.tenant, `UPDATE knowledge_items SET deleted_at = now() WHERE id = $1`, iB)
 	got := knowledgeNames(t, decodeJSON[linkActivityPage](t, do(h, req(http.MethodGet, "/api/v1/projects/"+s.project.String()+"/activity", f.cookie, "")), http.StatusOK), "knowledge_link.create")
 	if got[iB.String()] != "" {
 		t.Errorf("deleted knowledge named: %v", got)
 	}
 
-	// Another tenant's records: activity 404.
 	other := f.db.SeedTenant(t, "Other")
 	oAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	oS := f.seedTaskWork(t, other, f.seedDivision(t, other, "X"), oAdmin, nil)

@@ -1,6 +1,3 @@
-// Sending part of the browser error reporter (see error-reporter.ts): scrubbing, per-page limits and
-// the POST /api/v1/client-errors request. Imported statically so reports never depend on loading
-// another chunk. Never throws.
 import type { ErrorContext } from "@/app/error-reporter";
 import { getReportClientErrorUrl } from "@/api/generated/endpoints/telemetry/telemetry";
 import type { ClientErrorReport } from "@/api/generated/model/clientErrorReport";
@@ -8,11 +5,11 @@ import type { ClientErrorReport } from "@/api/generated/model/clientErrorReport"
 const MAX_PER_WINDOW = 5;
 const WINDOW_MS = 60_000;
 const MAX_SEEN = 100;
-// Spec limits: message 1000, error_name 200, stack 8000, route 500, last_request_id 128.
 const MAX_MESSAGE = 1000;
 const MAX_NAME = 200;
 const MAX_STACK = 4000;
 const MAX_ROUTE = 500;
+const MAX_REQUEST_ID = 128;
 
 const APP_VERSION: string =
   (import.meta.env.VITE_APP_VERSION as string | undefined) || import.meta.env.MODE;
@@ -23,8 +20,6 @@ const seen = new Set<string>();
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[a-z]{2,}/gi;
 const LONG_NUMBER = /\d{6,}/g;
-// Query string / hash after an absolute URL or a path (e.g. "/api/v1/tasks?q=..."). The stack's
-// trailing ":line:col" is kept.
 const URL_QUERY = /((?:https?:\/\/|\/)[^\s?#)'"]*)[?#][^\s)'"]*?(?=:\d+:\d+|[\s)'"]|$)/g;
 const NUMERIC_SEGMENT = /\/\d+(?=\/|$)/g;
 
@@ -76,7 +71,7 @@ export function sendErrorReport(error: unknown, context: ErrorContext): void {
       error_name: name ? truncate(name, MAX_NAME) : null,
       stack: stack ? truncate(scrub(stack), MAX_STACK) : null,
       route,
-      last_request_id: requestId ? truncate(requestId, 128) : null,
+      last_request_id: requestId ? truncate(requestId, MAX_REQUEST_ID) : null,
       app_version: truncate(APP_VERSION, 64),
       occurred_at: context.occurredAt,
     };
@@ -88,7 +83,5 @@ export function sendErrorReport(error: unknown, context: ErrorContext): void {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),
     }).catch(() => undefined);
-  } catch {
-    // Reporting must never break the app.
-  }
+  } catch {}
 }

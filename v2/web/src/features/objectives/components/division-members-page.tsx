@@ -1,7 +1,3 @@
-// Division › Members (J-V5 context; IA-36 sibling of /division): the people of the division
-// (GET /people?division_id=, cursor pagination) with their teams and role, inside the division frame.
-// Members and reviewers of work are chosen on each objective and project page (IA-7), so this page
-// only lists people; it is not a main-nav area of its own (IA-3).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -38,11 +34,8 @@ function PeopleTable({ divisionId }: { divisionId: string }) {
     },
     { query: { placeholderData: keepPreviousData } },
   );
-  // `role` is optional on UserSummary: unknown roles show a neutral dash.
   const role = (p: UserSummary) =>
     p.role ? i18n._(roleLabels[p.role]) : <span className="text-muted-foreground">–</span>;
-  // `teams`: the person's teams in this division (GET /people?division_id=); absent = none
-  // (supervisors who are in no team of the division).
   const teams = (p: UserSummary) =>
     p.teams && p.teams.length > 0 ? (
       <span className="[overflow-wrap:anywhere]">
@@ -99,9 +92,7 @@ export function DivisionMembersPage() {
   const division = useDivisionDetail(divisionId);
   const divisionArea = useDivisionArea();
 
-  // Admins open a division from Organization (PLAN §4), never an arbitrary first one (F-r3-008).
   if (divisionArea.to === "/org" && !search.division) return <Navigate to="/org" replace />;
-  // Roles that see every division pick one from the Divisions list, like DivisionPage.
   if (access.ownDivisionIds === null && !search.division)
     return <Navigate to="/division" replace />;
 

@@ -1,6 +1,3 @@
-// Lazy chunk: team sheet (`?team=<id>`). Managers get one form (name + members, one "Save team":
-// PATCH /teams/{id} then PUT /teams/{id}/members, If-Match from the team version); others a
-// read-only compact detail with the sheet's X as the only close control.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -35,13 +32,8 @@ import { DetailSummary } from "@/shared/detail/detail-summary";
 import { useFormat } from "@/shared/lib/format";
 import { SideSheet } from "@/shared/overlays/side-sheet";
 
-/** Contract: TeamMembersPut.user_ids maxItems 500. */
 const MAX_MEMBERS = 500;
 
-/**
- * One form, one "Save team" (D-7, F-after-010): PATCH the name when it changed, then PUT the member
- * set when it changed, with the version the rename returned (If-Match).
- */
 function TeamForm({
   team,
   onDirty,
@@ -171,8 +163,6 @@ export default function TeamSheet({
 }) {
   const { t } = useLingui();
   const format = useFormat();
-  // `shownId` keeps the last team while the sheet animates closed; `openFor` tracks the current
-  // opening so drafts reset on every open (derived state during render, no effect).
   const [shownId, setShownId] = useState(teamId);
   const [openFor, setOpenFor] = useState(teamId);
   const [dirty, setDirty] = useState(false);
@@ -219,7 +209,6 @@ export default function TeamSheet({
           onSaved={() => onClose({ force: true })}
         />
       ) : (
-        // Read-only: the compact detail (D-1); the sheet's X is the one close control.
         <OverlayBody>
           <DetailSummary
             facts={[

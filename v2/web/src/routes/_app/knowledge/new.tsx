@@ -1,12 +1,15 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { KnowledgeCreatePage } from "@/features/knowledge/components/knowledge-create-page";
+import { KnowledgeNewDocumentPage } from "@/features/knowledge/editor/knowledge-new-document-page";
+import { optionalEnum, searchObject } from "@/shared/lib/search";
 
-const title = msg`Create knowledge`;
+const title = msg`New document`;
 
-// POST /knowledge (Idempotency-Key). Markdown textarea + SafeMarkdown preview (EXECUTION decision).
+const searchSchema = searchObject({ template: optionalEnum(["blank", "sop", "guide"]) });
+
 export const Route = createFileRoute("/_app/knowledge/new")({
+  validateSearch: searchSchema,
   staticData: { title },
-  component: KnowledgeCreatePage,
+  component: KnowledgeNewDocumentPage,
 });

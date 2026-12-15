@@ -1,9 +1,10 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
-import type { z } from "zod/mini";
 
+import { originSearchParam } from "@/app/navigation-origin";
 import { ProjectsPage } from "@/features/projects/components/projects-page";
 import {
+  type InferSearch,
   listSearchMiddlewares,
   listSearchSchema,
   optionalEnum,
@@ -13,15 +14,15 @@ import {
 
 const title = msg`Projects`;
 
-// Filters per contract (GET /projects): q (name, 1–100), status, risk, division_id.
 const searchSchema = listSearchSchema({
   status: optionalEnum(["active", "completed", "cancelled"]),
   risk: optionalEnum(["on_track", "at_risk", "late"]),
   division_id: uuid,
   q: optionalText(100),
+  from: originSearchParam,
 });
 
-export type ProjectsSearch = z.infer<typeof searchSchema>;
+export type ProjectsSearch = InferSearch<typeof searchSchema>;
 
 export const Route = createFileRoute("/_app/projects/")({
   validateSearch: searchSchema,

@@ -1,8 +1,4 @@
 #!/usr/bin/env sh
-# Installs a pinned golangci-lint release binary into ./.bin (gitignored).
-# golangci-lint recommends binary installs over `go install`/`go tool`
-# (https://golangci-lint.run/docs/welcome/install/local/). The archive is
-# verified against the release's published SHA-256 checksums file.
 set -eu
 
 VERSION="${GOLANGCI_LINT_VERSION:-2.16.0}"

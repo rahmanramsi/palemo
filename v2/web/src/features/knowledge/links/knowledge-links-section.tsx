@@ -1,9 +1,3 @@
-// The ONE knowledge-links block for objective, KPI, project and task detail pages
-// (contract-web.md §B4): linked items (title link to /knowledge/$id, kind badge; for tasks also
-// "From KPI" / "From project"), "Link knowledge" (searchable combobox over GET /knowledge, lazy
-// chunk loaded on first open) and Unlink per direct link (Undo toast), both only with `canLink`
-// (`permissions.can_link_knowledge`; display only, the API re-checks). At most 10 direct links per
-// target (422 `knowledge_link_limit` is the server's answer).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { LinkIcon, PlusIcon, UnlinkIcon } from "lucide-react";
@@ -24,46 +18,24 @@ const KnowledgeLinkPicker = lazyWithRetry(
   () => import("@/features/knowledge/links/knowledge-link-picker"),
 );
 
-/** Direct links per target (API: 422 `knowledge_link_limit` above this). */
 export const KNOWLEDGE_LINKS_MAX = 10;
 
 export interface KnowledgeLinksSectionProps {
   targetType: KnowledgeLinkTargetType;
   targetId: string;
-  /**
-   * From the detail response: `ObjectiveDetail.knowledge_links`, `Kpi.knowledge_links` (single-KPI
-   * GET only; `[]` when absent), `ProjectDetail.knowledge_links`, `TaskDetail.related_knowledge`
-   * (only entries with `inherited_from: "task"` can be unlinked).
-   */
   links: readonly (KnowledgeLinkItem | RelatedKnowledge)[];
-  /** `permissions.can_link_knowledge` of the target. Display only; the API re-checks. */
   canLink: boolean;
-  /** The target's division: the picker lists its knowledge first. */
   divisionId?: string | undefined;
-  /** Section title; default "Knowledge". Task detail passes "Standards". */
   title?: string | undefined;
-  /** Render as an aside card (DetailSection `card`). */
   card?: boolean | undefined;
-  /** DetailSection heading id (unique per page). */
   headingId: string;
-  /** Optional content under the list (e.g. a link to the division's knowledge). */
   footer?: ReactNode;
-  /**
-   * Open the picker once on mount (a "Link knowledge" entry point elsewhere, e.g. `#link-knowledge`)
-   * and scroll the section into view once the page above it has settled. Ignored without `canLink`.
-   */
   autoOpen?: boolean | undefined;
-  /** Called once after `autoOpen` was handled (e.g. to drop the hash that asked for it). */
   onAutoOpened?: (() => void) | undefined;
 }
 
 const USER_SCROLL = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
-/**
- * Scroll `el` to the top of the view and keep it there while sections above it still load (tasks,
- * activity: they arrive after pauses, so stillness proves nothing), for 2.5 s or until the user
- * scrolls. The page's scroll-padding keeps it clear of the header and the bottom nav.
- */
 function scrollIntoViewWhenSettled(el: HTMLElement) {
   let frame = 0;
   let last = "";
@@ -75,7 +47,6 @@ function scrollIntoViewWhenSettled(el: HTMLElement) {
   for (const type of USER_SCROLL)
     window.addEventListener(type, stop, { passive: true, once: true });
   const step = () => {
-    // Its place on the page, and the page's height (more room below lets it reach the top).
     const at = `${el.getBoundingClientRect().top + window.scrollY}:${document.documentElement.scrollHeight}`;
     if (at !== last) {
       last = at;
@@ -111,8 +82,6 @@ export function KnowledgeLinksSection({
   const mutations = useKnowledgeLinkMutations(targetType, targetId);
   const [picking, setPicking] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
-  // Focus after the picker closes or a link goes (WCAG 2.4.3): an Unlink button (entry id), the
-  // "Link knowledge" button, else the heading. Applied once the list shows the change.
   const focusTo = useRef<{ entryId?: string | undefined } | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const requestFocus = (entryId?: string) => {
@@ -122,7 +91,6 @@ export function KnowledgeLinksSection({
   const linkButton = useRef<HTMLButtonElement>(null);
   const unlinkButtons = useRef(new Map<string, HTMLButtonElement>());
 
-  // On a task, inherited entries are not this target's links (no Unlink, not counted).
   const direct = links.filter((l) => targetType !== "task" || inheritedFrom(l) === "task");
   const atLimit = direct.length >= KNOWLEDGE_LINKS_MAX;
   const linkedIds = links.map((l) => l.id);
@@ -130,8 +98,6 @@ export function KnowledgeLinksSection({
     (l) => canLink && (targetType !== "task" || inheritedFrom(l) === "task"),
   );
 
-  // `autoOpen`: once each time it turns on. The picker opens in the same render (state adjusted
-  // during render); the scroll and the callback run after commit. The callback is read from a ref.
   const [autoSeen, setAutoSeen] = useState(false);
   if (!!autoOpen !== autoSeen) {
     setAutoSeen(!!autoOpen);
@@ -150,7 +116,6 @@ export function KnowledgeLinksSection({
     if (autoScrolled.current) return;
     autoScrolled.current = true;
     const section = document.getElementById(headingId)?.closest("section");
-    // Not cancelled on cleanup: it ends by itself (and StrictMode's second run returns early).
     if (section) scrollIntoViewWhenSettled(section);
     onAutoOpenedRef.current?.();
   }, [autoOpen, headingId]);
@@ -163,7 +128,6 @@ export function KnowledgeLinksSection({
       linkButton.current ??
       document.getElementById(headingId);
     target?.focus({ preventScroll: true });
-    // "nearest" with the page's scroll-padding: clear of the header and the phone's bottom nav.
     target?.scrollIntoView({ block: "nearest", behavior: "instant" });
     focusTo.current = null;
   }, [focusTick, picking, links, headingId]);

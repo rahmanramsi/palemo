@@ -1,5 +1,3 @@
-// Lazy chunk of KnowledgeLinksSection: the "Link knowledge" combobox (GET /knowledge?q=, debounced
-// 300 ms, runs only while open). Picking an item links it at once; errors stay under the field.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useState } from "react";
@@ -36,7 +34,6 @@ export default function KnowledgeLinkPicker({
       label: `${k.title} · ${i18n._(knowledgeKindLabels[k.kind])} · ${k.division_name}`,
     }));
 
-  // Opened by the "Link knowledge" button: focus the field and show the list.
   const { setOpen, drawer } = search;
   useEffect(() => {
     if (!drawer) document.getElementById(id)?.focus();

@@ -20,27 +20,20 @@ func itemFields(i ChecklistItem) audit.Fields {
 	return audit.Fields{"task_id": i.TaskID.String(), "title": i.Title, "done": i.Done, "position": i.Position, "version": i.Version}
 }
 
-// lockOpenTask locks the task, authorizes a checklist change (task update
-// rights: creator, assignee, division supervisor, manager, admin) and
-// refuses closed tasks, tasks in review (409 task_in_review) and tasks of completed/cancelled projects (409
-// project_closed). The task lock serializes the 200-item cap.
 func lockOpenTask(ctx context.Context, qq *q.Queries, p authz.Principal, taskID uuid.UUID) error {
-	cur, err := lockFor(ctx, qq, p, taskID, authz.ActionTaskUpdate)
+	cur, _, err := lockFor(ctx, qq, p, taskID, authz.ActionTaskUpdate)
 	if err != nil {
 		return err
 	}
 	if closed(cur.Status) {
 		return errTaskClosed
 	}
-	// The checklist is part of the submitted work: frozen while in review.
 	if cur.Status == StatusReview {
 		return errTaskInReview
 	}
 	return requireProjectOpen(ctx, qq, p.TenantID, cur.ProjectID)
 }
 
-// CreateItem adds a checklist item (idempotent, audited). position nil =
-// after the last item.
 func (s *Service) CreateItem(ctx context.Context, taskID uuid.UUID, title string, position *int32) (ChecklistItem, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -74,15 +67,12 @@ func (s *Service) CreateItem(ctx context.Context, taskID uuid.UUID, title string
 	return it, err
 }
 
-// ItemPatch is a validated updateChecklistItem body.
 type ItemPatch struct {
 	Title    *string
 	Done     *bool
 	Position *int32
 }
 
-// UpdateItem renames, reorders or ticks an item (If-Match on the item
-// version; audited). Ticking records done_at/done_by (J-S4).
 func (s *Service) UpdateItem(ctx context.Context, taskID, itemID uuid.UUID, version int32, in ItemPatch) (ChecklistItem, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -126,7 +116,6 @@ func (s *Service) UpdateItem(ctx context.Context, taskID, itemID uuid.UUID, vers
 	return it, err
 }
 
-// DeleteItem deletes an item (optional If-Match; audited).
 func (s *Service) DeleteItem(ctx context.Context, taskID, itemID uuid.UUID, version int32, checkVersion bool) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {

@@ -83,8 +83,9 @@ REST di atas semantik HTTP dengan OpenAPI 3.1 sebagai kontrak. **Tidak memakai a
 - Client web digenerate dengan Orval dari `openapi.yaml` (fetch, hook TanStack Query, skema Zod,
   mock). CI API menjalankan generate Orval agar perubahan kontrak yang memecah web langsung
   terlihat.
-- Markdown dari user disanitasi di server sebelum disimpan atau dikirim; web tetap merender
-  tanpa HTML mentah.
+- Markdown dari user divalidasi di server (ukuran, UTF-8, tanpa NUL) lalu disimpan apa adanya;
+  server tidak pernah merendernya atau mengembalikan HTML. Web merender tanpa HTML mentah. Detail:
+  `README.md`, bagian "Perilaku kontrak khusus".
 - Penyajian SPA dari origin yang sama: `index.html` tanpa cache, aset ber-hash di-cache lama,
   header keamanan (CSP ketat, `frame-ancestors`, `nosniff`, `Referrer-Policy`).
 - Catatan: riset React menyarankan token CSRF di header dan 409 untuk semua konflik
@@ -248,19 +249,73 @@ pembangunan mengikuti alur kerja: Admin → Supervisor (objective, KPI) → Staf
 - Q4 **Review per task.** `reviews` hanya untuk task; Objective/KPI/Project tidak punya review
   sendiri. **Setiap task wajib direview**, termasuk task lepas: task berpindah `done` hanya lewat
   review approved. Penentuan reviewer:
-  1. reviewer yang ditetapkan di Objective/Project (lewat `objective_people` / `project_people`);
-  2. supervisor divisi task (antrean bersama bila lebih dari satu supervisor);
-  3. bila assignee seorang supervisor: **antrean bersama semua manager** — siapa pun yang
+  1. reviewer yang ditetapkan di task itu sendiri (`task_reviewers`, paling banyak 5, diisi lewat
+     `reviewer_ids`; diputuskan 2026-12-15);
+  2. reviewer yang ditetapkan di Objective/Project (lewat `objective_people` / `project_people`);
+  3. supervisor divisi task (antrean bersama bila lebih dari satu supervisor);
+  4. bila PIC utama seorang supervisor: **antrean bersama semua manager** — siapa pun yang
      memutuskan lebih dulu;
-  4. bila assignee seorang manager: admin.
-  Assignee selalu dilewati (self-review dilarang).
+  5. bila PIC utama seorang manager: admin.
+  Semua PIC task dan pengaju selalu dilewati (self-review dilarang). Pool yang kosong setelah
+  pengecualian turun ke level berikutnya. Logika ini ada di paket `internal/reviewroute`
+  (`Load`, `Compute`, `Reroute`) dan dipakai bersama oleh pengajuan review dan detail task.
+  - Pool `task_reviewers` diperiksa langsung terhadap tabel `task_reviewers` saat memutuskan,
+    tidak lewat snapshot `review_reviewers`. Di API, pool ini tampil sebagai `reviewer_scope`
+    `assigned_reviewers` dengan daftar `reviewers` dari task, sehingga enum kontrak tidak berubah.
+  - Bila reviewer task atau PIC berubah saat review masih `pending`, `reroute` menghitung ulang
+    pool review itu (audit `review.reroute` dengan before/after `reviewer_pool`). Trigger
+    `reviews_guard_update` hanya mengizinkan perubahan `reviewer_pool` selama status tetap
+    `pending`. Keputusan review membaca ulang review setelah task dikunci, sehingga kelayakan
+    reviewer selalu dihitung dari reviewer yang berlaku saat keputusan dibuat.
+  - Detail task menampilkan reviewer efektif (`reviewers`) dan sumbernya (`reviewer_source`:
+    `task`, `project`, `objective`, `division_supervisors`, `managers`, atau `admins`).
+  - Reviewer task diatur oleh supervisor divisi, manager, admin, atau pembuat task, tetapi tidak
+    oleh PIC task itu (`ActionTaskSetReviewers`). Override yang berisi PIC ditolak dengan
+    `422 reviewer_is_pic`; orang di luar `ProjectAssignableUsers` ditolak dengan
+    `422 reviewer_not_allowed`.
 - Q2 **Dashboard ringkasan**: manager melihat semua divisi; supervisor melihat divisi yang ia
   pegang; admin melihat semua. Tidak ada role executive.
 
 ### Hak akses struktur kerja (diputuskan 2026-12-11, direvisi hari yang sama)
 - Q5 Objective dan KPI divisi dibuat dan diubah oleh **supervisor divisi itu**, **manager**
   (semua divisi), dan admin. Staff hanya membaca.
-- Q6 Project dan task lepas boleh dibuat oleh **semua anggota divisi**.
+- Q6 Project dan task lepas boleh dibuat oleh **semua anggota divisi**. Direvisi 2026-12-13: admin
+  tidak membuat project (lihat di bawah).
+- Pemilih target berbagi knowledge (`listShareTargets`, `ActionShareTargetList`) sengaja berlaku
+  untuk seluruh tenant dan tidak dibatasi visibilitas divisi: pemilih berbagi harus menawarkan
+  divisi dan tim di luar divisi pemanggil. Respons hanya berisi jenis, id, nama, dan `division_id`
+  untuk tim. Divisi arsip dan tim di divisi arsip tidak ditampilkan.
+- Reviewer dan member objective harus orang yang bisa ditugaskan ke divisi objective itu: admin
+  atau manager aktif, anggota tim divisi itu, atau supervisor divisi itu
+  (`ProjectAssignableUsers`). Reviewer memutuskan review task di KPI objective tersebut. Orang lain
+  ditolak dengan `422 not_allowed` pada `people[i].user_id`.
+
+### Keputusan pemilik 2026-12-13
+- Admin mengelola organisasi, tetapi tidak membuat project, juga saat admin itu anggota divisi
+  (`ActionProjectCreate`).
+- Membuka kembali project yang sudah selesai hanya untuk admin dan manager
+  (`ActionProjectReopen`), karena `completed_at` menjadi dasar dashboard durasi.
+- PIC KPI boleh menautkan knowledge ke KPI-nya sendiri di tahun mana pun
+  (`ActionKpiLinkKnowledge`).
+- Assignee task boleh menautkan knowledge di semua status task (`ActionTaskLinkKnowledge`).
+
+### Keputusan pemilik 2026-12-15: banyak PIC dan reviewer task
+- Task, KPI, dan project boleh punya beberapa PIC. Selalu ada tepat satu **PIC utama** bila ada
+  PIC; PIC lain adalah PIC pendukung. Istilah "assignee" di UI task diganti "PIC".
+- **Task**: tabel `task_assignees` (paling banyak 10 per task). `tasks.assignee_id` tetap ada dan
+  selalu sama dengan PIC utama; trigger `task_assignees_sync_primary` menjaga keduanya tetap
+  sinkron. API menambah `assignees[]` di respons dan `assignee_ids` di create/update; `assignee`
+  dan `assignee_id` tetap berarti PIC utama (deprecated). Bila keduanya dikirim, `assignee_id`
+  harus sama dengan entri pertama (`422 assignee_conflict`).
+- Aturan yang berlaku untuk **setiap PIC**: My work (task tampil sekali per orang), filter
+  `assignee_id`, Workload, hitungan terlambat, hak mengubah status dan checklist, timer, dan hak
+  mengajukan review. Menghapus PIC menghentikan timer aktif PIC itu pada task tersebut.
+- **KPI**: tabel `kpi_pics` dengan pola yang sama; `kpis.pic_id` tetap berarti PIC utama.
+  Setiap PIC boleh mengisi realisasi. Kolom PIC di impor Excel menerima beberapa email atau nama
+  yang dipisah koma atau titik koma, dan tetap menerima satu nilai.
+- **Project**: anggota `project_people` ber-role `member` bisa ditandai `is_pic`. Project dan
+  detail project menampilkan `pics`.
+- **Reviewer task**: lihat Q4 langkah 1.
 
 ## 4. Struktur kode
 
@@ -300,9 +355,11 @@ Input: JSON didecode dengan `encoding/json/v2` (`RejectUnknownMembers(true)`) di
 `deleted_at`), `kpis` (`objective_id`, `name`, `unit`, `baseline`, `target`, `actual_source`,
 `actual` (hanya untuk manual), `direction`, `weight`, `pic_id` nullable), `projects` (`division_id`, `name`, `type`, `status`,
 `start_date`, `finish_date`, `template_id`, `source`, `source_ref`, `created_by`, `deleted_at`),
-`objective_people` dan `project_people` (member/reviewer), `tasks` (`division_id`, `kpi_id`
-nullable, `project_id` nullable, paling banyak satu; `assignee_id`, `status`, `due_date`,
-`position`, `completed_at`, `deleted_at`), `checklist_items`,
+`objective_people` dan `project_people` (member/reviewer, + `is_pic` untuk member), `tasks`
+(`division_id`, `kpi_id` nullable, `project_id` nullable, paling banyak satu; `assignee_id` =
+PIC utama, `status`, `due_date`, `position`, `completed_at`, `deleted_at`), `task_assignees` dan
+`kpi_pics` (`is_primary`, `position`; satu PIC utama per record lewat unique partial index),
+`task_reviewers` (override reviewer per task), `checklist_items`,
 `reviews` (per task, append-only per pengajuan), `time_entries` (+ `auto_closed`; unique partial index
 satu entry aktif per user), `project_templates` (`structure_json` dengan offset hari),
 `knowledge_items` (satu tabel, `kind`, `tsvector`), `audit_events` (append-only),
@@ -322,7 +379,7 @@ tenant ditolak di level DB, index untuk filter tenant + status/tanggal.
 | 3. Review gate | J-S5, J-S6, J-V1, J-V2, J-M3; penentuan reviewer Q4 termasuk antrean bersama manager | Self-review ditolak, reviewer lain ditolak, riwayat tidak ditimpa |
 | 4. Time tracking | J-S3, auto-stop 12 jam, satu timer aktif (dijaga unique partial index) | Durasi dihitung server; dicek manual |
 | 5. Dashboard | J-V3, J-V4, J-M1, J-M4, pencapaian KPI/objective per divisi — query agregat, tanpa angka hardcode | Angka cocok dengan data mentah (dicek manual) |
-| 6. Knowledge | daftar, baca, tulis, cari (`tsvector`), akses per divisi/tim, sanitasi Markdown | Knowledge yang tidak dibagikan tidak terbaca |
+| 6. Knowledge | daftar, baca, tulis, cari (`tsvector`), akses per divisi/tim, validasi Markdown (render aman di web) | Knowledge yang tidak dibagikan tidak terbaca |
 | 7. Audit view | J-A3 | Cursor pagination, filter, tanpa data sensitif |
 | 8. Ecopa | Fase 1–8 dari `specs/plans/ecopa-child-app-integration.md` di atas fondasi v2 | Kontrak #01–#09 sesuai standar terbaru (cek ulang dulu) |
 | 9. Ditunda | PDF bulanan, webhook keluar, API client eksternal, automation | Diputuskan setelah v2 dipakai |
@@ -360,3 +417,197 @@ Tes keamanan ini memenuhi syarat AGENTS.md/spec 05 (kasus lintas tenant, role te
   asing di strict-server oapi-codegen, efektivitas aturan `sqlc vet`, overhead RLS. Semuanya
   diuji di fase 0–1 sebelum dipakai luas.
 - River masih v0.x; sebagian fitur ada di versi Pro berbayar.
+
+## 9. Protokol konkurensi dan urutan lock
+
+Setiap penulisan yang menyentuh lebih dari satu baris mengambil lock dalam urutan tetap, lalu
+membaca ulang dan memeriksa ulang aturan pada baris yang sudah dikunci. Urutan tetap mencegah
+deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berubah.
+
+### Objective dan KPI
+
+- `CreateKPI`, `DeleteKPI`, dan `SetWeights` mengunci objective lebih dulu (`LockObjective`,
+  `FOR UPDATE`), lalu mengotorisasi ulang terhadap baris objective yang terkunci (tahun dan divisi).
+  `DeleteKPI` kemudian mengunci KPI (`LockKpi`, `FOR UPDATE`). Lock ini berbenturan dengan
+  `KEY SHARE` dari FK saat task baru disisipkan ke KPI yang sama.
+- `UpdateKPI` mengunci objective hanya bila KPI berpindah antara scored dan monitoring, karena
+  perpindahan itu membagi ulang bobot. Selain itu cukup `ShareObjectiveYear` (`FOR SHARE`). Baris KPI
+  dikunci oleh `UpdateKpi` yang memeriksa versi, dan tahun objective diperiksa ulang. Divisi tidak
+  perlu diperiksa ulang, karena `UpdateObjective` tidak bisa mengubah `division_id`.
+- Tahun objective tidak bisa diubah setelah salah satu KPI-nya punya check-in
+  (`409 kpi_has_checkins`). `UpdateObjective` mengambil `LockObjective` lalu memeriksa
+  `ObjectiveHasCheckins`. Penulisan check-in mengambil `ShareObjectiveYear` (`FOR SHARE`) sebelum
+  `LockKpiForCheckin`, sehingga kedua penulisan itu berurutan.
+- `objectives.UpsertKpiCheckinsLockedTx` dan `ResplitWeightsTx` tidak mengotorisasi. Pemanggilnya,
+  yaitu impor KPI setelah pemeriksaan tingkat divisi, wajib mengotorisasi dan memegang objective
+  dengan `FOR UPDATE` (`ImportLockObjectives`). Endpoint check-in memakai `Service.UpsertCheckin`,
+  yang mengotorisasi lewat closure pada baris KPI yang terkunci.
+- Penulisan objective membaca misinya dengan `ShareMission` (`FOR SHARE`), sehingga penggantian
+  daftar misi (`LockActiveMissions`, `FOR UPDATE`) tidak bisa mengarsipkan misi itu sebelum
+  penulisan objective commit.
+
+### Task, project, dan review
+
+- Menambah task mengambil `FOR SHARE` pada KPI induk (`TaskKpiParent`) dan project induk
+  (`TaskProjectParent`), sehingga induk tidak bisa dihapus atau diselesaikan selama task
+  ditambahkan.
+- Mengubah task, mengajukan task, mengubah checklist, serta mengajukan dan memutuskan review
+  memegang `FOR SHARE` pada project, sehingga pemeriksaan "project masih terbuka" atomik terhadap
+  penutupan project.
+- Keanggotaan PIC di divisi tidak dikunci (`TaskUsersInDivision`), karena mengeluarkan orang
+  dari divisi tidak melepas task yang sudah ditugaskan kepadanya.
+- Mengubah PIC atau reviewer task berjalan di bawah lock task (`FOR UPDATE`). Bila task sedang
+  `review`, review `pending`-nya dikunci (`PendingReviewForTask`, `FOR UPDATE`) sebelum pool
+  dihitung ulang.
+- Keputusan review mengunci task lebih dulu (`ReviewLockTask`, `FOR UPDATE OF t`), lalu review
+  (`LockReview`, `FOR UPDATE`). Pemutus membaca ulang status review setelah lock, sehingga
+  keputusan pertama yang menang dan keputusan berikutnya ditolak.
+
+### Timer
+
+- `StartTimer` mengambil `FOR SHARE` pada task (`TimeTaskForStart`), lalu pada project
+  (`TimeLockProjectForStart`), menjalankan auto-close, dan baru menyisipkan entri.
+- Menutup project mengambil `LockProject` (`FOR UPDATE`) lalu menghentikan timer project itu
+  (`timetracking.StopProjectTimers`, `TimeStopForProject`) tanpa mengunci baris task. Urutan task
+  lalu project di sisi start tidak bisa deadlock dengan sisi close. Start yang berjalan bersamaan
+  melihat status project yang sudah ditutup, atau timer-nya dihentikan oleh penutupan itu.
+- `StopTimer` menjalankan auto-close 12 jam yang lazy lebih dulu di transaksi yang sama, dan
+  memanggil `TimeStop` hanya bila tidak ada yang ditutup otomatis. `GREATEST` menjaga
+  `ended_at > started_at`.
+- Auto-close lazy hanya berjalan untuk pemilik timer. User yang dinonaktifkan tidak bisa lagi
+  menghentikan timer-nya sendiri, jadi penonaktifan (oleh admin atau Ecopa) memanggil
+  `timetracking.StopUserTimer` sebagai aksi sistem.
+
+### User dan admin
+
+- Invarian: tenant selalu punya admin aktif. Setiap penurunan role atau penonaktifan admin lebih
+  dulu mengunci baris admin aktif tenant itu dalam urutan id (`LockActiveAdmins`,
+  `FOR NO KEY UPDATE`), lalu membaca ulang target dan memeriksa bahwa admin aktif lain masih ada.
+  Urutan id mencegah deadlock, dan `FOR NO KEY UPDATE` tidak memblokir sisipan FK. Webhook Ecopa
+  `app.admin_bootstrap` memakai urutan yang sama (lihat `ECOPA.md` §20).
+- `UpdateUser` tidak pernah menulis `users.ecopa_sub`. Menulis kolom unique key, walaupun dengan
+  nilai yang sama, mengambil row lock berkekuatan key yang memblokir sisipan `KEY SHARE` dari FK
+  (mis. `audit_events.actor`) dan bisa membuat dua admin yang saling mengubah menjadi deadlock.
+  Penautan dilakukan `UpdateUserEcopaLink` terpisah di transaksi yang sama, tanpa menaikkan versi
+  lagi. Menautkan ke subject lain mengembalikan status identitas dan akses Ecopa ke `active`,
+  mengosongkan waktu event Ecopa, dan menurunkan `platform_admin`.
+- Menonaktifkan user menghentikan timer-nya dan mengeluarkannya dari setiap tim (juga dari
+  penugasan supervisor), sehingga daftar anggota tidak pernah menampilkannya dan mengirim ulang
+  himpunan anggota yang sedang tampil tetap sah.
+- Penonaktifan, perubahan role, dan perubahan tautan Ecopa mencabut semua sesi user itu di
+  transaksi yang sama.
+
+### Divisi, keanggotaan, dan tautan knowledge
+
+- Guard arsip divisi mengambil `FOR KEY SHARE` pada divisi yang ditulis (`GuardDivisions`),
+  sehingga hanya berbenturan dengan `FOR UPDATE` milik arsip dan pembatalan arsip (`LockDivision`).
+- Sisipan supervisor, anggota tim, dan orang objective mengambil `FOR SHARE` pada baris user,
+  sehingga berurutan dengan perubahan role dan penonaktifan.
+- Target tautan knowledge dikunci dengan `FOR NO KEY UPDATE` (`KnowledgeLinkLock*`) sebelum batas
+  jumlah tautan per target diperiksa.
+
+### Idempotency
+
+1. **Klaim**: `ClaimIdempotencyKey` hanya berhasil untuk key baru atau kedaluwarsa (1 baris).
+2. Bila klaim tidak menghasilkan baris, key dikunci (`LockIdempotencyKey`, `FOR UPDATE`). Menunggu
+   dibatasi `lock_timeout`; lock timeout di langkah 1 atau 2 menghasilkan
+   `409 idempotency_in_progress`.
+3. Method, pola route, atau fingerprint yang berbeda menghasilkan `422 idempotency_key_reused`. Key
+   yang sudah selesai mengirim ulang respons tersimpan; key yang masih diproses menghasilkan `409`.
+4. `CompleteIdempotencyKey` berjalan sebelum commit di transaksi yang sama. Respons `4xx` dan `5xx`
+   di-rollback.
+
+Fingerprint adalah SHA-256 dari method, pola route (`r.Pattern`), path ter-escape, dan JSON
+deterministik dari request yang sudah di-decode (parameter path, header seperti `If-Match`, dan
+body), ditambah SHA-256 body mentah untuk body non-JSON.
+
+### Sesi
+
+- Query `sessions` tidak menggabung `users`, karena `users` ber-RLS dan tenant belum diketahui saat
+  lookup sesi.
+- Setelah lookup, principal dimuat sebagai satu batch pgx yang di-pipeline: `set_config` tenant
+  lokal transaksi, query principal, dan sentuhan idle. Postgres menjalankan semua statement sebelum
+  satu `Sync` dalam satu transaksi implisit, sehingga `app.tenant_id` tetap lokal transaksi seperti
+  di `db.InTenantTx` dan tidak bocor ke peminjam koneksi berikutnya.
+- Baris user yang tidak ada, dinonaktifkan, berstatus identitas atau akses Ecopa tidak aktif, atau
+  ber-role tidak sah menghasilkan `401`.
+- Batas idle bergeser saat disentuh (paling sering sekali per menit) tetapi tidak pernah melewati
+  batas absolut (default 60 menit idle dan 12 jam absolut).
+
+## 10. Aturan domain yang terkait implementasi
+
+- **Jendela check-in KPI** (`kpiperiod`): periode jatuh tempo selama 7 hari terakhir periode
+  (`DueWindowDays`) dan 6 hari setelah periode berakhir. Periode terlambat mulai hari ke-7 setelah
+  akhir periode (`OverdueAfterDays`). Penanda terlambat berhenti 31 hari setelah 31 Desember tahun
+  objective (`OverdueGraceDays`). `MissingCount` tetap menghitung periode selesai tanpa check-in
+  sejak `TrackedFrom`, yaitu awal periode tempat KPI dibuat.
+- **Tanggal kalender** di `kpiperiod` adalah `time.Time` pukul 00:00 UTC. "Hari ini" adalah tanggal
+  di zona waktu organisasi (`kpiperiod.Today`).
+- **Cermin SQL**: aturan progres dan periode punya pasangan fungsi SQL. Ubah keduanya bersamaan;
+  lihat `db/README.md`, bagian "Fungsi SQL cermin aturan Go".
+- **Keterbacaan knowledge di tautan**: `knowledgelinks` tidak boleh mengimpor `internal/knowledge`
+  (import cycle). Paket ini menilai keterbacaan knowledge di SQL (`knowledge_links.sql`) dengan
+  aturan yang sama dengan `GET /knowledge/{id}` (`knowledge.ReadResource`,
+  `ActionKnowledgeRead`). `TestKnowledgeLinkReadParity` menjaga kesamaannya. Penulisan tautan
+  diotorisasi dengan aksi tulis target (`ActionObjectiveWrite`, `ActionKpiLinkKnowledge`,
+  `ActionProjectWrite`, `ActionTaskLinkKnowledge`), memeriksa batas per target di bawah row lock,
+  dan hanya mengaudit id.
+- **Pekerjaan terbuka** (D-21): task berstatus `todo`, `in_progress`, `review`, atau `revision` yang
+  tidak berada di project berstatus selain `active`. Aturan ini dipakai `GET /me/tasks`,
+  `GET /tasks?overdue=true|open=true`, `DashboardOverdueTasks`, dan `DashboardWorkload`. Task tetap
+  disimpan dengan statusnya, sehingga membuka kembali project mengembalikannya ke daftar terbuka.
+  `GET /me/tasks?state=closed` memuat task `done` dan `rejected` milik pemanggil, urut `updated_at`
+  terbaru (D-23, indeks `tasks_assignee_closed_idx`).
+- **Aktivitas user di audit** (D-24): `GET /audit?user_id=` (admin) memuat event dengan entitas user
+  itu atau aktor user itu, tenant-scoped, tanpa menambah nama atau email ke item audit.
+- **Draf knowledge dan sesi editor** (migrasi `000039`): knowledge berstatus `draft` hanya terbaca
+  oleh pembuatnya. RLS tetap hanya tenant, jadi aturan ini ditegakkan di authz Go
+  (`knowledge.PrivateDraft`) dan di setiap query baca, termasuk `knowledge_links.sql`, dengan
+  `NOT (status = 'draft' AND author_id <> user)`. Simpan otomatis menulis working copy
+  (`PUT …/document` tanpa versi baru, objek `tenants/<t>/knowledge/<item>/working/<id>`). Versi
+  dibuat saat `POST /knowledge/{id}/close`, setelah 30 menit tanpa aktivitas, atau lewat
+  `POST /knowledge/{id}/document/versions` (versi bernama, idempotent). `close` menghapus draf
+  kosong milik pemanggil. Knowledge tidak punya arsip; penghapusan memakai `DELETE` dengan
+  `If-Match`.
+- **Komentar dokumen knowledge** (migrasi `000041`, 2026-12-15): komentar Wordcraft/Word tetap
+  disimpan di DOCX. Saat dokumen disimpan, `docx.Inspect` mengekstrak `word/comments.xml` dan
+  `word/commentsExtended.xml` (status selesai dan induk balasan) serta teks anchor dari
+  `commentRangeStart`/`commentRangeEnd`. Batas: 500 komentar, teks 500 karakter, penulis 100,
+  anchor 160. XML rusak menghasilkan daftar kosong dan tidak menolak penyimpanan. Ringkasan JSON
+  disimpan di versi dan working copy (`comments`, `open_comment_count`) dan ikut tersalin saat
+  promosi, versi bernama, dan restore. `knowledge_items.open_comment_count` didenormalisasi dari
+  konten yang ditampilkan (working copy, bila tidak ada versi terkini) dan diperbarui di
+  `SetKnowledgeDocumentText`, sehingga daftar tidak butuh join tambahan. `GET /knowledge?has_open_comments=true`
+  memfilter di setiap cabang query daftar, dan `GET /knowledge/{id}/comments` membaca komentar
+  dengan aturan baca yang sama dengan `GET /knowledge/{id}` (draf hanya untuk pembuatnya). Kursor
+  terikat ke id konten, jadi kursor dari konten yang sudah disimpan ulang ditolak. Dokumen yang
+  disimpan sebelum migrasi tercatat 0 komentar sampai disimpan ulang. Palemo belum punya sistem
+  notifikasi, jadi komentar baru tidak memicu notifikasi.
+- **Tipe entitas audit**: event knowledge dicatat dengan tipe entitas `knowledge` sebelum
+  2026-12-11 dan `knowledge_item` sesudahnya. Baris audit bersifat append-only, jadi `auditview`
+  memetakan baris lama ke nilai enum baru (`preEnumEntityTypesOfAppendOnlyRows`).
+
+## 11. Batas impor dan dokumen knowledge
+
+Angka batasnya ada di `README.md`, bagian "Batas unggah dan unduh". Bagian ini mencatat alasannya.
+
+- **Impor KPI**: workbook di-parse oleh `kpiimport.Preparse` sebelum transaksi idempotency dibuka,
+  sehingga tidak ada koneksi pool yang dipegang selama parsing. Parser adalah pembaca XML streaming:
+  formula tidak dievaluasi (nilai cache dipakai), makro dan bagian lain diabaikan, sel di kanan
+  kolom 40 tidak pernah dimuat, dan total byte sel yang disimpan dibatasi (`maxKeptBytes`, 16 MiB).
+- **Validasi `.docx` sengaja longgar**: `docx.Inspect` hanya menolak body kosong, body non-ZIP,
+  jumlah entri di atas `MaxEntries`, ukuran tak terkompresi (per entri, total yang dideklarasikan,
+  atau hasil dekompresi nyata) di atas `MaxUncompressed`, bagian XML yang gagal didekompresi, dan
+  DTD atau entity di bagian XML mana pun. Makro disimpan tetapi tidak pernah dijalankan, dan bagian
+  yang tidak dikenal diterima. Ekstraksi tidak pernah menolak dokumen: bila gagal, dokumen disimpan
+  dengan status `failed`.
+- **Ekstraksi `.docx`** membebankan setiap byte hasil dekompresi ke anggaran (`budgetReader`),
+  berjalan secara streaming, mengabaikan bagian struktural di atas 8 MiB, dan membatasi kedalaman
+  elemen (`maxDepth`) serta tumpukan complex field yang terbuka (`maxFields`). Memori tidak
+  bertambah seiring jumlah elemen XML.
+- **Unggahan knowledge**: satu unggahan per user, paling banyak `uploadTransfers` body diterima
+  bersamaan, dan paling banyak `uploadSlots` body divalidasi atau ditulis bersamaan. Slot baru
+  diambil setelah body diterima penuh, sehingga klien lambat tidak menahannya.
+- **Unduhan knowledge**: kolom `content` dokumen memakai `STORAGE EXTERNAL`, sehingga setiap
+  potongan `substring` hanya membaca chunk TOAST yang diperlukan. Setiap potongan (`documentChunk`)
+  dibaca di transaksi pendeknya sendiri, dipin ke digest dokumen terkini, dan tidak memakai slot.

@@ -1,9 +1,3 @@
-// Project type (F-6, F-075): free text with suggestions from `GET /project-types?q=&limit=` (types of
-// visible projects and templates), so near-duplicates ("Event" vs "event ") are avoided while a new
-// type can still be typed. Searched on the server while the list is open (debounced 300 ms; React
-// Query aborts a superseded request). Suggestions load when `/me.permissions.suggest_project_types`
-// allows (the same decision as the endpoint; e.g. staff who may create projects); otherwise the
-// field is plain text with no suggestions.
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useState } from "react";
@@ -43,8 +37,6 @@ export function ProjectTypeInput({
   const { me } = useSession();
   const canSuggest = me?.permissions.suggest_project_types === true;
   const [open, setOpen] = useState(false);
-  // Phones: the shared titled bottom Drawer with the search inside (F-14, F-r6-056); the search text
-  // is offered as a new type, so typing a new one still works there.
   const drawer = useIsMobile() && canSuggest;
   const [drawerSearch, setDrawerSearch] = useState("");
   const q = useDebouncedValue((drawer ? drawerSearch : value).trim().slice(0, REMOTE_Q_MAX));
@@ -60,8 +52,6 @@ export function ProjectTypeInput({
   );
   const items = suggestions.data ?? [];
   const typed = value.trim();
-  // Free entry stays possible (F-r7-016): typed text that matches no existing type (ignoring case)
-  // is offered first as "Use “…”", so the list shows both choices: reuse a type or keep the new one.
   const offerTyped =
     canSuggest && typed !== "" && !items.some((type) => type.toLowerCase() === typed.toLowerCase());
   const desktopItems = offerTyped ? [typed, ...items] : items;
@@ -131,13 +121,14 @@ export function ProjectTypeInput({
         {...control}
         autoComplete="off"
         maxLength={maxLength}
-        // The chevron shows that suggestions exist (F-r5-023); without them it is plain text.
         showTrigger={canSuggest}
         triggerLabel={t`Show project types`}
         onBlur={() => {
-          // Reuse an existing type's spelling when only the case or spacing differs.
-          const match = items.find((type) => type.toLowerCase() === typed.toLowerCase());
-          if (match && match !== value) onValueChange(match);
+          const existingSpellingIgnoringCase = items.find(
+            (type) => type.toLowerCase() === typed.toLowerCase(),
+          );
+          if (existingSpellingIgnoringCase && existingSpellingIgnoringCase !== value)
+            onValueChange(existingSpellingIgnoringCase);
           onBlur?.();
         }}
         className={className}

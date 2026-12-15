@@ -13,7 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
 
-// GetTenant returns the caller's tenant (any authenticated user).
 func (s *Service) GetTenant(ctx context.Context) (Tenant, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -26,7 +25,7 @@ func (s *Service) GetTenant(ctx context.Context) (Tenant, error) {
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		row, err := q.New(tx).GetTenant(ctx, p.TenantID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return apperr.ErrUnauthenticated // the session's tenant vanished
+			return apperr.ErrUnauthenticated
 		}
 		if err != nil {
 			return err
@@ -37,16 +36,13 @@ func (s *Service) GetTenant(ctx context.Context) (Tenant, error) {
 	return t, err
 }
 
-// TenantPatch is a validated PATCH /tenant body (nil = unchanged).
 type TenantPatch struct {
-	Name     *string
-	Tone     *string
-	TimeZone *string // validated IANA name (tz.Valid)
-	// AuditRetentionDays: 30–3650 (validated by the handler).
+	Name               *string
+	Tone               *string
+	TimeZone           *string
 	AuditRetentionDays *int32
 }
 
-// UpdateTenant changes name/tone/timezone with If-Match (admin only; audited).
 func (s *Service) UpdateTenant(ctx context.Context, version int32, in TenantPatch) (Tenant, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {

@@ -1,9 +1,5 @@
-// J-V4 division dashboard (GET /dashboard/divisions/{id}?year=), at /overview?division=<id>:
-// achievement and risk counts of the division, the overdue-task count, and the top late/at-risk
-// objectives, KPIs, projects and overdue tasks (the API picks and orders them). Unreadable division
-// → 404 (not visible), readable but not allowed (staff) → 403.
 import { msg } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+import { Plural, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ClockIcon, UsersIcon } from "lucide-react";
@@ -16,8 +12,8 @@ import {
   YearSelect,
 } from "@/features/dashboard/components/dashboard-controls";
 import { DivisionTopLists } from "@/features/dashboard/components/division-top-lists";
+import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { RiskTile } from "@/features/dashboard/components/risk-counts";
-import { RiskHelp } from "@/shared/display/risk-help";
 import { NotMeasured, StatTile } from "@/features/dashboard/components/stat-tile";
 import {
   prefetchOverview,
@@ -51,15 +47,11 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   const thisYear = useThisYear();
   const year = search.year ?? thisYear;
   const query = useDashboardDivision(divisionId, year);
-  // Keep previous data only for a year switch of the same division, never another division's.
   const data = query.data?.division.id === divisionId ? query.data : undefined;
   const busy = query.isPlaceholderData;
   const projectsArea = useRoleHasArea("/projects");
-  // The shared divisions lookup (usually cached) names the heading before the dashboard arrives, so
-  // a long name that wraps doesn't push the page down later.
   const knownName = useDivisionLookup().data?.byId.get(divisionId)?.name;
   const heading = data?.division.name ?? knownName;
-  // "Operations – Overview – Palemo" (D-18, F-r5-031).
   useRecordPageDocumentTitle(heading, t`Overview`);
 
   if (query.error && !data)
@@ -68,7 +60,6 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
         error={query.error}
         onRetry={() => void query.refetch()}
         title={t`Division overview couldn’t be loaded`}
-        // The header and Year control stay, so another year can be picked (D-14).
         header={
           <>
             <PageHeader title={fallbackTitle} />
@@ -81,14 +72,12 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
     );
 
   const cap = KPI_ACHIEVEMENT_CAP;
-  const late = data ? format.number(data.kpis_checkin_overdue) : "";
   const percent = (value: number | null | undefined) =>
     value === undefined ? undefined : value === null ? <NotMeasured /> : format.percent(value);
 
   return (
     <>
       <header className="mb-6 grid gap-2 md:mb-8">
-        {/* The shared breadcrumb of level-2 pages (IA-26, D-19, F-r4-036). */}
         <div onMouseEnter={prefetchAll} onFocus={prefetchAll} className="min-w-0">
           <DetailBreadcrumb
             crumbs={[
@@ -97,16 +86,12 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             current={heading !== undefined ? t`${heading} overview` : ""}
           />
         </div>
-        {/* At most two lines (full name in `title`; screen readers read all of it), so a long
-            name arriving after the one-line skeleton moves the page by one line at most. */}
         <h1
           id={PAGE_HEADING_ID}
           tabIndex={-1}
           className={`${headingClass} line-clamp-2`}
           title={heading !== undefined ? t`${heading} overview` : undefined}
         >
-          {/* Own heading, not the division's name alone: /division?division= is the division
-              object, this is its overview (IA-1, F-r3-009). */}
           {heading !== undefined ? (
             t`${heading} overview`
           ) : (
@@ -121,7 +106,14 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
       <div className="grid gap-6">
         <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-end">
           <YearSelect year={year} onChange={(y) => list.setFilters({ year: y })} />
-          <AsOfLine data={data} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <AsOfLine data={data} />
+            <ReadingGuide
+              topics={["risk", "project-risk", "time-elapsed"]}
+              year={year}
+              elapsedPercent={data?.year_elapsed_percent}
+            />
+          </div>
           <Link
             to="/workload"
             search={{ division_id: divisionId }}
@@ -146,16 +138,19 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             help={t`Mean of KPIs with an actual. Each KPI counts at most ${cap}%.`}
             busy={busy}
           />
-          {/* KPIs whose check-in is due or late this period; opens Division › KPIs filtered by
-              "Needs check-in" (contract-web.md §D). */}
           <StatTile
-            label={t`KPIs needing check-in`}
+            label={t`KPIs needing actuals`}
             value={
               data ? (
                 data.kpis_needing_checkin > 0 ? (
                   <Link
                     to="/division/kpis"
-                    search={{ division: divisionId, year: search.year, needs_checkin: true }}
+                    search={{
+                      from: "overview",
+                      division: divisionId,
+                      year: search.year,
+                      needs_checkin: true,
+                    }}
                     className="underline underline-offset-4"
                   >
                     {format.number(data.kpis_needing_checkin)}
@@ -168,11 +163,15 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             note={
               data && data.kpis_checkin_overdue > 0 ? (
                 <StatusBadge tone="late" icon={ClockIcon}>
-                  {t`${late} check-in late`}
+                  <Plural
+                    value={data.kpis_checkin_overdue}
+                    one="# KPI overdue"
+                    other="# KPIs overdue"
+                  />
                 </StatusBadge>
               ) : null
             }
-            help={t`No check-in for the period yet. Late from day 7 after the period ends.`}
+            help={t`No actual for the period yet. Overdue from day 7 after the period ends.`}
             busy={busy}
           />
           <StatTile
@@ -180,7 +179,6 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             value={
               data ? (
                 data.overdue_task_count > 0 ? (
-                  // The full list (GET /tasks?overdue=true), like the risk counts below (IA-15).
                   <Link
                     to="/overview/overdue-tasks"
                     search={{ division: divisionId }}
@@ -198,49 +196,52 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
           />
         </div>
         <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-3">
-          {/* Counts open the filtered lists (IA-15, F-r3-031): the division's objectives and
-              KPIs, and projects when the role has the Projects area (F-r4-007). */}
           <RiskTile
             label={t`Objectives ${year}`}
-            help={<RiskHelp />}
             counts={data?.objectives}
             busy={busy}
-            measured
             countLink={(risk) => ({
               to: "/division",
-              search: { division: divisionId, year: search.year, risk },
+              search: { from: "overview", division: divisionId, year: search.year, risk },
             })}
             notMeasuredLink={{
               to: "/division",
-              search: { division: divisionId, year: search.year, risk: "not_measured" },
+              search: {
+                from: "overview",
+                division: divisionId,
+                year: search.year,
+                risk: "not_measured",
+              },
             }}
           />
           <RiskTile
             label={t`KPIs ${year}`}
-            help={<RiskHelp />}
             counts={data?.kpis}
             busy={busy}
-            measured
             monitoring
             countLink={(risk) => ({
               to: "/division/kpis",
-              search: { division: divisionId, year: search.year, risk },
+              search: { from: "overview", division: divisionId, year: search.year, risk },
             })}
             notMeasuredLink={{
               to: "/division/kpis",
-              search: { division: divisionId, year: search.year, risk: "not_measured" },
+              search: {
+                from: "overview",
+                division: divisionId,
+                year: search.year,
+                risk: "not_measured",
+              },
             }}
           />
           <RiskTile
             label={t`Active projects`}
-            help={<RiskHelp kind="project" />}
             counts={data?.projects}
             busy={busy}
             countLink={
               projectsArea
                 ? (risk) => ({
                     to: "/projects",
-                    search: { division_id: divisionId, status: "active", risk },
+                    search: { from: "overview", division_id: divisionId, status: "active", risk },
                   })
                 : undefined
             }

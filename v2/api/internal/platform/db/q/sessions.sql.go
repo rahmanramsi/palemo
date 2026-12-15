@@ -13,7 +13,6 @@ import (
 )
 
 const createSession = `-- name: CreateSession :one
-
 INSERT INTO sessions (tenant_id, user_id, token_hash, oidc_sid, identity_provider, idle_expires_at, expires_at)
 VALUES ($1, $2, $3, $4::text, $5, $6, $7)
 RETURNING id, created_at, idle_expires_at, expires_at
@@ -36,19 +35,6 @@ type CreateSessionRow struct {
 	ExpiresAt     pgtype.Timestamptz
 }
 
-// sessions has no RLS (PLAN K2'): the tenant is unknown until the session is
-// resolved. Global* queries are reviewed pre-tenant lookups; they filter by the
-// unique token hash (or the IdP session id) and never return another tenant's
-// data to a caller that does not hold the raw token. Every other query filters
-// by tenant_id explicitly.
-//
-// Expiry: expires_at = absolute (12 h), idle_expires_at = idle (60 min),
-// always <= expires_at (CHECK). Both are computed by the caller from config.
-// User role/status is NOT joined here: users has RLS and the tenant is not
-// set yet. Load the principal with GetPrincipal inside the tenant transaction
-// and treat a disabled or missing user as 401.
-// identity_provider: 'dev' (dev login) or 'ecopa' (Ecopa SSO); oidc_sid only
-// when the IdP sends a sid (Ecopa does not; Keycloak may).
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (CreateSessionRow, error) {
 	row := q.db.QueryRow(ctx, createSession,
 		arg.TenantID,
@@ -78,8 +64,6 @@ WHERE id IN (
     LIMIT $1)
 `
 
-// Cleanup job: deletes at most batch_size sessions past their absolute expiry
-// (revoked and idle-expired sessions included); call repeatedly until 0.
 func (q *Queries) GlobalDeleteExpiredSessions(ctx context.Context, batchSize int32) (int64, error) {
 	result, err := q.db.Exec(ctx, globalDeleteExpiredSessions, batchSize)
 	if err != nil {
@@ -138,9 +122,6 @@ type GlobalRevokeSessionsByOIDCSidRow struct {
 	UserID   uuid.UUID
 }
 
-// Back-channel logout (phase 8) with an IdP session id: returns the revoked
-// sessions' tenant/user so the caller can audit per tenant. Bounded by the
-// partial index on oidc_sid (one IdP session maps to few Palemo sessions).
 func (q *Queries) GlobalRevokeSessionsByOIDCSid(ctx context.Context, oidcSid string) ([]GlobalRevokeSessionsByOIDCSidRow, error) {
 	rows, err := q.db.Query(ctx, globalRevokeSessionsByOIDCSid, oidcSid)
 	if err != nil {
@@ -172,7 +153,6 @@ type RevokeSessionParams struct {
 	ID       uuid.UUID
 }
 
-// Logout (current session).
 func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeSession, arg.TenantID, arg.ID)
 	if err != nil {
@@ -192,8 +172,6 @@ type RevokeUserSessionsParams struct {
 	UserID   uuid.UUID
 }
 
-// Logout-all, admin revoke (DELETE /users/{id}/sessions), deactivation and
-// role change (token rotation): every live session of the user.
 func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeUserSessions, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -215,8 +193,6 @@ type TouchSessionParams struct {
 	ID            uuid.UUID
 }
 
-// Sliding idle expiry; the caller throttles (e.g. only when last_seen_at is
-// older than a minute). Never extends past the absolute expiry.
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.IdleExpiresAt, arg.TenantID, arg.ID)
 	return err

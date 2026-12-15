@@ -37,7 +37,6 @@ type BumpObjectiveVersionRow struct {
 	Version     int32
 }
 
-// Version bump after a change of the KPI set, weights or people (objective ETag).
 func (q *Queries) BumpObjectiveVersion(ctx context.Context, arg BumpObjectiveVersionParams) (BumpObjectiveVersionRow, error) {
 	row := q.db.QueryRow(ctx, bumpObjectiveVersion, arg.TenantID, arg.ID)
 	var i BumpObjectiveVersionRow
@@ -127,9 +126,6 @@ type DeleteObjectivePeopleRow struct {
 	Role   string
 }
 
-// Whole-set replacement (PUT /objectives/{id}/people) after LockObjective: delete, then
-// insert. Only active users of this tenant are inserted; the caller compares the count with
-// the request and rolls back (422 not_found on people[i].user_id) when any is missing.
 func (q *Queries) DeleteObjectivePeople(ctx context.Context, arg DeleteObjectivePeopleParams) ([]DeleteObjectivePeopleRow, error) {
 	rows, err := q.db.Query(ctx, deleteObjectivePeople, arg.TenantID, arg.ObjectiveID)
 	if err != nil {
@@ -151,7 +147,6 @@ func (q *Queries) DeleteObjectivePeople(ctx context.Context, arg DeleteObjective
 }
 
 const getObjective = `-- name: GetObjective :one
-
 SELECT id, division_id, year, name, description, mission_id, created_by, created_at, updated_at, version
 FROM objectives
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -175,30 +170,6 @@ type GetObjectiveRow struct {
 	Version     int32
 }
 
-// objectives queries (owner: objectives domain agent, wave 3). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-//
-// RLS (tenant_id = app.tenant_id) is the second layer; every query still filters tenant_id.
-// Soft delete: deleted_at. Writes bump version (If-Match / ETag).
-//
-// List order (contract): year DESC, name, id. Keyset predicate without OR: the row value
-// (-year, name, id) sorts in list order, and `year <= @after_year` lets the index range start
-// at the boundary year (objectives_list_idx / objectives_division_list_idx). First page:
-// after_year = 2101 (above the CHECK range), after_name = ”, after_id = uuid nil.
-//
-// Visibility (PLAN §2c G2): restricted = false for admin/manager (all divisions); otherwise
-// division_ids is the complete readable set (or the ?division_id= intersection). Written as
-// NOT (restricted AND division_id <> ALL(ids)) because OR is banned by the tenant rule.
-//
-// Risk filter (?risk=): the objective achievement is recomputed in SQL with the mirror
-// functions of internal/progress (migration 000008), so pages stay full and cursors exact:
-// KPI actual = progress_kpi_value: stored (manual) | done tasks (tasks_done) | done/total*100
-// (tasks_done_percent, NULL without tasks) | aggregate of the check-ins (checkins, migration
-// 000031); objective achievement (R2, package 5) = sum(weight * capped) / sum(weight) over the
-// MEASURED SCORED KPIs only (capped NULL for monitoring KPIs and KPIs without an achievement),
-// NULL when none is measured; capped = min(achievement, @achievement_cap)
-// (progress.AchievementCapPercent, owner decision 2026-12-13; written as a CASE because least()
-// ignores NULL). Mirror: progress.ObjectiveAchievementCoverage. risk NULL = no filter. today is
-// a parameter (organization time zone), never now().
 func (q *Queries) GetObjective(ctx context.Context, arg GetObjectiveParams) (GetObjectiveRow, error) {
 	row := q.db.QueryRow(ctx, getObjective, arg.TenantID, arg.ID)
 	var i GetObjectiveRow
@@ -235,8 +206,6 @@ type GetObjectiveBoundaryRow struct {
 	Name       string
 }
 
-// Cursor boundary re-read that still finds a soft-deleted row (its year/name stay a valid
-// keyset boundary); the caller applies the list's visibility predicate.
 func (q *Queries) GetObjectiveBoundary(ctx context.Context, arg GetObjectiveBoundaryParams) (GetObjectiveBoundaryRow, error) {
 	row := q.db.QueryRow(ctx, getObjectiveBoundary, arg.TenantID, arg.ID)
 	var i GetObjectiveBoundaryRow
@@ -314,7 +283,6 @@ type ListObjectivePeopleRow struct {
 	UserRole    string
 }
 
-// People of a page of objectives (ObjectiveDetail.people, max 200 per objective by contract).
 func (q *Queries) ListObjectivePeople(ctx context.Context, arg ListObjectivePeopleParams) ([]ListObjectivePeopleRow, error) {
 	rows, err := q.db.Query(ctx, listObjectivePeople, arg.TenantID, arg.ObjectiveIds)
 	if err != nil {
@@ -538,7 +506,6 @@ type ListObjectivesBeforeRow struct {
 	Version     int32
 }
 
-// Backward page: rows before the boundary, returned in REVERSED list order (caller reverses).
 func (q *Queries) ListObjectivesBefore(ctx context.Context, arg ListObjectivesBeforeParams) ([]ListObjectivesBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listObjectivesBefore,
 		arg.Today,
@@ -625,9 +592,6 @@ type ListObjectivesPageRow struct {
 	Version     int32
 }
 
-// Without ?risk=: plain keyset over objectives (no achievement aggregate before the LIMIT;
-// the page's achievement and risk come from one KPI query in Go). ListObjectives/Before are
-// used only when ?risk= is set.
 func (q *Queries) ListObjectivesPage(ctx context.Context, arg ListObjectivesPageParams) ([]ListObjectivesPageRow, error) {
 	rows, err := q.db.Query(ctx, listObjectivesPage,
 		arg.TenantID,
@@ -778,8 +742,6 @@ type LockObjectiveRow struct {
 	Version     int32
 }
 
-// Row lock for every change that touches the objective's KPI set or weights (create/delete
-// KPI, PUT kpi-weights), people and delete: serializes them per objective (PLAN §2c G3).
 func (q *Queries) LockObjective(ctx context.Context, arg LockObjectiveParams) (LockObjectiveRow, error) {
 	row := q.db.QueryRow(ctx, lockObjective, arg.TenantID, arg.ID)
 	var i LockObjectiveRow
@@ -809,8 +771,6 @@ type ObjectiveDivisionNameParams struct {
 	ID       uuid.UUID
 }
 
-// ObjectiveDetail.division_name (D-25): the name of the objective's division, including a
-// soft-deleted one (the objective still points at it). PK lookup.
 func (q *Queries) ObjectiveDivisionName(ctx context.Context, arg ObjectiveDivisionNameParams) (string, error) {
 	row := q.db.QueryRow(ctx, objectiveDivisionName, arg.TenantID, arg.ID)
 	var name string
@@ -830,8 +790,6 @@ type ShareObjectiveYearParams struct {
 	ID       uuid.UUID
 }
 
-// Shared lock for a KPI update: the objective's year (past-year rule) cannot change until the
-// KPI write commits. Lock order: objective, then KPI (as LockObjective).
 func (q *Queries) ShareObjectiveYear(ctx context.Context, arg ShareObjectiveYearParams) (int16, error) {
 	row := q.db.QueryRow(ctx, shareObjectiveYear, arg.TenantID, arg.ID)
 	var year int16
@@ -893,9 +851,6 @@ type UpdateObjectiveRow struct {
 	Version     int32
 }
 
-// If-Match update. name/year NULL = unchanged; set_description = false leaves description
-// unchanged, true writes it (NULL clears); mission_id NULL = unchanged (the service checked the
-// new mission is active and in the objective's division; the composite FK re-checks the division). Zero rows = stale version (caller loaded the row).
 func (q *Queries) UpdateObjective(ctx context.Context, arg UpdateObjectiveParams) (UpdateObjectiveRow, error) {
 	row := q.db.QueryRow(ctx, updateObjective,
 		arg.Name,

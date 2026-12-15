@@ -21,8 +21,6 @@ type GlobalAuditPurgeExpiredParams struct {
 	BatchSize int32
 }
 
-// Deletes at most @batch_size (≤ 10000) expired audit events of one tenant; returns the count.
-// Runs in its own short transaction (the function sets tx-local flags).
 func (q *Queries) GlobalAuditPurgeExpired(ctx context.Context, arg GlobalAuditPurgeExpiredParams) (int32, error) {
 	row := q.db.QueryRow(ctx, globalAuditPurgeExpired, arg.TenantID, arg.BatchSize)
 	var deleted int32
@@ -31,7 +29,6 @@ func (q *Queries) GlobalAuditPurgeExpired(ctx context.Context, arg GlobalAuditPu
 }
 
 const globalDeleteExpiredLoginStates = `-- name: GlobalDeleteExpiredLoginStates :execrows
-
 DELETE FROM oidc_login_states
 WHERE state_hash IN (SELECT s.state_hash FROM oidc_login_states s
                      WHERE s.expires_at < now()
@@ -39,11 +36,6 @@ WHERE state_hash IN (SELECT s.state_hash FROM oidc_login_states s
                      LIMIT $1::int)
 `
 
-// Wave 5 queries owned by the 'ecopa-core' agent (internal/platform/db/q/maintenance.sql.go after make sqlc-generate).
-// Tenant rules: sqlc.yaml (tenant_id = $n first predicate; Global* only for reviewed instance/pre-tenant queries).
-// Periodic cleanup (ECOPA.md §11 / E9) and the per-organization audit retention purge (000017).
-// Every DELETE is bounded (batch of at most @batch_size rows through the expiry index); the job
-// repeats a statement until it deletes fewer rows than the batch.
 func (q *Queries) GlobalDeleteExpiredLoginStates(ctx context.Context, batchSize int32) (int64, error) {
 	result, err := q.db.Exec(ctx, globalDeleteExpiredLoginStates, batchSize)
 	if err != nil {
@@ -60,7 +52,6 @@ WHERE (issuer, jti) IN (SELECT l.issuer, l.jti FROM oidc_logout_tokens l
                         LIMIT $1::int)
 `
 
-// Logout token jti rows are kept until one day after the token's exp (replay window + skew).
 func (q *Queries) GlobalDeleteExpiredLogoutTokens(ctx context.Context, batchSize int32) (int64, error) {
 	result, err := q.db.Exec(ctx, globalDeleteExpiredLogoutTokens, batchSize)
 	if err != nil {
@@ -93,7 +84,6 @@ WHERE id IN (SELECT r.id FROM ecopa_webhook_receipts r
              LIMIT $1::int)
 `
 
-// Webhook receipts are kept 90 days (Ecopa retries end after ~10.5 hours).
 func (q *Queries) GlobalDeleteOldWebhookReceipts(ctx context.Context, batchSize int32) (int64, error) {
 	result, err := q.db.Exec(ctx, globalDeleteOldWebhookReceipts, batchSize)
 	if err != nil {
@@ -110,9 +100,6 @@ ORDER BY created_at DESC, id DESC
 LIMIT 1
 `
 
-// When did the registration reach its current final status? The newest platform audit event of
-// the given actions (approved/rejected callbacks, dev-configure). platform_audit_events is a small
-// instance table; the created_at index is walked newest first.
 func (q *Queries) GlobalLatestPlatformAuditAt(ctx context.Context, actions []string) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, globalLatestPlatformAuditAt, actions)
 	var created_at pgtype.Timestamptz
@@ -130,7 +117,6 @@ type GlobalMaintListTenantsParams struct {
 	LinkedOnly bool
 }
 
-// Keyset page of tenant ids for the retention purge (SECURITY DEFINER, ≤ 1000 per call).
 func (q *Queries) GlobalMaintListTenants(ctx context.Context, arg GlobalMaintListTenantsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, globalMaintListTenants, arg.AfterID, arg.PageSize, arg.LinkedOnly)
 	if err != nil {

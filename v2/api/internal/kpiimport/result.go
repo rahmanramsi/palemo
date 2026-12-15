@@ -1,6 +1,10 @@
 package kpiimport
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
+)
 
 const (
 	maxKeyLen     = 1000
@@ -8,10 +12,9 @@ const (
 	maxChanged    = 30
 )
 
-// result renders the plan as the contract ObjectiveImport.
 func (p *planner) result(dryRun, committed bool) Result {
 	res := Result{
-		DivisionID: p.st.divisionID, Year: int32(p.opts.Year), //nolint:gosec // 2000..2100
+		DivisionID: p.st.divisionID, Year: intconv.SaturateInt32(p.opts.Year),
 		FileYear: p.fm.fileYear, DryRun: dryRun, Committed: committed,
 		Rows: []Row{}, Issues: []Issue{},
 	}
@@ -19,7 +22,7 @@ func (p *planner) result(dryRun, committed bool) Result {
 		res.FileDivision = ptr(p.fm.division)
 	}
 	if p.monitorUsed {
-		n := int32(max(p.opts.MonitoringObjectiveNo, 1)) //nolint:gosec // ≤ 200
+		n := intconv.SaturateInt32(max(p.opts.MonitoringObjectiveNo, 1))
 		res.MonitoringObjectiveNo = &n
 	}
 	type counter struct{ create, update, unchanged, errors int32 }
@@ -61,17 +64,14 @@ func (p *planner) result(dryRun, committed bool) Result {
 			continue
 		}
 		row := Row{
-			Sheet: r.sheet, Row: int32(r.row), Entity: r.ent.kind, Status: st, //nolint:gosec // ≤ 1048576
+			Sheet: r.sheet, Row: intconv.SaturateInt32(r.row), Entity: r.ent.kind, Status: st,
 			Key: cut(r.ent.key, maxKeyLen), Name: cut(r.ent.name, maxRowNameLen),
 			ChangedFields: []string{}, Issues: []Issue{},
 		}
 		if r.ent.parentKey != nil {
 			row.ParentKey = ptr(cut(*r.ent.parentKey, maxKeyLen))
 		}
-		// A vision filled into an empty division (create) has no record id
-		// in a preview, like every create row; after a commit it is the
-		// division's id.
-		if st != StatusError && r.ent.id != nil && (!r.ent.fill || committed) {
+		if st != StatusError && r.ent.id != nil && (!r.ent.fillsEmptyValue || committed) {
 			row.ID = ptr(*r.ent.id)
 		}
 		if st == StatusUpdate {

@@ -1,6 +1,3 @@
-// Lazy chunk: "Edit details" (title, description, priority) from the task header's "More" menu
-// (D-7: a small group of 3 fields → responsive dialog, UX §8.2; URL `?edit=details`). PATCH
-// /tasks/{id} with If-Match; only changed fields are sent.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
@@ -50,7 +47,6 @@ export default function TaskDetailsDialog({
   open,
   onClose,
 }: {
-  /** Live record from the query cache (the form's values follow it after "Load latest version"). */
   task: TaskDetail;
   open: boolean;
   onClose: (options?: { force?: boolean }) => void;
@@ -61,14 +57,11 @@ export default function TaskDetailsDialog({
   const errors = useApiFormErrors();
   const { patch } = usePatchTask();
 
-  // The version the user edits against goes into If-Match (D-guidelines): pinned when the dialog
-  // opens, so a background refetch never hides someone else's save; replaced only by
-  // "Load latest version".
-  const [pinned, setPinned] = useState<Pick<TaskDetail, "id" | "version">>(() => ({
+  const [ifMatchTarget, setIfMatchTarget] = useState<Pick<TaskDetail, "id" | "version">>(() => ({
     id: task.id,
     version: task.version,
   }));
-  const [baseline] = useState(() => ({
+  const [valuesWhenOpened] = useState(() => ({
     title: task.title,
     description: task.description ?? "",
     priority: task.priority as TaskPriority,
@@ -87,12 +80,7 @@ export default function TaskDetailsDialog({
       const data: TaskChanges = {};
       const title = value.title.trim();
       const description = textOrNull(value.description);
-      // Only fields the user changed: after a 412 and "Load latest version" the untouched fields
-      // still hold the old values and must not overwrite someone else's change.
-      // Compare with what the user saw when the form opened (`baseline`), not with
-      // form.options.defaultValues: TanStack Form replaces those with the refetched record after
-      // "Load latest version", which would make every stale field look changed.
-      const base = baseline;
+      const base = valuesWhenOpened;
       if (value.title !== base?.title && title !== task.title) data.title = title;
       if (value.description !== base?.description && description !== task.description) {
         data.description = description;
@@ -102,8 +90,7 @@ export default function TaskDetailsDialog({
       }
       if (Object.keys(data).length === 0) return onClose({ force: true });
       try {
-        await patch(pinned, data);
-        // No toast: the saved values show on the task page at once (W-27).
+        await patch(ifMatchTarget, data);
         onClose({ force: true });
       } catch (e) {
         errors.handleError(form, e);
@@ -127,7 +114,7 @@ export default function TaskDetailsDialog({
             onLoadLatest={() => {
               errors.clear();
               void fetchLatestTask(queryClient, task.id).then((latest) =>
-                setPinned({ id: latest.id, version: latest.version }),
+                setIfMatchTarget({ id: latest.id, version: latest.version }),
               );
             }}
           />

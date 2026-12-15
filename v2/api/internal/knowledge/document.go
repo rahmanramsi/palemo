@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,36 +20,23 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/docx"
+	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 )
 
-// Content formats (contract KnowledgeFormat; DB CHECK).
 const (
 	FormatMarkdown = "markdown"
 	FormatDocx     = "docx"
 )
 
-// Problem codes of putKnowledgeDocument (openapi.yaml UnprocessableEntity).
 const (
 	CodeDocumentInvalid = "document_invalid"
 	CodeDocumentUnsafe  = "document_unsafe"
 )
 
-// Upload concurrency (memory and fairness). Receiving a body holds up to
-// 50 MiB while the client sends it (network time); validating and writing it
-// holds about 3× the body (the body, pgx's bytea encoding and the protocol
-// buffer). So:
-//   - one upload at a time per user (others wait within their deadline), so
-//     one principal cannot hold every transfer slot with slow bodies;
-//   - at most uploadTransfers bodies are received at once;
-//   - at most uploadSlots are validated and written at once; these slots are
-//     taken only after the body has arrived, so slow clients never hold them.
-//
-// Worst case ≈ 8 × 50 MiB + 2 × 100 MiB. Downloads are streamed in chunks
-// (documentChunk) and hold no slot. Waiting is bounded by the request
-// deadline (503 timeout).
 const (
 	uploadTransfers = 8
 	uploadSlots     = 2
@@ -77,8 +65,6 @@ type userLock struct {
 	refs int
 }
 
-// userLocks bounds concurrent work per user (slots per user, 0 = 1:
-// uploads are serialized); entries are dropped when unused.
 type userLocks struct {
 	mu    sync.Mutex
 	m     map[userKey]*userLock
@@ -110,33 +96,38 @@ func (l *userLocks) acquire(ctx context.Context, k userKey) (func(), error) {
 	}
 }
 
-// Document is the metadata of a stored document (contract KnowledgeDocument).
 type Document struct {
+	VersionID        uuid.UUID
+	VersionNumber    int32
 	MediaType        string
 	SizeBytes        int64
-	SHA256           string // lowercase hex
+	SHA256           string
 	ExtractionStatus string
 	UpdatedAt        time.Time
 	UpdatedBy        uuid.UUID
 }
 
-// documentOf maps the LEFT JOINed document columns of GetKnowledge.
 func documentOf(r q.GetKnowledgeRow) (*Document, *docx.Reading) {
-	if !r.DocMediaType.Valid || r.DocUpdatedBy == nil {
+	if !r.DocMediaType.Valid || r.DocUpdatedBy == nil || r.DocVersionID == nil {
 		return nil, nil
 	}
 	d := &Document{
+		VersionID: *r.DocVersionID, VersionNumber: r.DocVersionNumber.Int32,
 		MediaType: r.DocMediaType.String, SizeBytes: r.DocSizeBytes.Int64, SHA256: hex.EncodeToString(r.DocSha256),
 		ExtractionStatus: r.DocExtractionStatus.String, UpdatedAt: r.DocUpdatedAt.Time.UTC(), UpdatedBy: *r.DocUpdatedBy,
 	}
-	if len(r.DocReading) == 0 || d.ExtractionStatus == docx.StatusFailed {
-		return d, nil
+	return d, readingOf(r.DocReading, d.ExtractionStatus)
+}
+
+func readingOf(raw []byte, status string) *docx.Reading {
+	if len(raw) == 0 || status == docx.StatusFailed {
+		return nil
 	}
 	var rd docx.Reading
-	if err := json.Unmarshal(r.DocReading, &rd); err != nil {
-		return d, nil // written by this package; unreadable → no reading view
+	if err := json.Unmarshal(raw, &rd); err != nil {
+		return nil
 	}
-	return d, &rd
+	return &rd
 }
 
 var (
@@ -148,22 +139,14 @@ var (
 		"Content-Type must be a .docx/.docm media type or application/octet-stream.")
 )
 
-// DocumentUpload is a putKnowledgeDocument request. DeclaredMediaType is
-// docx.MediaDocx, docx.MediaDocm or "" (application/octet-stream).
 type DocumentUpload struct {
+	Autosave          bool
 	DeclaredMediaType string
 	Body              io.Reader
-	ContentLength     int64 // -1 when unknown
+	ContentLength     int64
 	Logger            *slog.Logger
 }
 
-// PutDocument stores or replaces an item's document (write permission as
-// updateKnowledge, If-Match version). Order: authorize and check the version
-// in a short transaction (404/403/412 before any body byte is read), read
-// the body (≤ docx.MaxDocumentBytes; the transport already enforces it →
-// 413), validate and extract outside any transaction, then lock, re-check
-// the version and write document, search text and version bump with the
-// audit event in one transaction. The content is never audited.
 func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, up DocumentUpload) (Item, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -201,19 +184,9 @@ func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, 
 	if err != nil {
 		return Item{}, err
 	}
-	release, err := acquire(ctx, uploadSem)
+	res, err := inspectUpload(ctx, data)
 	if err != nil {
 		return Item{}, err
-	}
-	defer release()
-	res, err := docx.Inspect(ctx, data)
-	switch {
-	case errors.Is(err, docx.ErrInvalid):
-		return Item{}, errDocumentInvalid
-	case errors.Is(err, docx.ErrUnsafe):
-		return Item{}, errDocumentUnsafe
-	case err != nil:
-		return Item{}, err // context deadline / cancellation
 	}
 	if res.Err != nil && up.Logger != nil {
 		up.Logger.InfoContext(ctx, "knowledge document stored without extraction",
@@ -226,17 +199,26 @@ func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, 
 	if media == "" {
 		media = docx.MediaDocx
 	}
-	var reading []byte
-	if res.Reading != nil {
-		if reading, err = json.Marshal(res.Reading); err != nil {
-			return Item{}, err
-		}
+	if up.Autosave {
+		return s.saveWorking(ctx, p, id, version, data, media, res, up.Logger)
 	}
-	sum := sha256.Sum256(data)
+	reading, sum := res.reading, res.sum
 	sumHex := hex.EncodeToString(sum[:])
+	store, err := s.store()
+	if err != nil {
+		return Item{}, err
+	}
+	versionID := uuid.NewV7()
+	key := ObjectKey(p.TenantID, id, versionID)
+	if err := store.Put(ctx, key, bytes.NewReader(data), int64(len(data)), media); err != nil {
+		return Item{}, err
+	}
 
 	var out Item
-	err = s.InTx(ctx, func(tx pgx.Tx) error {
+	var number int32
+	var tx txOutcome
+	var promo promotion
+	err = s.InTx(ctx, tx.track(func(tx pgx.Tx) error {
 		qq := q.New(tx)
 		cur, _, err := lockForWrite(ctx, qq, p, id)
 		if err != nil {
@@ -245,6 +227,9 @@ func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, 
 		if cur.Version != version {
 			return errVersionMismatch
 		}
+		if promo, err = s.promoteWorking(ctx, tx, p, id, nil); err != nil {
+			return err
+		}
 		before := audit.Fields{"version": cur.Version}
 		prev, err := qq.GetKnowledgeDocumentMeta(ctx, q.GetKnowledgeDocumentMetaParams{TenantID: p.TenantID, ItemID: id})
 		firstDocument := errors.Is(err, pgx.ErrNoRows)
@@ -252,17 +237,27 @@ func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, 
 		case err == nil:
 			before["media_type"], before["size_bytes"], before["sha256"], before["extraction_status"] =
 				prev.MediaType, prev.SizeBytes, prev.Sha256Hex, prev.ExtractionStatus
+			before["version_id"], before["version_number"] = prev.VersionID.String(), prev.VersionNumber
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		if err := qq.UpsertKnowledgeDocument(ctx, q.UpsertKnowledgeDocumentParams{
-			TenantID: p.TenantID, ItemID: id, MediaType: media, Content: data, SizeBytes: int64(len(data)),
-			Sha256: sum[:], ExtractionStatus: res.Status, Reading: reading, UpdatedBy: p.UserID,
+		ins, err := qq.InsertKnowledgeDocumentVersion(ctx, q.InsertKnowledgeDocumentVersionParams{
+			TenantID: p.TenantID, ID: versionID, ItemID: id, ObjectKey: key, MediaType: media,
+			SizeBytes: int64(len(data)), Sha256: sum[:], ExtractionStatus: res.Status, Reading: reading,
+			DocumentText: res.Text, CreatedBy: p.UserID, Comments: res.comments, OpenCommentCount: res.openComments,
+		})
+		if err != nil {
+			return err
+		}
+		number = ins.Number
+		if err := qq.SetKnowledgeDocumentCurrentVersion(ctx, q.SetKnowledgeDocumentCurrentVersionParams{
+			TenantID: p.TenantID, ItemID: id, VersionID: versionID, UpdatedBy: p.UserID,
 		}); err != nil {
 			return err
 		}
 		if _, err := qq.SetKnowledgeDocumentText(ctx, q.SetKnowledgeDocumentTextParams{
 			DocumentText: res.Text, TenantID: p.TenantID, ID: id, Version: version, FirstDocument: firstDocument,
+			OpenCommentCount: res.openComments,
 		}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errVersionMismatch
@@ -275,14 +270,101 @@ func (s *Service) PutDocument(ctx context.Context, id uuid.UUID, version int32, 
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.put_document", EntityType: audit.EntityKnowledgeItem,
 			EntityID: id, Before: before, After: audit.Fields{"media_type": media, "size_bytes": len(data),
 				"sha256": sumHex, "extraction_status": res.Status, "version": out.Version,
-				"display_version": out.DisplayVersion()}})
-	})
-	return out, err
+				"display_version": out.DisplayVersion(), "version_id": versionID.String(), "version_number": number}})
+	}))
+	if err != nil {
+		if tx.rolledBack() {
+			s.dropObject(ctx, key, up.Logger)
+			promo.rollback(ctx, s)
+		}
+		return Item{}, err
+	}
+	promo.committed(ctx, s)
+	return out, nil
 }
 
-// readBody reads the whole upload. The transport limits the body to
-// docx.MaxDocumentBytes (*http.MaxBytesError → 413); the LimitReader is a
-// second bound so this function never holds more than that.
+type inspected struct {
+	docx.Result
+	reading      []byte
+	comments     []byte
+	openComments int32
+	sum          [sha256.Size]byte
+}
+
+func inspectUpload(ctx context.Context, data []byte) (inspected, error) {
+	release, err := acquire(ctx, uploadSem)
+	if err != nil {
+		return inspected{}, err
+	}
+	defer release()
+	res, err := docx.Inspect(ctx, data)
+	switch {
+	case errors.Is(err, docx.ErrInvalid):
+		return inspected{}, errDocumentInvalid
+	case errors.Is(err, docx.ErrUnsafe):
+		return inspected{}, errDocumentUnsafe
+	case err != nil:
+		return inspected{}, err
+	}
+	out := inspected{Result: res, sum: sha256.Sum256(data)}
+	if len(res.Comments) > 0 {
+		if out.comments, err = json.Marshal(res.Comments); err != nil {
+			return inspected{}, err
+		}
+		out.openComments = intconv.SaturateInt32(min(docx.OpenComments(res.Comments), docx.MaxComments))
+	}
+	if res.Reading != nil {
+		if out.reading, err = json.Marshal(res.Reading); err != nil {
+			return inspected{}, err
+		}
+	}
+	return out, nil
+}
+
+type txOutcome struct{ bodyDone bool }
+
+func (o *txOutcome) track(fn func(pgx.Tx) error) func(pgx.Tx) error {
+	return func(tx pgx.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		o.bodyDone = true
+		return nil
+	}
+}
+
+func (o *txOutcome) rolledBack() bool { return !o.bodyDone }
+
+func ObjectKey(tenantID, itemID, versionID uuid.UUID) string {
+	return "tenants/" + tenantID.String() + "/knowledge/" + itemID.String() + "/versions/" + versionID.String()
+}
+
+var errNoObjectStore = errors.New("knowledge: object store is not configured")
+
+func (s *Service) store() (objectstore.Store, error) {
+	if s.Store == nil {
+		return nil, errNoObjectStore
+	}
+	return s.Store, nil
+}
+
+const orphanDeleteTimeout = 15 * time.Second
+
+func (s *Service) dropObject(ctx context.Context, key string, logger *slog.Logger) {
+	if logger == nil {
+		logger = s.Logger
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orphanDeleteTimeout)
+	defer cancel()
+	if err := s.Store.Delete(dctx, key); err != nil {
+		logger.WarnContext(ctx, "knowledge: orphan document object not deleted; the cleanup job will retry",
+			slog.String("error", err.Error()))
+	}
+}
+
 func readBody(body io.Reader, contentLength int64) ([]byte, error) {
 	if body == nil {
 		return nil, errDocumentInvalid
@@ -295,7 +377,7 @@ func readBody(body io.Reader, contentLength int64) ([]byte, error) {
 		return nil, err
 	}
 	if buf.Len() > docx.MaxDocumentBytes {
-		return nil, &http.MaxBytesError{Limit: docx.MaxDocumentBytes} // 413
+		return nil, &http.MaxBytesError{Limit: docx.MaxDocumentBytes}
 	}
 	if buf.Len() == 0 {
 		return nil, errDocumentInvalid
@@ -303,130 +385,105 @@ func readBody(body io.Reader, contentLength int64) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// StoredDocument is a document download. Body streams the bytes from the
-// database in chunks; the caller must Close it.
 type StoredDocument struct {
 	Title     string
 	Version   int32
+	Number    int32
 	MediaType string
 	Size      int64
 	Body      io.ReadCloser
 }
 
-// errDocumentChanged aborts a streamed download whose document was replaced
-// or deleted after the download started (the client sees a short body).
-var errDocumentChanged = errors.New("knowledge: document changed during download")
+func (s *Service) requireRead(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID) error {
+	a, err := qq.GetKnowledgeAccess(ctx, q.GetKnowledgeAccessParams{TenantID: p.TenantID, ID: id})
+	if err != nil {
+		return notFoundIfNoRows(err)
+	}
+	shares, err := loadShares(ctx, qq, p.TenantID, id)
+	if err != nil {
+		return err
+	}
+	res, err := resourceFor(ctx, qq, p, a.DivisionID, a.AuthorID, a.Status, shares)
+	if err != nil {
+		return err
+	}
+	return authz.Require(ctx, authz.ActionKnowledgeRead, res)
+}
 
-// GetDocument authorizes the download (same visibility as GetKnowledge; 404
-// when unreadable or without a document) and returns a body that reads the
-// stored bytes in documentChunk slices, each in its own short tenant
-// transaction pinned to the digest read here. No transaction or connection
-// is held while the client reads, and memory per download is one chunk.
 func (s *Service) GetDocument(ctx context.Context, id uuid.UUID) (StoredDocument, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return StoredDocument{}, err
 	}
+	store, err := s.store()
+	if err != nil {
+		return StoredDocument{}, err
+	}
 	var out StoredDocument
-	var sum []byte
+	var key string
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		a, err := qq.GetKnowledgeAccess(ctx, q.GetKnowledgeAccessParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
-		shares, err := loadShares(ctx, qq, p.TenantID, id)
-		if err != nil {
-			return err
-		}
-		res, err := resourceFor(ctx, qq, p, a.DivisionID, a.AuthorID, shares)
-		if err != nil {
-			return err
-		}
-		if err := authz.Require(ctx, authz.ActionKnowledgeRead, res); err != nil {
+		if err := s.requireRead(ctx, qq, p, id); err != nil {
 			return err
 		}
 		d, err := qq.GetKnowledgeDocumentHead(ctx, q.GetKnowledgeDocumentHeadParams{TenantID: p.TenantID, ItemID: id})
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		out = StoredDocument{Title: d.Title, Version: d.Version, MediaType: d.MediaType, Size: d.SizeBytes}
-		sum = d.Sha256
+		out = StoredDocument{Title: d.Title, Version: d.Version, Number: d.VersionNumber, MediaType: d.MediaType, Size: d.SizeBytes}
+		key = d.ObjectKey
 		return nil
 	})
 	if err != nil {
 		return StoredDocument{}, err
 	}
-	out.Body = &chunkReader{
-		// The body is read after the handler returns (request deadline
-		// over): keep the principal, drop the cancellation; each chunk has
-		// its own deadline.
-		ctx: context.WithoutCancel(ctx), inTx: s.InTx,
-		tenant: p.TenantID, item: id, sum: sum, size: out.Size,
+	if out.Body, err = openStream(ctx, store, key, out.Size); err != nil {
+		return StoredDocument{}, err
 	}
 	return out, nil
 }
 
-// chunkTimeout bounds one chunk query.
-const chunkTimeout = 15 * time.Second
+const (
+	streamMax   = 30 * time.Minute
+	openTimeout = 10 * time.Second
+)
 
-// chunkReader reads a stored document in documentChunk slices.
-type chunkReader struct {
-	ctx    context.Context
-	inTx   TxRunner
-	tenant uuid.UUID
-	item   uuid.UUID
-	sum    []byte
-	size   int64
-	off    int64 // bytes fetched so far
-	buf    []byte
-	closed bool
-}
+var errOpenTimeout = fmt.Errorf("knowledge: opening the document object took too long: %w", context.DeadlineExceeded)
 
-func (c *chunkReader) Read(b []byte) (int, error) {
-	if c.closed {
-		return 0, io.ErrClosedPipe
+func openStream(ctx context.Context, store objectstore.Store, key string, size int64) (io.ReadCloser, error) {
+	bodyCtxOutlivesHandlerDeadline, cancel := context.WithTimeout(context.WithoutCancel(ctx), streamMax)
+	openTimer := time.AfterFunc(openTimeout, cancel)
+	stopOnRequestEnd := context.AfterFunc(ctx, cancel)
+	body, err := store.Open(bodyCtxOutlivesHandlerDeadline, key, size)
+	timerDisarmed := openTimer.Stop()
+	requestLinkDisarmed := stopOnRequestEnd()
+	openedInTime := timerDisarmed && requestLinkDisarmed
+	if err == nil && !openedInTime {
+		_ = body.Close()
+		err = errOpenTimeout
 	}
-	if len(c.buf) == 0 {
-		if c.off >= c.size {
-			return 0, io.EOF
+	if err != nil {
+		cancel()
+		switch {
+		case errors.Is(err, objectstore.ErrNotFound):
+			return nil, errObjectMissing
+		case !openedInTime:
+			return nil, errOpenTimeout
 		}
-		if err := c.fetch(); err != nil {
-			return 0, err
-		}
+		return nil, err
 	}
-	n := copy(b, c.buf)
-	c.buf = c.buf[n:]
-	return n, nil
+	return &cancelOnClose{ReadCloser: body, cancel: cancel}, nil
 }
 
-func (c *chunkReader) fetch() error {
-	n := min(int64(documentChunk), c.size-c.off)
-	ctx, cancel := context.WithTimeout(c.ctx, chunkTimeout)
-	defer cancel()
-	var chunk []byte
-	err := c.inTx(ctx, func(tx pgx.Tx) error {
-		var err error
-		chunk, err = q.New(tx).GetKnowledgeDocumentChunk(ctx, q.GetKnowledgeDocumentChunkParams{
-			Start: int32(c.off + 1), Length: int32(n), //nolint:gosec // ≤ docx.MaxDocumentBytes
-			TenantID: c.tenant, ItemID: c.item, Sha256: c.sum,
-		})
-		return err
-	})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return errDocumentChanged
-	case err != nil:
-		return err
-	case int64(len(chunk)) != n:
-		return errDocumentChanged
-	}
-	c.off += n
-	c.buf = chunk
-	return nil
+var errObjectMissing = errors.New("knowledge: document object is missing from the object store")
+
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
 }
 
-func (c *chunkReader) Close() error {
-	c.closed, c.buf = true, nil
-	return nil
+func (c *cancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
 }

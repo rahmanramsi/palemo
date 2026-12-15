@@ -28,9 +28,7 @@ func mustEncode(t testing.TB, c pagination.Cursor, hash string) string {
 
 func b64(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 
-// TestCursorBinding: a cursor only works for the filters/sort that issued
-// it; tampered or foreign cursors are 400 invalid_cursor.
-func TestCursorBinding(t *testing.T) {
+func TestCursorOnlyDecodesForIssuingFiltersAndSort(t *testing.T) {
 	t.Parallel()
 	c := pagination.Cursor{Dir: pagination.Prev, Values: []string{"2026-12-11T09:00:00Z"}, ID: testID}
 	s := mustEncode(t, c, fh)
@@ -43,7 +41,7 @@ func TestCursorBinding(t *testing.T) {
 	}
 
 	bad := map[string]string{
-		"other filters": s, // decoded against a different hash below
+		"other filters": s,
 		"not base64":    "%%%",
 		"padded":        s + "=",
 		"not json":      b64("nope"),
@@ -69,8 +67,6 @@ func TestCursorBinding(t *testing.T) {
 	}
 }
 
-// FuzzDecodeCursor: Decode never panics, and anything it accepts re-encodes
-// to a cursor that decodes to the same value.
 func FuzzDecodeCursor(f *testing.F) {
 	f.Add(mustEncode(f, pagination.Cursor{Dir: pagination.Next, Values: []string{"a", "2026-12-11"}, ID: testID}, fh))
 	f.Add(mustEncode(f, pagination.Cursor{Dir: pagination.Prev, ID: testID}, fh))

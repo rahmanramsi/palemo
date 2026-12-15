@@ -378,7 +378,7 @@ export const useUpdateMe = <TError = ErrorType<BadRequestResponse | Unauthorized
 }
 
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export const listMyTasks = async (params?: ListMyTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
@@ -426,7 +426,7 @@ export type ListMyTasksQueryError = ErrorType<InvalidCursorResponse | Unauthoriz
 
 
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -440,7 +440,7 @@ export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -454,7 +454,7 @@ export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -462,7 +462,7 @@ export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -728,7 +728,7 @@ export const getReplaceWorkspaceTabsUrl = () => {
  *
  * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
  *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
+ * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `origin` = the list area a record page or a filtered list was opened from, one of `my-work`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
  *
  * | `route_id` | `params` | `search` |
  * |---|---|---|
@@ -737,32 +737,32 @@ export const getReplaceWorkspaceTabsUrl = () => {
  * | `/_app/workload` | — | `division_id` uuid, `week` week |
  * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
  * | `/_app/overview/` † | — | `year` year, `division` uuid |
- * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit) |
- * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit) |
- * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool |
+ * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
+ * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
+ * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool, `from` (origin) |
  * | `/_app/division/import` | — | `division` uuid, `year` year |
  * | `/_app/overview/overdue-tasks` † | — | `division` uuid |
- * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (overview), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
+ * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (origin), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
  * | `/_app/objectives/$objectiveId/kpis/new` | `objectiveId` | — |
  * | `/_app/objectives/$objectiveId/kpis/$kpiId/edit` | `objectiveId`, `kpiId` | — |
- * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new) |
- * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid |
+ * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new), `from` (origin) |
+ * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid, `from` (origin) |
  * | `/_app/projects/new` | — | `template` uuid |
- * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all) |
+ * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all), `from` (origin) |
  * | `/_app/projects/$projectId_/edit` | `projectId` | — |
  * | `/_app/projects/templates/` † | — | `template` uuid (legacy redirect-only key, still accepted for stored tabs; clients must not send it) |
  * | `/_app/projects/templates/new` | — | — |
  * | `/_app/projects/templates/$templateId/` | `templateId` | `tasks` (all) |
  * | `/_app/projects/templates/$templateId/edit` | `templateId` | — |
- * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning) |
+ * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning), `from` (origin) |
  * | `/_app/reviews/` † | — | `status` (pending, decided) |
- * | `/_app/reviews/$reviewId` | `reviewId` | — |
- * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid |
+ * | `/_app/reviews/$reviewId` | `reviewId` | `from` (origin) |
+ * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid, `from` (origin) |
  * | `/_app/knowledge/new` | — | — |
- * | `/_app/knowledge/$id/` | `id` | — |
+ * | `/_app/knowledge/$id/` | `id` | `from` (origin) |
  * | `/_app/knowledge/$id/edit` | `id` | — |
  * | `/_app/org/` † | — | `new` (division) |
- * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division) |
+ * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division), `from` (origin) |
  * | `/_app/org/divisions/$divisionId/edit` | `divisionId` | — |
  * | `/_app/org/settings` | — | — |
  * | `/_app/settings` | — | — |
@@ -830,7 +830,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  *
  * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
  *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
+ * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `origin` = the list area a record page or a filtered list was opened from, one of `my-work`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
  *
  * | `route_id` | `params` | `search` |
  * |---|---|---|
@@ -839,32 +839,32 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * | `/_app/workload` | — | `division_id` uuid, `week` week |
  * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
  * | `/_app/overview/` † | — | `year` year, `division` uuid |
- * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit) |
- * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit) |
- * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool |
+ * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
+ * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
+ * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool, `from` (origin) |
  * | `/_app/division/import` | — | `division` uuid, `year` year |
  * | `/_app/overview/overdue-tasks` † | — | `division` uuid |
- * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (overview), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
+ * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (origin), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
  * | `/_app/objectives/$objectiveId/kpis/new` | `objectiveId` | — |
  * | `/_app/objectives/$objectiveId/kpis/$kpiId/edit` | `objectiveId`, `kpiId` | — |
- * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new) |
- * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid |
+ * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new), `from` (origin) |
+ * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid, `from` (origin) |
  * | `/_app/projects/new` | — | `template` uuid |
- * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all) |
+ * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all), `from` (origin) |
  * | `/_app/projects/$projectId_/edit` | `projectId` | — |
  * | `/_app/projects/templates/` † | — | `template` uuid (legacy redirect-only key, still accepted for stored tabs; clients must not send it) |
  * | `/_app/projects/templates/new` | — | — |
  * | `/_app/projects/templates/$templateId/` | `templateId` | `tasks` (all) |
  * | `/_app/projects/templates/$templateId/edit` | `templateId` | — |
- * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning) |
+ * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning), `from` (origin) |
  * | `/_app/reviews/` † | — | `status` (pending, decided) |
- * | `/_app/reviews/$reviewId` | `reviewId` | — |
- * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid |
+ * | `/_app/reviews/$reviewId` | `reviewId` | `from` (origin) |
+ * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid, `from` (origin) |
  * | `/_app/knowledge/new` | — | — |
- * | `/_app/knowledge/$id/` | `id` | — |
+ * | `/_app/knowledge/$id/` | `id` | `from` (origin) |
  * | `/_app/knowledge/$id/edit` | `id` | — |
  * | `/_app/org/` † | — | `new` (division) |
- * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division) |
+ * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division), `from` (origin) |
  * | `/_app/org/divisions/$divisionId/edit` | `divisionId` | — |
  * | `/_app/org/settings` | — | — |
  * | `/_app/settings` | — | — |

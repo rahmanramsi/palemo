@@ -1,6 +1,3 @@
-// "Export Excel" (contract-web.md §B7, §D): GET /divisions/{id}/exports/objectives?year= as a file
-// download (same .xlsx format as the import). Used by Division › Objectives and the import page.
-// Small on purpose (no xlsx code): the server builds the file.
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 

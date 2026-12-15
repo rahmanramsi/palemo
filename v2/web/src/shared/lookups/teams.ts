@@ -1,5 +1,3 @@
-// Team lookup for labels: ONE `GET /teams?limit=100` request (optionally per division); `truncated`
-// says when more teams exist than one page holds. Pickers search the server (`useTeamSearch`, F-6).
 import { keepPreviousData } from "@tanstack/react-query";
 
 import { useListTeams } from "@/api/generated/endpoints/organization/organization";
@@ -28,7 +26,6 @@ export function useTeamLookup({
   );
 }
 
-/** Server search for team pickers (F-6): `q` + `limit`, only while the list is open. */
 export function useTeamSearch(q: string, enabled: boolean, limit: number) {
   return useListTeams(
     { limit, ...(q ? { q } : {}) },

@@ -10,17 +10,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	ecopaconfig "github.com/palemo/palemo/v2/api/internal/ecopa/config"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/platformadmin"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// EcopaPlatformHandlers implements /api/v1/platform/ecopa/* (ECOPA.md §11,
-// §12). Owner: ecopa-platform (wave 5).
-//
-// platform_admin is enforced before the handler (authz ActionPlatform*,
-// 403 platform_admin_required; Principal.PlatformAdmin is read from users
-// on every request) and re-checked by the platformadmin service. Instance
-// tables have no tenant: the tenant transaction (InTx) only carries the
-// session; it grants nothing beyond the caller's own tenant.
 type EcopaPlatformHandlers struct{ *Deps }
 
 func (h *EcopaPlatformHandlers) platformSvc() *platformadmin.Service {
@@ -31,7 +24,6 @@ func (h *EcopaPlatformHandlers) platformSvc() *platformadmin.Service {
 	return s
 }
 
-// GetEcopaIntegration returns the non-secret settings and has_* flags.
 func (h *EcopaPlatformHandlers) GetEcopaIntegration(ctx context.Context, _ gen.GetEcopaIntegrationRequestObject) (gen.GetEcopaIntegrationResponseObject, error) {
 	var v ecopaconfig.Values
 	err := h.InTx(ctx, func(tx pgx.Tx) error {
@@ -77,9 +69,7 @@ func (h *EcopaPlatformHandlers) GetEcopaIntegration(ctx context.Context, _ gen.G
 	}, Headers: gen.GetEcopaIntegration200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// PutEcopaApiToken stores the write-only API token encrypted (audited
-// without the value).
-func (h *EcopaPlatformHandlers) PutEcopaApiToken(ctx context.Context, req gen.PutEcopaApiTokenRequestObject) (gen.PutEcopaApiTokenResponseObject, error) { //nolint:staticcheck // name fixed by gen.StrictServerInterface (operationId)
+func (h *EcopaPlatformHandlers) PutEcopaApiToken(ctx context.Context, req gen.PutEcopaApiTokenRequestObject) (gen.PutEcopaApiTokenResponseObject, error) { //nolint:staticcheck
 	var tok *string
 	if req.Body != nil {
 		tok = req.Body.ApiToken
@@ -93,16 +83,13 @@ func (h *EcopaPlatformHandlers) PutEcopaApiToken(ctx context.Context, req gen.Pu
 	return gen.PutEcopaApiToken204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteEcopaApiToken removes the API token (idempotent).
-func (h *EcopaPlatformHandlers) DeleteEcopaApiToken(ctx context.Context, _ gen.DeleteEcopaApiTokenRequestObject) (gen.DeleteEcopaApiTokenResponseObject, error) { //nolint:staticcheck // name fixed by gen.StrictServerInterface (operationId)
+func (h *EcopaPlatformHandlers) DeleteEcopaApiToken(ctx context.Context, _ gen.DeleteEcopaApiTokenRequestObject) (gen.DeleteEcopaApiTokenResponseObject, error) { //nolint:staticcheck
 	if err := h.InTx(ctx, func(tx pgx.Tx) error { return h.platformSvc().DeleteAPIToken(ctx, tx) }); err != nil {
 		return nil, err
 	}
 	return gen.DeleteEcopaApiToken204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// RunEcopaReconcile enqueues a manual reconciliation run (Idempotency-Key:
-// the job insert, its audit event and the stored response commit together).
 func (h *EcopaPlatformHandlers) RunEcopaReconcile(ctx context.Context, _ gen.RunEcopaReconcileRequestObject) (gen.RunEcopaReconcileResponseObject, error) {
 	var id int64
 	err := h.InTx(ctx, func(tx pgx.Tx) error {
@@ -117,7 +104,6 @@ func (h *EcopaPlatformHandlers) RunEcopaReconcile(ctx context.Context, _ gen.Run
 		Headers: gen.RunEcopaReconcile202ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListEcopaReconcileRuns lists reconcile runs (River jobs), newest first.
 func (h *EcopaPlatformHandlers) ListEcopaReconcileRuns(ctx context.Context, req gen.ListEcopaReconcileRunsRequestObject) (gen.ListEcopaReconcileRunsResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -138,7 +124,7 @@ func reconcileRunOut(r platformadmin.Run) gen.EcopaReconcileRun {
 		if r.Output == nil {
 			return nullable.NewNullNullable[int32]()
 		}
-		return nullable.NewNullableWithValue(int32(f())) //nolint:gosec // counts are bounded by the user table
+		return nullable.NewNullableWithValue(intconv.SaturateInt32(f()))
 	}
 	return gen.EcopaReconcileRun{
 		Id:          strconv.FormatInt(r.ID, 10),
@@ -157,7 +143,6 @@ func reconcileRunOut(r platformadmin.Run) gen.EcopaReconcileRun {
 	}
 }
 
-// nullableEnum maps "" to JSON null and any other value to the enum type.
 func nullableEnum[T ~string](s string) nullable.Nullable[T] {
 	if s == "" {
 		return nullable.NewNullNullable[T]()

@@ -1,6 +1,3 @@
-// Deadline display (UX §7.1, §10): the date is always absolute ("Dec 11, 2026") plus context
-// as a separate neutral chip ("Today", "Overdue by 2 days"; W-12, W-37). Overdue is marked with
-// an icon and text, not with the risk colors.
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { CalendarIcon, CalendarX2Icon } from "lucide-react";
@@ -12,7 +9,6 @@ import { cn } from "@/shared/lib/utils";
 
 export type DueState = "none" | "overdue" | "today" | "upcoming";
 
-/** Days until `dueDate` in the organization time zone (negative = overdue). */
 export function dueInfo(
   dueDate: string | null,
   timeZone?: string,
@@ -30,22 +26,14 @@ export function DueDate({
   className,
 }: {
   dueDate: string | null;
-  /** Done/rejected tasks are not "overdue": show the date only. */
   closed?: boolean;
-  /** Detail facts: the state chip on its own line. */
   stacked?: boolean;
-  /**
-   * "Due Dec 11, 2026" (W-1, W-12). `false` under a "Due date" label or a "Due" column header,
-   * where the word would repeat.
-   */
   label?: boolean;
   className?: string;
 }) {
   const { t } = useLingui();
   const format = useFormat();
   if (!dueDate) {
-    // Under a "Due date" label or "Due" header the empty value is "None" (glossary, W-22,
-    // F-r8-037); standing alone it names what is missing (W-15, F-r3-086).
     return (
       <span className={cn("text-muted-foreground", className)}>
         {label ? t`No due date` : t`None`}
@@ -55,8 +43,6 @@ export function DueDate({
   const { state, days } = dueInfo(dueDate, format.timeZone);
   const late = !closed && state === "overdue";
   const lateDays = -days;
-  // The date state is its own neutral chip, never the risk badge's icon or color (W-37, F-r5-025);
-  // the words carry the state.
   const context = closed
     ? null
     : state === "overdue"

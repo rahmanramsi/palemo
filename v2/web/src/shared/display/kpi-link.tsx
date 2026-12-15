@@ -1,5 +1,3 @@
-// The KPI name as a link to KPI detail `/kpis/$kpiId` (contract-web.md §B: "a KPI name anywhere is
-// a link to KPI detail"). Frozen shared interface (contract author); changes go through D.
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
@@ -15,7 +13,6 @@ export function KpiLink({
   title,
 }: {
   kpiId: string;
-  /** Usually the KPI name. */
   children: ReactNode;
   className?: string;
   title?: string;

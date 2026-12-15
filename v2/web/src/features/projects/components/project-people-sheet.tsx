@@ -1,6 +1,3 @@
-// Lazy chunk: members and reviewers of a project (`?people=edit`, journey J-V5). PUT
-// /projects/{id}/people replaces the complete set with If-Match from the project version. A person
-// appears at most once (contract), so picking someone in one list removes them from the other.
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -23,13 +20,19 @@ import { SideSheet } from "@/shared/overlays/side-sheet";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { sameIds } from "@/shared/pickers/same-ids";
 
-type Split = { members: UserSummary[]; reviewers: UserSummary[] };
+type Split = { pics: UserSummary[]; members: UserSummary[]; reviewers: UserSummary[] };
 
 function split(project: ProjectDetail): Split {
   return {
+    pics: project.people.filter((p) => p.role === "member" && p.is_pic).map((p) => p.user),
     members: project.people.filter((p) => p.role === "member").map((p) => p.user),
     reviewers: project.people.filter((p) => p.role === "reviewer").map((p) => p.user),
   };
+}
+
+function withAll(list: UserSummary[], add: UserSummary[]): UserSummary[] {
+  const ids = new Set(list.map((p) => p.id));
+  return [...list, ...add.filter((p) => !ids.has(p.id))];
 }
 
 function without(list: UserSummary[], remove: UserSummary[]): UserSummary[] {
@@ -42,7 +45,6 @@ export default function ProjectPeopleSheet({
   open,
   onClose,
 }: {
-  /** Live record from the query cache (new version after "Load latest version"). */
   project: ProjectDetail;
   open: boolean;
   onClose: (options?: { force?: boolean }) => void;
@@ -56,12 +58,12 @@ export default function ProjectPeopleSheet({
   const value = draft ?? saved;
   const dirty =
     draft !== null &&
-    (!sameIds(draft.members, saved.members) || !sameIds(draft.reviewers, saved.reviewers));
+    (!sameIds(draft.members, saved.members) ||
+      !sameIds(draft.reviewers, saved.reviewers) ||
+      !sameIds(draft.pics, saved.pics));
   const total = value.members.length + value.reviewers.length;
   const tooMany = total > PEOPLE_MAX;
   const blocked = !dirty || people.isPending || tooMany;
-  // Members are suggested from the project's division (task assignees must belong to it);
-  // reviewers from the whole tenant (the contract only requires active users of the tenant).
   const memberFilters = { division_id: project.division_id };
 
   const change = (next: Split) => {
@@ -72,8 +74,13 @@ export default function ProjectPeopleSheet({
   const save = async () => {
     if (blocked) return;
     setError(undefined);
+    const picIds = new Set(value.pics.map((p) => p.id));
     const payload: PersonAssignmentInput[] = [
-      ...value.members.map((p) => ({ user_id: p.id, role: "member" as const })),
+      ...value.members.map((p) => ({
+        user_id: p.id,
+        role: "member" as const,
+        ...(picIds.has(p.id) ? { is_pic: true } : {}),
+      })),
       ...value.reviewers.map((p) => ({ user_id: p.id, role: "reviewer" as const })),
     ];
     try {
@@ -87,8 +94,6 @@ export default function ProjectPeopleSheet({
     }
   };
 
-  // 422 `people[i].user_id` → the i-th person sent (members first, then reviewers); editing the
-  // pickers clears the error, so the current lists are the ones that were sent.
   const serverErrors = indexedFieldErrors(error, "people");
   const sent = [...value.members, ...value.reviewers];
   const personErrors = [...serverErrors.byIndex].map(([i, code]) => ({
@@ -116,12 +121,30 @@ export default function ProjectPeopleSheet({
           />
           <PeoplePicker
             multiple
+            label={t`PIC`}
+            description={t`Division members only`}
+            value={value.pics}
+            filters={memberFilters}
+            onValueChange={(pics) =>
+              change({
+                pics,
+                members: withAll(value.members, pics),
+                reviewers: without(value.reviewers, pics),
+              })
+            }
+          />
+          <PeoplePicker
+            multiple
             label={t`Members`}
             description={t`Division members only`}
             value={value.members}
             filters={memberFilters}
             onValueChange={(members) =>
-              change({ members, reviewers: without(value.reviewers, members) })
+              change({
+                members,
+                pics: value.pics.filter((p) => members.some((m) => m.id === p.id)),
+                reviewers: without(value.reviewers, members),
+              })
             }
           />
           <PeoplePicker
@@ -130,7 +153,11 @@ export default function ProjectPeopleSheet({
             description={t`Default: division supervisors`}
             value={value.reviewers}
             onValueChange={(reviewers) =>
-              change({ reviewers, members: without(value.members, reviewers) })
+              change({
+                reviewers,
+                members: without(value.members, reviewers),
+                pics: without(value.pics, reviewers),
+              })
             }
           />
           <ItemErrorList items={personErrors} />

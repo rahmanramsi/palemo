@@ -113,8 +113,6 @@ type EcopaEventInsertUserParams struct {
 	EcopaAccessEventAt pgtype.Timestamptz
 }
 
-// New Ecopa user created by app.access.granted/restored (role staff) or
-// app.admin_bootstrap (role admin). Conflict → no row (caller treats it as transient).
 func (q *Queries) EcopaEventInsertUser(ctx context.Context, arg EcopaEventInsertUserParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, ecopaEventInsertUser,
 		arg.TenantID,
@@ -142,7 +140,6 @@ type EcopaEventPromoteAdminParams struct {
 	ID       uuid.UUID
 }
 
-// app.admin_bootstrap: promote to admin (never demotes).
 func (q *Queries) EcopaEventPromoteAdmin(ctx context.Context, arg EcopaEventPromoteAdminParams) error {
 	_, err := q.db.Exec(ctx, ecopaEventPromoteAdmin, arg.TenantID, arg.ID)
 	return err
@@ -164,7 +161,6 @@ type EcopaEventSetAccessParams struct {
 	ID              uuid.UUID
 }
 
-// app.access.* state change (also advances the access clock).
 func (q *Queries) EcopaEventSetAccess(ctx context.Context, arg EcopaEventSetAccessParams) error {
 	_, err := q.db.Exec(ctx, ecopaEventSetAccess,
 		arg.AppAccessStatus,
@@ -197,7 +193,6 @@ type EcopaEventSetIdentityParams struct {
 	ID             uuid.UUID
 }
 
-// user.* state change (also advances the identity clock).
 func (q *Queries) EcopaEventSetIdentity(ctx context.Context, arg EcopaEventSetIdentityParams) error {
 	_, err := q.db.Exec(ctx, ecopaEventSetIdentity,
 		arg.IdentityStatus,
@@ -227,7 +222,6 @@ type EcopaEventSetProfileParams struct {
 	ID          uuid.UUID
 }
 
-// Profile refresh from app.access.granted/restored (subject.user); empty → unchanged.
 func (q *Queries) EcopaEventSetProfile(ctx context.Context, arg EcopaEventSetProfileParams) error {
 	_, err := q.db.Exec(ctx, ecopaEventSetProfile,
 		arg.Email,
@@ -239,19 +233,9 @@ func (q *Queries) EcopaEventSetProfile(ctx context.Context, arg EcopaEventSetPro
 }
 
 const globalEcopaEventLock = `-- name: GlobalEcopaEventLock :exec
-
 SELECT pg_advisory_xact_lock(hashtextextended('ecopa_webhook:' || $1::text, 0))
 `
 
-// Wave 5 queries owned by the 'ecopa-events' agent (internal/platform/db/q/ecopa_events.sql.go after make sqlc-generate).
-// Tenant rules: sqlc.yaml (tenant_id = $n first predicate; Global* only for reviewed instance/pre-tenant queries).
-//
-// POST /webhooks/ecopa (ECOPA.md §7) and POST /oidc/backchannel-logout (§8).
-// Instance tables (ecopa_webhook_receipts, oidc_logout_tokens) have no tenant and no RLS
-// (documented exceptions, ECOPA §10); their queries are Global*. Every users query runs
-// after set_config('app.tenant_id', …, true) for that tenant AND filters tenant_id first.
-// Serializes concurrent deliveries of the same event_id inside the webhook transaction
-// (released at commit/rollback); the receipt check that follows then sees the winner.
 func (q *Queries) GlobalEcopaEventLock(ctx context.Context, eventID string) error {
 	_, err := q.db.Exec(ctx, globalEcopaEventLock, eventID)
 	return err
@@ -270,7 +254,6 @@ type GlobalEcopaInsertLogoutTokenParams struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
-// Back-channel logout jti replay protection. No row returned → replay.
 func (q *Queries) GlobalEcopaInsertLogoutToken(ctx context.Context, arg GlobalEcopaInsertLogoutTokenParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, globalEcopaInsertLogoutToken, arg.Issuer, arg.Jti, arg.ExpiresAt)
 	var received_at pgtype.Timestamptz
@@ -295,8 +278,6 @@ type GlobalEcopaInsertReceiptParams struct {
 	Code           pgtype.Text
 }
 
-// Receipt is written once with its final status (no UPDATE grant). ON CONFLICT is the
-// backstop for a concurrent duplicate: no row returned → the caller rolls back.
 func (q *Queries) GlobalEcopaInsertReceipt(ctx context.Context, arg GlobalEcopaInsertReceiptParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, globalEcopaInsertReceipt,
 		arg.EventID,
@@ -327,7 +308,6 @@ const globalEcopaSetTenant = `-- name: GlobalEcopaSetTenant :exec
 SELECT set_config('app.tenant_id', $1::text, true)
 `
 
-// Sets the RLS tenant for the rest of the transaction (per affected tenant, §7 step 5).
 func (q *Queries) GlobalEcopaSetTenant(ctx context.Context, tenantID string) error {
 	_, err := q.db.Exec(ctx, globalEcopaSetTenant, tenantID)
 	return err
@@ -339,7 +319,6 @@ FROM (SELECT auth_tenant_id_by_ecopa_org($1::text) AS t) AS x
 WHERE x.t IS NOT NULL
 `
 
-// Tenant linked to an Ecopa organization (SECURITY DEFINER, 000001); no row when none.
 func (q *Queries) GlobalEcopaTenantByOrg(ctx context.Context, organizationID string) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, globalEcopaTenantByOrg, organizationID)
 	var tenant_id uuid.UUID
@@ -357,7 +336,6 @@ type GlobalEcopaUserRefsBySubRow struct {
 	UserID   uuid.UUID
 }
 
-// (tenant_id, user_id) of every users row with this Ecopa subject (SECURITY DEFINER, ≤ 100).
 func (q *Queries) GlobalEcopaUserRefsBySub(ctx context.Context, ecopaSub string) ([]GlobalEcopaUserRefsBySubRow, error) {
 	rows, err := q.db.Query(ctx, globalEcopaUserRefsBySub, ecopaSub)
 	if err != nil {

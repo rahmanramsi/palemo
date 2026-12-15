@@ -13,12 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// Owner: ecopa-events. The server (internal/server registerEcopaRoot)
-// applies the per-IP rate limits and the body caps (http.MaxBytesReader:
-// 1 MiB webhook, 16 KiB logout) before these handlers run.
-
-// retryAfterEcopa is the Retry-After (seconds) of 503 answers; Ecopa uses
-// its own backoff, so this is informational.
 const retryAfterEcopa = 30
 
 func (h *EcopaRootHandlers) logger() *slog.Logger {
@@ -28,8 +22,6 @@ func (h *EcopaRootHandlers) logger() *slog.Logger {
 	return slog.Default()
 }
 
-// writeUnavailable answers 503 service_unavailable (problem+json) so the
-// sender retries. Never 4xx for a transient failure.
 func writeUnavailable(w http.ResponseWriter, r *http.Request) {
 	p := httpx.NewProblem(http.StatusServiceUnavailable, httpx.CodeUnavailable, "The service is temporarily unavailable. Retry later.")
 	p.RetryAfter = retryAfterEcopa
@@ -40,8 +32,6 @@ func writeTooLarge(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge, "Request body is too large."))
 }
 
-// EcopaWebhook handles POST /webhooks/ecopa (ECOPA.md §4 callbacks, §7).
-// Only event, event_id, delivery, status and duration are logged.
 func (h *EcopaRootHandlers) EcopaWebhook(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	req := webhook.Request{
@@ -51,7 +41,7 @@ func (h *EcopaRootHandlers) EcopaWebhook(w http.ResponseWriter, r *http.Request)
 	}
 	var resp webhook.Response
 	status := 0
-	defer func() { //nolint:contextcheck // uses the request context r.Context()
+	defer func() { //nolint:contextcheck
 		h.logger().LogAttrs(r.Context(), slog.LevelInfo, "ecopa webhook",
 			webhook.LogAttrs(req, resp.Body.EventID, resp, status, time.Since(start))...)
 	}()
@@ -83,22 +73,18 @@ func (h *EcopaRootHandlers) EcopaWebhook(w http.ResponseWriter, r *http.Request)
 	httpx.WriteJSON(w, r, status, resp.Body)
 }
 
-// oidcLogoutError is OidcLogoutError.
 type oidcLogoutError struct {
 	Error string `json:"error"`
 }
 
-// oidcLogoutResult is OidcLogoutResult.
 type oidcLogoutResult struct {
 	Status string `json:"status"`
 }
 
-// OIDCBackchannelLogout handles POST /oidc/backchannel-logout (ECOPA.md §8).
-// The logout token is never logged.
 func (h *EcopaRootHandlers) OIDCBackchannelLogout(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	status, replay, revoked := 0, false, int64(0)
-	defer func() { //nolint:contextcheck // uses the request context r.Context()
+	defer func() { //nolint:contextcheck
 		h.logger().LogAttrs(r.Context(), slog.LevelInfo, "oidc backchannel logout",
 			slog.Int("status", status), slog.Bool("replay", replay), slog.Int64("revoked_sessions", revoked),
 			slog.Duration("duration", time.Since(start)))

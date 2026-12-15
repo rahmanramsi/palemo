@@ -15,7 +15,6 @@ import { DivisionSelectField } from "@/shared/pickers/division-select";
 
 export const projectFilterKeys = ["q", "status", "risk", "division_id"] as const;
 
-/** Filters for the projects list; every value lives in the URL (UX §9.3). */
 export function ProjectsFilters() {
   const { i18n } = useLingui();
   const { t } = useLinguiMacro();
@@ -42,8 +41,6 @@ export function ProjectsFilters() {
         />
         <SelectField
           label={t`Risk`}
-          // The risk rule on the Risk filter: reachable in the phone's Filters panel, where the
-          // table header with its "?" is hidden (W-36, F-r6-015: no free "Risk ?" line).
           help={<RiskHelp kind="project" />}
           value={risk}
           allLabel={t`All risks`}
@@ -57,7 +54,6 @@ export function ProjectsFilters() {
           onValueChange={(value) => list.setFilters({ division_id: value })}
         />
       </CollapsibleFilters>
-      {/* The list still loads; without the lookup the division choices are missing. */}
       <DivisionLookupError lookup={divisions} />
     </>
   );

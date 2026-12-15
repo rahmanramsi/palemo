@@ -5,15 +5,8 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 
-/**
- * Empty content area (UX §9.5, NN/g empty states). Two kinds:
- * - `kind="no-data"`: nothing exists yet; explain what the list is for and offer a CTA (`action`).
- * - `kind="no-results"`: filters matched nothing; offers "Clear filters" (`onClearFilters`).
- * Never render it while the list is still loading.
- */
 type EmptyStateProps = {
   description?: ReactNode;
-  /** CTA for `no-data`, e.g. a Link styled as a button: `outline` when the same action is already the view's primary (header button), so one primary per view (W-31). */
   action?: ReactNode;
   onClearFilters?: () => void;
   icon?: ReactNode;
@@ -21,7 +14,6 @@ type EmptyStateProps = {
 } & (
   | {
       kind?: "no-data";
-      /** Required: names the object, "No tasks yet" (W-24). There is no generic fallback. */
       title: ReactNode;
     }
   | { kind: "no-results"; title?: ReactNode }

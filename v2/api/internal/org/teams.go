@@ -15,13 +15,13 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
 var errTeamNameTaken = apperr.New(apperr.ErrConflict, httpx.CodeConflict,
 	"A team with this name already exists in the division.")
 
-// teamRow is the common shape of the team list/get rows.
 type teamRow = q.GetTeamRow
 
 func teamFrom(r teamRow, members []Person) Team {
@@ -43,9 +43,6 @@ func teamMembers(ctx context.Context, qq *q.Queries, tenantID, teamID uuid.UUID)
 	return out, nil
 }
 
-// ListTeams lists readable teams, optionally of one division (an
-// unreadable division filter yields an empty page), filtered by f.Q and
-// ordered by f.Sort.
 func (s *Service) ListTeams(ctx context.Context, divisionID *uuid.UUID, lq ListQuery, f NameList) (Page[Team], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -69,7 +66,7 @@ func (s *Service) ListTeams(ctx context.Context, divisionID *uuid.UUID, lq ListQ
 			out = Page[Team]{Items: []Team{}}
 			return err
 		}
-		resolve := func(id uuid.UUID) ([]string, error) {
+		resolveBoundaryWithListVisibility := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetTeam(ctx, q.GetTeamParams{TenantID: p.TenantID, ID: id})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, pagination.ErrInvalidCursor
@@ -77,20 +74,17 @@ func (s *Service) ListTeams(ctx context.Context, divisionID *uuid.UUID, lq ListQ
 			if err != nil {
 				return nil, err
 			}
-			// Same visibility as the list (unsigned cursor, see ListDivisions).
 			if !vis.All && !slices.Contains(vis.IDs, r.DivisionID) {
 				return nil, pagination.ErrInvalidCursor
 			}
 			return []string{r.Name}, nil
 		}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]teamRow, error) {
-			// Teams of archived divisions (000034) are hidden unless
-			// ?division_id= scopes the list.
 			return fetchTeams(ctx, qq, p.TenantID, vis, f, divisionID == nil, after, id, limit, backward)
 		}
 		page, err := pagination.Keyset(lq.Cursor, lq.Limit, fh, nameOrCreatedKey(f.Sort, func(r teamRow) (string, pgtype.Timestamptz, uuid.UUID) {
 			return r.Name, r.CreatedAt, r.ID
-		}), resolve, fetch)
+		}), resolveBoundaryWithListVisibility, fetch)
 		if err != nil {
 			return err
 		}
@@ -100,7 +94,6 @@ func (s *Service) ListTeams(ctx context.Context, divisionID *uuid.UUID, lq ListQ
 	return out, err
 }
 
-// fetchTeams runs the list query for the sort key and shape (teams.sql).
 func fetchTeams(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, hide bool, after []string, id uuid.UUID, limit int32, backward bool) ([]teamRow, error) {
 	shape := f.Sort.ShapeOf(after == nil, backward)
 	if f.Sort.Key == SortCreatedAt {
@@ -149,7 +142,6 @@ func fetchTeams(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis auth
 	}
 }
 
-// GetTeam returns a team with its members (team of an unreadable division → 404).
 func (s *Service) GetTeam(ctx context.Context, id uuid.UUID) (Team, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -175,14 +167,11 @@ func (s *Service) GetTeam(ctx context.Context, id uuid.UUID) (Team, error) {
 	return t, err
 }
 
-// TeamInput is a validated create body.
 type TeamInput struct {
 	DivisionID uuid.UUID
 	Name       string
 }
 
-// CreateTeam creates a team in a division (admin; audited). A missing
-// division is 422 on division_id.
 func (s *Service) CreateTeam(ctx context.Context, in TeamInput) (Team, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -190,8 +179,6 @@ func (s *Service) CreateTeam(ctx context.Context, in TeamInput) (Team, error) {
 	}
 	if err := authz.Require(ctx, authz.ActionTeamCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
-			// createTeam has no 404: a non-admin who cannot read the
-			// division is simply not allowed (admins read every division).
 			return Team{}, authz.Decision{Effect: authz.Deny}.Err()
 		}
 		return Team{}, err
@@ -224,7 +211,6 @@ func (s *Service) CreateTeam(ctx context.Context, in TeamInput) (Team, error) {
 	return t, err
 }
 
-// lockTeamFor loads and locks a team, then authorizes action on its division.
 func lockTeamFor(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID, a authz.Action) (q.LockTeamRow, error) {
 	lock, err := qq.LockTeam(ctx, q.LockTeamParams{TenantID: tenantID, ID: id})
 	if err != nil {
@@ -233,7 +219,6 @@ func lockTeamFor(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID, a a
 	return lock, authz.Require(ctx, a, authz.Resource{DivisionID: lock.DivisionID})
 }
 
-// UpdateTeam renames a team (admin; If-Match; audited).
 func (s *Service) UpdateTeam(ctx context.Context, id uuid.UUID, version int32, name string) (Team, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -277,8 +262,6 @@ func (s *Service) UpdateTeam(ctx context.Context, id uuid.UUID, version int32, n
 	return t, err
 }
 
-// SetTeamMembers replaces the member set (admin; If-Match on the team;
-// bumps the team version; audited). Unknown or deactivated users → 422.
 func (s *Service) SetTeamMembers(ctx context.Context, id uuid.UUID, version int32, userIDs []uuid.UUID) (Team, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -341,10 +324,9 @@ func containsID(ids []uuid.UUID, id uuid.UUID) bool {
 	return false
 }
 
-// count32 converts a bounded count (members are capped at 1000 by the query).
 func count32(n int) int32 {
 	if n > math.MaxInt32 {
 		return math.MaxInt32
 	}
-	return int32(n) //nolint:gosec // bounded above
+	return intconv.SaturateInt32(n)
 }

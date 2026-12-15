@@ -8,9 +8,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/testdb"
 )
 
-// TestSQLMirrorParity checks the SQL mirrors of migration 000031 against the
-// Go reference over every day of 2026–2028 for an objective year 2027, as the
-// runtime role.
 func TestSQLMirrorParity(t *testing.T) {
 	t.Parallel()
 	db := testdb.New(t)
@@ -70,6 +67,26 @@ func TestSQLMirrorParity(t *testing.T) {
 		}
 		if n != 1096 {
 			t.Fatalf("%s: %d days", f, n)
+		}
+	}
+	for _, f := range []kpiperiod.Frequency{kpiperiod.Monthly, kpiperiod.Quarterly, kpiperiod.Yearly} {
+		rows, err := db.App.Query(ctx, `
+			SELECT g::date, kpi_checkin_tracked_from($1, $2, g::date)
+			  FROM generate_series('2026-01-01'::date, '2028-12-31'::date, interval '1 day') AS g`, string(f), year)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var createdOn, trackedFrom time.Time
+			if err := rows.Scan(&createdOn, &trackedFrom); err != nil {
+				t.Fatal(err)
+			}
+			if want := kpiperiod.TrackedFrom(f, year, createdOn.UTC()); !want.Equal(trackedFrom.UTC()) {
+				t.Errorf("%s created %s: tracked from sql %s go %s", f, createdOn.Format(time.DateOnly), trackedFrom, want)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
 		}
 	}
 	var ach *float64

@@ -4,7 +4,6 @@ import (
 	"time"
 )
 
-// BackchannelLogoutEvent is the event claim key of a logout token.
 const BackchannelLogoutEvent = "http://schemas.openid.net/event/backchannel-logout"
 
 func (s *Server) audience() string {
@@ -22,9 +21,6 @@ func (s *Server) now() time.Time {
 	return s.o.Now()
 }
 
-// IDTokenClaims returns valid Ecopa ID-token claims for id: iss "ecopa",
-// aud = origin of the registered redirect URI, iat = nbf = now, exp = +10
-// min, jti, no nonce and no sid (Ecopa sends neither).
 func (s *Server) IDTokenClaims(id Identity) Claims {
 	now := s.now()
 	s.mu.Lock()
@@ -52,8 +48,6 @@ func (s *Server) IDTokenClaims(id Identity) Claims {
 	return c
 }
 
-// LogoutTokenClaims returns valid Ecopa logout-token claims for sub:
-// iss, aud, iat = now, exp = +5 min, jti, sub, events; no sid, no nonce.
 func (s *Server) LogoutTokenClaims(sub string) Claims {
 	now := s.now()
 	s.mu.Lock()
@@ -70,8 +64,6 @@ func (s *Server) LogoutTokenClaims(sub string) Claims {
 	}
 }
 
-// Sign signs c with the current published key (RS256, kid set) unless
-// options say otherwise.
 func (s *Server) Sign(c Claims, opts ...SignOption) string {
 	var o signOpts
 	for _, f := range opts {
@@ -107,8 +99,6 @@ func (s *Server) Sign(c Claims, opts ...SignOption) string {
 	}
 }
 
-// withHS256PublicKey signs HS256 using the published RSA public key (PEM)
-// as the HMAC secret — the key-confusion attack.
 func (s *Server) withHS256PublicKey() SignOption {
 	s.mu.Lock()
 	secret := s.keys[0].publicPEM()
@@ -116,8 +106,6 @@ func (s *Server) withHS256PublicKey() SignOption {
 	return func(o *signOpts) { o.alg = "HS256"; o.hmacSecret = secret }
 }
 
-// withForeignKey signs RS256 with a key that is never published (its kid
-// is unknown to the JWKS).
 func (s *Server) withForeignKey() SignOption {
 	s.mu.Lock()
 	if s.foreign == nil {
@@ -133,30 +121,22 @@ func (s *Server) withForeignKey() SignOption {
 	return func(o *signOpts) { o.key = k }
 }
 
-// ForeignKIDToken signs c with an unpublished key under a fresh random kid
-// on every call (JWKS amplification / bounded refresh test).
 func (s *Server) ForeignKIDToken(c Claims) string {
 	return s.Sign(c, s.withForeignKey(), WithKID("unknown-"+randomHex(6)))
 }
 
-// IDToken returns a valid signed ID token for id.
 func (s *Server) IDToken(id Identity) string { return s.Sign(s.IDTokenClaims(id)) }
 
-// LogoutToken returns a valid signed logout token for sub.
 func (s *Server) LogoutToken(sub string) string { return s.Sign(s.LogoutTokenClaims(sub)) }
 
-// LogoutTokenWithJTI returns a valid logout token with a chosen jti
-// (replay: send two tokens with the same jti).
 func (s *Server) LogoutTokenWithJTI(sub, jti string) string {
 	c := s.LogoutTokenClaims(sub)
 	c["jti"] = jti
 	return s.Sign(c)
 }
 
-// BadIDToken names a malicious/invalid ID-token variant.
 type BadIDToken string
 
-// ID-token variants every one of which the RP must reject.
 const (
 	IDAlgNone         BadIDToken = "alg_none"
 	IDHS256PublicKey  BadIDToken = "hs256_public_key_secret"
@@ -173,20 +153,14 @@ const (
 	IDBadSignature    BadIDToken = "bad_signature"
 )
 
-// IDWithNonce is an ID token that carries a nonce. Ecopa never sends one
-// and the RP never sends one; whether the RP rejects it is the RP's
-// policy, so it is not in AllBadIDTokens.
 const IDWithNonce BadIDToken = "with_nonce"
 
-// AllBadIDTokens lists the variants the RP must reject (ECOPA §17 #11).
 func AllBadIDTokens() []BadIDToken {
 	return []BadIDToken{IDAlgNone, IDHS256PublicKey, IDForeignKID, IDEmptyKID, IDMissingKID,
 		IDWrongIssuer, IDWrongAudience, IDAudClientIDOnly, IDExpired, IDNotBeforeFuture,
 		IDMissingSub, IDEmptySub, IDBadSignature}
 }
 
-// BadIDTokenFor builds the variant for id. aud is the audience a valid
-// token would carry ("" → the server's audience).
 func (s *Server) BadIDTokenFor(kind BadIDToken, id Identity, aud string) string {
 	c := s.IDTokenClaims(id)
 	if aud != "" {
@@ -215,8 +189,7 @@ func (s *Server) BadIDTokenFor(kind BadIDToken, id Identity, aud string) string 
 		c["nbf"] = now.Add(-30 * time.Minute).Unix()
 		c["exp"] = now.Add(-20 * time.Minute).Unix()
 	case IDNotBeforeFuture:
-		// Beyond go-oidc's 5-minute nbf leeway.
-		c["nbf"] = now.Add(10 * time.Minute).Unix()
+		c["nbf"] = now.Add(nbfBeyondGoOIDCLeeway).Unix()
 		c["exp"] = now.Add(20 * time.Minute).Unix()
 	case IDMissingSub:
 		delete(c, "sub")
@@ -231,11 +204,8 @@ func (s *Server) BadIDTokenFor(kind BadIDToken, id Identity, aud string) string 
 	return s.Sign(c)
 }
 
-// BadLogoutToken names a malicious/invalid logout-token variant.
 type BadLogoutToken string
 
-// Logout-token variants every one of which the RP must reject with 400
-// (ECOPA §17 #19).
 const (
 	LogoutMissingEvents   BadLogoutToken = "missing_events"
 	LogoutWrongEvent      BadLogoutToken = "wrong_event"
@@ -253,10 +223,9 @@ const (
 	LogoutHS256PublicKey  BadLogoutToken = "hs256_public_key_secret"
 	LogoutForeignKID      BadLogoutToken = "foreign_kid"
 	LogoutEmptyKID        BadLogoutToken = "empty_kid"
-	LogoutIDTokenAsLogout BadLogoutToken = "id_token_as_logout" //nolint:gosec // variant name, not a credential
+	LogoutIDTokenAsLogout BadLogoutToken = "id_token_as_logout" //nolint:gosec
 )
 
-// AllBadLogoutTokens lists every rejected variant.
 func AllBadLogoutTokens() []BadLogoutToken {
 	return []BadLogoutToken{LogoutMissingEvents, LogoutWrongEvent, LogoutMissingJTI, LogoutMissingExp,
 		LogoutMissingIat, LogoutIatFuture, LogoutIatTooOld, LogoutExpired, LogoutWithNonce,
@@ -264,8 +233,6 @@ func AllBadLogoutTokens() []BadLogoutToken {
 		LogoutForeignKID, LogoutEmptyKID, LogoutIDTokenAsLogout}
 }
 
-// BadLogoutTokenFor builds the variant for sub. Note LogoutMissingSub is
-// rejected for the Ecopa provider (Ecopa always sends sub).
 func (s *Server) BadLogoutTokenFor(kind BadLogoutToken, sub string) string {
 	c := s.LogoutTokenClaims(sub)
 	now := s.now()
@@ -310,13 +277,15 @@ func (s *Server) BadLogoutTokenFor(kind BadLogoutToken, sub string) string {
 	return s.Sign(c)
 }
 
+const nbfBeyondGoOIDCLeeway = 10 * time.Minute
+
 func flipLastSigByte(tok string) string {
 	b := []byte(tok)
-	i := len(b) - 2 // avoid the last char (may hold only padding bits)
-	if b[i] == 'A' {
-		b[i] = 'B'
+	lastCharFreeOfPaddingBits := len(b) - 2
+	if b[lastCharFreeOfPaddingBits] == 'A' {
+		b[lastCharFreeOfPaddingBits] = 'B'
 	} else {
-		b[i] = 'A'
+		b[lastCharFreeOfPaddingBits] = 'A'
 	}
 	return string(b)
 }

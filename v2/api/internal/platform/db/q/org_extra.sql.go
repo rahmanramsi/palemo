@@ -13,7 +13,6 @@ import (
 )
 
 const bumpDivisionVersion = `-- name: BumpDivisionVersion :one
-
 UPDATE divisions
 SET version = version + 1
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -36,10 +35,6 @@ type BumpDivisionVersionRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Extra organization queries (wave 2, org worker).
-// Bump the division version after a whole-set change of a child relation
-// (PUT /divisions/{id}/supervisors: "the division version increments").
-// Run after LockDivision + version check in the same transaction.
 func (q *Queries) BumpDivisionVersion(ctx context.Context, arg BumpDivisionVersionParams) (BumpDivisionVersionRow, error) {
 	row := q.db.QueryRow(ctx, bumpDivisionVersion, arg.TenantID, arg.ID)
 	var i BumpDivisionVersionRow
@@ -67,8 +62,6 @@ type BumpDivisionVersionsParams struct {
 	Ids      []uuid.UUID
 }
 
-// Version bump of several divisions whose supervisor set changed through a
-// user change (role change / deactivation), so their strong ETag changes.
 func (q *Queries) BumpDivisionVersions(ctx context.Context, arg BumpDivisionVersionsParams) error {
 	_, err := q.db.Exec(ctx, bumpDivisionVersions, arg.TenantID, arg.Ids)
 	return err
@@ -95,8 +88,6 @@ type BumpTeamVersionRow struct {
 	Version    int32
 }
 
-// Bump the team version after PUT /teams/{id}/members (If-Match uses the
-// team ETag). Run after LockTeam + version check in the same transaction.
 func (q *Queries) BumpTeamVersion(ctx context.Context, arg BumpTeamVersionParams) (BumpTeamVersionRow, error) {
 	row := q.db.QueryRow(ctx, bumpTeamVersion, arg.TenantID, arg.ID)
 	var i BumpTeamVersionRow
@@ -122,7 +113,6 @@ type BumpTeamVersionsParams struct {
 	Ids      []uuid.UUID
 }
 
-// Same for teams whose member set changed through a deactivation.
 func (q *Queries) BumpTeamVersions(ctx context.Context, arg BumpTeamVersionsParams) error {
 	_, err := q.db.Exec(ctx, bumpTeamVersions, arg.TenantID, arg.Ids)
 	return err
@@ -155,11 +145,6 @@ type CountDivisionMembersRow struct {
 	MemberCount int32
 }
 
-// Division.member_count for one page of divisions (one query, no N+1):
-// distinct active users who are members of a non-deleted team of the division
-// or its division supervisors (same rule as User.division_ids). Divisions
-// without members are absent (count 0). Indexes: teams_division_idx,
-// team_members PK, division_supervisors PK.
 func (q *Queries) CountDivisionMembers(ctx context.Context, arg CountDivisionMembersParams) ([]CountDivisionMembersRow, error) {
 	rows, err := q.db.Query(ctx, countDivisionMembers, arg.TenantID, arg.DivisionIds)
 	if err != nil {
@@ -198,10 +183,6 @@ type CountDivisionObjectivesRow struct {
 	ObjectiveCount int32
 }
 
-// Division.objective_count for one page of divisions (one query, no N+1):
-// non-deleted objectives of the given year (the caller passes the current
-// year in the organization time zone). Divisions without objectives are
-// absent (count 0). Index: objectives_division_year_idx.
 func (q *Queries) CountDivisionObjectives(ctx context.Context, arg CountDivisionObjectivesParams) ([]CountDivisionObjectivesRow, error) {
 	rows, err := q.db.Query(ctx, countDivisionObjectives, arg.TenantID, arg.DivisionIds, arg.Year)
 	if err != nil {
@@ -239,8 +220,6 @@ type CountDivisionTeamsRow struct {
 	TeamCount  int32
 }
 
-// Division.team_count for one page of divisions (one query, no N+1).
-// Divisions without teams are absent (count 0).
 func (q *Queries) CountDivisionTeams(ctx context.Context, arg CountDivisionTeamsParams) ([]CountDivisionTeamsRow, error) {
 	rows, err := q.db.Query(ctx, countDivisionTeams, arg.TenantID, arg.DivisionIds)
 	if err != nil {
@@ -272,9 +251,6 @@ type DeleteUserSupervisorAssignmentsParams struct {
 	UserID   uuid.UUID
 }
 
-// A user whose role changes away from 'supervisor' (or who is deactivated) loses every division
-// supervisor assignment in the same transaction (Q1: supervisors must have
-// role supervisor). Returns the affected divisions for the audit record.
 func (q *Queries) DeleteUserSupervisorAssignments(ctx context.Context, arg DeleteUserSupervisorAssignmentsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, deleteUserSupervisorAssignments, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -306,9 +282,6 @@ type DeleteUserTeamMembershipsParams struct {
 	UserID   uuid.UUID
 }
 
-// A deactivated user leaves every team in the same transaction, so member
-// lists never show disabled people and a PUT of the listed set stays valid.
-// Returns the affected teams (audit + version bump).
 func (q *Queries) DeleteUserTeamMemberships(ctx context.Context, arg DeleteUserTeamMembershipsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, deleteUserTeamMemberships, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -344,10 +317,6 @@ type InsertUserSupervisedDivisionsParams struct {
 	DivisionIds []uuid.UUID
 }
 
-// createUser with division_ids (role supervisor only, checked by the caller):
-// assigns the new user as supervisor of the given non-deleted divisions.
-// Returns the inserted division ids; fewer than requested = unknown/deleted
-// division id (caller answers 422 not_found and rolls back).
 func (q *Queries) InsertUserSupervisedDivisions(ctx context.Context, arg InsertUserSupervisedDivisionsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, insertUserSupervisedDivisions,
 		arg.UserID,
@@ -388,8 +357,6 @@ type InsertUserTeamMembershipsParams struct {
 	TeamIds  []uuid.UUID
 }
 
-// createUser with team_ids: adds the new user to the given non-deleted teams
-// (of non-deleted divisions). Same "fewer rows = unknown id" contract.
 func (q *Queries) InsertUserTeamMemberships(ctx context.Context, arg InsertUserTeamMembershipsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, insertUserTeamMemberships, arg.UserID, arg.TenantID, arg.TeamIds)
 	if err != nil {

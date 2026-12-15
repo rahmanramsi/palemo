@@ -12,13 +12,6 @@ import { toast } from "@/components/ui/toast-manager";
 
 export type SignOutScope = "this_device" | "all_devices";
 
-/**
- * Sign out of this device (POST /auth/logout) or of every device (POST /auth/logout-all). Then tell
- * the other tabs (BroadcastChannel, event type only), go to /login with a "signed out" notice and
- * drop every cached response, so nothing of the previous user stays in memory. A 401 means the
- * session is already gone, which is the outcome we want. `idp=ecopa` lets the login page offer
- * "Also sign out of Ecopa" (Palemo never calls Ecopa's logout itself, ECOPA.md §6).
- */
 export function useSignOut() {
   const { i18n } = useLingui();
   const queryClient = useQueryClient();

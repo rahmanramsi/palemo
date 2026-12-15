@@ -18,8 +18,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// platformOps lists every operation under /platform in openapi.yaml, so a
-// platform route added later is covered automatically.
 func platformOps(t *testing.T) [][2]string {
 	t.Helper()
 	f, err := os.Open("../../openapi.yaml")
@@ -53,9 +51,6 @@ func platformOps(t *testing.T) [][2]string {
 	return out
 }
 
-// ECOPA §17 #22: every /api/v1/platform/* operation (from the contract) is
-// 403 platform_admin_required for every tenant role without platform_admin,
-// before validation; platform_admin never widens tenant data access.
 func TestEcopaPlatformRoutesForbiddenAndNoCrossTenant(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -79,7 +74,6 @@ func TestEcopaPlatformRoutesForbiddenAndNoCrossTenant(t *testing.T) {
 		}
 	}
 
-	// platform_admin (tenant admin of Acme) vs. another tenant's data.
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE users SET platform_admin = true WHERE id = $1`, f.admin)
 		return err
@@ -103,7 +97,6 @@ func TestEcopaPlatformRoutesForbiddenAndNoCrossTenant(t *testing.T) {
 			t.Fatalf("GET %s leaked another tenant's data: %s", path, b)
 		}
 	}
-	// Changing another tenant's user is equally impossible.
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+otherUser.String(), f.cookie, `{"role":"staff"}`, "1")),
 		http.StatusNotFound, httpx.CodeNotFound)
 	var role string

@@ -103,6 +103,7 @@ export const GetMeResponse = zod.object({
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
   "supervised_division_ids": zod.array(zod.uuid()).max(getMeResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
   "member_division_ids": zod.array(zod.uuid()).max(getMeResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
+  "default_division_id": zod.uuid().nullable().describe('The user\'s home division for screens that open on one division (e.g. Workload, My division) when no division was chosen yet: the division the user was first made supervisor of (supervisors), else the division of the team the user joined first. Archived and deleted divisions are skipped. Null when the user supervises and belongs to no division (admins and managers usually; they pick one).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(getMeResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),
@@ -193,6 +194,7 @@ export const UpdateMeResponse = zod.object({
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
   "supervised_division_ids": zod.array(zod.uuid()).max(updateMeResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
   "member_division_ids": zod.array(zod.uuid()).max(updateMeResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
+  "default_division_id": zod.uuid().nullable().describe('The user\'s home division for screens that open on one division (e.g. Workload, My division) when no division was chosen yet: the division the user was first made supervisor of (supervisors), else the division of the team the user joined first. Archived and deleted divisions are skipped. Null when the user supervises and belongs to no division (admins and managers usually; they pick one).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(updateMeResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),
@@ -200,7 +202,7 @@ export const UpdateMeResponse = zod.object({
 })
 
 /**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks. Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out.
+ * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
  * @summary Tasks assigned to me (KPI, project and standalone)
  */
 export const listMyTasksQueryQMin = 1;
@@ -215,7 +217,8 @@ export const listMyTasksQueryLimitMax = 100;
 
 
 export const ListMyTasksQueryParams = zod.object({
-  "due": zod.enum(['today', 'overdue', 'week']).optional().describe('`today`: due today; `overdue`: due before today; `week`: due within the current ISO week. Omit for all open tasks.'),
+  "due": zod.enum(['today', 'overdue', 'week']).optional().describe('`today`: due today; `overdue`: due before today; `week`: due within the current ISO week. Omit for all open tasks. Only with `state=open`; combined with `state=closed` → 400 `invalid_parameter` (field `due`).'),
+  "state": zod.enum(['open', 'closed']).optional().describe('`open` (default): open tasks; `closed`: `done` and `rejected` tasks, newest change first. Part of the cursor filter set.'),
   "q": zod.string().min(listMyTasksQueryQMin).max(listMyTasksQueryQMax).optional().describe('Title search (1–200 characters after trimming; 400 `invalid_parameter` otherwise). Case-insensitive word-prefix match: the text is split into words (letters/digits; punctuation separates words) and every word must be the start of some word of the title, e.g. `rep q3` matches `Quarterly report Q3`. Text without any letter or digit matches nothing. Combined with the other filters (AND) and part of the cursor filter set. Rate limited as a search endpoint when set.'),
   "cursor": zod.string().max(listMyTasksQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
   "limit": zod.int().min(listMyTasksQueryLimitMin).max(listMyTasksQueryLimitMax).default(listMyTasksQueryLimitDefault).describe('Page size.')
@@ -233,6 +236,10 @@ export const listMyTasksResponseItemsItemAssigneeOneDivisionIdsMax = 200;
 export const listMyTasksResponseItemsItemAssigneeOneTeamsItemNameMax = 200;
 
 export const listMyTasksResponseItemsItemAssigneeOneTeamsMax = 20;
+
+export const listMyTasksResponseItemsItemAssigneesItemNameMax = 200;
+
+export const listMyTasksResponseItemsItemAssigneesMax = 10;
 
 export const listMyTasksResponseItemsItemStartDateMax = 10;
 
@@ -292,7 +299,13 @@ export const ListMyTasksResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyTasksResponseItemsItemAssigneeOneTeamsItemNameMax)
 })).max(listMyTasksResponseItemsItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listMyTasksResponseItemsItemAssigneesItemNameMax),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listMyTasksResponseItemsItemAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(listMyTasksResponseItemsItemStartDateMax).nullable(),
   "due_date": zod.iso.date().max(listMyTasksResponseItemsItemDueDateMax).nullable(),
   "position": zod.int().min(listMyTasksResponseItemsItemPositionMin).max(listMyTasksResponseItemsItemPositionMax),
@@ -316,6 +329,7 @@ export const ListMyTasksResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(listMyTasksResponseItemsItemCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listMyTasksResponseItemsItemUpdatedAtMax),
   "permissions": zod.object({
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
   "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
   "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller, the task has an assignee, its status is `todo`, `in_progress` or `revision`, and the project (if any) is not completed/cancelled.'),
@@ -422,7 +436,7 @@ export const ListMyReviewsResponse = zod.object({
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(listMyReviewsResponseItemsItemSubmissionNoMin).max(listMyReviewsResponseItemsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected']),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = reviewers designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. The assignee and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMyReviewsResponseItemsItemReviewersItemNameMax).describe('Display name.'),
@@ -533,7 +547,7 @@ export const GetWorkspaceTabsResponse = zod.object({
   "active_tab_id": zod.uuid().max(getWorkspaceTabsResponseActiveTabIdMax).nullable(),
   "limit": zod.int().min(getWorkspaceTabsResponseLimitMin).max(getWorkspaceTabsResponseLimitMax).describe('Maximum number of tabs (WT-4).'),
   "version": zod.int().min(getWorkspaceTabsResponseVersionMin).max(getWorkspaceTabsResponseVersionMax),
-  "titles": zod.record(zod.string(), zod.string().max(getWorkspaceTabsResponseTitlesMaxOne).nullable()).describe('Display name per tab, keyed by tab `id` (every tab of `tabs` has an entry): the current name or title of the record the tab points to (objective, KPI for the KPI edit page and the KPI detail page `/_app/kpis/$kpiId`, project, project template, task, the task of a review, knowledge item, division), resolved with one query per record type. Routes whose record is given only by the search key `division` (`/_app/overview/`, `/_app/division/`, `/_app/division/members`, `/_app/division/kpis`, `/_app/division/import`, `/_app/overview/overdue-tasks`) get the division name (null without `?division=` or when the caller may not read that division); the client adds the page name itself (e.g. "‹division› – Import objectives"). Null when the tab has no record, the record was deleted, or the caller may not read it (same rule as the record\'s own GET, so it never reveals an unreadable record). Computed on every response and never stored (WT-7).')
+  "titles": zod.record(zod.string(), zod.string().max(getWorkspaceTabsResponseTitlesMaxOne).nullable()).describe('Display name per tab, keyed by tab `id` (every tab of `tabs` has an entry): the current name or title of the record the tab points to (objective, KPI for the KPI edit page and the KPI detail page `/_app/kpis/$kpiId`, project, project template, task, the task of a review, knowledge item, division), resolved with one query per record type. Routes whose record is given only by the search key `division` (`/_app/overview/`, `/_app/division/`, `/_app/division/members`, `/_app/division/kpis`, `/_app/division/import`, `/_app/overview/overdue-tasks`) get the division name (null without `?division=` or when the caller may not read that division); the client adds the page name itself (e.g. "Import objectives · ‹division›"). Null when the tab has no record, the record was deleted, or the caller may not read it (same rule as the record\'s own GET, so it never reveals an unreadable record). Computed on every response and never stored (WT-7).')
 }).describe('The caller\'s workspace tabs. `version` matches the `ETag` (0 before the first write).')
 
 /**
@@ -541,7 +555,7 @@ export const GetWorkspaceTabsResponse = zod.object({
  *
  * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
  *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
+ * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `origin` = the list area a record page or a filtered list was opened from, one of `my-work`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
  *
  * | `route_id` | `params` | `search` |
  * |---|---|---|
@@ -550,32 +564,32 @@ export const GetWorkspaceTabsResponse = zod.object({
  * | `/_app/workload` | — | `division_id` uuid, `week` week |
  * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
  * | `/_app/overview/` † | — | `year` year, `division` uuid |
- * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit) |
- * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit) |
- * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool |
+ * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
+ * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
+ * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool, `from` (origin) |
  * | `/_app/division/import` | — | `division` uuid, `year` year |
  * | `/_app/overview/overdue-tasks` † | — | `division` uuid |
- * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (overview), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
+ * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (origin), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
  * | `/_app/objectives/$objectiveId/kpis/new` | `objectiveId` | — |
  * | `/_app/objectives/$objectiveId/kpis/$kpiId/edit` | `objectiveId`, `kpiId` | — |
- * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new) |
- * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid |
+ * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new), `from` (origin) |
+ * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid, `from` (origin) |
  * | `/_app/projects/new` | — | `template` uuid |
- * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all) |
+ * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all), `from` (origin) |
  * | `/_app/projects/$projectId_/edit` | `projectId` | — |
  * | `/_app/projects/templates/` † | — | `template` uuid (legacy redirect-only key, still accepted for stored tabs; clients must not send it) |
  * | `/_app/projects/templates/new` | — | — |
  * | `/_app/projects/templates/$templateId/` | `templateId` | `tasks` (all) |
  * | `/_app/projects/templates/$templateId/edit` | `templateId` | — |
- * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning) |
+ * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning), `from` (origin) |
  * | `/_app/reviews/` † | — | `status` (pending, decided) |
- * | `/_app/reviews/$reviewId` | `reviewId` | — |
- * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid |
+ * | `/_app/reviews/$reviewId` | `reviewId` | `from` (origin) |
+ * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid, `from` (origin) |
  * | `/_app/knowledge/new` | — | — |
- * | `/_app/knowledge/$id/` | `id` | — |
+ * | `/_app/knowledge/$id/` | `id` | `from` (origin) |
  * | `/_app/knowledge/$id/edit` | `id` | — |
  * | `/_app/org/` † | — | `new` (division) |
- * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division) |
+ * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division), `from` (origin) |
  * | `/_app/org/divisions/$divisionId/edit` | `divisionId` | — |
  * | `/_app/org/settings` | — | — |
  * | `/_app/settings` | — | — |
@@ -658,6 +672,6 @@ export const ReplaceWorkspaceTabsResponse = zod.object({
   "active_tab_id": zod.uuid().max(replaceWorkspaceTabsResponseActiveTabIdMax).nullable(),
   "limit": zod.int().min(replaceWorkspaceTabsResponseLimitMin).max(replaceWorkspaceTabsResponseLimitMax).describe('Maximum number of tabs (WT-4).'),
   "version": zod.int().min(replaceWorkspaceTabsResponseVersionMin).max(replaceWorkspaceTabsResponseVersionMax),
-  "titles": zod.record(zod.string(), zod.string().max(replaceWorkspaceTabsResponseTitlesMaxOne).nullable()).describe('Display name per tab, keyed by tab `id` (every tab of `tabs` has an entry): the current name or title of the record the tab points to (objective, KPI for the KPI edit page and the KPI detail page `/_app/kpis/$kpiId`, project, project template, task, the task of a review, knowledge item, division), resolved with one query per record type. Routes whose record is given only by the search key `division` (`/_app/overview/`, `/_app/division/`, `/_app/division/members`, `/_app/division/kpis`, `/_app/division/import`, `/_app/overview/overdue-tasks`) get the division name (null without `?division=` or when the caller may not read that division); the client adds the page name itself (e.g. "‹division› – Import objectives"). Null when the tab has no record, the record was deleted, or the caller may not read it (same rule as the record\'s own GET, so it never reveals an unreadable record). Computed on every response and never stored (WT-7).')
+  "titles": zod.record(zod.string(), zod.string().max(replaceWorkspaceTabsResponseTitlesMaxOne).nullable()).describe('Display name per tab, keyed by tab `id` (every tab of `tabs` has an entry): the current name or title of the record the tab points to (objective, KPI for the KPI edit page and the KPI detail page `/_app/kpis/$kpiId`, project, project template, task, the task of a review, knowledge item, division), resolved with one query per record type. Routes whose record is given only by the search key `division` (`/_app/overview/`, `/_app/division/`, `/_app/division/members`, `/_app/division/kpis`, `/_app/division/import`, `/_app/overview/overdue-tasks`) get the division name (null without `?division=` or when the caller may not read that division); the client adds the page name itself (e.g. "Import objectives · ‹division›"). Null when the tab has no record, the record was deleted, or the caller may not read it (same rule as the record\'s own GET, so it never reveals an unreadable record). Computed on every response and never stored (WT-7).')
 }).describe('The caller\'s workspace tabs. `version` matches the `ETag` (0 before the first write).')
 

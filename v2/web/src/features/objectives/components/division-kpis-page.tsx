@@ -1,10 +1,3 @@
-// Division › KPIs (IA-36 sibling of /division, PLAN §4): the division's KPIs of one year
-// (GET /kpis?division_id=&year=&risk=, cursor pagination) with their objective, inside the
-// division frame. The target of "View all" and the KPI risk counts on the division overview.
-// KPIs are edited on their objective's page; this list only links there (KPI name → KPI detail).
-// Views (contract-web.md §C): "List" (default) and "By period" (`?view=periods`, KPI × periods,
-// `include_periods=true`); filter "Needs check-in" (`?needs_checkin=true`, the target of the
-// dashboard's `kpis_needing_checkin` count).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link, Navigate, useNavigate } from "@tanstack/react-router";
@@ -18,7 +11,7 @@ import {
   KpiLastCheckinTrend,
   KpiName,
   KpiPic,
-  KpiRisk,
+  KpiRiskMark,
   KpiScore,
 } from "@/features/objectives/components/kpi-cells";
 import { DivisionKpiPeriodsTable } from "@/features/objectives/components/division-kpis-periods";
@@ -34,7 +27,7 @@ import { currentYear, yearOptions } from "@/features/objectives/year";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { RiskHeader, RiskHelp } from "@/shared/display/risk-help";
+import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
 import { SelectField } from "@/shared/forms/select-field";
 import { cn } from "@/shared/lib/utils";
@@ -57,7 +50,6 @@ function ObjectiveOf({ row }: { row: KpiWithObjective }) {
   );
 }
 
-/** The page's KPI list; the page and the table share one query (same key). */
 function useDivisionKpis(divisionId: string | undefined, year: number) {
   const search = routeApi.useSearch();
   return useDivisionKpiList(divisionId, year, {
@@ -69,31 +61,29 @@ function useDivisionKpis(divisionId: string | undefined, year: number) {
   });
 }
 
-/** Check-in state of a KPI from the API's flags: "Late" (overdue) or "Due". */
 function CheckinFlag({ row }: { row: KpiWithObjective }) {
   const { t } = useLingui();
   if (row.kpi.checkin_overdue) {
     return (
       <StatusBadge tone="late" icon={ClockIcon}>
-        {t`Check-in late`}
+        {t`Actual overdue`}
       </StatusBadge>
     );
   }
   if (row.kpi.checkin_due) {
     return (
       <StatusBadge tone="at_risk" icon={ClockIcon}>
-        {t`Check-in due`}
+        {t`Actual due`}
       </StatusBadge>
     );
   }
   return null;
 }
 
-/** KPI name (link to KPI detail via KpiName) with the check-in state. */
 function KpiNameCell({ row }: { row: KpiWithObjective }) {
   return (
     <span className="grid gap-1">
-      <KpiName kpi={row.kpi} />
+      <KpiName kpi={row.kpi} plain />
       {row.kpi.needs_checkin ? (
         <span className="flex flex-wrap gap-1.5">
           <CheckinFlag row={row} />
@@ -103,18 +93,13 @@ function KpiNameCell({ row }: { row: KpiWithObjective }) {
   );
 }
 
-/**
- * Period of the latest check-in (entry date in its tooltip) and the trend against the check-in
- * before it (both the API's); "–" for a KPI whose actual is not from check-ins.
- */
 function LastCheckinCell({ row }: { row: KpiWithObjective }) {
   const { t } = useLingui();
   if (row.kpi.actual_source_v2 !== "checkins")
     return <span className="text-muted-foreground">–</span>;
-  return <KpiLastCheckinTrend kpi={row.kpi} empty={t`No check-in`} />;
+  return <KpiLastCheckinTrend kpi={row.kpi} empty={t`No actual`} />;
 }
 
-/** "List" / "By period" switch (links: the view is part of the URL). */
 function ViewSwitch({ view }: { view: "list" | "periods" }) {
   const { t } = useLingui();
   const item = (active: boolean) =>
@@ -178,15 +163,12 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
     <EmptyState kind="no-data" title={t`No KPIs yet`} />
   );
   return (
-    <section
-      aria-labelledby="kpis-heading"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"
-    >
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="kpis-heading" className="font-heading text-lg font-semibold">
           {t`KPIs ${year}`}
         </h2>
-        <RiskHelp className="md:hidden" />
+        <ReadingGuide topics={["achievement", "risk"]} className="ms-auto" />
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <ViewSwitch view={view} />
@@ -216,11 +198,11 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
           onChange={(value) => list.setFilters({ risk: value })}
         />
         <SelectField
-          label={t`Check-in`}
+          label={t`Period actual`}
           className="w-48 max-w-full"
           value={search.needs_checkin ? "needed" : undefined}
           allLabel={t`All KPIs`}
-          options={[{ value: "needed", label: t`Needs check-in` }]}
+          options={[{ value: "needed", label: t`Needs actual` }]}
           onChange={(value) => list.setFilters({ needs_checkin: value ? true : undefined })}
         />
       </div>
@@ -240,8 +222,6 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
               id: "name",
               header: t`KPI`,
               rowHeader: true,
-              // With "Last check-in" the fixed columns take 38rem: the name keeps 12rem so the
-              // table fits the content column at 1280 px without scrolling.
               minWidth: "12rem",
               cell: (row) => <KpiNameCell row={row} />,
             },
@@ -264,17 +244,16 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
             },
             {
               id: "last_checkin",
-              header: t`Last check-in`,
+              header: t`Last actual`,
               width: "8.5rem",
               cell: (row) => <LastCheckinCell row={row} />,
             },
             {
               id: "risk",
-              header: <RiskHeader />,
-              // The longest en/id risk label ("Not measured yet") on one line (F-r8-017).
+              header: t`Risk`,
               width: "10rem",
               skeletonWidth: "5rem",
-              cell: (row) => <KpiRisk kpi={row.kpi} />,
+              cell: (row) => <KpiRiskMark kpi={row.kpi} />,
             },
           ]}
           renderCard={(row) => (
@@ -286,12 +265,12 @@ function KpiTable({ divisionId, year }: { divisionId: string; year: number }) {
               <KpiScore kpi={row.kpi} />
               {row.kpi.actual_source_v2 === "checkins" ? (
                 <span className="flex flex-wrap items-center gap-x-2 text-sm">
-                  <span className="text-muted-foreground">{t`Last check-in`}</span>
+                  <span className="text-muted-foreground">{t`Last actual`}</span>
                   <LastCheckinCell row={row} />
                 </span>
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <KpiRisk kpi={row.kpi} />
+                <KpiRiskMark kpi={row.kpi} />
                 <span className="min-w-0 text-muted-foreground">
                   {t`Person in charge`} <KpiPic kpi={row.kpi} />
                 </span>
@@ -315,7 +294,6 @@ export function DivisionKpisPage() {
   const year = search.year ?? currentYear();
   const kpis = useDivisionKpis(divisionId, year);
 
-  // Same entry rules as the Objectives and Members pages.
   if (divisionArea.to === "/org" && !search.division) return <Navigate to="/org" replace />;
   if (access.ownDivisionIds === null && !search.division)
     return <Navigate to="/division" replace />;
@@ -323,8 +301,6 @@ export function DivisionKpisPage() {
   const switcher = <DivisionSwitcher choice={choice} from="/division/kpis" />;
   if (choice.status === "error" || choice.status === "none" || division.isError)
     return <DivisionPageProblem choice={choice} division={division} switcher={switcher} />;
-  // GET /kpis answers 404 for a division the account may not read (same rule as the division):
-  // the same "Division not available" page as the division's other pages (IA-9, D-26).
   if (isNotFoundError(kpis.error))
     return <DivisionPageProblem choice={choice} division={kpis} switcher={switcher} />;
 

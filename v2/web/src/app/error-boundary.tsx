@@ -7,10 +7,6 @@ interface State {
   error: unknown;
 }
 
-/**
- * Last-resort boundary around the router (errors outside route boundaries, e.g. in the shell's
- * providers). Route errors are handled by the router's errorComponent + defaultOnCatch.
- */
 export class GlobalErrorBoundary extends Component<{ children: ReactNode }, State> {
   override state: State = { error: null };
 

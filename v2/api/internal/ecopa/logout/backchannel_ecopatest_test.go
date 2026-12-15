@@ -1,9 +1,5 @@
 package logout_test
 
-// ECOPA §17 #17–#19 end to end: POST /oidc/backchannel-logout through the
-// real root handler and the real oidcrp verifier, with logout tokens signed
-// by the canonical fake Ecopa (internal/ecopa/ecopatest).
-
 import (
 	"bytes"
 	"context"
@@ -82,7 +78,6 @@ func (e *bcEnv) post(tok string) *httptest.ResponseRecorder {
 	return w
 }
 
-// addSession inserts one live session (optionally with an IdP sid).
 func addSession(t *testing.T, d *testdb.DB, tenant, user uuid.UUID, sid string) {
 	t.Helper()
 	d.Seed(t, tenant, func(tx pgx.Tx) error {
@@ -102,11 +97,11 @@ func TestBackchannelLogoutEndToEnd(t *testing.T) {
 	d := e.db
 	ctx := context.Background()
 	tA, tB, tC := d.SeedTenant(t, "A"), d.SeedTenant(t, "B"), d.SeedTenant(t, "C")
-	victimA := seedUser(t, d, tA, "sub-victim", "")      // 2 sessions
-	victimB := seedUser(t, d, tB, "sub-victim", "")      // 2 sessions
-	bystander := seedUser(t, d, tA, "sub-bystander", "") // 2 sessions, must survive
-	sidHolder := seedUser(t, d, tC, "sub-other", "")     // 2 sessions without sid
-	addSession(t, d, tC, sidHolder, "idp-sid-9")         // + 1 session with the IdP sid
+	victimA := seedUser(t, d, tA, "sub-victim", "")
+	victimB := seedUser(t, d, tB, "sub-victim", "")
+	bystander := seedUser(t, d, tA, "sub-bystander", "")
+	sidHolder := seedUser(t, d, tC, "sub-other", "")
+	addSession(t, d, tC, sidHolder, "idp-sid-9")
 	live := func(tenant, user uuid.UUID) int64 {
 		return count(t, d, tenant, `SELECT count(*) FROM sessions WHERE tenant_id=$1 AND user_id=$2 AND revoked_at IS NULL`, tenant, user)
 	}
@@ -118,25 +113,18 @@ func TestBackchannelLogoutEndToEnd(t *testing.T) {
 	}
 	before := totalLive()
 
-	// #19: every malformed / malicious logout token → 400 invalid_token,
-	// nothing revoked, no jti consumed.
-	// The foreign kid goes first: the key set is then fetched for it, so a kid
-	// still unknown right after a refresh is invalid (400). Inside the 60 s
-	// refresh window an unknown kid is retryable (503, see below).
-	kinds := []ecopatest.BadLogoutToken{ecopatest.LogoutForeignKID}
+	badKindsForeignKIDFirstToRefreshKeySet := []ecopatest.BadLogoutToken{ecopatest.LogoutForeignKID}
 	for _, k := range ecopatest.AllBadLogoutTokens() {
 		if k != ecopatest.LogoutForeignKID {
-			kinds = append(kinds, k)
+			badKindsForeignKIDFirstToRefreshKeySet = append(badKindsForeignKIDFirstToRefreshKeySet, k)
 		}
 	}
-	for _, kind := range kinds {
+	for _, kind := range badKindsForeignKIDFirstToRefreshKeySet {
 		w := e.post(e.fake.BadLogoutTokenFor(kind, "sub-victim"))
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"invalid_token"`) {
 			t.Errorf("%s: %d %s", kind, w.Code, w.Body)
 		}
 	}
-	// Unknown kid inside the refresh window (possibly a key Ecopa just
-	// rotated in): 503 so Ecopa retries after its backoff, never a permanent 400.
 	if w := e.post(e.fake.BadLogoutTokenFor(ecopatest.LogoutForeignKID, "sub-victim")); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("foreign kid inside refresh window: %d %s", w.Code, w.Body)
 	}
@@ -149,8 +137,6 @@ func TestBackchannelLogoutEndToEnd(t *testing.T) {
 		t.Fatalf("bad tokens stored %d jti rows", jtis)
 	}
 
-	// #17: valid token with sub (+ sid) → all sessions of sub in all
-	// tenants and the sessions carrying that sid; nobody else.
 	c := e.fake.LogoutTokenClaims("sub-victim")
 	c["sid"] = "idp-sid-9"
 	c["jti"] = "JTI-REPLAY-0001"
@@ -176,7 +162,6 @@ func TestBackchannelLogoutEndToEnd(t *testing.T) {
 		t.Fatalf("audit events = %d, want 2", audits())
 	}
 
-	// #18: replay of the same jti (even re-signed) → 200, no extra effect.
 	addSession(t, d, tA, victimA, "")
 	for _, replay := range []string{tok, e.fake.Sign(c)} {
 		if w := e.post(replay); w.Code != http.StatusOK {
@@ -186,7 +171,6 @@ func TestBackchannelLogoutEndToEnd(t *testing.T) {
 	if live(tA, victimA) != 1 || audits() != 2 {
 		t.Fatalf("replay had effects: live=%d audits=%d", live(tA, victimA), audits())
 	}
-	// A fresh jti for the same sub works again (not a blanket block).
 	if w := e.post(e.fake.LogoutToken("sub-victim")); w.Code != http.StatusOK || live(tA, victimA) != 0 {
 		t.Fatalf("fresh jti: %d live=%d", w.Code, live(tA, victimA))
 	}

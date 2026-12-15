@@ -1,5 +1,3 @@
-// Lazy chunk: delete confirmation (UX §6.4). The contract has no restore endpoint, so there is no
-// "Undo" toast; a confirmation that names the task is used instead.
 import { useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -8,6 +6,8 @@ import { toast } from "@/components/ui/toast-manager";
 import { useDeleteTask } from "@/features/tasks/mutations";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
+
+const leaveFailureToDialogErrorAlert = () => {};
 
 export default function DeleteTaskDialog({
   task,
@@ -38,9 +38,7 @@ export default function DeleteTaskDialog({
         remove(task)
           .then(() => {
             onOpenChange(false);
-            // The task is gone from the page we land on, so the toast names it (W-27, F-r4-066).
             toast.add({ type: "success", title: t`Task “${title}” deleted` });
-            // Back to where the task lived: its project or objective, else My work.
             const { project_id: projectId, objective_id: objectiveId } = task.context;
             if (projectId) {
               void navigate({ to: "/projects/$projectId", params: { projectId }, replace: true });
@@ -54,9 +52,7 @@ export default function DeleteTaskDialog({
               void navigate({ to: "/my-work", search: { due: "today" }, replace: true });
             }
           })
-          .catch(() => {
-            // Shown below via `error` (409 task_in_review, 403, 412, ...).
-          });
+          .catch(leaveFailureToDialogErrorAlert);
       }}
     >
       {error ? <FormErrorAlert error={error} /> : null}

@@ -1,17 +1,3 @@
-// Package secretbox encrypts instance secrets at rest (ECOPA.md §9):
-// AES-256-GCM with a random 12-byte nonce per encryption and the key NAME as
-// additional authenticated data, so a ciphertext moved to another key name
-// fails to decrypt.
-//
-// Stored format: "v1:<key_id>:<base64url(nonce‖ciphertext‖tag)>" (no padding).
-//
-// The master keys come from PALEMO_SECRET_KEYS="<key_id>:<base64 32 bytes>[,…]"
-// (config.Config.SecretKeys): the first key encrypts, every key decrypts
-// (rotation: add a new first key, re-encrypt with `ecopa rotate-secrets`,
-// then drop the old key).
-//
-// Decrypted values are Secret: no String/MarshalJSON, and LogValue returns
-// "[REDACTED]".
 package secretbox
 
 import (
@@ -26,22 +12,16 @@ import (
 	"strings"
 )
 
-// Version is the format prefix of sealed values.
 const Version = "v1"
 
-// KeySize is the master key length (AES-256).
 const KeySize = 32
 
 var keyIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
-// ErrNoKeys means no keyring is configured (PALEMO_SECRET_KEYS empty).
 var ErrNoKeys = errors.New("secretbox: no secret keys configured (PALEMO_SECRET_KEYS)")
 
-// ErrDecrypt covers a wrong key, wrong name (AAD), tampered or malformed value. The
-// error never contains the value.
 var ErrDecrypt = errors.New("secretbox: cannot decrypt value")
 
-// ErrUnknownKey means the value was sealed with a key id that is not configured.
 var ErrUnknownKey = errors.New("secretbox: value sealed with an unknown key id")
 
 type key struct {
@@ -49,15 +29,10 @@ type key struct {
 	aead cipher.AEAD
 }
 
-// Keyring holds the master keys; the first one encrypts. Safe for
-// concurrent use. A nil *Keyring has no keys (every operation → ErrNoKeys).
 type Keyring struct {
 	keys []key
 }
 
-// ParseKeyring parses "<key_id>:<base64 32 bytes>[,…]". Standard or URL
-// base64, padded or not. Empty input returns (nil, nil): no keyring.
-// Errors never include key material.
 func ParseKeyring(s string) (*Keyring, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -102,7 +77,6 @@ func decodeKey(s string) ([]byte, error) {
 	return nil, errors.New("not base64")
 }
 
-// IDs returns the configured key ids, primary first.
 func (k *Keyring) IDs() []string {
 	if k == nil {
 		return nil
@@ -114,7 +88,6 @@ func (k *Keyring) IDs() []string {
 	return out
 }
 
-// PrimaryID is the id of the encrypting key ("" without keys).
 func (k *Keyring) PrimaryID() string {
 	if k == nil || len(k.keys) == 0 {
 		return ""
@@ -122,27 +95,24 @@ func (k *Keyring) PrimaryID() string {
 	return k.keys[0].id
 }
 
-// Seal encrypts plaintext for the key name (AAD) with the primary key.
-func (k *Keyring) Seal(name string, plaintext []byte) (string, error) {
+func (k *Keyring) Seal(nameBoundAsAAD string, plaintext []byte) (string, error) {
 	if k == nil || len(k.keys) == 0 {
 		return "", ErrNoKeys
 	}
-	p := k.keys[0]
-	nonce := make([]byte, p.aead.NonceSize())
+	primary := k.keys[0]
+	nonce := make([]byte, primary.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return "", fmt.Errorf("secretbox: nonce: %w", err)
 	}
-	out := p.aead.Seal(nonce, nonce, plaintext, []byte(name))
-	return Version + ":" + p.id + ":" + base64.RawURLEncoding.EncodeToString(out), nil
+	out := primary.aead.Seal(nonce, nonce, plaintext, []byte(nameBoundAsAAD))
+	return Version + ":" + primary.id + ":" + base64.RawURLEncoding.EncodeToString(out), nil
 }
 
-// IsSealed reports whether value has the sealed format (any key id).
 func IsSealed(value string) bool {
 	_, _, _, ok := split(value)
 	return ok
 }
 
-// KeyID returns the key id a sealed value was encrypted with.
 func KeyID(value string) (string, bool) {
 	_, id, _, ok := split(value)
 	return id, ok
@@ -157,8 +127,7 @@ func split(value string) (ver, id, payload string, ok bool) {
 	return ver, id, payload, true
 }
 
-// Open decrypts a sealed value stored under name.
-func (k *Keyring) Open(name, value string) (Secret, error) {
+func (k *Keyring) Open(nameBoundAsAAD, value string) (Secret, error) {
 	if k == nil || len(k.keys) == 0 {
 		return Secret{}, ErrNoKeys
 	}
@@ -181,31 +150,23 @@ func (k *Keyring) Open(name, value string) (Secret, error) {
 		return Secret{}, ErrDecrypt
 	}
 	ns := aead.NonceSize()
-	pt, err := aead.Open(nil, raw[:ns], raw[ns:], []byte(name))
+	pt, err := aead.Open(nil, raw[:ns], raw[ns:], []byte(nameBoundAsAAD))
 	if err != nil {
 		return Secret{}, ErrDecrypt
 	}
 	return Secret{b: pt}, nil
 }
 
-// Secret is a decrypted value. It deliberately has no String or
-// MarshalJSON method; logging it through slog prints "[REDACTED]".
 type Secret struct{ b []byte }
 
-// NewSecret wraps plaintext (e.g. a value read from stdin by the CLI).
 func NewSecret(b []byte) Secret { return Secret{b: b} }
 
-// Bytes returns the plaintext. Do not log or return it in API responses.
 func (s Secret) Bytes() []byte { return s.b }
 
-// Empty reports whether the secret has no bytes.
 func (s Secret) Empty() bool { return len(s.b) == 0 }
 
-// LogValue implements slog.LogValuer.
 func (Secret) LogValue() slog.Value { return slog.StringValue("[REDACTED]") }
 
-// GoString keeps %#v from printing the bytes.
 func (Secret) GoString() string { return "secretbox.Secret{[REDACTED]}" }
 
-// Format keeps every fmt verb from printing the bytes.
 func (Secret) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("[REDACTED]")) }

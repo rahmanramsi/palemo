@@ -1,5 +1,3 @@
--- 000030 down: drop the link and document tables, restore the original search_vector and
--- drop the new knowledge_items columns. Destroys uploaded documents and links.
 SET LOCAL lock_timeout = '5s';
 
 DROP TABLE template_task_knowledge_links;

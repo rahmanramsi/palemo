@@ -16,16 +16,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 )
 
-// Route ↔ OpenAPI parity (PLAN §2c/§7). openapi.yaml is the contract; these
-// tests fail when a route is registered without a spec operation, when a spec
-// operation is not routable, or when the implementation status of an
-// operation changes without updating testdata/unimplemented-operations.txt.
-
 const specFile = "../../openapi.yaml"
 
 type specOp struct {
 	id      string
-	pattern string // mux pattern, e.g. "GET /api/v1/divisions/{division_id}"
+	pattern string
 }
 
 var (
@@ -37,10 +32,6 @@ var (
 	reTopLevel = regexp.MustCompile(`^\S`)
 )
 
-// loadSpecOps reads operations from openapi.yaml with a strict line parser
-// (the file is hand-maintained in a fixed layout and validated/linted by
-// `make openapi-validate openapi-lint`). It fails if any operationId was not
-// attributed to a path+method, so a layout change cannot silently hide ops.
 func loadSpecOps(t *testing.T) []specOp {
 	t.Helper()
 	f, err := os.Open(specFile)
@@ -93,13 +84,8 @@ func loadSpecOps(t *testing.T) []specOp {
 	return ops
 }
 
-// fullAPI implements every operation by embedding the interface; handlers
-// are never invoked here, only registered.
 type fullAPI struct{ gen.StrictServerInterface }
 
-// Every registered route is a spec operation and every spec operation is
-// routable once the API is mounted (catches hand-written routes without a
-// contract and operations dropped by generator config).
 func TestRoutesMatchOpenAPI(t *testing.T) {
 	spec := map[string]string{}
 	for _, op := range loadSpecOps(t) {
@@ -126,10 +112,6 @@ func TestRoutesMatchOpenAPI(t *testing.T) {
 	}
 }
 
-// The checked-in list of not-yet-implemented operationIds must be exactly
-// the operations that the production composition (handlers.New) serves with
-// the 501 fallback. Implementing an operation, adding one to the spec, or
-// removing one therefore requires updating the list in the same change.
 func TestUnimplementedOperationsList(t *testing.T) {
 	ops := loadSpecOps(t)
 	fallback := map[string]bool{}
@@ -137,8 +119,6 @@ func TestUnimplementedOperationsList(t *testing.T) {
 		fallback[id] = true
 	}
 
-	// One file per owning area (unimplemented-operations*.txt) so parallel
-	// workers never edit the same file.
 	files, err := filepath.Glob("testdata/unimplemented-operations*.txt")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no testdata/unimplemented-operations*.txt (%v)", err)
@@ -176,13 +156,11 @@ func TestUnimplementedOperationsList(t *testing.T) {
 	}
 }
 
-// Every spec operation declares its authorization policy (PLAN §2c) with
-// the same route, and there are no policies for unknown operations.
 func TestEveryOperationHasPolicy(t *testing.T) {
 	spec := map[string]string{}
 	for _, op := range loadSpecOps(t) {
 		if !strings.Contains(op.pattern, " "+APIBasePath+"/") {
-			continue // root routes (probes, Ecopa SSO/webhook/logout): outside the API, no authz policy
+			continue
 		}
 		spec[op.id] = op.pattern
 		p, ok := authz.Policies[op.id]

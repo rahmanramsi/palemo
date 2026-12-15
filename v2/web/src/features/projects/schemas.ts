@@ -1,5 +1,3 @@
-// Client-side form schemas (full zod; loaded only with the projects feature chunks). Limits follow
-// the contract (v2/api/openapi.yaml ProjectCreate/ProjectUpdate/TaskCreate).
 import { msg } from "@lingui/core/macro";
 import { z } from "zod";
 
@@ -9,7 +7,6 @@ export const NAME_MAX = 200;
 export const DESCRIPTION_MAX = 4000;
 export const TYPE_MAX = 64;
 export const TASK_TITLE_MAX = 200;
-/** PeoplePut.people maxItems. */
 export const PEOPLE_MAX = 200;
 
 const isoDate = z.iso.date();
@@ -21,7 +18,6 @@ const dateRangeMessage = {
   params: { message: msg`Enter an end date on or after the start date` },
 };
 
-/** Shared by create and edit (the edit form has no division/template). */
 export const projectFieldsSchema = z
   .object({
     name: z.string().trim().min(1).max(NAME_MAX),
@@ -44,19 +40,13 @@ export const projectCreateFormSchema = z
   })
   .refine(dateRange, dateRangeMessage);
 
-/** Empty text → null (the API stores "none" as null, never ""). */
 export function textOrNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 }
 
-/**
- * `YYYY-MM-DD` + days (calendar arithmetic, see org-date). Used ONLY to preview template task dates
- * and to suggest an end date; the server computes the real task dates.
- */
 export { addDays } from "@/shared/lib/org-date";
 
-/** Today as `YYYY-MM-DD` in the organization time zone (`/me.tenant.timezone`). */
 export function todayIso(): string {
   return todayInZone();
 }

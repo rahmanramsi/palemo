@@ -1,7 +1,3 @@
-// Organization time zone (Tenant.timezone) on /org/settings (admin, `manage_tenant`): summary with
-// "Edit" (IA-24), then GET /tenant + PATCH /tenant {timezone} with If-Match from its version, sending
-// only this field. The zone drives "today", due filters, weeks and risk on the server, so saving asks
-// first (IA-11) and every cached query is refetched afterwards.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Suspense, useId, useState } from "react";
@@ -43,7 +39,6 @@ import { namedFieldErrorText } from "@/shared/forms/form-field";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));
 
-/** Local name as the value, IANA id as secondary text (W-1, W-22: no stacked middle dots). */
 function useZoneLabel() {
   const { i18n } = useLinguiRuntime();
   return (zone: string) => {
@@ -92,7 +87,6 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
   const id = useId();
   const tenantQuery = useTenant();
   const update = useUpdateTenantTimeZone();
-  // Local choice; undefined = follow the saved zone (only a changed zone is ever sent).
   const [choice, setChoice] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const confirmMounted = useMountAfterFirstOpen(confirming);
@@ -106,10 +100,7 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
     onDone();
   });
   const options = timeZoneOptions(saved);
-  // Same order as the list and the summary: local name first, IANA id after (search matches both).
   const label = (o: TimeZoneOption) => (o.hint ? `${i18n._(o.hint)} (${o.id})` : o.id);
-  // The readable name in confirmations and toasts ("WITA (UTC+8), Central Indonesia"), the IANA id
-  // only when the zone has no local name (F-r7-024).
   const readableZone = (zone: string) => {
     const hint = timeZoneOptions(zone).find((o) => o.id === zone)?.hint;
     return hint ? i18n._(hint) : zone;
@@ -138,10 +129,8 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
     : [];
   const errorId = fieldError ? `${id}-error` : undefined;
   const describedBy = [`${id}-description`, errorId].filter(Boolean).join(" ");
-  // Local name first, IANA id muted on its own line; neither is truncated (F-6, F-r6-055).
   const list = (
     <>
-      {/* Inline (Drawer) lists have no popup to mark them empty: hide the slot when it has no text. */}
       <ComboboxEmpty className={drawer ? "flex empty:hidden" : undefined}>
         {t`No matching time zone`}
       </ComboboxEmpty>
@@ -159,7 +148,6 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
     </>
   );
 
-  // Save is never disabled (IA-23): an unchanged zone just closes the form; a change asks first.
   const submit = () => {
     if (update.isPending) return;
     if (!dirty) {
@@ -230,7 +218,6 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
           <Trans>For example “Makassar” or “WITA”</Trans>
         </FieldDescription>
         {drawer ? (
-          // Phones: the shared titled bottom Drawer, like every long combobox (F-14).
           <ComboboxDrawer<TimeZoneOption>
             id={id}
             name="timezone"
@@ -297,9 +284,7 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
             open={confirming}
             onOpenChange={setConfirming}
             title={t`Change the time zone to ${choiceName}?`}
-            // One sentence of consequence that says it can be undone (W-28, IA-11, F-r7-024).
             description={t`The current date, due dates, weekly views and risk follow the new zone for everyone until it’s changed back.`}
-            // The form's own submit verb (W-15, F-r7-052: no "Change" button next to "Edit").
             confirmLabel={t`Save time zone`}
             pending={update.isPending}
             onConfirm={save}

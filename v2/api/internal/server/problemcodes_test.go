@@ -13,10 +13,6 @@ import (
 	"testing"
 )
 
-// Problem-code parity for the feature packages (wave 2+). The platform test
-// (internal/platform/httpx TestProblemCodesDocumented) scans the platform
-// packages; this one scans the packages that emit business problem codes,
-// so a new Code* constant there must be documented in openapi.yaml.
 var featureCodeDirs = []string{
 	"../api/handlers",
 	"../authz",
@@ -34,7 +30,6 @@ var featureCodeDirs = []string{
 	"../timetracking",
 	"../knowledge",
 	"../auditview",
-	// Wave 5.
 	"../dashboard",
 	"../ecopa/config",
 	"../ecopa/registration",
@@ -46,13 +41,10 @@ var featureCodeDirs = []string{
 	"../ecopa/platformadmin",
 	"../ecopa/maintenance",
 	"../ecopa/cli",
-	// Package 5 (KPI check-ins, Excel import).
 	"../kpiimport",
 	"../kpiperiod",
 }
 
-// featurePending: emitted but deliberately undocumented (reported as a
-// DEVIATION; needs an additive contract change or removal).
 var featurePending = map[string]string{}
 
 func TestFeatureProblemCodesDocumented(t *testing.T) {
@@ -119,12 +111,6 @@ func TestFeatureProblemCodesDocumented(t *testing.T) {
 	}
 }
 
-// contractProblemCodes extracts backticked codes from openapi.yaml. Unlike
-// the platform test (components/responses only), business codes are
-// accepted where the contract documents them: in the response section or in
-// the description of the operation/schema that triggers them (e.g.
-// `cannot_modify_self` on UserUpdate). `<entity>_x` placeholders in
-// components/responses become patterns.
 func contractProblemCodes(t *testing.T, path string) (map[string]bool, []*regexp.Regexp) {
 	t.Helper()
 	f, err := os.Open(path)

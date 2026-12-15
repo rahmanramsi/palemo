@@ -1,9 +1,3 @@
-// Lazy chunk: the one "New task" dialog (UX §8.2: title, due date, assignee; the division from the
-// parent or /me, a field only when there is a choice), opened from My work (`?new=task[&division_id=]`,
-// standalone), a project (`?new=task`) and a KPI (`?task=<kpi id>`). POST /tasks with an
-// Idempotency-Key. The division comes from the parent, or the user picks one for a standalone task.
-// The form lives in this component next to ResponsiveDialog, so the "Discard changes?" guard reads
-// its dirty state directly; the form resets after the dialog has finished closing.
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
@@ -35,7 +29,13 @@ import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { DivisionField, ParentSummary } from "@/shared/tasks/create-task-fields";
 import { useCreateTask } from "@/shared/tasks/mutations";
-import { TASK_TITLE_MAX, taskCreateFormSchema, textOrNull } from "@/shared/tasks/schema";
+import {
+  PIC_MAX,
+  REVIEWER_MAX,
+  TASK_TITLE_MAX,
+  taskCreateFormSchema,
+  textOrNull,
+} from "@/shared/tasks/schema";
 import type { TaskParent } from "@/shared/tasks/task-parent";
 
 type Close = (options?: { force?: boolean }) => void;
@@ -49,7 +49,6 @@ export default function CreateTaskDialog({
   parent: TaskParent;
   open: boolean;
   onClose: Close;
-  /** The page's "Create task" button: focus returns there after closing (F-7, F-r7-062). */
   finalFocus?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useLingui();
@@ -60,22 +59,15 @@ export default function CreateTaskDialog({
   const standalone = parent.kind === "standalone";
   const navigate = useNavigate();
 
-  // Standalone: `Division.permissions.can_create_task` (display only; POST /tasks re-checks).
-  const options =
+  const divisionsAllowingTaskCreation =
     standalone && divisions.data ? divisionsWhere(divisions.data.options, "can_create_task") : [];
-  // Divisions where the signed-in person may be the assignee: team membership or, for a
-  // supervisor, the divisions they supervise (contract TaskAssigneeInDivision; 422
-  // assignee_not_in_division otherwise). A task created from My work defaults to oneself there, so
-  // it lands in My work (F-r5-034).
   const ownDivisionIds = [
     ...new Set([...(me?.member_division_ids ?? []), ...(me?.supervised_division_ids ?? [])]),
   ];
-  const memberOf = new Set(ownDivisionIds);
-  // The division shown and sent while the user has not picked one (IA-26, §8.2 "Divisi default
-  // dari /me"): the parent's, else the URL's (when allowed), else the only one, else the home one.
+  const divisionsWhereSelfIsAssignable = new Set(ownDivisionIds);
   const fallbackDivision = !standalone
     ? parent.divisionId
-    : defaultDivisionId(options, me, parent.divisionId);
+    : defaultDivisionId(divisionsAllowingTaskCreation, me, parent.divisionId);
 
   const form = useForm({
     ...apiFormOptions,
@@ -84,9 +76,8 @@ export default function CreateTaskDialog({
       description: "",
       division_id: "",
       priority: "normal" as TaskPriority,
-      // Set from the division below (a standalone task is usually one's own); KPI/project tasks
-      // start unassigned.
-      assignee: null as UserSummary | null,
+      assignees: [] as UserSummary[],
+      reviewers: [] as UserSummary[],
       start_date: "",
       due_date: "",
     },
@@ -94,28 +85,26 @@ export default function CreateTaskDialog({
     onSubmitInvalid: errors.focusFirstInvalid,
     onSubmit: async ({ value }) => {
       errors.clear();
-      // Built before `try`: the React Compiler skips value blocks (||, ?:, ?.) inside try/catch.
-      const body = {
+      const bodyBuiltOutsideTryForReactCompiler = {
         division_id: value.division_id || fallbackDivision,
         ...(parent.kind === "kpi" ? { kpi_id: parent.id } : {}),
         ...(parent.kind === "project" ? { project_id: parent.id } : {}),
         title: value.title.trim(),
         description: textOrNull(value.description),
         priority: value.priority,
-        assignee_id: value.assignee?.id ?? null,
+        assignee_ids: value.assignees.map((p) => p.id),
+        ...(value.reviewers.length > 0 && !value.assignees.some((p) => p.id === me?.user.id)
+          ? { reviewer_ids: value.reviewers.map((p) => p.id) }
+          : {}),
         start_date: value.start_date || null,
         due_date: value.due_date || null,
       };
-      // A standalone task assigned to someone else (or to no one) appears in no list of the
-      // creator: open it instead (F-r4-017), replacing the dialog's history entry so Back returns
-      // to My work. One's own task may land outside the open My work tab (no due date, another
-      // week): the toast offers the way to it. Project/KPI tasks appear in the list behind the
-      // dialog.
-      const mine = Boolean(me) && body.assignee_id === me?.user.id;
+      const assignedToCreator =
+        Boolean(me) && bodyBuiltOutsideTryForReactCompiler.assignee_ids.includes(me?.user.id ?? "");
       try {
-        const task = await submit(body);
+        const task = await submit(bodyBuiltOutsideTryForReactCompiler);
         const title = task.title;
-        if (standalone && !mine) {
+        if (standalone && !assignedToCreator) {
           toast.add({ type: "success", title: t`Task “${title}” created` });
           skipNextDiscardGuard();
           void navigate({ to: "/tasks/$taskId", params: { taskId: task.id }, replace: true });
@@ -137,7 +126,11 @@ export default function CreateTaskDialog({
         });
         onClose({ force: true });
       } catch (e) {
-        errors.handleError(form, e, { assignee_id: "assignee" });
+        errors.handleError(form, e, {
+          assignee_id: "assignees",
+          assignee_ids: "assignees",
+          reviewer_ids: "reviewers",
+        });
       }
     },
   });
@@ -147,31 +140,35 @@ export default function CreateTaskDialog({
   const divisionName = !standalone ? divisions.data?.byId.get(parent.divisionId)?.name : undefined;
   const assigneeDivisionName = division ? divisions.data?.byId.get(division)?.name : undefined;
 
-  // F-6: the assignee must be a member of the division. A standalone task starts as one's own only
-  // when one is a member of its division; a picked person who is not a member of a newly chosen
-  // division is cleared (their `division_ids` come with every /people option).
-  const selfMember = Boolean(division) && memberOf.has(division);
+  const selfAssignableInDivision =
+    Boolean(division) && divisionsWhereSelfIsAssignable.has(division);
   useEffect(() => {
     if (!standalone || !open) return;
-    const current = form.getFieldValue("assignee");
-    if (!form.getFieldMeta("assignee")?.isDirty) {
-      const next: UserSummary | null =
-        selfMember && me
-          ? {
-              id: me.user.id,
-              name: me.user.name,
-              division_ids: [...me.member_division_ids, ...me.supervised_division_ids],
-            }
-          : null;
-      if ((current?.id ?? null) !== (next?.id ?? null))
-        form.setFieldValue("assignee", next, { dontUpdateMeta: true });
-    } else if (current && division && !(current.division_ids ?? []).includes(division)) {
-      // A /people item without `division_ids` has none the caller may read (contract: `[]`).
-      form.setFieldValue("assignee", null);
+    const current = form.getFieldValue("assignees");
+    if (!form.getFieldMeta("assignees")?.isDirty) {
+      const next: UserSummary[] =
+        selfAssignableInDivision && me
+          ? [
+              {
+                id: me.user.id,
+                name: me.user.name,
+                division_ids: [...me.member_division_ids, ...me.supervised_division_ids],
+              },
+            ]
+          : [];
+      if (current.map((p) => p.id).join() !== next.map((p) => p.id).join())
+        form.setFieldValue("assignees", next, { dontUpdateMeta: true });
+    } else if (division) {
+      const kept = current.filter((p) => (p.division_ids ?? []).includes(division));
+      if (kept.length !== current.length) form.setFieldValue("assignees", kept);
     }
-  }, [standalone, open, division, selfMember, me, form]);
+  }, [standalone, open, division, selfAssignableInDivision, me, form]);
+  const selfIsPic = useStore(form.store, (s) =>
+    s.values.assignees.some((p) => p.id === me?.user.id),
+  );
   const divisionsLoading = standalone && divisions.isPending;
-  const noDivision = standalone && divisions.isSuccess && options.length === 0;
+  const noDivision =
+    standalone && divisions.isSuccess && divisionsAllowingTaskCreation.length === 0;
 
   let divisionField = null;
   if (standalone) {
@@ -184,7 +181,13 @@ export default function CreateTaskDialog({
     } else {
       divisionField = (
         <form.Field name="division_id">
-          {(field) => <DivisionField field={field} options={options} fallback={fallbackDivision} />}
+          {(field) => (
+            <DivisionField
+              field={field}
+              options={divisionsAllowingTaskCreation}
+              fallback={fallbackDivision}
+            />
+          )}
         </form.Field>
       );
     }
@@ -194,7 +197,6 @@ export default function CreateTaskDialog({
     <ResponsiveDialog
       open={open}
       onClose={onClose}
-      // Fresh form on the next opening (after the exit animation, so the fields do not blank out).
       onClosed={() => {
         form.reset();
         errors.clear();
@@ -227,13 +229,12 @@ export default function CreateTaskDialog({
             )}
           </form.Field>
           {divisionField}
-          <form.Field name="assignee">
+          <form.Field name="assignees">
             {(field) => (
               <FormField
                 choice
                 field={field}
-                label={t`Assignee`}
-                // Names the division so the fix is clear (422 assignee_not_in_division).
+                label={t`PIC`}
                 description={
                   assigneeDivisionName
                     ? t`Members of ${assigneeDivisionName} only`
@@ -242,19 +243,36 @@ export default function CreateTaskDialog({
               >
                 {(control) => (
                   <PeoplePicker
+                    multiple
                     control={control}
                     value={field.state.value}
-                    onValueChange={field.handleChange}
+                    onValueChange={(next) => field.handleChange(next.slice(0, PIC_MAX))}
                     onBlur={field.handleBlur}
-                    placeholder={t`Unassigned`}
+                    placeholder={t`No PIC`}
                     {...(division ? { filters: { division_id: division } } : {})}
                   />
                 )}
               </FormField>
             )}
           </form.Field>
-          {/* §8.2: title, due date and assignee (+ division when there is a choice). Description,
-              priority and start date are set on the task page (F-r3-029). */}
+          {selfIsPic ? null : (
+            <form.Field name="reviewers">
+              {(field) => (
+                <FormField choice field={field} label={t`Reviewer`}>
+                  {(control) => (
+                    <PeoplePicker
+                      multiple
+                      control={control}
+                      value={field.state.value}
+                      onValueChange={(next) => field.handleChange(next.slice(0, REVIEWER_MAX))}
+                      onBlur={field.handleBlur}
+                      placeholder={t`Default`}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+          )}
           <form.Field name="due_date">
             {(field) => (
               <FormField choice field={field} label={t`Due date`}>

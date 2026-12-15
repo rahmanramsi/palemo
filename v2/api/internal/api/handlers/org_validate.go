@@ -15,9 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// Hand-written request validation for the org/users handlers (PLAN §4):
-// 422 validation_failed with errors[].field equal to the request member.
-
 var errEmptyBody = func() error {
 	v := &apperr.ValidationError{}
 	v.Add("body", "required", "A JSON request body is required.")
@@ -30,14 +27,12 @@ func errNoFields() error {
 	return v
 }
 
-// hasControl reports control characters other than tab/newline/CR.
 func hasControl(s string) bool {
 	return strings.ContainsFunc(s, func(r rune) bool {
 		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
 	})
 }
 
-// requiredName trims s and checks 1..maxLen characters, single line.
 func requiredName(v *apperr.ValidationError, field, s string, maxLen int) string {
 	s = strings.TrimSpace(s)
 	switch {
@@ -51,8 +46,6 @@ func requiredName(v *apperr.ValidationError, field, s string, maxLen int) string
 	return s
 }
 
-// optionalText validates a nullable long-text member. set reports whether
-// the member was present; an explicit null or blank string clears it (nil).
 func optionalText(v *apperr.ValidationError, field string, n nullable.Nullable[string], maxLen int) (val *string, set bool) {
 	if !n.IsSpecified() {
 		return nil, false
@@ -73,8 +66,6 @@ func optionalText(v *apperr.ValidationError, field string, n nullable.Nullable[s
 	return &s, true
 }
 
-// normalizeEmail lower-cases and trims an email and checks a plain
-// addr-spec of 3..254 characters.
 func normalizeEmail(v *apperr.ValidationError, field, s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if s == "" {
@@ -93,16 +84,12 @@ func normalizeEmail(v *apperr.ValidationError, field, s string) string {
 	return s
 }
 
-// errParam is 400 invalid_parameter naming the parameter in errors[]
-// (the same shape the generated binder's errors use).
 func errParam(field, detail string) error {
 	e := apperr.New(apperr.ErrBadRequest, httpx.CodeInvalidParameter, detail)
 	e.Fields = []apperr.FieldError{{Field: field, Code: httpx.CodeInvalidParameter, Message: detail}}
 	return e
 }
 
-// searchPrefix validates the q parameter (1..100 characters after trim)
-// and lower-cases it for the prefix queries.
 func searchPrefix(q *string) (*string, error) {
 	if q == nil {
 		return nil, nil
@@ -114,9 +101,6 @@ func searchPrefix(q *string) (*string, error) {
 	return &s, nil
 }
 
-// nameQuery validates the list q parameter (NameQuery: 1..100 characters
-// after trim, no control characters) and lower-cases it; nil → "" (no
-// filter). The queries match it as a literal substring of lower(name).
 func nameQuery(q *string) (string, error) {
 	s, err := searchPrefix(q)
 	if err != nil || s == nil {
@@ -125,7 +109,6 @@ func nameQuery(q *string) (string, error) {
 	return *s, nil
 }
 
-// nameSort validates ?sort= of the name-sorted lists (NameSort; default name).
 func nameSort[S ~string](raw *S, valid func(S) bool) (pagination.Sort, error) {
 	if raw == nil {
 		return pagination.ParseSort("", "name"), nil
@@ -136,7 +119,6 @@ func nameSort[S ~string](raw *S, valid func(S) bool) (pagination.Sort, error) {
 	return pagination.ParseSort(string(*raw), "name"), nil
 }
 
-// projSort validates ?sort= of GET /projects (ProjectSort; default finish_date).
 func projSort(raw *gen.ProjectSort) (pagination.Sort, error) {
 	if raw == nil {
 		return pagination.ParseSort("", "finish_date"), nil
@@ -147,7 +129,6 @@ func projSort(raw *gen.ProjectSort) (pagination.Sort, error) {
 	return pagination.ParseSort(string(*raw), "finish_date"), nil
 }
 
-// nameList validates q + sort of GET /divisions, /teams, /project-templates.
 func nameList(q *string, sort *gen.NameSort) (org.NameList, error) {
 	qs, err := nameQuery(q)
 	if err != nil {
@@ -157,8 +138,6 @@ func nameList(q *string, sort *gen.NameSort) (org.NameList, error) {
 	return org.NameList{Q: qs, Sort: so}, err
 }
 
-// listQuery validates limit against the contract (1..MaxLimit; 400
-// invalid_parameter otherwise, never silently clamped).
 func listQuery(cursor *string, limit *int32) (org.ListQuery, error) {
 	if limit != nil && (*limit < 1 || *limit > pagination.MaxLimit) {
 		return org.ListQuery{}, errParam("limit", "limit must be between 1 and 100.")

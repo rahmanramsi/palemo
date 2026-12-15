@@ -27,12 +27,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Owner decision 2026-12-13 #3 (knowledge = .docx edited in Wordcraft):
-// document upload/download keep the knowledge read/write rules and tenant
-// isolation, require If-Match, enforce 50 MiB (413), reject corrupt zips and
-// DTD/entity XML (422) but accept large images and .docm (byte-identical
-// download), and never audit the content.
-
 func putDoc(path, cookie, version, contentType string, body []byte) *http.Request {
 	r := httptest.NewRequest(http.MethodPut, path, bytes.NewReader(body))
 	r.Header.Set("Content-Type", contentType)
@@ -96,7 +90,6 @@ func TestOwnerDocxDocument(t *testing.T) {
 	f.seedTeam(t, f.tenant, divB, "B Team", staffB)
 	authorC, bC := f.login(t, author), f.login(t, staffB)
 
-	// Create without body_markdown (optional now): markdown format, no document.
 	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", authorC,
 		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Résumé: SOP \"x\"/y"}`), "docx-create"))
 	d := decodeDetail(t, w)
@@ -109,16 +102,13 @@ func TestOwnerDocxDocument(t *testing.T) {
 
 	const ct = docx.MediaDocx
 	file := dt.Minimal("wombatquokka procedure")
-	// If-Match required (428) and checked (412); other media types 415.
 	problemOf(t, do(h, putDoc(doc, authorC, "", ct, file)), http.StatusPreconditionRequired, apicodec.CodePreconditionRequired)
 	problemOf(t, do(h, putDoc(doc, authorC, "9", ct, file)), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 	for _, bad := range []string{"application/json", "text/plain", "multipart/form-data; boundary=x", ""} {
 		problemOf(t, do(h, putDoc(doc, authorC, "1", bad, file)), http.StatusUnsupportedMediaType, httpx.CodeUnsupportedMedia)
 	}
-	// Not readable → 404 for both; readable-but-not-writable → 403 (below).
 	problemOf(t, do(h, putDoc(doc, bC, "1", ct, file)), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Upload: version 2, docx, metadata, reading view, searchable.
 	w = do(h, putDoc(doc, authorC, "1", ct, file))
 	d = decodeDetail(t, w)
 	if w.Header().Get("ETag") != `"2"` || d.Version != 2 || d.Format != knowledge.FormatDocx || d.Document == nil ||
@@ -138,7 +128,6 @@ func TestOwnerDocxDocument(t *testing.T) {
 		t.Errorf("list item lacks format docx")
 	}
 
-	// Download: identical bytes and safe headers.
 	w = do(h, req(http.MethodGet, doc, authorC, ""))
 	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), file) {
 		t.Fatalf("download = %d (%d bytes)", w.Code, w.Body.Len())
@@ -150,7 +139,6 @@ func TestOwnerDocxDocument(t *testing.T) {
 		t.Errorf("download headers: %v", hd)
 	}
 
-	// Division share: B reads (GET 200) but may not replace (403).
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"division","id":"`+divB.String()+`"}]}`, "2")); w.Code != http.StatusOK {
 		t.Fatalf("share = %d %s", w.Code, w.Body)
 	}
@@ -159,7 +147,6 @@ func TestOwnerDocxDocument(t *testing.T) {
 	}
 	problemOf(t, do(h, putDoc(doc, bC, "3", ct, file)), http.StatusForbidden, httpx.CodeForbidden)
 
-	// Rejections keep the version: corrupt zip, DTD/external entity, empty body.
 	xxe := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Part{Name: "word/document.xml", Data: []byte(
 		`<?xml version="1.0"?><!DOCTYPE d [<!ENTITY e SYSTEM "file:///etc/passwd">]><w:document><w:body>&e;</w:body></w:document>`)})
 	for name, tc := range map[string]struct {
@@ -176,7 +163,6 @@ func TestOwnerDocxDocument(t *testing.T) {
 		})
 	}
 
-	// .docm sent as application/octet-stream: detected, stored as is, served as .docm.
 	docm := dt.Docm("macro body")
 	w = do(h, putDoc(doc, authorC, "3", "application/octet-stream", docm))
 	if d = decodeDetail(t, w); d.Document.MediaType != docx.MediaDocm || d.Version != 4 {
@@ -188,14 +174,12 @@ func TestOwnerDocxDocument(t *testing.T) {
 		t.Errorf("docm download: %d %v", w.Code, w.Header())
 	}
 
-	// A legitimate .docx with a 20 MiB image (above the 4 KiB global test cap).
 	big := dt.WithImage("photo report", 20<<20)
 	w = do(h, putDoc(doc, authorC, "4", ct, big))
 	if d = decodeDetail(t, w); d.Document.SizeBytes != int64(len(big)) || d.Document.ExtractionStatus != docx.StatusOK {
 		t.Fatalf("big image: %s", w.Body)
 	}
 
-	// > 50 MiB → 413, with a declared length and when streamed (unknown length).
 	huge := make([]byte, docx.MaxDocumentBytes+1)
 	problemOf(t, do(h, putDoc(doc, authorC, "5", ct, huge)), http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge)
 	r := putDoc(doc, authorC, "5", ct, nil)
@@ -205,7 +189,6 @@ func TestOwnerDocxDocument(t *testing.T) {
 		t.Errorf("version after rejected uploads = %d, want 5", v)
 	}
 
-	// Audit: one event per stored upload, digest only — never the content.
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action = 'knowledge_item.put_document'
 		AND after ? 'sha256' AND after ? 'size_bytes' AND NOT after ? 'content'`); n != 3 {
 		t.Errorf("put_document audit rows = %d, want 3", n)
@@ -227,20 +210,16 @@ func TestOwnerDocxCrossTenant404(t *testing.T) {
 	secret := dt.Minimal("platypus secret")
 	sum := sha256.Sum256(secret)
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		ctx := context.Background()
-		if _, err := tx.Exec(ctx, `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, body_markdown, content_format, document_text)
-			VALUES ($1, $2, $3, $4, 'guide', 'Secret', '', 'docx', 'platypus secret')`, id, other, otherDiv, otherAdmin); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO knowledge_documents (tenant_id, item_id, media_type, content, size_bytes, sha256, extraction_status, updated_by)
-			VALUES ($1, $2, $3, $4, $5, $6, 'ok', $7)`, other, id, docx.MediaDocx, secret, len(secret), sum[:], otherAdmin)
+		_, err := tx.Exec(context.Background(), `INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, body_markdown, content_format, document_text)
+			VALUES ($1, $2, $3, $4, 'guide', 'Secret', '', 'docx', 'platypus secret')`, id, other, otherDiv, otherAdmin)
 		return err
 	})
+	f.seedDocumentVersion(t, other, id, otherAdmin, secret, nil)
 	doc := "/api/v1/knowledge/" + id.String() + "/document"
-	// The caller is an admin of its own tenant (reads every item there).
 	problemOf(t, do(h, req(http.MethodGet, doc, f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, putDoc(doc, f.cookie, "1", docx.MediaDocx, dt.Minimal("pwned"))), http.StatusNotFound, httpx.CodeNotFound)
-	if n := f.countRows(t, other, `SELECT count(*) FROM knowledge_documents WHERE tenant_id = $1 AND item_id = $2 AND sha256 = $3`, other, id, sum[:]); n != 1 {
+	if n := f.countRows(t, other, `SELECT count(*) FROM knowledge_documents kd JOIN knowledge_document_versions v
+		ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id WHERE kd.tenant_id = $1 AND kd.item_id = $2 AND v.sha256 = $3`, other, id, sum[:]); n != 1 {
 		t.Errorf("other tenant's document changed")
 	}
 	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?q=platypus", f.cookie, ""))); len(ids) != 0 {
@@ -248,11 +227,6 @@ func TestOwnerDocxCrossTenant404(t *testing.T) {
 	}
 }
 
-// Downloads are streamed from the database in chunks and keep the
-// connection alive while a slow client reads (review PERF-1/PERF-2): with a
-// 1 s server WriteTimeout, a 12 MiB document read over ~2.5 s still arrives
-// complete. Replacing the document mid-download aborts the transfer (short
-// body) instead of mixing two versions.
 func TestOwnerDocxStreamedDownload(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -312,7 +286,6 @@ func TestOwnerDocxStreamedDownload(t *testing.T) {
 		t.Fatalf("slow download: %d of %d bytes in %s", len(got), len(big), time.Since(start))
 	}
 
-	// Replaced while downloading: the stream stops short of Content-Length.
 	body := get()
 	if _, err := slowRead(body, 1<<20); err != nil {
 		t.Fatal(err)
@@ -321,7 +294,7 @@ func TestOwnerDocxStreamedDownload(t *testing.T) {
 		t.Fatalf("replace = %d %s", w.Code, w.Body)
 	}
 	rest, err := io.ReadAll(body)
-	if err == nil || 1<<20+len(rest) >= len(big) {
-		t.Fatalf("download across a replacement: err=%v, %d bytes", err, 1<<20+len(rest))
+	if err != nil || 1<<20+len(rest) != len(big) || !bytes.Equal(rest, big[1<<20:]) {
+		t.Fatalf("download across a replacement must finish the version it started: err=%v, %d bytes", err, 1<<20+len(rest))
 	}
 }

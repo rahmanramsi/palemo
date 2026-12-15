@@ -1,5 +1,3 @@
--- Reverse of 000027: drop the activity lookup index and the project status columns (the
--- recorded status reasons are lost; the audit trail keeps the status history).
 SET LOCAL lock_timeout = '5s';
 
 DROP INDEX IF EXISTS kpis_objective_any_idx;

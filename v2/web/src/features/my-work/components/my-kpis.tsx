@@ -1,10 +1,3 @@
-// My work › "My KPIs {year}" (PLAN §4, F4; coordinator decision 2026-12-14): every KPI the caller
-// is PIC of in the current year (`GET /kpis?pic_id=me&year=`), so a PIC always finds their KPIs
-// from My work, also when nothing is due. Rendered BELOW the task feed and only once the list is
-// known and not empty: it never pushes the tasks down and appears without shifting anything (CLS).
-// "KPIs to update" (above the feed) stays the action list; this section is the reference list
-// (research kpi-okr-apps.md: WorkBoard "Updates needed" vs "My KRs", Spider "Update KPIs" vs
-// "My KPIs"). Every value is the API's (achievement, risk_status, needs_checkin, checkin_overdue).
 import { useLingui } from "@lingui/react/macro";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -24,13 +17,10 @@ import { LoadMoreButton } from "@/shared/data-table/load-more";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { cn } from "@/shared/lib/utils";
 
-/** Check-in KPIs the caller may fill (PIC: always; display hint only, the API decides). */
 export function canAddCheckin(kpi: Kpi) {
   return kpi.actual_source_v2 === "checkins" && kpi.permissions?.can_checkin !== false;
 }
 
-// One column per value from md; below md each row is a card with labelled values (no table, no
-// horizontal scroll at 360 px).
 const rowGrid =
   "md:grid-cols-[minmax(0,1fr)_10rem_minmax(0,11rem)_8rem_9.5rem] md:items-center md:gap-x-4";
 
@@ -50,36 +40,27 @@ function Cell({
         className,
       )}
     >
-      {/* The column header names it from md (visual only); screen readers always hear the label. */}
       <span className="text-sm text-muted-foreground md:sr-only">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
   );
 }
 
-/**
- * Period of the latest check-in (`last_checkin_period`; entry date in its tooltip) with the trend
- * against the check-in before it (`trend`, both the API's).
- */
 function LastCheckin({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
   if (kpi.actual_source_v2 !== "checkins") return <span className="text-muted-foreground">–</span>;
-  return <KpiLastCheckinTrend kpi={kpi} empty={t`No check-in`} className="text-sm" />;
+  return <KpiLastCheckinTrend kpi={kpi} empty={t`No actual`} className="text-sm" />;
 }
 
-/**
- * When "Load more KPIs" loads the last page the button unmounts and focus would fall to <body>
- * (WCAG 2.4.3): move it to the first newly loaded KPI link instead (BR-3).
- */
 function useFocusAfterLastPage(count: number, hasNextPage: boolean, isFetching: boolean) {
   const listRef = useRef<HTMLUListElement>(null);
-  /** Row count when "Load more" was pressed; null when no load is pending. */
   const from = useRef<number | null>(null);
   useEffect(() => {
     const start = from.current;
     if (start === null || isFetching || count <= start) return;
     from.current = null;
-    if (hasNextPage) return; // the button is still there and keeps focus
+    const loadMoreButtonStillHoldsFocus = hasNextPage;
+    if (loadMoreButtonStillHoldsFocus) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     listRef.current?.children[start]?.querySelector<HTMLElement>("a[href]")?.focus();
@@ -123,12 +104,10 @@ export function MyKpis({
   if (items.length === 0) return null;
   const achievement = t`Achievement`;
   const risk = t`Risk`;
-  const lastCheckin = t`Last check-in`;
-  const checkinPeriod = t`Check-in period`;
+  const lastCheckin = t`Last actual`;
+  const checkinPeriod = t`Period to fill`;
   return (
     <section aria-labelledby="my-kpis-heading" className="grid gap-3">
-      {/* No count after the heading: next to the year it read as a second number, and while
-          pages remain there is no total (the list API sends none; BR-2, JR4-08). */}
       <h2 id="my-kpis-heading" className="font-heading text-lg font-semibold">
         {t`My KPIs ${year}`}
       </h2>
@@ -164,8 +143,6 @@ export function MyKpis({
                     <KpiRisk kpi={kpi} />
                     <KpiCheckinState kpi={kpi} />
                   </div>
-                  {/* The period to fill sits with "Check-in late"/"Needs check-in", labelled as
-                      such, not under "Last check-in" where it read as that period (JR5-04). */}
                   {kpi.needs_checkin ? <DuePeriod kpi={kpi} label={checkinPeriod} /> : null}
                 </Cell>
                 <Cell label={lastCheckin}>
@@ -177,11 +154,11 @@ export function MyKpis({
                       variant="outline"
                       size="sm"
                       onClick={() => onCheckin(kpi.id)}
-                      aria-label={t`Add check-in for ${name}`}
+                      aria-label={t`Record actual for ${name}`}
                       className="pointer-coarse:h-11"
                     >
                       <PlusIcon aria-hidden="true" data-icon="inline-start" />
-                      {t`Add check-in`}
+                      {t`Record actual`}
                     </Button>
                   ) : null}
                 </div>

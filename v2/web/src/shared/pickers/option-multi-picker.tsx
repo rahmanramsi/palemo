@@ -1,7 +1,3 @@
-// Multi-select combobox with chips: over a small, fully loaded list (type-to-filter on the client),
-// or searched on the server (`search`: the caller runs its query with `search.input` while
-// `search.open`, F-6). For people use PeoplePicker. Use inside `FormField` (pass the render
-// function's `control` props); the value is the list of selected ids (the request shape).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
@@ -24,9 +20,8 @@ import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ChipsDrawer } from "@/shared/pickers/chips-drawer";
 import { OptionLabel } from "@/shared/pickers/option-label";
 
-export type PickerOption = { id: string; name: string; /** Muted secondary text. */ hint?: string };
+export type PickerOption = { id: string; name: string; hint?: string };
 
-/** Server search state (controlled input and open state; `filter={null}`). */
 export type MultiPickerSearch = {
   input: string;
   setInput: (text: string) => void;
@@ -55,27 +50,20 @@ export function OptionMultiPicker({
   onBlur?: () => void;
   disabled?: boolean;
   isLoading?: boolean;
-  /** Error of the query that loads `options`; shown in the list. */
   error?: unknown;
   placeholder?: string;
   emptyText?: string;
-  /** Server-searched list: `options` are the current results. */
   search?: MultiPickerSearch | undefined;
-  /** Names of selected ids that may not be in `options` (e.g. a labels lookup). */
   labels?: ReadonlyMap<string, string> | undefined;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const anchor = useComboboxAnchor();
-  // Phones: a titled bottom Drawer with the search inside (F-14). Client-filtered lists keep their
-  // open/search state here; server-searched ones use the caller's (it runs the query).
   const drawer = useIsMobile();
   const [localOpen, setLocalOpen] = useState(false);
   const [localInput, setLocalInput] = useState("");
   const byId = new Map(options.map((o) => [o.id, o]));
-  // Picked options keep their names when a later search no longer returns them.
   const [picked, setPicked] = useState<ReadonlyMap<string, PickerOption>>(new Map());
-  // Ids not (yet) in `options` keep a chip so they can still be removed.
   const selected = value.map(
     (id) => byId.get(id) ?? picked.get(id) ?? { id, name: labels?.get(id) ?? "…" },
   );

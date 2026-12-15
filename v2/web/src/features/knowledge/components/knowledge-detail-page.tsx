@@ -1,68 +1,275 @@
-// Route `/knowledge/$id` (journeys J-S6, J-V2) on the shared DetailPage: kind, author, "Open in
-// editor" (route `edit`, Wordcraft) + More: download .docx, delete; facts; main = the reading view
-// of the .docx (`reading.blocks`, plain React elements) or, for old items without a document, the
-// Markdown body through LazySafeMarkdown (raw HTML dropped, URL allowlist, ±65ch); aside = sharing
-// and "Linked to". Never loads Wordcraft. No tabs (UX §18.9). Edit/Delete follow `can_edit`
-// (display hint; the API re-checks). 404/403/malformed id → "Knowledge not available".
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { DownloadIcon, PencilIcon, Trash2Icon, UsersIcon } from "lucide-react";
-import { Suspense, useState } from "react";
+import { HistoryIcon, ListTreeIcon, PencilIcon, Share2Icon } from "lucide-react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
+import type { KnowledgeDocumentVersionDetail } from "@/api/generated/model/knowledgeDocumentVersionDetail";
+import type { KnowledgeReading as KnowledgeReadingData } from "@/api/generated/model/knowledgeReading";
+import { problemMessage } from "@/api/problem-messages";
+import { removeRecordTabs } from "@/app/workspace-tabs/store";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast-manager";
-import { problemMessage } from "@/api/problem-messages";
-import { KnowledgeLinkedTargets } from "@/features/knowledge/components/knowledge-linked-targets";
-import { KnowledgeReading } from "@/features/knowledge/components/knowledge-reading";
+import { OpenCommentsBadge } from "@/features/knowledge/components/comment-list";
+import { DraftBadge, UpdatedAt } from "@/features/knowledge/components/knowledge-cells";
+import { UsedInChips } from "@/features/knowledge/components/knowledge-linked-targets";
+import {
+  documentOutline,
+  KnowledgeReading,
+  type OutlineEntry,
+} from "@/features/knowledge/components/knowledge-reading";
+import type { RestoreTarget } from "@/features/knowledge/components/restore-version-dialog";
 import { downloadKnowledgeDocument } from "@/features/knowledge/document";
-import { useFormat } from "@/shared/lib/format";
-import { KindBadge, UpdatedAt } from "@/features/knowledge/components/knowledge-cells";
-import { knowledgeKindDescriptions } from "@/features/knowledge/labels";
+import { rememberOpened } from "@/features/knowledge/editor/api";
+import { useReadMenuActions } from "@/features/knowledge/editor/menu-actions";
+import { usePatchKnowledge, type KnowledgeChanges } from "@/features/knowledge/mutations";
+import {
+  DRAFT_WATERMARK,
+  knowledgeKindDescriptions,
+  knowledgeKindLabels,
+} from "@/features/knowledge/labels";
 import {
   forgetKnowledge,
   isKnowledgeId,
   knowledgeDetailRoute,
   useKnowledgeItem,
 } from "@/features/knowledge/queries";
-import { DetailPage, DetailSection } from "@/shared/detail/detail-page";
+import { downloadKnowledgeVersion, useKnowledgeVersion } from "@/features/knowledge/versions";
+import { ErrorState } from "@/shared/async/error-state";
+import { DetailBanner } from "@/shared/detail/detail-banner";
+import { DetailPage } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
-import { canEdit, usePermissions } from "@/shared/lib/permissions";
+import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import { useFormat } from "@/shared/lib/format";
+import { lazyWithRetry } from "@/shared/lib/lazy";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
-import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
 import { recallListSearch } from "@/shared/lib/list-memory";
-import { removeRecordTabs } from "@/app/workspace-tabs/store";
+import { canEdit, usePermissions } from "@/shared/lib/permissions";
+import { useSession } from "@/app/session";
 
 const DeleteKnowledgeDialog = lazyWithRetry(
   () => import("@/features/knowledge/components/delete-knowledge-dialog"),
 );
+const RestoreVersionDialog = lazyWithRetry(
+  () => import("@/features/knowledge/components/restore-version-dialog"),
+);
+const ShareDialog = lazyWithRetry(() => import("@/features/knowledge/components/share-dialog"));
+const VersionHistorySheet = lazyWithRetry(
+  () => import("@/features/knowledge/components/version-history-sheet"),
+);
+const ActivitySheet = lazyWithRetry(() => import("@/features/knowledge/components/activity-sheet"));
+const CommentsSheet = lazyWithRetry(() => import("@/features/knowledge/components/comments-sheet"));
+const KnowledgeLinkWorkDialog = lazyWithRetry(
+  () => import("@/features/knowledge/components/knowledge-link-work-dialog"),
+);
 
-function Shares({ item }: { item: KnowledgeDetail }) {
+type Overlay = "share" | "history" | "activity" | "comments" | "link" | "delete" | "restore" | null;
+
+function ReadingBody({
+  reading,
+  onDownload,
+}: {
+  reading: KnowledgeReadingData;
+  onDownload: () => void;
+}) {
   const { t } = useLingui();
   return (
-    <DetailSection id="knowledge-shares-heading" title={t`Shared with`} card>
-      <ul className="flex flex-wrap gap-1.5">
-        <li>
-          <Badge variant="secondary" className="max-w-64">
-            <span className="truncate">{t`Everyone in ${item.division_name}`}</span>
-          </Badge>
-        </li>
-        {item.shares.map((s) => (
-          <li key={`${s.type}:${s.id}`}>
-            <Badge variant="outline" className="max-w-64">
-              {s.type === "team" ? <UsersIcon aria-hidden="true" /> : null}
-              <span className="truncate">
-                {s.type === "team" ? t`Team ${s.name}` : t`Division ${s.name}`}
-              </span>
-            </Badge>
+    <>
+      <KnowledgeReading blocks={reading.blocks} />
+      {reading.truncated ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground print:hidden">
+          {t`Preview shortened`}
+          <Button type="button" variant="link" className="h-auto p-0" onClick={onDownload}>
+            {t`Download DOCX`}
+          </Button>
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function ReadingSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid gap-3">
+      {Array.from({ length: 8 }, (_, i) => (
+        <Skeleton key={i} className={i % 4 === 3 ? "h-5 w-2/3" : "h-5 w-full"} />
+      ))}
+    </div>
+  );
+}
+
+function OlderVersionBanner({
+  item,
+  version,
+  failed,
+}: {
+  item: KnowledgeDetail;
+  version: KnowledgeDocumentVersionDetail | undefined;
+  failed: boolean;
+}) {
+  const { t } = useLingui();
+  const format = useFormat();
+  const by = version?.created_by.name;
+  const date = version ? format.timestampDate(version.created_at) : undefined;
+  const number = version?.number;
+  return (
+    <DetailBanner icon={HistoryIcon}>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {failed ? null : (
+          <span className="font-medium text-foreground">
+            {number === undefined ? t`Older version` : t`Version ${number}`}
+            {version?.name ? ` · ${version.name}` : ""}
+          </span>
+        )}
+        {by !== undefined && date !== undefined ? <span>{t`Saved ${date} by ${by}`}</span> : null}
+        <Link
+          to="/knowledge/$id"
+          params={{ id: item.id }}
+          search={{}}
+          activeOptions={{ exact: true, includeSearch: true }}
+          className="inline-flex min-h-6 items-center font-medium text-foreground underline underline-offset-4"
+        >
+          {t`Back to current version`}
+        </Link>
+      </span>
+    </DetailBanner>
+  );
+}
+
+function scrollToHeading(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  el.focus({ preventScroll: true });
+}
+
+function TableOfContents({ outline }: { outline: readonly OutlineEntry[] }) {
+  const { t } = useLingui();
+  const top = Math.min(...outline.map((e) => e.level));
+  return (
+    <nav
+      aria-labelledby="knowledge-toc-heading"
+      className="sticky top-[calc(var(--shell-header-h,4rem)+1.5rem)] hidden max-h-[calc(100dvh-8rem)] overflow-y-auto lg:block print:hidden"
+    >
+      <h2 id="knowledge-toc-heading" className="mb-2 text-sm font-semibold">
+        {t`Contents`}
+      </h2>
+      <ul className="grid gap-0.5 border-s text-sm">
+        {outline.map((entry) => (
+          <li key={entry.id}>
+            <a
+              href={`#${entry.id}`}
+              onClick={(event) => {
+                event.preventDefault();
+                scrollToHeading(entry.id);
+              }}
+              style={{ paddingInlineStart: `${0.75 + (entry.level - top) * 0.75}rem` }}
+              className="-ms-px block border-s border-transparent py-1 pe-2 text-muted-foreground [overflow-wrap:anywhere] hover:border-foreground hover:text-foreground focus-visible:text-foreground"
+            >
+              {entry.text}
+            </a>
           </li>
         ))}
       </ul>
-    </DetailSection>
+    </nav>
+  );
+}
+
+function ContentsMenu({ outline }: { outline: readonly OutlineEntry[] }) {
+  const { t } = useLingui();
+  return (
+    <div className="lg:hidden print:hidden">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="outline" size="sm" className="pointer-coarse:h-11" />}
+        >
+          <ListTreeIcon aria-hidden="true" data-icon="inline-start" />
+          {t`Contents`}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-[60dvh] w-72 overflow-y-auto">
+          {outline.map((entry) => (
+            <DropdownMenuItem
+              key={entry.id}
+              onClick={() => requestAnimationFrame(() => scrollToHeading(entry.id))}
+              className={entry.level > 1 ? "ps-6" : undefined}
+            >
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{entry.text}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+export function SharingStatus({ item }: { item: KnowledgeDetail }) {
+  const { t } = useLingui();
+  if (item.status === "draft") return <Badge variant="outline">{t`Draft · Only you`}</Badge>;
+  const extra = item.shares.length;
+  const division = item.division_name;
+  return (
+    <Badge
+      variant="secondary"
+      className="max-w-56"
+      title={item.shares.map((s) => s.name).join(", ")}
+    >
+      <span className="truncate">
+        {extra === 0 ? t`Division ${division}` : t`Division ${division} + ${extra}`}
+      </span>
+    </Badge>
+  );
+}
+
+function PrintWatermark() {
+  const { i18n } = useLinguiRuntime();
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="print-watermark"
+      className="pointer-events-none fixed inset-0 z-50 hidden place-items-center print:grid"
+    >
+      <span className="-rotate-45 font-heading text-[9rem] font-bold tracking-widest text-black/10 select-none">
+        {i18n._(DRAFT_WATERMARK)}
+      </span>
+    </div>
+  );
+}
+
+function MetaLine({ item }: { item: KnowledgeDetail }) {
+  const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
+  const by = item.updated_by.name;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+      <span title={i18n._(knowledgeKindDescriptions[item.kind])}>
+        {i18n._(knowledgeKindLabels[item.kind])}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span className="max-w-[30ch] truncate" title={item.division_name}>
+        {item.division_name}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span className="[overflow-wrap:anywhere]">
+        {t`Updated`} <UpdatedAt value={item.updated_at} /> {t`by ${by}`}
+      </span>
+      {item.open_comment_count > 0 ? (
+        <>
+          <span aria-hidden="true">·</span>
+          <OpenCommentsBadge count={item.open_comment_count} />
+        </>
+      ) : null}
+    </span>
   );
 }
 
@@ -71,41 +278,104 @@ function KnowledgeArticle({ item }: { item: KnowledgeDetail }) {
   const { i18n } = useLinguiRuntime();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [deleting, setDeleting] = useState(false);
-  const mounted = useMountAfterFirstOpen(deleting);
-  const editable = canEdit(item);
-  const format = useFormat();
-  const hasDocument = item.document !== null;
-  // Rough skeleton height from the body length, so the page doesn't jump when the chunk lands.
-  const lines = Math.min(24, Math.max(3, Math.ceil(item.body_markdown.length / 90)));
+  const { me } = useSession();
+  const search = knowledgeDetailRoute.useSearch();
+  const viewedVersionId = search.version;
+  const viewingVersion = viewedVersionId !== undefined;
+  const versionQuery = useKnowledgeVersion(item.id, viewedVersionId);
+  const viewed = viewingVersion ? versionQuery.data : undefined;
+  const versionFailed = viewingVersion && !viewed && versionQuery.isError;
+  const restoredFromVersionView = useRef(false);
+  const previousVersionId = useRef(viewedVersionId);
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [mounted, setMounted] = useState<ReadonlySet<Overlay>>(new Set());
+  const [restoreTarget, setRestoreTarget] = useState<RestoreTarget | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const download = () => {
+  const { patch } = usePatchKnowledge();
+  const editable = canEdit(item);
+  const hasDocument = item.document !== null || item.working_copy !== null;
+  const isAuthor = me?.user.id === item.author.id;
+  const lines = Math.min(24, Math.max(3, Math.ceil(item.body_markdown.length / 90)));
+
+  const open = (next: Exclude<Overlay, null>) => {
+    setMounted((prev) => new Set(prev).add(next));
+    setOverlay(next);
+  };
+  const close = () => setOverlay(null);
+
+  useEffect(() => {
+    rememberOpened(queryClient, item.id);
+  }, [queryClient, item.id]);
+
+  useEffect(() => {
+    if (viewed?.is_current) {
+      void navigate({ to: "/knowledge/$id", params: { id: item.id }, search: {}, replace: true });
+    }
+  }, [viewed?.is_current, navigate, item.id]);
+
+  useEffect(() => {
+    if (previousVersionId.current === viewedVersionId) return;
+    previousVersionId.current = viewedVersionId;
+    document.getElementById(PAGE_HEADING_ID)?.focus({ preventScroll: true });
+  }, [viewedVersionId]);
+
+  const runDownload = (start: () => Promise<void>) => {
     if (downloading) return;
     setDownloading(true);
-    downloadKnowledgeDocument(item)
+    start()
       .catch((e: unknown) => toast.add({ type: "error", title: i18n._(problemMessage(e)) }))
       .finally(() => setDownloading(false));
   };
-  const sizeKb = item.document ? Math.max(1, Math.round(item.document.size_bytes / 1024)) : 0;
-  const sizeText = format.number(sizeKb);
+  const download = () => runDownload(() => downloadKnowledgeDocument(item));
+  const downloadVersion = (version: Parameters<typeof downloadKnowledgeVersion>[1]) =>
+    runDownload(() => downloadKnowledgeVersion(item, version));
+  const downloadViewed = () => {
+    if (viewed) downloadVersion(viewed);
+  };
+  const askRestore = (version: RestoreTarget) => {
+    setRestoreTarget({ id: version.id, number: version.number });
+    open("restore");
+  };
+  const exportPdf = () => {
+    const root = document.documentElement;
+    root.dataset.print = "knowledge";
+    const done = () => {
+      delete root.dataset.print;
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    window.print();
+  };
+  const share = async (changes: KnowledgeChanges) => {
+    await patch(item, changes);
+    toast.add({ type: "success", title: changes.status ? t`Published` : t`Sharing saved` });
+  };
 
-  let body;
-  if (item.reading) {
-    body = (
-      <>
-        <KnowledgeReading blocks={item.reading.blocks} />
-        {item.reading.truncated ? (
-          <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-            {t`Preview shortened`}
-            <Button type="button" variant="link" className="h-auto p-0" onClick={download}>
-              {t`Download .docx`}
-            </Button>
-          </p>
-        ) : null}
-      </>
-    );
+  const reading = viewingVersion ? viewed?.reading : item.reading;
+  const outline = reading && !versionFailed ? documentOutline(reading.blocks) : [];
+
+  let body: ReactNode;
+  if (viewingVersion) {
+    if (viewed) {
+      body = viewed.reading ? (
+        <ReadingBody reading={viewed.reading} onDownload={downloadViewed} />
+      ) : (
+        <p className="text-sm text-muted-foreground">{t`No preview for this document`}</p>
+      );
+    } else if (versionQuery.isError) {
+      body = (
+        <ErrorState
+          title={t`Version couldn’t be loaded`}
+          error={versionQuery.error}
+          onRetry={() => void versionQuery.refetch()}
+        />
+      );
+    } else {
+      body = <ReadingSkeleton />;
+    }
+  } else if (item.reading) {
+    body = <ReadingBody reading={item.reading} onDownload={download} />;
   } else if (hasDocument) {
-    // Extraction failed or is pending: the file itself is still there.
     body = <p className="text-sm text-muted-foreground">{t`No preview for this document`}</p>;
   } else if (item.body_markdown.trim()) {
     body = <LazySafeMarkdown fallbackLines={lines}>{item.body_markdown}</LazySafeMarkdown>;
@@ -113,109 +383,194 @@ function KnowledgeArticle({ item }: { item: KnowledgeDetail }) {
     body = <p className="text-sm text-muted-foreground">{t`No text yet`}</p>;
   }
 
-  const downloadAction = {
-    id: "download",
-    label: t`Download .docx`,
-    icon: DownloadIcon,
-    onSelect: download,
-  };
+  let primaryAction: ReactNode = null;
+  if (viewingVersion) {
+    const restoreNumber = viewed?.number;
+    primaryAction =
+      editable && !versionFailed ? (
+        <Button
+          type="button"
+          className="pointer-coarse:h-11"
+          aria-disabled={!viewed || viewed.is_current || undefined}
+          onClick={() => {
+            if (viewed && !viewed.is_current) askRestore(viewed);
+          }}
+        >
+          <HistoryIcon aria-hidden="true" data-icon="inline-start" />
+          {restoreNumber === undefined
+            ? t`Restore this version`
+            : t`Restore version ${restoreNumber}`}
+        </Button>
+      ) : null;
+  } else if (editable) {
+    primaryAction = (
+      <Link
+        to="/knowledge/$id/edit"
+        params={{ id: item.id }}
+        className={buttonVariants({ className: "pointer-coarse:h-11" })}
+      >
+        <PencilIcon aria-hidden="true" data-icon="inline-start" />
+        {t`Edit`}
+      </Link>
+    );
+  }
+
+  const canShare = editable && !viewingVersion;
+  const shareControls = canShare ? (
+    <span className="flex items-center gap-2">
+      <span className="max-md:hidden">
+        <SharingStatus item={item} />
+      </span>
+      <Button
+        type="button"
+        variant={isAuthor && item.status === "draft" ? "default" : "outline"}
+        className="pointer-coarse:h-11 max-sm:w-11 max-sm:px-0"
+        aria-label={t`Share`}
+        onClick={() => open("share")}
+      >
+        <Share2Icon aria-hidden="true" data-icon="inline-start" className="max-sm:m-0" />
+        <span className="max-sm:hidden">{t`Share`}</span>
+      </Button>
+    </span>
+  ) : null;
+  const context =
+    canShare || item.linked_targets.length > 0 ? (
+      <div className="grid gap-2">
+        {canShare ? (
+          <span className="md:hidden">
+            <SharingStatus item={item} />
+          </span>
+        ) : null}
+        {item.linked_targets.length > 0 ? <UsedInChips item={item} /> : null}
+      </div>
+    ) : undefined;
+
+  let docx: (() => void) | null = null;
+  if (viewingVersion) docx = viewed ? downloadViewed : null;
+  else if (hasDocument) docx = download;
+  const actions = useReadMenuActions({
+    editable,
+    on: {
+      docx,
+      pdf: exportPdf,
+      history: () => open("history"),
+      link: () => open("link"),
+      comments: () => open("comments"),
+      activity: () => open("activity"),
+      remove: () => open("delete"),
+    },
+  });
 
   return (
     <DetailPage
       title={item.title}
       module={t`Knowledge`}
-      recordId={item.id}
       crumbs={[
         {
           label: t`Knowledge`,
           link: { to: "/knowledge", search: recallListSearch("/knowledge", {}) },
         },
       ]}
-      status={
-        <span title={i18n._(knowledgeKindDescriptions[item.kind])}>
-          <KindBadge kind={item.kind} />
-        </span>
-      }
-      // The creator: "Created by" on every record kind (W-15, F-r7-011), label + value (W-1).
-      meta={
-        <span className="max-w-[40ch] min-w-0 [overflow-wrap:anywhere]">
-          <span className="text-muted-foreground">{t`Created by`}</span>{" "}
-          <span className="text-foreground">{item.author.name}</span>
-        </span>
-      }
-      primaryAction={
-        editable ? (
-          <Link
-            to="/knowledge/$id/edit"
-            params={{ id: item.id }}
-            className={buttonVariants({ className: "pointer-coarse:h-11" })}
-          >
-            <PencilIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Open in editor`}
-          </Link>
-        ) : hasDocument ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="pointer-coarse:h-11"
-            aria-disabled={downloading || undefined}
-            onClick={download}
-          >
-            <DownloadIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Download .docx`}
-          </Button>
+      status={item.status === "draft" ? <DraftBadge /> : undefined}
+      meta={<MetaLine item={item} />}
+      metaLinesOnPhone={2}
+      context={context}
+      activity={shareControls}
+      primaryAction={primaryAction}
+      overflowActions={actions}
+      banner={
+        viewingVersion ? (
+          <OlderVersionBanner item={item} version={viewed} failed={versionFailed} />
         ) : null
       }
-      overflowActions={
-        editable
-          ? [
-              ...(hasDocument ? [downloadAction] : []),
-              {
-                id: "delete",
-                label: t`Delete knowledge`,
-                icon: Trash2Icon,
-                destructive: true,
-                onSelect: () => setDeleting(true),
-              },
-            ]
-          : []
-      }
-      facts={[
-        { label: t`Division`, value: item.division_name },
-        { label: t`Updated`, value: <UpdatedAt value={item.updated_at} /> },
-        {
-          label: t`Version`,
-          value: <span className="font-numeric tabular-nums">{item.display_version}</span>,
-        },
-        item.document
-          ? {
-              label: t`File`,
-              value: <span className="font-numeric tabular-nums">{t`DOCX · ${sizeText} KB`}</span>,
-            }
-          : null,
-      ]}
-      main={<div className="grid max-w-[72ch] min-w-0 gap-3">{body}</div>}
-      aside={
-        <>
-          <Shares item={item} />
-          <KnowledgeLinkedTargets item={item} />
-        </>
+      main={
+        <div
+          className={
+            outline.length > 0
+              ? "grid min-w-0 gap-8 lg:grid-cols-[minmax(0,72ch)_minmax(12rem,16rem)] lg:items-start lg:justify-between"
+              : "grid min-w-0"
+          }
+        >
+          <article
+            data-print-root
+            aria-labelledby={PAGE_HEADING_ID}
+            className="grid max-w-[72ch] min-w-0 content-start gap-3"
+          >
+            {outline.length > 0 ? <ContentsMenu outline={outline} /> : null}
+            <h1 className="hidden font-heading text-2xl font-bold print:block">{item.title}</h1>
+            {item.status === "draft" && !viewingVersion ? <PrintWatermark /> : null}
+            {body}
+          </article>
+          {outline.length > 0 ? <TableOfContents outline={outline} /> : null}
+        </div>
       }
     >
-      {mounted ? (
-        <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        {mounted.has("share") ? (
+          <ShareDialog
+            key={`${item.status}:${overlay === "share"}`}
+            item={item}
+            open={overlay === "share"}
+            onClose={close}
+            onSave={share}
+          />
+        ) : null}
+        {mounted.has("history") ? (
+          <VersionHistorySheet
+            item={item}
+            open={overlay === "history"}
+            onClose={close}
+            viewedVersionId={viewedVersionId}
+            editable={editable}
+            linked
+            onDownload={downloadVersion}
+            onRestore={askRestore}
+          />
+        ) : null}
+        {mounted.has("comments") ? (
+          <CommentsSheet item={item} open={overlay === "comments"} onClose={close} />
+        ) : null}
+        {mounted.has("activity") ? (
+          <ActivitySheet item={item} open={overlay === "activity"} onClose={close} />
+        ) : null}
+        {mounted.has("link") ? (
+          <KnowledgeLinkWorkDialog item={item} open={overlay === "link"} onClose={close} />
+        ) : null}
+        {mounted.has("delete") ? (
           <DeleteKnowledgeDialog
             item={item}
-            open={deleting}
-            onOpenChange={setDeleting}
+            open={overlay === "delete"}
+            onOpenChange={(next) => {
+              if (!next) close();
+            }}
             onDeleted={() => {
-              // Its tabs go with it (a tab of a deleted record would only show "not available").
               removeRecordTabs(item.id);
               void navigate({ to: "/knowledge" }).then(() => forgetKnowledge(queryClient, item.id));
             }}
           />
-        </Suspense>
-      ) : null}
+        ) : null}
+        {mounted.has("restore") && restoreTarget ? (
+          <RestoreVersionDialog
+            item={item}
+            version={restoreTarget}
+            open={overlay === "restore"}
+            onOpenChange={(next) => {
+              if (!next) close();
+            }}
+            finalFocus={() => {
+              if (!restoredFromVersionView.current) return true;
+              restoredFromVersionView.current = false;
+              return document.getElementById(PAGE_HEADING_ID) ?? true;
+            }}
+            onRestored={() => {
+              if (viewingVersion) {
+                restoredFromVersionView.current = true;
+                void navigate({ to: "/knowledge/$id", params: { id: item.id }, search: {} });
+              }
+            }}
+          />
+        ) : null}
+      </Suspense>
     </DetailPage>
   );
 }
@@ -224,7 +579,6 @@ export function KnowledgeDetailPage() {
   const { t } = useLingui();
   const { id } = knowledgeDetailRoute.useParams();
   const query = useKnowledgeItem(id);
-  // Header actions to reserve while loading (D-25, F-r6-007): a /me hint, display only.
   const perms = usePermissions();
   if (query.data && isKnowledgeId(id)) return <KnowledgeArticle item={query.data} />;
   return (
@@ -234,7 +588,7 @@ export function KnowledgeDetailPage() {
       validId={isKnowledgeId(id)}
       objectName={t`Knowledge`}
       errorTitle={t`Knowledge couldn’t be loaded`}
-      facts={3}
+      facts={0}
       unavailable={{
         title: t`Knowledge not available`,
         list: { label: t`Go to Knowledge`, link: { to: "/knowledge" } },

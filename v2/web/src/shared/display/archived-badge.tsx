@@ -1,7 +1,3 @@
-// "Archived" status of an archived division (`Division.archived_at`, PLAN §4 "Divisi terarsip"):
-// a badge whose date is one hover, tap or keypress away (same focusable-popover pattern as
-// RelativeTime; a `title` alone can't be opened by touch or keyboard). The accessible name carries
-// the date too, starting with the visible text (label-content-name-mismatch).
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useLingui } from "@lingui/react/macro";
 import { ArchiveIcon } from "lucide-react";
@@ -21,7 +17,6 @@ export function ArchivedBadge({ archivedAt }: { archivedAt: string }) {
         openOnHover
         delay={300}
         aria-label={label}
-        // The badge is the target (min 24 px high); the popup is portalled (no layout shift).
         className="inline-flex cursor-default rounded-xl"
       >
         <StatusBadge tone="neutral" icon={ArchiveIcon}>

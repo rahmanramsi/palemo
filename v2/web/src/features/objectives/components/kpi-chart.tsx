@@ -1,9 +1,3 @@
-// Lazy chunk (contract-web.md §F): KPI detail chart, hand-written SVG (no chart dependency).
-// Two series over the periods of the year (`Kpi.periods`, R1/R6): "Actual to date"
-// (`actual_to_date` of the periods with a check-in, solid line with points, broken at periods
-// without one) against "Expected" (`expected`, dashed: rising per
-// period for Total, the target for Average/Latest). Values are the API's. The caller reserves the
-// height; the period table below is the text equivalent (UX §7.6), so the SVG is one labelled image.
 import { useLingui } from "@lingui/react/macro";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -12,9 +6,6 @@ import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
 
-/** Must match the box the caller reserves (`KPI_CHART_HEIGHT` in kpi-detail-page). */
-const HEIGHT = 240;
-const LEGEND = 28;
 const PAD = { top: 12, right: 12, bottom: 28, left: 56 };
 
 function niceStep(range: number, ticks: number): number {
@@ -30,23 +21,21 @@ export default function KpiChart({ kpi, describedBy }: { kpi: Kpi; describedBy?:
   const format = useFormat();
   const periodText = usePeriodText();
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWidth(el.clientWidth);
+    setSize({ width: el.clientWidth, height: el.clientHeight });
     const observer = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w !== undefined) setWidth(Math.round(w));
+      const box = entries[0]?.contentRect;
+      if (box) setSize({ width: Math.round(box.width), height: Math.round(box.height) });
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  const { width, height } = size;
 
   const periods = kpi.periods ?? [];
-  // JR-3: an actual point only for a started period WITH a check-in. A period without one breaks
-  // the line (`actual_to_date` repeats the earlier value there, which would draw a fake flat
-  // segment); future periods are not drawn. A point between two gaps stays visible as a dot.
   const today = todayInZone(format.timeZone);
   const actualAt = (i: number) => {
     const p = periods[i];
@@ -64,11 +53,11 @@ export default function KpiChart({ kpi, describedBy }: { kpi: Kpi; describedBy?:
   const ticks: number[] = [];
   for (let v = yMin; v <= yMax + step / 2; v += step) ticks.push(Number(v.toPrecision(12)));
 
-  const plotH = HEIGHT - LEGEND - PAD.top - PAD.bottom;
+  const plotH = Math.max(0, height - PAD.top - PAD.bottom);
   const plotW = Math.max(0, width - PAD.left - PAD.right);
   const n = periods.length;
   const x = (i: number) => PAD.left + (n <= 1 ? plotW / 2 : (plotW * (i + 0.5)) / n);
-  const y = (v: number) => LEGEND + PAD.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+  const y = (v: number) => PAD.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
 
   const path = (pick: (i: number) => number | null) => {
     let d = "";
@@ -86,97 +75,105 @@ export default function KpiChart({ kpi, describedBy }: { kpi: Kpi; describedBy?:
   };
   const expected = path((i) => periods[i]?.expected ?? null);
   const actual = path(actualAt);
-  // Show every label when there is room (≥ 32 px per period), else every second/third one.
   const every = n === 0 ? 1 : Math.max(1, Math.ceil(32 / Math.max(1, plotW / n)));
   const tickText = (v: number) => format.number(v, { notation: "compact" });
 
   return (
-    <div ref={ref} className="h-full w-full">
-      {width > 0 ? (
-        <svg
-          width={width}
-          height={HEIGHT}
-          role="img"
-          aria-label={t`Actual to date and expected value per period`}
-          {...(describedBy ? { "aria-describedby": describedBy } : {})}
-          className="block font-numeric text-xs tabular-nums"
-        >
-          {/* Legend (direct, top left): no color-only meaning, the dash pattern differs too. */}
-          <g transform={`translate(${PAD.left},14)`} className="fill-muted-foreground">
-            <line x1={0} x2={18} y1={0} y2={0} className="stroke-primary" strokeWidth={2} />
-            <circle cx={9} cy={0} r={3} className="fill-primary" />
-            <text x={24} y={4}>
-              {t`Actual to date`}
-            </text>
+    <div className="flex h-full w-full flex-col gap-1">
+      <ul
+        aria-hidden="true"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
+        style={{ paddingInlineStart: PAD.left }}
+      >
+        <li className="inline-flex items-center gap-1.5">
+          <svg width={18} height={8} className="shrink-0 overflow-visible">
+            <line x1={0} x2={18} y1={4} y2={4} className="stroke-primary" strokeWidth={2} />
+            <circle cx={9} cy={4} r={3} className="fill-primary" />
+          </svg>
+          {t`Actual to date`}
+        </li>
+        <li className="inline-flex items-center gap-1.5">
+          <svg width={18} height={8} className="shrink-0 overflow-visible">
             <line
-              x1={130}
-              x2={148}
-              y1={0}
-              y2={0}
+              x1={0}
+              x2={18}
+              y1={4}
+              y2={4}
               className="stroke-muted-foreground"
               strokeWidth={2}
               strokeDasharray="4 3"
             />
-            <text x={154} y={4}>
-              {t`Expected`}
-            </text>
-          </g>
-          {ticks.map((v) => (
-            <g key={v}>
-              <line
-                x1={PAD.left}
-                x2={width - PAD.right}
-                y1={y(v)}
-                y2={y(v)}
-                className={v === 0 ? "stroke-border" : "stroke-border/60"}
-                strokeWidth={1}
-              />
-              <text
-                x={PAD.left - 8}
-                y={y(v) + 4}
-                textAnchor="end"
-                className="fill-muted-foreground"
-              >
-                {tickText(v)}
-              </text>
-            </g>
-          ))}
-          {periods.map((p, i) =>
-            i % every === 0 ? (
-              <text
-                key={p.period.start}
-                x={x(i)}
-                y={HEIGHT - 8}
-                textAnchor="middle"
-                className="fill-muted-foreground"
-              >
-                {periodText(p.period.label)}
-              </text>
-            ) : null,
-          )}
-          <path
-            d={expected}
-            fill="none"
-            className="stroke-muted-foreground"
-            strokeWidth={2}
-            strokeDasharray="4 3"
-          />
-          <path d={actual} fill="none" className="stroke-primary" strokeWidth={2} />
-          {periods.map((p, i) => {
-            const v = actualAt(i);
-            return v === null ? null : (
-              <circle
-                key={p.period.start}
-                cx={x(i)}
-                cy={y(v)}
-                r={3.5}
-                className="fill-primary stroke-background"
-                strokeWidth={1.5}
-              />
-            );
-          })}
-        </svg>
-      ) : null}
+          </svg>
+          {t`Expected`}
+        </li>
+      </ul>
+      <div ref={ref} className="min-h-0 w-full flex-1">
+        {width > 0 && height > 0 ? (
+          <svg
+            width={width}
+            height={height}
+            role="img"
+            aria-label={t`Actual to date and expected value per period`}
+            {...(describedBy ? { "aria-describedby": describedBy } : {})}
+            className="block font-numeric text-xs tabular-nums"
+          >
+            {ticks.map((v) => (
+              <g key={v}>
+                <line
+                  x1={PAD.left}
+                  x2={width - PAD.right}
+                  y1={y(v)}
+                  y2={y(v)}
+                  className={v === 0 ? "stroke-border" : "stroke-border/60"}
+                  strokeWidth={1}
+                />
+                <text
+                  x={PAD.left - 8}
+                  y={y(v) + 4}
+                  textAnchor="end"
+                  className="fill-muted-foreground"
+                >
+                  {tickText(v)}
+                </text>
+              </g>
+            ))}
+            {periods.map((p, i) =>
+              i % every === 0 ? (
+                <text
+                  key={p.period.start}
+                  x={x(i)}
+                  y={height - 8}
+                  textAnchor="middle"
+                  className="fill-muted-foreground"
+                >
+                  {periodText(p.period.label)}
+                </text>
+              ) : null,
+            )}
+            <path
+              d={expected}
+              fill="none"
+              className="stroke-muted-foreground"
+              strokeWidth={2}
+              strokeDasharray="4 3"
+            />
+            <path d={actual} fill="none" className="stroke-primary" strokeWidth={2} />
+            {periods.map((p, i) => {
+              const v = actualAt(i);
+              return v === null ? null : (
+                <circle
+                  key={p.period.start}
+                  cx={x(i)}
+                  cy={y(v)}
+                  r={3.5}
+                  className="fill-primary stroke-background"
+                  strokeWidth={1.5}
+                />
+              );
+            })}
+          </svg>
+        ) : null}
+      </div>
     </div>
   );
 }

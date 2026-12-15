@@ -10,7 +10,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 )
 
-// API implements gen.StrictServerInterface. See the package doc.
 type API struct {
 	*SessionHandlers
 	*MeHandlers
@@ -31,16 +30,12 @@ type API struct {
 	fallback
 }
 
-// fallback puts Unimplemented one level deeper than the feature structs.
 type fallback struct{ Unimplemented }
 
-// Unimplemented answers 501 not_implemented for every operation; its
-// methods are generated (unimplemented_gen.go, `make handlers-fallback`).
 type Unimplemented struct{}
 
 var _ gen.StrictServerInterface = (*API)(nil)
 
-// New composes the API.
 func New(d *Deps) *API {
 	return &API{
 		SessionHandlers:       &SessionHandlers{Deps: d},
@@ -62,11 +57,8 @@ func New(d *Deps) *API {
 	}
 }
 
-// CodeNotImplemented is the problem code of the 501 fallback. It is not in
-// openapi.yaml (no operation declares 501); see the wave-2 core report.
 const CodeNotImplemented = "not_implemented"
 
-// ErrNotImplemented is returned by the fallback; the server maps it to 501.
 var ErrNotImplemented = errors.New("not implemented")
 
 func notImplemented(op string) error {
@@ -74,8 +66,6 @@ func notImplemented(op string) error {
 		Detail: "This operation is not implemented yet.", Err: errors.New(authz.LowerFirst(op))}
 }
 
-// UnimplementedOperations returns the operationIds served by the fallback,
-// sorted (used by the route parity test).
 func UnimplementedOperations() []string {
 	iface := reflect.TypeFor[gen.StrictServerInterface]()
 	api := reflect.TypeFor[API]()

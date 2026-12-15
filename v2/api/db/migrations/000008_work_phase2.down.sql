@@ -1,5 +1,3 @@
--- Reverts 000008.
-
 DROP FUNCTION progress_risk(double precision, double precision, boolean);
 DROP FUNCTION progress_span_elapsed(date, date, date);
 DROP FUNCTION progress_year_elapsed(integer, date);

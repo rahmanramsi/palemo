@@ -8,11 +8,6 @@ import { SelectControl } from "@/shared/forms/select-field";
 import { pageSizes, type PageSize } from "@/shared/lib/search";
 import { cn } from "@/shared/lib/utils";
 
-/**
- * Previous/Next cursor pagination + rows per page (UX §9.3). No page numbers (the API has no
- * `total`). Hidden when both cursors are null (a single page). Disabled while the previous page is
- * shown as placeholder data; the clicked button then shows a delayed spinner.
- */
 export function CursorPagination({
   nextCursor,
   prevCursor,
@@ -21,19 +16,16 @@ export function CursorPagination({
 }: {
   nextCursor: string | null | undefined;
   prevCursor: string | null | undefined;
-  /** `isPlaceholderData`: buttons are disabled and a delayed spinner shows. */
   busy?: boolean;
-  /** Accessible name of the nav landmark, e.g. "Users pages". */
   label?: string;
 }) {
   const { t } = useLingui();
   const { limit, setLimit, goToCursor } = useListSearch();
   const selectId = useId();
-  // The direction last clicked: its button shows the busy spinner in place of its chevron, so the
-  // row never gains a spinner and re-wraps under the finger (measured at 390: CLS 0.0089).
-  const [clicked, setClicked] = useState<"prev" | "next" | null>(null);
+  const [spinnerDirection, setSpinnerDirection] = useState<"prev" | "next" | null>(null);
 
   if (!nextCursor && !prevCursor) return null;
+  const ariaDisabledKeepsFocusWhileBusy = busy || undefined;
 
   return (
     <nav
@@ -61,17 +53,15 @@ export function CursorPagination({
         <Button
           type="button"
           variant="outline"
-          // aria-disabled while busy (not `disabled`): a disabled button drops keyboard focus to
-          // <body> after every page change (E2EB). Truly unavailable directions stay `disabled`.
           disabled={!prevCursor}
-          aria-disabled={busy || undefined}
+          aria-disabled={ariaDisabledKeepsFocusWhileBusy}
           onClick={() => {
             if (busy) return;
-            setClicked("prev");
+            setSpinnerDirection("prev");
             goToCursor(prevCursor ?? null);
           }}
         >
-          <BusyIcon busy={busy && clicked === "prev"} position="inline-start">
+          <BusyIcon busy={busy && spinnerDirection === "prev"} position="inline-start">
             <ChevronLeftIcon />
           </BusyIcon>
           <Trans>Previous</Trans>
@@ -80,15 +70,15 @@ export function CursorPagination({
           type="button"
           variant="outline"
           disabled={!nextCursor}
-          aria-disabled={busy || undefined}
+          aria-disabled={ariaDisabledKeepsFocusWhileBusy}
           onClick={() => {
             if (busy) return;
-            setClicked("next");
+            setSpinnerDirection("next");
             goToCursor(nextCursor ?? null);
           }}
         >
           <Trans>Next</Trans>
-          <BusyIcon busy={busy && clicked === "next"} position="inline-end">
+          <BusyIcon busy={busy && spinnerDirection === "next"} position="inline-end">
             <ChevronRightIcon />
           </BusyIcon>
         </Button>
@@ -97,10 +87,6 @@ export function CursorPagination({
   );
 }
 
-/**
- * A button icon slot that cross-fades to a spinner after 300 ms of `busy` (fast pages never flash).
- * Both icons share one 16 px cell, so nothing around the button moves.
- */
 function BusyIcon({
   busy,
   position,

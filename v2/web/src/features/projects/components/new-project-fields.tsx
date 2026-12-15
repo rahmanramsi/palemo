@@ -1,4 +1,3 @@
-// Division and template pickers of the create form: both search the server while open (F-6).
 import { useLingui } from "@lingui/react/macro";
 import { useStore, type AnyFieldApi } from "@tanstack/react-form";
 
@@ -14,13 +13,11 @@ export function DivisionField({
   options,
 }: {
   field: AnyFieldApi;
-  /** Divisions the user may create projects in (lookup; decides "one division" and the default). */
   options: readonly DivisionOption[];
 }) {
   const { t } = useLingui();
   const value = useStore(field.store, (s) => String(s.value ?? ""));
   if (options.length === 1) {
-    // One division: nothing to choose; show where the project goes.
     const only = options[0];
     return (
       <div className="grid gap-1 text-sm">
@@ -57,7 +54,6 @@ export function TemplateField({
   onTemplateChange,
 }: {
   field: AnyFieldApi;
-  /** The `?template=` template, when it loaded (its name labels the field). */
   initialTemplate: ProjectTemplate | undefined;
   onTemplateChange: (template: ProjectTemplate | undefined) => void;
 }) {
@@ -68,7 +64,6 @@ export function TemplateField({
   const result = useTemplateSearch(search.q, search.open, REMOTE_LIMIT);
   const templates = result.data?.items;
   return (
-    // No helper: the preview beside the form shows what the template copies (W-6, F-r7-031).
     <FormField choice field={field} label={t`Template`}>
       {(control) => (
         <RemoteSelectControl

@@ -1,6 +1,3 @@
-# Palemo v2 — local development database only.
-# Host port 55432 (5432 belongs to the legacy app's Postgres 16; never touch it).
-# Credentials below are development defaults; override via environment for anything else.
 name: palemo_v2
 
 services:
@@ -24,5 +21,55 @@ services:
       timeout: 3s
       retries: 30
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    container_name: palemo_v2_seaweedfs
+    command:
+      - server
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.autoCreateBucket=false
+    ports:
+      - "127.0.0.1:58333:8333"
+    volumes:
+      - palemo_v2_seaweedfs:/data
+    configs:
+      - source: seaweedfs_s3
+        target: /etc/seaweedfs/s3.json
+        mode: 0444
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+
+configs:
+  seaweedfs_s3:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "palemo_api",
+            "credentials": [
+              {
+                "accessKey": "${PALEMO_OBJECT_STORE_ACCESS_KEY:-palemo_s3_dev}",
+                "secretKey": "${PALEMO_OBJECT_STORE_SECRET_KEY:-palemo_s3_dev_secret}"
+              }
+            ],
+            "actions": [
+              "Admin:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}",
+              "Read:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}",
+              "Write:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}",
+              "List:${PALEMO_OBJECT_STORE_BUCKET:-palemo-knowledge}"
+            ]
+          }
+        ]
+      }
+
 volumes:
   palemo_v2_pgdata:
+  palemo_v2_seaweedfs:

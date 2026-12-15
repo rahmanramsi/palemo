@@ -1,4 +1,3 @@
-// Error text for a form field that has no control of its own (an array: "Too many items").
 import { useLingui } from "@lingui/react";
 import { useStore, type AnyFieldApi } from "@tanstack/react-form";
 import { CircleAlertIcon } from "lucide-react";

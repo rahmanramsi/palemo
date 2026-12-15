@@ -13,7 +13,6 @@ import (
 )
 
 const timeAutoCloseStale = `-- name: TimeAutoCloseStale :one
-
 UPDATE time_entries e
 SET ended_at = e.started_at + interval '12 hours', auto_closed = true
 FROM tasks t
@@ -42,8 +41,6 @@ type TimeAutoCloseStaleRow struct {
 	TaskTitle  string
 }
 
-// time_entries queries (wave 4). Owner: see handoff. Tenant rules: sqlc.yaml (WHERE tenant_id = $n first, no OR, no block comments).
-// Lazy 12 h auto-close of the caller's running entry (unique partial index time_entries_one_active_uidx).
 func (q *Queries) TimeAutoCloseStale(ctx context.Context, arg TimeAutoCloseStaleParams) (TimeAutoCloseStaleRow, error) {
 	row := q.db.QueryRow(ctx, timeAutoCloseStale, arg.TenantID, arg.UserID)
 	var i TimeAutoCloseStaleRow
@@ -176,7 +173,6 @@ type TimeListMineRow struct {
 	TaskTitle  string
 }
 
-// listMyTimeEntries, all tasks (index time_entries_user_started_idx), started_at DESC, id DESC.
 func (q *Queries) TimeListMine(ctx context.Context, arg TimeListMineParams) ([]TimeListMineRow, error) {
 	rows, err := q.db.Query(ctx, timeListMine,
 		arg.TenantID,
@@ -323,7 +319,6 @@ type TimeListMineByTaskRow struct {
 	TaskTitle  string
 }
 
-// listMyTimeEntries?task_id= (index time_entries_user_task_started_idx).
 func (q *Queries) TimeListMineByTask(ctx context.Context, arg TimeListMineByTaskParams) ([]TimeListMineByTaskRow, error) {
 	rows, err := q.db.Query(ctx, timeListMineByTask,
 		arg.TenantID,
@@ -448,11 +443,6 @@ type TimeLockProjectForStartParams struct {
 	ID       uuid.UUID
 }
 
-// Share-locks the task's project for startTimer so a concurrent close
-// (LockProject FOR UPDATE → TimeStopForProject) either finishes first (the
-// start then sees the closed status) or waits for the start to commit (its
-// timer is then stopped by the close). The close never locks task rows, so
-// task-then-project order cannot deadlock with it.
 func (q *Queries) TimeLockProjectForStart(ctx context.Context, arg TimeLockProjectForStartParams) (string, error) {
 	row := q.db.QueryRow(ctx, timeLockProjectForStart, arg.TenantID, arg.ID)
 	var status string
@@ -488,8 +478,6 @@ type TimeStopRow struct {
 	TaskTitle  string
 }
 
-// Stop at the DB clock. The lazy auto-close runs first in the same transaction (same now()),
-// so now() < started_at + 12h here; GREATEST keeps ended_at > started_at (CHECK).
 func (q *Queries) TimeStop(ctx context.Context, arg TimeStopParams) (TimeStopRow, error) {
 	row := q.db.QueryRow(ctx, timeStop, arg.TenantID, arg.UserID)
 	var i TimeStopRow
@@ -533,9 +521,6 @@ type TimeStopForProjectRow struct {
 	AutoClosed bool
 }
 
-// Server-side stop of every running entry on the tasks of a project being closed (completed or
-// cancelled), same clock rules as TimeStopForTask. Bounded: at most one running entry per user
-// (time_entries_one_active_uidx, partial on ended_at IS NULL).
 func (q *Queries) TimeStopForProject(ctx context.Context, arg TimeStopForProjectParams) ([]TimeStopForProjectRow, error) {
 	rows, err := q.db.Query(ctx, timeStopForProject, arg.TenantID, arg.ProjectID)
 	if err != nil {
@@ -586,9 +571,6 @@ type TimeStopForTaskRow struct {
 	AutoClosed bool
 }
 
-// Server-side stop of every running entry on a task when tracking it is no longer allowed (task
-// approved/rejected, reassigned or deleted). Same clock rules as TimeStop/auto-close; index
-// time_entries_task_idx. At most one running entry per user, in practice the assignee's.
 func (q *Queries) TimeStopForTask(ctx context.Context, arg TimeStopForTaskParams) ([]TimeStopForTaskRow, error) {
 	rows, err := q.db.Query(ctx, timeStopForTask, arg.TenantID, arg.TaskID)
 	if err != nil {
@@ -598,6 +580,57 @@ func (q *Queries) TimeStopForTask(ctx context.Context, arg TimeStopForTaskParams
 	items := []TimeStopForTaskRow{}
 	for rows.Next() {
 		var i TimeStopForTaskRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.AutoClosed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timeStopForTaskExcept = `-- name: TimeStopForTaskExcept :many
+UPDATE time_entries e
+SET ended_at = LEAST(GREATEST(now(), e.started_at + interval '1 microsecond'), e.started_at + interval '12 hours'),
+    auto_closed = (now() >= e.started_at + interval '12 hours')
+WHERE e.tenant_id = $1
+  AND e.task_id = $2
+  AND e.ended_at IS NULL
+  AND e.user_id <> ALL($3::uuid[])
+RETURNING e.id, e.user_id, e.started_at, e.ended_at, e.auto_closed
+`
+
+type TimeStopForTaskExceptParams struct {
+	TenantID    uuid.UUID
+	TaskID      uuid.UUID
+	KeepUserIds []uuid.UUID
+}
+
+type TimeStopForTaskExceptRow struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	StartedAt  pgtype.Timestamptz
+	EndedAt    pgtype.Timestamptz
+	AutoClosed bool
+}
+
+func (q *Queries) TimeStopForTaskExcept(ctx context.Context, arg TimeStopForTaskExceptParams) ([]TimeStopForTaskExceptRow, error) {
+	rows, err := q.db.Query(ctx, timeStopForTaskExcept, arg.TenantID, arg.TaskID, arg.KeepUserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TimeStopForTaskExceptRow{}
+	for rows.Next() {
+		var i TimeStopForTaskExceptRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -639,9 +672,6 @@ type TimeStopForUserRow struct {
 	AutoClosed bool
 }
 
-// Server-side stop of a user's running entry when the user is deactivated (admin updateUser,
-// Ecopa access revoked / identity disabled or deleted). Same clock rules as TimeStopForTask.
-// At most one row (time_entries_one_active_uidx).
 func (q *Queries) TimeStopForUser(ctx context.Context, arg TimeStopForUserParams) ([]TimeStopForUserRow, error) {
 	rows, err := q.db.Query(ctx, timeStopForUser, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -670,7 +700,8 @@ func (q *Queries) TimeStopForUser(ctx context.Context, arg TimeStopForUserParams
 }
 
 const timeTaskForStart = `-- name: TimeTaskForStart :one
-SELECT t.id, t.division_id, t.assignee_id, t.status, t.title, t.project_id, p.status AS project_status
+SELECT t.id, t.division_id, t.assignee_id, t.status, t.title, t.project_id, p.status AS project_status,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS pic_ids
 FROM tasks t
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 WHERE t.tenant_id = $1
@@ -692,10 +723,9 @@ type TimeTaskForStartRow struct {
 	Title         string
 	ProjectID     *uuid.UUID
 	ProjectStatus pgtype.Text
+	PicIds        []uuid.UUID
 }
 
-// Facts for startTimer; the task row is share-locked so its status/assignee cannot change mid-start.
-// project_status here is unlocked: startTimer re-reads it with TimeLockProjectForStart.
 func (q *Queries) TimeTaskForStart(ctx context.Context, arg TimeTaskForStartParams) (TimeTaskForStartRow, error) {
 	row := q.db.QueryRow(ctx, timeTaskForStart, arg.TenantID, arg.ID)
 	var i TimeTaskForStartRow
@@ -707,6 +737,7 @@ func (q *Queries) TimeTaskForStart(ctx context.Context, arg TimeTaskForStartPara
 		&i.Title,
 		&i.ProjectID,
 		&i.ProjectStatus,
+		&i.PicIds,
 	)
 	return i, err
 }

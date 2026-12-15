@@ -1,9 +1,3 @@
-// Timer control in the task's status card (J-S3), lazy chunk loaded by task-timer-slot.tsx.
-// Start follows `permissions.can_track_time` and the project status; the API decides (403
-// timer_not_assignee, 409 task_closed/project_closed are shown as messages). When the caller's
-// timer runs on another task, "Switch" stops it and starts this one (two actions, two keys).
-// Start, Stop and Switch are ONE stable button whose label and handler change, so keyboard focus
-// stays on it after the action (it never falls to <body>); the change is announced politely.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
@@ -23,26 +17,19 @@ import { canStartTimer, timerBlockReason } from "@/features/time-tracking/lib/tr
 import { useStartTaskTimer, useStopActiveTimer } from "@/features/time-tracking/mutations";
 import { useActiveTimer } from "@/features/time-tracking/queries";
 
-/**
- * Polite announcement tied to the timer state it describes (running here or not): when the state
- * changes elsewhere (shell Stop, another tab), the stale text is dropped instead of lingering.
- */
-function useAnnouncement(running: boolean) {
+const INAUDIBLE_SUFFIX_TO_REPEAT_IDENTICAL_ANNOUNCEMENT = "\u00a0";
+
+function useAnnouncementDroppedWhenTimerStateChanges(running: boolean) {
   const [state, setState] = useState({ text: "", n: 0, running });
   const announce = (text: string, nowRunning: boolean) =>
     setState((prev) => ({ text, n: prev.n + 1, running: nowRunning }));
-  // A trailing no-break space on every other message changes the text node without changing it
-  // audibly, so screen readers announce an identical message again.
   const text =
-    state.text && state.running === running ? state.text + (state.n % 2 ? "\u00a0" : "") : "";
+    state.text && state.running === running
+      ? state.text + (state.n % 2 ? INAUDIBLE_SUFFIX_TO_REPEAT_IDENTICAL_ANNOUNCEMENT : "")
+      : "";
   return [text, announce] as const;
 }
 
-/**
- * `all`: the button row and the time log (the Time card from lg). Below lg the task page splits
- * them (F-r7-015): `control` (button row, state, announcement) under the key facts, `log` in the
- * Time card lower down. Only one `control` renders at a time, so there is one Start/Stop.
- */
 export type TaskTimerPart = "all" | "control" | "log";
 
 export default function TaskTimerControl({
@@ -52,10 +39,6 @@ export default function TaskTimerControl({
 }: {
   task: TaskDetail;
   part?: TaskTimerPart | undefined;
-  /**
-   * Called after a timer started on this task (Start or Switch). Resolves to an extra sentence for
-   * the announcement (e.g. the task moved to In progress), or null.
-   */
   onStarted?: (() => Promise<string | null>) | undefined;
 }) {
   const { t } = useLingui();
@@ -66,32 +49,34 @@ export default function TaskTimerControl({
   const stopper = useStopActiveTimer();
   const starter = useStartTaskTimer(task.id);
   const [error, setError] = useState<unknown>(null);
-  const isAssignee = me !== null && task.assignee_id === me.user.id;
+  const isAssignee = me !== null && task.assignees.some((a) => a.id === me.user.id);
   const runningHere = entry?.task_id === task.id ? entry : null;
-  const [announcement, announce] = useAnnouncement(runningHere !== null);
+  const [announcement, announce] = useAnnouncementDroppedWhenTimerStateChanges(
+    runningHere !== null,
+  );
   const runningElsewhere = entry && !runningHere ? entry : null;
   const canStart = canStartTimer(task);
   const blocked = timerBlockReason(task);
   const busy = stopper.isPending || starter.isPending;
 
-  // A promise chain, not try/catch: the React Compiler skips conditionals inside try/catch.
-  const run = (action: () => Promise<unknown>, done: string, started: boolean) => {
+  const runAsPromiseChainForReactCompiler = (
+    action: () => Promise<unknown>,
+    done: string,
+    started: boolean,
+  ) => {
     if (busy) return;
     setError(null);
     const after = started ? onStarted : undefined;
     void action()
       .then(() => (after ? after() : null))
-      // `onStarted` returns its own whole message (e.g. with the new status) instead of `done`.
       .then((replacement) => announce(replacement ?? done, started))
       .catch((e: unknown) => {
-        // 409 timer_already_running: the active query was refetched (onSettled), so the
-        // "running on another task" state with the Switch label replaces Start.
         if (!isProblem(e, "timer_already_running")) setError(e);
       });
   };
-  const start = () => run(starter.startAsync, t`Timer started`, true);
+  const start = () => runAsPromiseChainForReactCompiler(starter.startAsync, t`Timer started`, true);
   const switchHere = () =>
-    run(
+    runAsPromiseChainForReactCompiler(
       async () => {
         await stopper.stopAsync();
         await starter.startAsync();
@@ -99,7 +84,7 @@ export default function TaskTimerControl({
       t`Timer switched to this task`,
       true,
     );
-  const stop = () => run(stopper.stopAsync, t`Timer stopped`, false);
+  const stop = () => runAsPromiseChainForReactCompiler(stopper.stopAsync, t`Timer stopped`, false);
 
   if (!runningHere && !isAssignee && !canStart) return null;
 
@@ -155,9 +140,6 @@ export default function TaskTimerControl({
   return (
     <div className={part === "all" ? "grid gap-3 border-t pt-4" : "grid gap-2"}>
       {action ? (
-        // min-h-12 = the running row (label + clock): starting/stopping does not shift the card.
-        // The button keeps its position in the tree in every state, so React keeps the same DOM
-        // element (and focus) when its label changes.
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2">
           {info}
           <Button

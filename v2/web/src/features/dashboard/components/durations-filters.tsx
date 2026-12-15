@@ -1,6 +1,3 @@
-// Filters of the project durations screen (J-M4): project type (combobox over GET /project-types),
-// division and the completion date range. Defaults (January 1 → today, org time zone) match the
-// API's and stay out of the URL.
 import { useLingui } from "@lingui/react/macro";
 import { useId } from "react";
 
@@ -37,8 +34,6 @@ export function DurationsFilters({
   const setDate = (key: "from" | "to", value: string, fallback: string) =>
     list.setFilters({ [key]: value && value !== fallback ? value : undefined });
 
-  // Phones: one "Filters (n)" toggle, so the table starts on the first screen (IA-26, IA-30,
-  // F-r4-061: the same pattern as Projects). The range error stays visible outside the panel.
   const activeCount = [projectType, divisionId, from !== defaultFrom, to !== defaultTo].filter(
     Boolean,
   ).length;

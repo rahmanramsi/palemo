@@ -1,6 +1,3 @@
-// Lazy entry point for SafeMarkdown (react-markdown + GFM stay out of the initial bundle and out of
-// every chunk that only *might* render Markdown). The fallback reserves roughly the final height
-// with text-line skeletons; pass `fallbackLines` close to the expected length.
 import { Suspense } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
@@ -10,7 +7,6 @@ import { cn } from "@/shared/lib/utils";
 
 const SafeMarkdown = lazyWithRetry(() => import("@/shared/lib/safe-markdown"));
 
-/** Preload the renderer on intent (e.g. hovering a knowledge link, opening the preview tab). */
 export const preloadSafeMarkdown = () => void SafeMarkdown.preload();
 
 const widths = ["100%", "96%", "88%", "92%", "70%"];

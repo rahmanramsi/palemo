@@ -22,49 +22,27 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// The Wordcraft web editor (owner decision 2026-12-13 #3) is served
-// same-origin under EditorPrefix from a directory filled by
-// scripts/fetch-wordcraft.sh (pinned release, SHA-256 verified, with .br and
-// .gz siblings). The web app frames /editor/?host=parent and exchanges the
-// document with it by postMessage (Wordcraft HOSTING.md, craft-web-host v1).
-//
-// Headers follow Wordcraft's HOSTING.md: application/wasm, precompressed
-// Content-Encoding chosen from Accept-Encoding (br > gzip > identity, Vary:
-// Accept-Encoding), immutable caching for content-hashed files, no-cache for
-// index.html, no COOP/COEP. The editor gets its own CSP (EditorCSP), looser
-// than the SPA's where Wordcraft needs it; the rest of the app keeps the
-// strict policies.
-
-// EditorPrefix is the URL path of the editor.
 const EditorPrefix = "/editor"
 
-// EnvEditorDir overrides the editor directory.
 const EnvEditorDir = "WORDCRAFT_DIR"
 
-// DefaultEditorDir is where scripts/fetch-wordcraft.sh installs the pinned
-// release (relative to the working directory v2/api; gitignored).
 const DefaultEditorDir = ".wordcraft/0.21.0"
 
-// EditorOptions configures NewEditor.
 type EditorOptions struct {
-	// Dir is the extracted release; "" reads WORDCRAFT_DIR, then DefaultEditorDir.
 	Dir      string
 	Logger   *slog.Logger
 	ClientIP *clientip.Resolver
 }
 
-// Editor serves the Wordcraft static files.
 type Editor struct {
 	logger *slog.Logger
 	ips    *clientip.Resolver
-	fsys   fs.FS // nil when the directory is missing
+	fsys   fs.FS
 
 	mu    sync.RWMutex
 	index *indexFile
 }
 
-// NewEditor opens the editor directory. A missing directory does not fail
-// startup: it is logged and /editor/ answers 404.
 func NewEditor(o EditorOptions) *Editor {
 	logger := o.Logger
 	if logger == nil {
@@ -98,8 +76,6 @@ func NewEditor(o EditorOptions) *Editor {
 	return e
 }
 
-// Mount sends requests for prefix (and everything under it) to h, the rest
-// to next. The path is cleaned first, so "/editor/../api" is not the editor.
 func Mount(prefix string, h, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if under(path.Clean("/"+r.URL.Path), prefix) {
@@ -110,17 +86,6 @@ func Mount(prefix string, h, next http.Handler) http.Handler {
 	})
 }
 
-// EditorCSP is the editor's Content-Security-Policy. Compared with the SPA:
-//   - script-src adds 'wasm-unsafe-eval' (WebAssembly compilation) and the
-//     hashes of index.html's inline module script (no 'unsafe-inline');
-//   - style-src allows 'unsafe-inline' (index.html has an inline <style>,
-//     and the egui text agent styles its input element at runtime);
-//   - img/font/media/connect/worker sources add blob: and data: (canvas
-//     exports, user-added fonts, saved files);
-//   - frame-ancestors 'self' (the web app frames the editor same-origin).
-//
-// Popups and downloads (e.g. "Get the Missing Fonts" opens the publisher's
-// page) are navigations, which CSP does not restrict.
 func EditorCSP(scriptHashes []string) string {
 	script := "script-src 'self' 'wasm-unsafe-eval'"
 	if len(scriptHashes) > 0 {
@@ -147,8 +112,6 @@ func EditorCSP(scriptHashes []string) string {
 
 const editorPermissions = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=(), clipboard-read=(self), clipboard-write=(self), fullscreen=(self)"
 
-// Content-hashed build outputs (trunk): name-<16 hex>[_bg].ext and the
-// snippets/<crate>-<16 hex>/ directories.
 var reHashed = regexp.MustCompile(`(^|/)[^/]*-[0-9a-f]{16}(_bg)?\.[a-z0-9]+$|^snippets/[^/]+-[0-9a-f]{16}/`)
 
 var editorTypes = map[string]string{
@@ -187,11 +150,11 @@ func (e *Editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e.securityHeaders(w, r)
 	clean := path.Clean("/" + r.URL.Path)
 	if clean == EditorPrefix && !strings.HasSuffix(r.URL.Path, "/") {
-		target := EditorPrefix + "/"
+		sameOriginEditorTarget := EditorPrefix + "/"
 		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
+			sameOriginEditorTarget += "?" + r.URL.RawQuery
 		}
-		http.Redirect(w, r, target, http.StatusMovedPermanently) //nolint:gosec // fixed same-origin path; only the query is carried over
+		http.Redirect(w, r, sameOriginEditorTarget, http.StatusMovedPermanently) //nolint:gosec
 		return
 	}
 	if e.fsys == nil {
@@ -213,8 +176,6 @@ func (e *Editor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// securityHeaders replaces the API defaults (default-src 'none',
-// frame-ancestors 'none') with the editor policy.
 func (e *Editor) securityHeaders(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -228,7 +189,6 @@ func (e *Editor) securityHeaders(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// acceptedEncodings returns the codings the client accepts (q > 0).
 func acceptedEncodings(r *http.Request) (br, gz bool) {
 	for part := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
 		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
@@ -251,7 +211,6 @@ func acceptedEncodings(r *http.Request) (br, gz bool) {
 	return br, gz
 }
 
-// openRegular opens name when it is a regular seekable file.
 func (e *Editor) openRegular(name string) (fs.File, io.ReadSeeker, time.Time, bool) {
 	f, err := e.fsys.Open(name)
 	if err != nil {
@@ -298,14 +257,10 @@ func (e *Editor) serveStatic(w http.ResponseWriter, r *http.Request, name string
 		http.ServeContent(w, r, name, mod, httpx.NewProgressReader(w, crs))
 		return true
 	}
-	// The wasm is 25–127 MB: the write deadline rolls forward while the
-	// client keeps reading (the server-wide WriteTimeout would cut it).
 	http.ServeContent(w, r, name, mod, httpx.NewProgressReader(w, rs))
 	return true
 }
 
-// serveIndex serves index.html with no-cache and the CSP carrying the
-// hashes of its inline scripts (reloaded when the file changes).
 func (e *Editor) serveIndex(w http.ResponseWriter, r *http.Request) {
 	idx := e.currentIndex()
 	if idx == nil {

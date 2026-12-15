@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-// The Wordcraft editor mount: precompressed encodings, MIME types, caching,
-// its own CSP, no escape from the directory, and a missing directory → 404.
 func TestEditorServing(t *testing.T) {
 	base := t.TempDir()
 	dir := filepath.Join(base, "wc")
@@ -102,7 +100,6 @@ func TestEditorServing(t *testing.T) {
 			t.Errorf("%s: status %d", p, w.Code)
 		}
 	}
-	// Other paths go to the SPA, also unclean ones that leave /editor.
 	for _, p := range []string{"/", "/editorx", "/editor/../tasks", "/knowledge"} {
 		if w := get(p, ""); w.Code != http.StatusTeapot {
 			t.Errorf("%s: status %d, want SPA", p, w.Code)
@@ -115,7 +112,6 @@ func TestEditorServing(t *testing.T) {
 		t.Errorf("POST: %d", w.Code)
 	}
 
-	// Missing directory: 404, no panic.
 	missing := Mount(EditorPrefix, NewEditor(EditorOptions{Dir: filepath.Join(base, "nope"), Logger: slog.New(slog.DiscardHandler)}), spa)
 	w = httptest.NewRecorder()
 	missing.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/editor/", nil))
@@ -124,11 +120,7 @@ func TestEditorServing(t *testing.T) {
 	}
 }
 
-// The editor wasm (25–127 MB) must reach slow clients: the write deadline
-// rolls forward while they read (review PERF-1), so a 1 s server
-// WriteTimeout does not cut a 12 MiB file read over ~2.5 s. Range requests
-// still work through the wrapper.
-func TestEditorSlowClient(t *testing.T) {
+func TestEditorWriteDeadlineRollsForwardForSlowClients(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "index.html"), []byte(`<html></html>`), 0o600))
 	big := make([]byte, 12<<20)

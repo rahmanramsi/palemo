@@ -2,7 +2,6 @@ import { useLingui } from "@lingui/react/macro";
 import { DetailUnavailable } from "@/shared/detail/detail-states";
 import { recallListSearch } from "@/shared/lib/list-memory";
 
-/** 404/403/malformed id: the shared "not available" page (D-26), also used by the edit page. */
 export function KnowledgeNotFound() {
   const { t } = useLingui();
   return (

@@ -16,19 +16,17 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Mission list bounds (contract MissionInput / Division.missions; migration 000024).
 const (
 	MaxMissions       = 20
 	MaxMissionLen     = 1000
-	maxLegacyMission  = 4000 // Division.mission (deprecated) response cut
+	maxLegacyMission  = 4000
 	maxSummaryMission = 200
 )
 
-// Mission is one item of a division's numbered mission list (PLAN §2b).
-// Archived missions keep their last Position, which is meaningless then.
 type Mission struct {
 	ID         uuid.UUID
 	DivisionID uuid.UUID
@@ -37,7 +35,6 @@ type Mission struct {
 	ArchivedAt *time.Time
 }
 
-// Number is the 1-based position in the active list; nil once archived.
 func (m Mission) Number() *int32 {
 	if m.ArchivedAt != nil {
 		return nil
@@ -46,7 +43,6 @@ func (m Mission) Number() *int32 {
 	return &n
 }
 
-// MissionFrom builds a Mission from a division_missions row.
 func MissionFrom(id, divisionID uuid.UUID, position int32, text string, archivedAt pgtype.Timestamptz) Mission {
 	m := Mission{ID: id, DivisionID: divisionID, Position: position, Text: text}
 	if archivedAt.Valid {
@@ -56,7 +52,6 @@ func MissionFrom(id, divisionID uuid.UUID, position int32, text string, archived
 	return m
 }
 
-// MissionItem is one validated list item of a replacement (ID nil = new).
 type MissionItem struct {
 	ID   *uuid.UUID
 	Text string
@@ -64,10 +59,6 @@ type MissionItem struct {
 
 var missionMarker = regexp.MustCompile(`^\s*(\d+[.)]|[-•*])\s*`)
 
-// SplitMissionText splits the deprecated free-text mission into items the
-// same way migration 000024 did: one per line, list markers ("1." "1)" "-"
-// "•" "*") removed, trimmed, blank lines dropped. The caller validates the
-// count and lengths.
 func SplitMissionText(s string) []string {
 	out := []string{}
 	for line := range strings.SplitSeq(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
@@ -79,8 +70,6 @@ func SplitMissionText(s string) []string {
 	return out
 }
 
-// LegacyMissionText is the deprecated Division.mission value: the active
-// missions as numbered lines, cut to 4000 characters; nil without missions.
 func LegacyMissionText(ms []Mission) *string {
 	if len(ms) == 0 {
 		return nil
@@ -101,7 +90,6 @@ func LegacyMissionText(ms []Mission) *string {
 	return &s
 }
 
-// activeMissionsOf loads the active missions of a page of divisions (one query).
 func activeMissionsOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]Mission, error) {
 	out := make(map[uuid.UUID][]Mission, len(ids))
 	if len(ids) == 0 {
@@ -117,12 +105,6 @@ func activeMissionsOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, id
 	return out, nil
 }
 
-// replaceMissions makes items the active list of the division (caller holds
-// the division row lock and checked authorization and If-Match). Items with
-// an id keep that active mission (renumbered/edited); items without one are
-// added; active missions not listed are archived. matchText (deprecated
-// `mission` text): an item without id whose text equals a not yet used
-// active mission keeps that mission. Returns the active list before and after.
 func replaceMissions(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, items []MissionItem, matchText bool) (before, after []Mission, err error) {
 	rows, err := qq.LockActiveMissions(ctx, q.LockActiveMissionsParams{TenantID: tenantID, DivisionID: divisionID})
 	if err != nil {
@@ -151,7 +133,7 @@ func replaceMissions(ctx context.Context, qq *q.Queries, tenantID, divisionID uu
 	var keepPos, newPos []int32
 	var keepText, newText []string
 	for i, it := range items {
-		pos := int32(i + 1) //nolint:gosec // i < MaxMissions
+		pos := intconv.SaturateInt32(i + 1)
 		if it.ID == nil {
 			newPos, newText = append(newPos, pos), append(newText, it.Text)
 			continue
@@ -198,8 +180,6 @@ func replaceMissions(ctx context.Context, qq *q.Queries, tenantID, divisionID uu
 	return before, m[divisionID], nil
 }
 
-// missionsAudit records a mission list as ids with text length + digest
-// (no free text in audit, wave-4 rule), in list order.
 func missionsAudit(ms []Mission) []audit.Fields {
 	out := make([]audit.Fields, 0, len(ms))
 	for _, m := range ms {
@@ -211,24 +191,17 @@ func missionsAudit(ms []Mission) []audit.Fields {
 	return out
 }
 
-// MissionSummaryItem is one row of GET /divisions/{id}/mission-summary.
 type MissionSummaryItem struct {
-	Mission        Mission
-	ObjectiveCount int32
-	Achievement    *float64
-	OnTrack        int32
-	AtRisk         int32
-	Late           int32
-	NotMeasured    int32
-	// ScoredKPIs / MeasuredKPIs: non-monitoring KPIs and those with an
-	// achievement over the mission's objectives (R2 coverage).
+	Mission                  Mission
+	ObjectiveCount           int32
+	Achievement              *float64
+	OnTrack                  int32
+	AtRisk                   int32
+	Late                     int32
+	NotMeasured              int32
 	ScoredKPIs, MeasuredKPIs int32
 }
 
-// MissionSummary returns, for a readable division and year, every active
-// mission (in order) and the archived missions with objectives that year,
-// each with its objective count, average achievement and risk counts (one
-// aggregate query). today is the organization calendar date.
 func (s *Service) MissionSummary(ctx context.Context, divisionID uuid.UUID, year int32, today time.Time) ([]MissionSummaryItem, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -244,7 +217,7 @@ func (s *Service) MissionSummary(ctx context.Context, divisionID uuid.UUID, year
 			return notFoundIfNoRows(err)
 		}
 		rows, err := qq.DivisionMissionSummary(ctx, q.DivisionMissionSummaryParams{
-			TenantID: p.TenantID, DivisionID: divisionID, Year: int16(year), //nolint:gosec // validated 2000..2100
+			TenantID: p.TenantID, DivisionID: divisionID, Year: int16(year), //nolint:gosec
 			Today: pgtype.Date{Time: today, Valid: true}, RowLimit: maxSummaryMission, AchievementCap: progress.AchievementCapPercent,
 		})
 		if err != nil {

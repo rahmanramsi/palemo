@@ -35,8 +35,6 @@ type CreateDivisionRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Duplicate name among non-deleted divisions -> 23505
-// (divisions_tenant_name_uidx) -> 409.
 func (q *Queries) CreateDivision(ctx context.Context, arg CreateDivisionParams) (CreateDivisionRow, error) {
 	row := q.db.QueryRow(ctx, createDivision, arg.TenantID, arg.Name, arg.Vision)
 	var i CreateDivisionRow
@@ -64,15 +62,6 @@ type DeleteDivisionSupervisorsParams struct {
 	DivisionID uuid.UUID
 }
 
-// Supervisor set replacement (PUT /divisions/{id}/supervisors), inside one
-// transaction after LockDivision: delete, then insert. The insert only takes
-// users of this tenant with role 'supervisor' that are active; the caller
-// compares the returned ids with the request and rolls back with 422
-// supervisor_role_required when any is missing. FOR SHARE locks the selected
-// user rows so a concurrent UpdateUser (role change / deactivation, which
-// removes assignments) serializes with this insert: whichever commits second
-// sees the other's effect (READ COMMITTED re-checks the WHERE on the locked
-// row version).
 func (q *Queries) DeleteDivisionSupervisors(ctx context.Context, arg DeleteDivisionSupervisorsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, deleteDivisionSupervisors, arg.TenantID, arg.DivisionID)
 	if err != nil {
@@ -94,7 +83,6 @@ func (q *Queries) DeleteDivisionSupervisors(ctx context.Context, arg DeleteDivis
 }
 
 const getDivision = `-- name: GetDivision :one
-
 SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
 FROM divisions
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -116,24 +104,6 @@ type GetDivisionRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// W3 list search/sort (GET /divisions, /teams, /project-templates): q is the
-// lower-cased trimmed search term (” = no filter), matched as a literal
-// substring with strpos(lower(name), q) > 0 (no LIKE, so % and _ are
-// literal). Sort keys: (name, id) and (created_at, id), each with After
-// (ascending, strictly after the boundary), Before (descending, strictly
-// before) and, for name only, Last (descending, no boundary: first page of
-// sort=-name; timestamps use +/-infinity sentinels instead). The q filter is
-// evaluated on the index-ordered keyset scan (divisions/teams/templates are
-// small per tenant). Indexes: *_tenant_name_id_idx, *_tenant_created_id_idx
-// (000013).
-// divisions (RLS: tenant_id = app.tenant_id). Soft delete: deleted_at.
-// Keyset pagination by (name, id), index divisions_tenant_name_id_idx. For the
-// first page pass after_name = ” and after_id = uuid.Nil (names are never
-// empty, so every row sorts after it). *Before variants page backwards and
-// return DESC order (caller reverses). The caller bounds row_limit (max page
-// size + 1). *Visible variants restrict to division_ids (PLAN §2c read
-// visibility: staff/supervisor see only their divisions; manager/admin use the
-// unrestricted queries).
 func (q *Queries) GetDivision(ctx context.Context, arg GetDivisionParams) (GetDivisionRow, error) {
 	row := q.db.QueryRow(ctx, getDivision, arg.TenantID, arg.ID)
 	var i GetDivisionRow
@@ -176,13 +146,6 @@ type GuardDivisionsRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Archive guard (authoritative re-check inside a mutation transaction,
-// org.RequireActiveDivisions): the divisions written by the request, given
-// directly or through teams. FOR KEY SHARE does not block other mutations
-// (they take the same lock) but conflicts with the FOR UPDATE of
-// archive/unarchive (LockDivision), so an archive can never commit between
-// a mutation's check and its commit. Every row is returned (and locked); the
-// caller refuses the archived ones.
 func (q *Queries) GuardDivisions(ctx context.Context, arg GuardDivisionsParams) ([]GuardDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, guardDivisions, arg.TenantID, arg.DivisionIds, arg.TeamIds)
 	if err != nil {
@@ -267,7 +230,6 @@ type ListDivisionSupervisorsRow struct {
 	Role        string
 }
 
-// Supervisors for a page of divisions (Division.supervisors), one query.
 func (q *Queries) ListDivisionSupervisors(ctx context.Context, arg ListDivisionSupervisorsParams) ([]ListDivisionSupervisorsRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionSupervisors, arg.TenantID, arg.DivisionIds)
 	if err != nil {
@@ -979,7 +941,6 @@ func (q *Queries) ListVisibleDivisionsLast(ctx context.Context, arg ListVisibleD
 }
 
 const lockDivision = `-- name: LockDivision :one
-
 SELECT id, version, archived_at
 FROM divisions
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -997,12 +958,6 @@ type LockDivisionRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Archive state (migration 000034): every list query takes @archived
-// (false = active divisions only, the default of GET /divisions; true = only
-// archived ones, GET /divisions?archived=true, admin). Reads by id
-// (GetDivision) return archived divisions too.
-// Row lock to serialize PUT /divisions/{id}/supervisors and similar
-// whole-set replacements. Zero rows = not found.
 func (q *Queries) LockDivision(ctx context.Context, arg LockDivisionParams) (LockDivisionRow, error) {
 	row := q.db.QueryRow(ctx, lockDivision, arg.TenantID, arg.ID)
 	var i LockDivisionRow
@@ -1036,10 +991,6 @@ type SetDivisionArchivedRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Archive / unarchive (POST /divisions/{id}/archive|unarchive), after
-// LockDivision (FOR UPDATE) in the same transaction. The WHERE re-states the
-// expected state, so zero rows = the state changed meanwhile (cannot happen
-// under the row lock; the caller maps it to the 409 of the action).
 func (q *Queries) SetDivisionArchived(ctx context.Context, arg SetDivisionArchivedParams) (SetDivisionArchivedRow, error) {
 	row := q.db.QueryRow(ctx, setDivisionArchived, arg.Archive, arg.TenantID, arg.ID)
 	var i SetDivisionArchivedRow
@@ -1085,11 +1036,6 @@ type UpdateDivisionRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// If-Match update. name: NULL = unchanged. vision is nullable in the contract,
-// so it has a set_vision flag: false leaves the column unchanged; true writes
-// vision (which may be NULL to clear it). Always bumps version (also when only
-// the mission list changed: missions.sql runs in the same transaction).
-// Zero rows = not found or stale version (GetDivision tells 404 from 412).
 func (q *Queries) UpdateDivision(ctx context.Context, arg UpdateDivisionParams) (UpdateDivisionRow, error) {
 	row := q.db.QueryRow(ctx, updateDivision,
 		arg.Name,

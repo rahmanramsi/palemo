@@ -11,8 +11,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// Mass-assignment guard: DecodeJSON rejects members the request type does not declare.
-func TestDecodeJSONRejectsUnknownFields(t *testing.T) {
+func TestDecodeJSONRejectsUnknownFieldsAgainstMassAssignment(t *testing.T) {
 	type req struct {
 		Name string `json:"name"`
 	}

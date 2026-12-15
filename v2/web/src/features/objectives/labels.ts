@@ -35,12 +35,9 @@ export const peopleRoleLabels: Record<PeopleRole, MessageDescriptor> = {
   reviewer: msg`Reviewer`,
 };
 
-// Package 5 (contract-web.md §E). Shared by B (form, detail), C (lists) and D (activity/audit
-// values); owner B. Use `actualSourceV2Labels` with `Kpi.actual_source_v2` (never the legacy
-// `actual_source`, which reports check-in KPIs as manual).
 export const actualSourceV2Labels: Record<KpiActualSourceV2, MessageDescriptor> = {
   ...actualSourceLabels,
-  checkins: msg`Check-ins`,
+  checkins: msg`Period actuals`,
 };
 
 export const actualSourceV2Descriptions: Record<KpiActualSourceV2, MessageDescriptor> = {
@@ -60,12 +57,10 @@ export const aggregationLabels: Record<KpiAggregation, MessageDescriptor> = {
   latest: msg`Latest`,
 };
 
-/** What each aggregation does with the period values (R1, R10; form help). */
 export const aggregationDescriptions: Record<KpiAggregation, MessageDescriptor> = {
   sum: msg`Sum of all periods, for example sales or units`,
   average: msg`Average of the periods, for example percentages or scores`,
   latest: msg`Value of the latest period, for example a headcount or balance`,
 };
 
-/** Label of `Kpi.monitoring` (R3, "Dipantau"). */
 export const monitoringLabel = msg`Monitoring`;

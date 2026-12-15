@@ -31,9 +31,28 @@ import type { KnowledgeLinkedTarget } from './knowledgeLinkedTarget.ts';
 import type { KnowledgePermissions } from './knowledgePermissions.ts';
 import type { KnowledgeReading } from './knowledgeReading.ts';
 import type { KnowledgeShare } from './knowledgeShare.ts';
+import type { KnowledgeStatus } from './knowledgeStatus.ts';
+import type { KnowledgeWorkingCopy } from './knowledgeWorkingCopy.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface KnowledgeDetail {
+  /**
+     * Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.
+     * @minimum 0
+     * @maximum 500
+     */
+  open_comment_count: number;
+  /** Who last saved the content: the working copy's editor, else the current document version's creator, else the author. */
+  updated_by: UserSummary;
+  status: KnowledgeStatus;
+  /**
+     * When the item was published; null for a draft.
+     * @maxLength 35
+     * @nullable
+     */
+  published_at: string | null;
+  /** Autosaved content not yet kept as a version (`putKnowledgeDocument?autosave=true`). When present, `reading` and `getKnowledgeDocument` show it instead of the current version. */
+  working_copy: KnowledgeWorkingCopy | null;
   id: string;
   /** Owning division. */
   division_id: string;

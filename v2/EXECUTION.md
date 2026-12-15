@@ -6,7 +6,7 @@ darinya lagi**. Thread koordinator (`thr_7yu9vzp8fd`) menjalankan setiap gelomba
 yang memakai bb workflows, memverifikasi hasilnya sendiri, lalu memulai gelombang berikutnya.
 
 Aturan yang tetap berlaku selama mandat ini:
-- Keputusan di `v2/api/PLAN.md`, `v2/web/PLAN.md`, dan `v2/web/UX-GUIDELINES.md` §13 diikuti.
+- Keputusan di `v2/api/PLAN.md`, `v2/web/PLAN.md`, dan keputusan desain di `v2/web/UX-GUIDELINES.md` diikuti.
   Hal baru yang belum diputuskan: ambil pilihan yang paling mudah diubah nanti, catat di
   laporan gelombang dan di bagian "Keputusan yang diambil tanpa pemilik" di bawah. Jangan
   berhenti menunggu jawaban.
@@ -31,7 +31,7 @@ Web memakai kontrak `openapi.yaml` (Orval) dan boleh mulai dari mock selama endp
 
 ### Evaluasi akhir setelah gelombang 5 (permintaan pemilik, 2026-12-11)
 Setelah gelombang 5 lulus, jalankan satu putaran evaluasi + perbaikan (subthread dengan bb workflows):
-- **Web, UI/UX:** setiap layar diperiksa terhadap `v2/web/UX-GUIDELINES.md` (§12 checklist,
+- **Web, UI/UX:** setiap layar diperiksa terhadap `v2/web/UX-GUIDELINES.md` ([UX: Checklist review](web/UX-GUIDELINES.md#checklist-review),
   §13 keputusan), `v2/web/research/react-best-practices.md`, dan skill PLAN §10:
   - `better-interface` (aksesibilitas, layout, tulisan, tipografi, warna);
   - `fix-layout-shift`, `break-ui`, `interrupt-ui`, `mobile-native`;
@@ -55,7 +55,7 @@ menentukan layarnya, dan evaluasi akhir tidak punya dimensi arsitektur informasi
    menerima aplikasi yang berjalan dan pedoman, tanpa brief koordinator, dan wajib mencakup IA:
    satu tujuan per halaman, pengaturan terpisah dari daftar, kedalaman navigasi, dan konsistensi pola
    antarlayar.
-3. **Checklist UX §12 memuat bagian IA**, sehingga setiap gelombang web memeriksanya.
+3. **Checklist review UX memuat bagian navigasi dan arsitektur informasi**, sehingga setiap gelombang web memeriksanya.
 4. **Teks UI berbahasa aplikasi, bukan percakapan** (temuan pemilik 2026-12-12: "As of … · 94.8% of 2026
    elapsed"). Pakai label + nilai; penjelasan sistem dipindah ke tooltip/bantuan; presisi secukupnya.
    Aturannya di `UX-GUIDELINES.md` "Penulisan UI", dan diperiksa reviewer buta brief di setiap putaran.
@@ -283,7 +283,7 @@ menentukan layarnya, dan evaluasi akhir tidak punya dimensi arsitektur informasi
 - 2026-12-12 — Fitur tab halaman (dari app lama) diminta pemilik: riset `thr_8ef9cp7vzj` → gerbang koordinator → implementasi setelah thread IA selesai (sama-sama menyentuh shell).
   Ditambahkan 2026-12-12: riset + aturan + pola bersama halaman detail (8 detail) ke thread IA `thr_jt5brnq4xr`.
 - 2026-12-12 — API workspace tabs dimulai: `thr_b5vaiv4nak`.
-  Gerbang riset IA disetujui koordinator 2026-12-12 (`v2/web/research/ia-and-ui-writing.md`, UX §8.6/§16/§17/§18); audit buta brief dimulai.
+  Gerbang riset IA disetujui koordinator 2026-12-12 (`v2/web/research/ia-and-ui-writing.md`, UX: Komponen field dan picker, Navigasi dan arsitektur informasi, Penulisan UI, Halaman detail); audit buta brief dimulai.
 - 2026-12-12 — API workspace tabs (`thr_b5vaiv4nak`) lulus verifikasi koordinator (log `coord-api-tabs/`):
   `make check` 0, `go test -race -tags devlogin` 0, `/readyz` 200, `/me/workspace-tabs` tanpa sesi → 401.
   Migrasi 000023 (`user_workspace_tabs`, RLS). Allowlist route di kontrak berupa enum
@@ -345,7 +345,7 @@ menentukan layarnya, dan evaluasi akhir tidak punya dimensi arsitektur informasi
 - Laporan: 86 temuan awal (17 high, 47 medium) → audit buta R8: 2 high, 11 medium; 8 diperbaiki
   sesudahnya (belum diaudit ulang buta), 5 terbuka: F-r8-001 (objective butuh UI misi → thr_czsyqxtyxi),
   F-r8-002 dan 2 lain butuh API, F-r8-009 keputusan pemilik (admin bisa membuat project lewat API tapi
-  tidak punya area Project). Aturan UX §16–18, §8.6/K-UX16, §12.3–12.6; PLAN §4 ditulis ulang
+  tidak punya area Project). Aturan UX bagian Navigasi dan arsitektur informasi, Penulisan UI, Halaman detail, Komponen field dan picker (K-UX16), serta checklist yang sesuai; PLAN §4 ditulis ulang
   (baris misi koordinator dipertahankan). `lazyWithRetry` untuk 54 lazy + aturan ESLint.
 - Cek koordinator: typecheck 0, lint 0, build 0 tanpa warning, entry gzip -9 157,14 kB (Vite 159,32;
   batas 159,59), `dangerouslySetInnerHTML` di luar SafeMarkdown 0, kode/akun dev di `dist` 0,
@@ -612,7 +612,7 @@ Diputuskan koordinator atas arahan pemilik "jangan menunggu aku konfirmasi" (sem
 - **Terbuka untuk ronde web berikut:** F4 jalur "KPI saya" bagi staf PIC saat tidak ada yang jatuh tempo
   (keputusan koordinator: bagian "KPI saya" di Pekerjaan saya dari `GET /kpis?pic_id=me`, butuh PLAN §4 +
   kunci tab `pic`); JR-3 grafik menarik garis datar untuk periode tanpa check-in (putus garisnya);
-  BB-4 tautkan knowledge dari kartu KPI membuka tab KPI baru (dibiarkan, aturan UX §8.2); JR-5 alt "Gambar n".
+  BB-4 tautkan knowledge dari kartu KPI membuka tab KPI baru (dibiarkan, aturan [UX: Penempatan form](web/UX-GUIDELINES.md#penempatan-form)); JR-5 alt "Gambar n".
 
 ### Verifikasi koordinator thr_bu4v3b4n54 (API celah 4) — 2026-12-14
 - Dijalankan sendiri: make check 0; go test -race -tags devlogin 0; openapi-breaking 0; oasdiff changelog vs
@@ -685,3 +685,247 @@ Diputuskan koordinator atas arahan pemilik "jangan menunggu aku konfirmasi" (sem
   badge "Diarsipkan" belum ada di record turunan; pencarian tabel divisi. Data uji lama di **dalam** Operations
   (objective/KPI "uxf", "Smoke objective", "E2E") masih ada — belum dibersihkan.
 - Perubahan sejak commit `56e82f6` belum di-commit (menunggu izin pemilik).
+- Commit kedua di `v2-checkpoint`: `c58dcd2` (114 file v2/, atas izin pemilik). Belum di-push.
+
+### Permintaan pemilik 2026-12-14: katalog user journey + uji otomatis + rekaman video
+- Thread thr_ihbygxfh3f (brief `journey-recordings.md`): `v2/JOURNEYS.md`, harness Playwright `v2/journeys/`, DB
+  salinan `palemo_v2_journeys` + API 8098 (data dev 8081 tidak tersentuh), video MP4 dengan overlay langkah
+  dan penanda kursor di `thr_7yu9vzp8fd/journeys/`. Cacat aplikasi dicatat, diperbaiki di ronde berikut.
+- 2026-12-14: `v2-checkpoint` di-push ke origin (atas permintaan pemilik); commit berikutnya juga di-push.
+
+### Keputusan pemilik 2026-12-14: istilah "check-in" → "realisasi"
+- Di UI id: "realisasi" (Isi realisasi, Realisasi terakhir, …); en: "actual" (Record actual, Last actual, …).
+  Identifier kode/API tidak berubah; impor Excel menerima "Realisasi" dan "Check-in". Thread thr_kpkieazhj6 (brief
+  `rename-realisasi.md`), menunggu rekaman journey thr_ihbygxfh3f selesai agar dist tidak berubah di tengah uji.
+
+### Permintaan pemilik 2026-12-14: tulis ulang dokumen panduan
+- UX-GUIDELINES, README (api, web, journeys, db), JOURNEYS ditulis ulang dengan skill
+  technical-writing-style-guide: berdiri sendiri, tanpa jejak percakapan/kode temuan; riwayat tetap di
+  EXECUTION.md. Thread thr_6vax6aiih9 (brief `docs-rewrite.md`), mulai setelah thr_ihbygxfh3f dan thr_kpkieazhj6 selesai.
+
+### Standar pemilik 2026-12-14: kode tanpa komentar
+- "Tidak boleh ada komentar di code, harus self explanatory code." Berlaku untuk semua kode v2 (Go, TS/TSX,
+  SQL, skrip). Pengecualian hanya directive fungsional (build tag, anotasi sqlc, shebang, directive linter
+  seminimal mungkin) dan file generated. Ditegakkan oleh pemeriksa di `make check` dan `bun run lint`.
+- Penghapusan komentar yang ada: thread thr_svhi489zz5 (brief `no-comments.md`), setelah thr_kpkieazhj6 selesai.
+  Thread dokumen thr_6vax6aiih9 diberi tahu agar tidak mengubah komentar kode.
+
+### Keputusan pemilik 2026-12-14: dokumen knowledge ke SeaweedFS + riwayat versi
+- File .docx dipindah dari bytea PostgreSQL ke SeaweedFS (API S3, compose dev), metadata + riwayat versi di
+  tabel `knowledge_document_versions`; unduh di-stream lewat API; pulihkan versi lama = versi baru.
+  Thread thr_jqi8qhv8r9 (brief `seaweedfs-versions.md`), mulai setelah thr_kpkieazhj6 dan thr_svhi489zz5 selesai.
+  Catatan: penyimpanan bytea sebelumnya pilihan thread API, tidak pernah dicatat sebagai keputusan.
+
+### Verifikasi koordinator thr_ihbygxfh3f (katalog + rekaman journey) — 2026-12-14
+- 38 journey, 52 rekaman (38 desktop, 14 ponsel): **48 lulus, 4 gagal** (J-K3 ×2, J-K6 ×2); 20 cacat aplikasi
+  (2 high, 8 medium, 10 low). Koordinator memeriksa video J-K6: setelah "Fill all", KPI masih di "KPIs to
+  update" dengan "Check-in late · Nov 2026" → D-1 terkonfirmasi. Galeri: `thr_7yu9vzp8fd/journeys/index.html`
+  (disajikan lewat BB Connect port 8770). Harness: `v2/journeys/`.
+- Mac sempat reboot (±14.07): 8081 mati sampai 17.20. Dinyalakan ulang dengan binary terverifikasi terakhir;
+  heartbeat kini menyalakan 8081 otomatis bila mati.
+- Keputusan koordinator untuk cacat desain (D-1 per periode, D-2/D-6 nav mengikuti area asal termasuk setelah
+  muat ulang, D-3 satu toast, D-10 konfirmasi retensi, D-20 periode sebelum KPI dibuat tidak terlambat).
+  Ronde perbaikan: thr_99xzbe9eaf (brief `journey-fixes.md`), urutan: realisasi → hapus komentar → perbaikan journey →
+  SeaweedFS (thr_jqi8qhv8r9 diberi syarat tunggu tambahan).
+
+### Verifikasi koordinator thr_kpkieazhj6 (check-in → realisasi) — 2026-12-14
+- Dijalankan sendiri: make check 0; openapi-breaking 0; oasdiff vs salinan sebelum ronde: tanpa perubahan
+  skema (hanya deskripsi). 8081 di-rebuild + restart (readyz 200); `web/dist` dibangun ulang (0). Katalog id/en:
+  0 teks "check-in" tersisa; "Record actual" → "Isi realisasi". Impor menerima Realisasi/Check-in (+varian).
+- Diteruskan ke thr_99xzbe9eaf: legenda grafik KPI (id) menumpuk.
+
+### Verifikasi koordinator thr_6vax6aiih9 (tulis ulang dokumen panduan) — 2026-12-14
+- UX-GUIDELINES (2.835 baris), README api/web/journeys/db, JOURNEYS ditulis ulang dengan skill
+  technical-writing-style-guide. Grep sendiri: 0 `thr_`, 0 kode temuan (F-r/IA-/BR-/JR-); "pemilik" tersisa hanya
+  sebagai istilah domain (pemilik organisasi, role pemilik DB). Struktur UX baru: Tujuan → Prinsip → Fondasi →
+  Navigasi & IA → Interaksi → Pola layar → Form → Tabel → Bahasa → Gerak → Halaman detail → Penulisan UI →
+  Checklist → Riwayat keputusan (tautan ke EXECUTION.md). Parser report.mjs membaca katalog baru identik.
+- Rujukan "UX §n" di Markdown diganti tautan judul; rujukan di komentar kode dibiarkan (komentar dihapus oleh
+  thr_svhi489zz5). Ketidakcocokan CSP API vs vite diteruskan ke thr_99xzbe9eaf.
+
+### Verifikasi koordinator thr_svhi489zz5 (kode tanpa komentar) — 2026-12-14
+- Log gerbang thread (20.55–20.56, sebelum ronde perbaikan mulai mengedit pukul 20.59): make check 0 (termasuk
+  `make comments` = cmd/commentcheck), go test -race -tags devlogin 0, openapi-breaking 0; uji negatif: komentar
+  baru → pemeriksa gagal. Dijalankan sendiri: web lint 0 (aturan ESLint `local/no-comments` + check-comments.ts),
+  typecheck 0, build 0, entry 161,28 kB. make check/test saya sesudahnya gagal karena edit ronde perbaikan
+  thr_99xzbe9eaf yang sedang berjalan (kpiperiod.CheckinStatus) — bukan regresi penghapusan komentar.
+- Allowlist directive: Go `//go:build|embed|generate`, `//nolint:<linter>` polos (95 → 46); SQL `-- name:`;
+  shebang; Makefile `##`; TS `/// <reference>`, eslint-disable/ts-expect-error polos (web memakai 0).
+- 8081 tidak di-restart (perilaku tidak berubah; sumber sedang diubah ronde perbaikan).
+- 181 butir alasan yang tidak bisa dinyatakan di kode → dokumen: thread thr_nxhcxzgb7w (brief `docs-rationale.md`).
+
+### Verifikasi koordinator thr_nxhcxzgb7w (alasan desain dari komentar → dokumen) — 2026-12-14
+- api/README (1.048 baris), api/PLAN, api/db/README, web/README, web/src/shared/README diperbarui per topik;
+  grep sendiri: 0 `thr_`. Butir yang tidak lagi sesuai kode dibuang (dilaporkan thread).
+- Tertunda: 8 butir untuk web/PLAN.md dan UX-GUIDELINES.md (sedang diubah ronde perbaikan) → setelah
+  thr_99xzbe9eaf. CSP img-src API vs vite sudah diteruskan ke thr_99xzbe9eaf.
+- 2026-12-15: API ronde perbaikan journey (thr_99xzbe9eaf) dicek sebelum restart: make check 0, openapi-breaking 0, oasdiff vs pre-jfix 0 error; migrasi 000035 di palemo_v2; 8081 di-restart (readyz 200).
+
+### Verifikasi koordinator thr_99xzbe9eaf (perbaikan 22 cacat journey) — 2026-12-15
+- Suite journey dijalankan ulang penuh: **52/52 lulus** (sebelumnya 48/52). Frame akhir J-K6 diperiksa sendiri:
+  "BERHASIL", daftar "KPIs to update" kosong setelah "Fill all", "Last actual Nov 2026", menu tetap "My work"
+  setelah muat ulang (D-1, D-2).
+- Dijalankan sendiri: web typecheck 0, lint 0 (termasuk no-comments), build 0 tanpa warning, entry 161,25 kB,
+  dist 0 dev-login; API make check 0 + oasdiff vs pre-jfix 0 error saat restart 8081 (sebelum SeaweedFS mulai
+  mengedit). CSP satu definisi (img-src 'self', worker-src 'none', base-uri 'none'); /editor/ tetap punya CSP.
+  make check/test sesudahnya gagal karena edit SeaweedFS (thr_jqi8qhv8r9) yang sedang berjalan di internal/knowledge.
+- Keputusan koordinator atas dua butir terbuka: (1) alasan pembatalan project tetap terlihat di riwayat
+  Aktivitas setelah project dibuka lagi (riwayat tidak diubah); (2) seed KPI di DB salinan journey diberi
+  tanggal 1 Januari agar J-K6 punya periode terlambat — hanya di `palemo_v2_journeys`, dev tidak diubah.
+- 2026-12-15: API SeaweedFS (thr_jqi8qhv8r9) dicek sebelum restart: make check 0, oasdiff vs pre-seaweed 0 error; 8081 di-restart (readyz 200). Heartbeat kini juga menyalakan kontainer palemo_v2_postgres dan palemo_v2_seaweedfs bila mati (restart policy kontainer 'no').
+
+### Verifikasi koordinator thr_jqi8qhv8r9 (SeaweedFS + riwayat versi) — 2026-12-15
+- Dijalankan sendiri (tidak ada thread lain yang mengedit): API make check 0, go test -race -tags devlogin 0,
+  oasdiff vs pre-seaweed 0 error (36 info); web typecheck 0, lint 0, build 0 tanpa warning, entry 161,25 kB.
+  palemo_v2 versi 37 (kolom `content` dihapus), `knowledge_document_versions` 116 baris. Binary 8081 = build
+  terbaru (sama byte). SeaweedFS di compose dev, port 127.0.0.1:58333.
+- Thread: 24 dokumen dipindah, SHA-256 cocok 24/24 (semuanya milik item terhapus/sisa uji); uji simpan 2× +
+  pulihkan di 8081 lulus; journey riwayat versi dijalankan 3× oleh reviewer buta brief (1280/360).
+- Keputusan koordinator: journey baru memakai ID **J-W6** (J-W3 sudah dipakai). Diterima: unggahan dibaca utuh
+  (maks 50 MiB) karena validator .docx butuh seluruh isi; PC-3 ditunda (tidak relevan setelah pemindahan).
+- Tindak lanjut: thr_pca93mj22c (brief `followup-docs-journeys.md`): 8 butir dokumen, spec J-W6, suite penuh diulang.
+
+### Verifikasi koordinator thr_pca93mj22c (tindak lanjut dokumen + J-W6 + suite penuh) — 2026-12-15
+- Suite journey penuh dengan build terbaru (SeaweedFS, realisasi, tanpa komentar, perbaikan cacat): **54/54
+  lulus** (39 desktop + 15 ponsel), 54 video. Frame akhir J-W6 diperiksa sendiri: "BERHASIL" (langkah 7
+  menghapus dokumen uji). Harness memakai prefix objek `journeys/` di bucket yang sama.
+- 8 butir alasan desain masuk ke web/PLAN.md dan UX-GUIDELINES.md (semuanya masih berlaku).
+- **Antrean koordinator kosong.** Perubahan sejak commit `c58dcd2` belum di-commit (menunggu permintaan pemilik).
+
+## Penerapan audit journey (2026-12-15)
+
+Pemilik menyetujui penerapan penuh audit 39 journey: 16 ditulis ulang, 5 digabung, 14 journey baru, dan rekaman
+bertempo manusiawi. Dikerjakan oleh subthread `thr_a742x397rc` (brief `journey-audit-apply.md`). Keputusan: tempo
+manusiawi dibuat deterministik dengan mode cepat lewat env untuk iterasi, dan journey baru yang gagal dicatat sebagai
+cacat aplikasi, bukan dilemahkan.
+
+### Verifikasi penerapan audit journey
+
+- Katalog 48 journey (16 ditulis ulang, 5 digabung, 14 baru). Tempo manusiawi lewat `journeys/lib/pace.ts`, mode cepat `JOURNEY_PACE=fast`.
+- Diperiksa koordinator: `results.json` 64 lulus, 1 gagal dari 65 run; 65 MP4 di galeri; typecheck harness dan `lint-goto` lulus;
+  tidak ada berkas `v2/api` atau `v2/web/src` yang berubah; galeri 8770 menjawab 200.
+- Frame gagal J-W3 langkah 6 dilihat sendiri: task project yang dibatalkan masih tampil "To do" di My work. Cacat D-21 terkonfirmasi.
+- Keputusan subthread yang diterima: J-A8 tidak mencari layar penyiapan organisasi (khusus login pertama Ecopa, tidak bisa diuji lokal);
+  J-N2 menekan Back lewat CDP.
+
+## Ronde perbaikan D-21 sampai D-27 (2026-12-15)
+
+Subthread `thr_w5nf7eeixj` (brief `defects-d21.md`, snapshot `openapi-pre-d21.yaml`). Keputusan D-24: nama user tetap tidak
+tampil di daftar audit; admin mendapat jalan "Activity" dari User yang memfilter audit menurut user tersebut di backend.
+Alasan: paling mudah dibalik dan tidak menambah data pribadi ke respons audit umum.
+- Pemilik meminta keenam cacat D-22 sampai D-27 diperbaiki. D-27 tidak lagi bersyarat bisa direproduksi: menu baris User
+  diperkuat agar tidak tertutup saat refetch, dan ditambah uji komponen. Instruksi sudah dikirim ke `thr_w5nf7eeixj`.
+- 8081 dibuka untuk pemilik lewat BB Connect (port 8081). Build produksi `web/dist` tidak memuat form "Sign in as…", jadi 8081
+  kini melayani build mode dev salinan `journeys/.web-dist` di `$S/web-dist-dev`; heartbeat ikut diubah. Login Staff dicek sampai My work.
+
+## Perbaikan UI halaman divisi dari anotasi pemilik (2026-12-15)
+
+Subthread `thr_56yjpusygd` (brief `division-page-polish.md`), berjalan paralel dengan ronde D-21. Keputusan koordinator:
+ID tidak ditampilkan (salin ID lewat menu bila perlu); waktu relatif hanya < 7 hari dalam bentuk numerik, selain itu tanggal;
+"Selengkapnya/Lebih sedikit"; istilah "Tahun berjalan" diganti istilah yang familiar sesuai arti metriknya; aktivitas pindah ke sheet
+di semua halaman detail; tombol tambah/ubah misi untuk role yang diizinkan backend.
+- Pemilik minta pilihan Tema (Terang/Gelap/Sistem) di menu akun; ditambahkan ke lingkup `thr_56yjpusygd`.
+
+## UX Wordcraft seperti Google Docs (2026-12-15)
+
+Subthread `thr_rhqt2f3i5c` (brief `wordcraft-ux.md`, snapshot `openapi-pre-wordcraft.yaml`). Permintaan pemilik: satu klik "Dokumen baru"
+langsung ke editor, aksi lain di menu ⋯/dialog, editor layar penuh tanpa scroll halaman. Keputusan koordinator (pemilik belum
+memilih, diambil yang paling mudah dibalik dan sesuai pola Google Docs): draf privat sampai dibagikan; versi per sesi edit plus
+versi bernama; simpan otomatis menimpa salinan kerja.
+- Lingkup `thr_rhqt2f3i5c` ditambah: halaman detail knowledge dirancang ulang (dokumen sebagai fokus, daftar isi, chip Dipakai di, aksi di header dan menu ⋯, kartu kanan dihapus).
+
+## PIC banyak, reviewer task, dan kanban (direncanakan 2026-12-15)
+
+Permintaan pemilik: PIC bisa lebih dari satu, reviewer harus ada, dan papan kanban. Brief `tasks-pic-kanban.md`, diantrekan di
+`pipeline-next` sampai ronde D-21 (`thr_w5nf7eeixj`) selesai karena keduanya mengubah query task dan My work. Keputusan koordinator:
+tabel `task_assignees`, `kpi_pics`, `task_reviewers` (override opsional di atas rantai Q4), flag PIC di `project_people`;
+field lama `assignee`/`pic` tetap ada sebagai PIC pertama agar kontrak tetap aditif; label "Penerima tugas" menjadi "PIC";
+kanban dengan transisi lewat aturan backend.
+- Riset UX aplikasi populer (Asana, Jira, Linear, ClickUp, Monday, Trello, Notion, Google Docs, Confluence, Planner, alat OKR) berjalan di agen latar; hasil: `v2/web/research/ux-benchmark-apps.md`. Brief kanban/PIC di pipeline-next disesuaikan dengan temuannya sebelum di-spawn.
+- Riset UX selesai: `v2/web/research/ux-benchmark-apps.md`. Penyesuaian koordinator: banyak PIC tetap (permintaan pemilik) dengan satu
+  PIC utama wajib (pola Asana/Linear/Jira dan format KPI BUMN); dialog Ajukan menampilkan reviewer dan sumbernya; kelompok "Tanpa tenggat"
+  di My work; label "Tampilkan lebih banyak/lebih sedikit" (string Google id); "Sesuai jalur" menjadi "Sesuai rencana"; riwayat review task
+  tetap inline, log aktivitas di sheet; "Bagikan" selalu tombol terlihat; filter versi bernama. Koreksi dikirim ke `thr_56yjpusygd` dan
+  `thr_rhqt2f3i5c`; brief `tasks-pic-kanban.md` diperbarui.
+
+### Verifikasi ronde D-21 sampai D-27
+
+- Diperiksa koordinator: uji baru `TestOpenWorkLeavesOutTasksOfCancelledProjects`, `TestMyClosedTasks`, `TestAuditFilterByUser` lulus;
+  `oasdiff breaking` terhadap `openapi-pre-d21.yaml` tanpa perubahan breaking dan changelog tanpa warning/error; `results.json` 65/65 lulus;
+  frame J-W3 langkah 10 dilihat sendiri (project Cancelled, task-nya tidak lagi di My work staff pada langkah sebelumnya).
+- Migrasi 000038 (indeks task tertutup) baru dijalankan di salinan journey; `palemo_v2` di-migrate saat 8081 diperbarui.
+- Gerbang web worktree belum bisa hijau karena dua thread lain masih mengedit `web/src`; diverifikasi ulang setelah semuanya selesai.
+- Gelombang berikutnya: `thr_cbjhs7wzs3` (brief `tasks-pic-kanban.md`, snapshot `openapi-pre-pic.yaml`).
+
+### Verifikasi perbaikan UI halaman divisi (`thr_56yjpusygd`)
+
+- Diterima: ID dipindah ke menu "…" (Salin ID) di semua halaman detail; formatter waktu relatif baru (10 uji unit); ubah visi/misi
+  di tempat lewat PATCH yang sudah ada; "Tampilkan lebih banyak/lebih sedikit"; "Tahun berjalan" menjadi "Waktu berjalan" (artinya
+  porsi tahun yang sudah lewat, bukan capaian); aktivitas di sheet untuk divisi, objective, KPI, project, task; tema di menu akun;
+  "Sesuai rencana". Tidak ada perubahan API. Web typecheck, lint, test, build lulus menurut thread; entry 161,50 kB gzip.
+- Koordinator melihat screenshot sesudah (desktop). Temuan kecil untuk tindak lanjut: tombol header "Ubah visi dan misi" bertumpuk
+  dengan aksi inline, dan blok visi/misi punya dua pengembang teks. Dicatat di `pipeline-next`.
+- 47 msgstr id kosong berasal dari pekerjaan Wordcraft yang masih berjalan; wajib terisi sebelum ronde itu diterima.
+
+### Verifikasi UX Wordcraft (`thr_rhqt2f3i5c`)
+
+- Diterima: Dokumen baru (Kosong/SOP/Panduan) langsung ke editor layar penuh; simpan otomatis; versi per sesi dan versi bernama; draf privat
+  ditegakkan di otorisasi Go dan semua query baca (migrasi 000039, RLS hanya memisahkan tenant); detail baru (kolom baca, daftar isi,
+  "Dipakai di", Edit/Bagikan/⋯); daftar dengan "Terakhir dibuka" dan filter Draf saya; 0 msgstr id kosong dari 1610; oasdiff tanpa breaking.
+- Dilihat sendiri: screenshot editor dan detail 1280. Masalah: chrome Wordcraft (AutoSave, simpan, judul, avatar, share, tab File/Mailings)
+  bertumpuk dengan bar atas Palemo; heading template SOP berbahasa Inggris di UI Indonesia. Keduanya plus dua temuan halaman divisi masuk
+  ronde rapikan `thr_42jiz55ekv` (brief `polish-r1.md`).
+- Regresi J-W2 (403 pada tautan knowledge ke KPI) berasal dari pekerjaan PIC KPI di `thr_cbjhs7wzs3`; dikirim ke thread itu untuk diperbaiki.
+- Akar regresi J-W2: backfill migrasi 000040 berjalan tanpa `app.tenant_id`, sedangkan `kpis` memakai FORCE RLS tanpa policy pemilik, sehingga
+  `kpi_pics` tidak terisi. Diperbaiki dengan backfill per tenant (`set_config`) dan uji migrasi `internal/securitytest/migration_pics_test.go`
+  (gagal sebelum perbaikan). Aturan baru: backfill data di migrasi harus berjalan per tenant; `palemo_v2` masih di versi 37 sehingga aman.
+
+### Verifikasi ronde rapikan (`thr_42jiz55ekv`)
+
+- Wordcraft 0.21.0 menggambar UI di `<canvas>`, jadi CSS tidak bisa menyembunyikan kontrolnya. Diterima: skala UI dipaksa 100% (akar ribbon
+  raksasa), baris judul Wordcraft dipotong (AutoSave, simpan, judul kedua, cari, avatar hilang), Undo/Redo di bar Palemo, tab Mailings
+  disembunyikan lewat API resmi, tab File ditutup, tema Wordcraft mengikuti Palemo, zoom Page Width di layar < 768 px. Template sudah
+  mengikuti locale; "Catatan" untuk Records. Halaman divisi: "Ubah visi dan misi" ke menu ⋯ (satu-satunya tempat mengurutkan misi),
+  satu pengembang teks.
+- Dilihat sendiri: screenshot editor 1280 sesudah. Sisa: tombol Share biru Wordcraft, tab Developer, peringatan "2 fonts not installed",
+  pemeriksa ejaan en-US. Dicatat di `pipeline-next` sebagai ronde Wordcraft berikutnya setelah kanban/PIC.
+- Screenshot "sebelum" ronde divisi pertama tertimpa oleh thread ini; versi baru ada di `division-polish/round2/`.
+
+## Paralelisasi (2026-12-15)
+
+Pemilik menanyakan lambatnya pengerjaan. Penyebab: harness journey satu worker, satu DB salinan, satu API 8098, dan rekaman manusiawi
+100–200 s per journey; ronde Wordcraft berikutnya juga menunggu thread kanban. Keputusan: ronde Wordcraft ke-2 dimulai sekarang (kode tidak
+bergantung pada harness), dan harness dibuat paralel (DB salinan dan API per worker, lock antar thread). Brief `harness-parallel.md`, `wordcraft-r2.md`.
+- Aturan proses 8 (dari pemilik): sebelum memulai, mengantrekan, atau mendelegasikan pekerjaan, koordinator selalu menilai lebih dulu
+  apakah pekerjaan itu bisa berjalan paralel dengan yang sedang berjalan. Antrean hanya bila menyentuh file, query, atau migrasi yang sama,
+  dan alasannya ditulis. Eksekusi journey dikoordinasikan lewat lock/pool harness, bukan dengan menahan pekerjaan kode.
+
+## Integrasi Wordcraft (2026-12-15)
+
+Pemilik meminta tiga integrasi: tautan ke KPI/project/task dari dalam editor, komentar Wordcraft tampil di Palemo, watermark DRAF.
+Subthread `thr_232fs9prnb` (brief `wordcraft-integration.md`, snapshot `openapi-pre-wcint.yaml`). Dimulai paralel dengan ronde Wordcraft ke-2:
+logika baru di file terpisah dan perubahan kecil di `wordcraft-editor.tsx` setelah koordinasi. Keputusan koordinator: komentar diekstrak di
+server dari DOCX saat simpan (tidak bergantung pada editor); hyperlink yang dihapus dari dokumen tidak menghapus link backend; watermark tidak
+boleh tersimpan di file; tidak membuat sistem notifikasi baru.
+
+### Verifikasi PIC majemuk, reviewer, Board (`thr_cbjhs7wzs3`)
+
+- Menurut thread: `make check`, race, openapi-breaking dan oasdiff terhadap `openapi-pre-pic.yaml` aditif, web typecheck/lint/test/build lulus;
+  J-T1 dan J-T2 (desktop 184 s, ponsel 204 s) lulus; cacat D-28 (menu Move crash) diperbaiki. Koordinator: `results.json` 70/70 lulus,
+  screenshot Board 1280 dilihat sendiri.
+- Temuan koordinator: Board terjepit di kolom utama halaman project (±2,5 kolom terlihat) dan kartu mengulang nama project; entry bundle
+  500,53 kB melewati batas peringatan. Ditangani paralel di `thr_jp54r3daqa` (brief `board-layout.md`), karena area project/tasks tidak disentuh thread lain.
+- API 8098 dibiarkan menyala karena run Playwright thread lain sedang berjalan.
+- Pemilik menilai UI terlalu penuh. Dua agen latar berjalan paralel: riset prinsip UI yang berorientasi tujuan (`v2/web/research/ux-clarity-principles.md`) dan audit kepadatan tiap layar dengan bukti screenshot (`$S/ui-audit/audit.md`). Hasil keduanya digabung menjadi ronde penyederhanaan.
+- Riset kejelasan UI selesai: `v2/web/research/ux-clarity-principles.md` (checklist 15 butir per layar). Batas angka 3 tombol header, 7 kolom tabel, 2 badge per baris, 5 angka beranda adalah aturan proyek, bukan dari sumber. Menunggu audit layar sebelum ronde penyederhanaan.
+
+## Ronde penyederhanaan UI (2026-12-15)
+
+Audit 24 layar (`$S/ui-audit/audit.md`): layar terpadat divisi/beranda supervisor dan editor (5), log audit, detail project, Board, Overview,
+detail objective, detail review (4). Dikerjakan paralel per area yang tidak bersinggungan:
+- `thr_ypvb3it7ag` (brief `simplify-plan.md`): divisi, beranda supervisor, Overview, objective, KPI.
+- `thr_pizh292nci` (brief `simplify-admin.md`): review, log audit, user, workload, durasi.
+- Lingkup tambahan ke `thr_jp54r3daqa` (detail project dan Board) dan `thr_6tve3m3z3v` (editor: satu tombol berbagi, ribbon ringkas).
+- Antre: `simplify-shell.md` (shell dan `src/shared/**`), karena dipakai semua layar dan akan bentrok dengan ketiga ronde di atas.
+Thread yang menunggu harness kini diminta menjalankan perintah tunggu di latar agar tidak berhenti dalam keadaan idle.
+- Heartbeat melaporkan penanda selesai `thr_cbjhs7wzs3`; verifikasinya sudah tercatat di atas (results.json 70/70, screenshot Board dilihat). Tidak ada tindakan baru.

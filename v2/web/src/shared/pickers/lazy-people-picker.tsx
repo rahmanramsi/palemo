@@ -1,6 +1,3 @@
-// Light wrapper that loads the PeoplePicker (Base UI Combobox + /people query) on demand, with a
-// placeholder of the same size (label, description, control) so nothing shifts. Use it in eagerly
-// loaded page code; inside an already lazy chunk (dialog, sheet) import `PeoplePicker` directly.
 import { Suspense } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";

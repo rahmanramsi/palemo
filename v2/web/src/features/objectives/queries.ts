@@ -35,7 +35,6 @@ import { invalidateMissionSummaries } from "@/features/objectives/missions";
 import { nextCursorParam } from "@/shared/data-table/load-more";
 import type { PageSize } from "@/shared/lib/search";
 
-/** Contract: an objective holds at most 50 KPIs, so one page of 50 is always the full set. */
 export const KPI_PAGE = 50;
 
 export function useDivisionDetail(divisionId: string | undefined) {
@@ -62,13 +61,8 @@ export function useObjectivesList(params: {
   );
 }
 
-/** Page size of the division's objectives grouped by mission (contract maximum). */
 export const GROUPED_OBJECTIVES_PAGE = 100;
 
-/**
- * Objectives of one division and year for the list grouped by mission: pages of 100 ("Load more
- * objectives"), so the groups are built from whole pages instead of one request per mission.
- */
 export function useDivisionObjectivesByMission(params: {
   divisionId: string;
   year: number;
@@ -95,18 +89,12 @@ export function useObjective(objectiveId: string) {
   return useGetObjective(objectiveId);
 }
 
-/** Full KPI records (with PIC name, task counts, version) of one objective: one request. */
 export function useObjectiveKpis(objectiveId: string) {
   return useListObjectiveKpis(objectiveId, { limit: KPI_PAGE });
 }
 
-/**
- * Start the KPI request from the route param while GET /objectives/{id} is still loading (no
- * waterfall). Same query key as useObjectiveKpis, so KpiSection reuses it. No subscription here.
- */
 export function usePrefetchObjectiveKpis(objectiveId: string) {
   const { queryKey, queryFn } = getListObjectiveKpisQueryOptions(objectiveId, { limit: KPI_PAGE });
-  // The generated options type allows `skipToken`; these options never use it.
   usePrefetchQuery({ queryKey, queryFn: queryFn as Exclude<typeof queryFn, typeof skipToken> });
 }
 
@@ -114,7 +102,6 @@ export function useKpi(kpiId: string) {
   return useGetKpi(kpiId);
 }
 
-/** Tasks under one KPI (Q9), position order; requested only when the panel is open. */
 export function useKpiTasks(kpiId: string, enabled: boolean) {
   const params = { kpi_id: kpiId, limit: 10 };
   return useInfiniteQuery({
@@ -127,22 +114,13 @@ export function useKpiTasks(kpiId: string, enabled: boolean) {
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Cache helpers used by mutations.
-
-/** Objective lists (division page, overview) show achievement and risk derived from KPIs. */
 export function invalidateObjectiveLists(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: getListObjectivesQueryKey() }),
-    // Objective count, achievement and risk per mission follow objective and KPI changes.
     invalidateMissionSummaries(queryClient),
   ]);
 }
 
-/**
- * After the division's mission list changed: lists, details (`Objective.mission` carries the
- * mission's number and text) and mission summaries.
- */
 export function invalidateMissionDependents(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({
@@ -160,7 +138,6 @@ export function storeObjective(queryClient: QueryClient, objective: ObjectiveDet
   return invalidateObjectiveLists(queryClient);
 }
 
-/** After a KPI change: the objective (version, weights, achievement), its KPI list and lists. */
 export function invalidateObjectiveTree(queryClient: QueryClient, objectiveId: string) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: getGetObjectiveQueryKey(objectiveId) }),
@@ -180,7 +157,6 @@ export function removeObjective(queryClient: QueryClient, objectiveId: string) {
   return invalidateObjectiveLists(queryClient);
 }
 
-/** Refetch after 412: the latest record carries the new version for If-Match. */
 export function fetchLatestObjective(queryClient: QueryClient, objectiveId: string) {
   return queryClient.fetchQuery({
     queryKey: getGetObjectiveQueryKey(objectiveId),

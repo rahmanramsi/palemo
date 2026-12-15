@@ -1,4 +1,3 @@
-// Checklist (J-S4): progress, rows and an "Add checklist item" field. Items come with GET /tasks/{id}.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { PlusIcon } from "lucide-react";
@@ -64,7 +63,6 @@ function AddItemForm({ task }: { task: TaskDetail }) {
   const hintId = `${id}-hint`;
   return (
     <form noValidate onSubmit={submit}>
-      {/* The standard Field wrapper, so the error looks like every other form's (F-8, F-r8-045). */}
       <Field data-invalid={error ? true : undefined} data-disabled={full || undefined}>
         <FieldLabel htmlFor={`${id}-title`}>{t`New checklist item`}</FieldLabel>
         <div className="flex flex-wrap gap-2">
@@ -96,7 +94,6 @@ function AddItemForm({ task }: { task: TaskDetail }) {
         <p id={hintId} className="text-sm text-muted-foreground">
           {full ? t`Maximum of 200 items reached` : null}
         </p>
-        {/* After the hint, like every FormField (F-8, IA-28). */}
         {error ? <FieldErrorMessage id={errorId} messages={[error]} alert /> : null}
       </Field>
     </form>

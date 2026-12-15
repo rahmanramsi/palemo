@@ -1,7 +1,3 @@
--- Reverse of 000025: re-add divisions.mission (nullable) and refill it from the active
--- division_missions items, in order, joined by newline (archived missions are not included).
--- Same NO FORCE window as 000024 for the cross-tenant backfill (owner bypasses non-forced RLS);
--- the file runs as one transaction, so no other session sees the relaxed state.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE divisions ADD COLUMN IF NOT EXISTS mission text;

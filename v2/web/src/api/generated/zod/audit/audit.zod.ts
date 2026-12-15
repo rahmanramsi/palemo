@@ -28,12 +28,14 @@ import * as zod from 'zod';
 
 
 /**
- * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
+ * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `user_id` (events about or by one user), `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
  * @summary Audit trail (admin)
  */
 export const listAuditEventsQueryEntityIdMax = 36;
 
 export const listAuditEventsQueryActorIdMax = 36;
+
+export const listAuditEventsQueryUserIdMax = 36;
 
 export const listAuditEventsQueryFromMax = 35;
 
@@ -51,6 +53,7 @@ export const ListAuditEventsQueryParams = zod.object({
   "entity_type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'review', 'task', 'team', 'tenant', 'time_entry', 'user']).optional().describe('Entity type as recorded (`AuditEntityType`). An unknown value → 400 `invalid_parameter`.'),
   "entity_id": zod.uuid().max(listAuditEventsQueryEntityIdMax).optional().describe('Only events of this entity (requires `entity_type`).'),
   "actor_id": zod.uuid().max(listAuditEventsQueryActorIdMax).optional().describe('Only events by this user.'),
+  "user_id": zod.uuid().max(listAuditEventsQueryUserIdMax).optional().describe('Events about this user (`entity_type` `user` with this `entity_id`) or by this user (`actor_id`). Combines (AND) with `from` and `to`; combining with `entity_type`, `entity_id` or `actor_id` → 422 (field `user_id`, code `not_allowed`). Part of the cursor filter set.'),
   "from": zod.iso.datetime({"offset":true}).max(listAuditEventsQueryFromMax).optional().describe('Inclusive lower bound (RFC 3339 timestamp).'),
   "to": zod.iso.datetime({"offset":true}).max(listAuditEventsQueryToMax).optional().describe('Exclusive upper bound (RFC 3339 timestamp); must be after `from`.'),
   "cursor": zod.string().max(listAuditEventsQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
@@ -68,6 +71,8 @@ export const listAuditEventsResponseItemsItemActorOneTeamsItemNameMax = 200;
 export const listAuditEventsResponseItemsItemActorOneTeamsMax = 20;
 
 export const listAuditEventsResponseItemsItemActionMax = 100;
+
+export const listAuditEventsResponseItemsItemEntityNameMax = 1000;
 
 export const listAuditEventsResponseItemsItemRequestIdMax = 128;
 
@@ -100,6 +105,7 @@ export const ListAuditEventsResponse = zod.object({
   "action": zod.string().max(listAuditEventsResponseItemsItemActionMax).describe('e.g. `task.update`, `review.decide`.'),
   "entity_type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'review', 'task', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
   "entity_id": zod.uuid().nullable(),
+  "entity_name": zod.string().max(listAuditEventsResponseItemsItemEntityNameMax).nullable().describe('Current display name of the audited record (`entity_type` + `entity_id`): division, team, objective, KPI, project, project template and user name, task title, knowledge item title. Resolved in the same query as `refs` (within the caller\'s organization, soft-deleted records included). Null for entity types without a name, without `entity_id`, or when the record no longer exists.'),
   "request_id": zod.string().max(listAuditEventsResponseItemsItemRequestIdMax).nullable(),
   "before": zod.record(zod.string(), zod.unknown()).nullable().describe('Changed business fields before the mutation (null for creates).'),
   "after": zod.record(zod.string(), zod.unknown()).nullable().describe('Changed business fields after the mutation (null for deletes).'),
@@ -136,6 +142,8 @@ export const getAuditEventResponseActorOneTeamsMax = 20;
 
 export const getAuditEventResponseActionMax = 100;
 
+export const getAuditEventResponseEntityNameMax = 1000;
+
 export const getAuditEventResponseRequestIdMax = 128;
 
 export const getAuditEventResponseRefsNameMax = 200;
@@ -160,6 +168,7 @@ export const GetAuditEventResponse = zod.object({
   "action": zod.string().max(getAuditEventResponseActionMax).describe('e.g. `task.update`, `review.decide`.'),
   "entity_type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'review', 'task', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
   "entity_id": zod.uuid().nullable(),
+  "entity_name": zod.string().max(getAuditEventResponseEntityNameMax).nullable().describe('Current display name of the audited record (`entity_type` + `entity_id`): division, team, objective, KPI, project, project template and user name, task title, knowledge item title. Resolved in the same query as `refs` (within the caller\'s organization, soft-deleted records included). Null for entity types without a name, without `entity_id`, or when the record no longer exists.'),
   "request_id": zod.string().max(getAuditEventResponseRequestIdMax).nullable(),
   "before": zod.record(zod.string(), zod.unknown()).nullable().describe('Changed business fields before the mutation (null for creates).'),
   "after": zod.record(zod.string(), zod.unknown()).nullable().describe('Changed business fields after the mutation (null for deletes).'),

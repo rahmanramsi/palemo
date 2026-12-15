@@ -17,15 +17,20 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/testdb"
 )
 
-// rlsExempt lists tables that deliberately have no RLS (PLAN K2′, §2c).
-// Adding to this list needs a security review.
-var rlsExempt = map[string]string{
+var rlsExemptTablesRequiringSecurityReview = map[string]string{
 	"sessions":          "looked up by token hash before the tenant is known",
 	"schema_migrations": "golang-migrate bookkeeping, no tenant data",
 }
 
-// (a) The runtime role cannot bypass RLS and owns nothing.
-func TestRuntimeRoleIsUnprivileged(t *testing.T) {
+const (
+	sqlStateInsufficientPrivilege = "42501"
+	sqlStateForeignKeyViolation   = "23503"
+	sqlStateCheckViolation        = "23514"
+)
+
+const crossTenantEmailOracleGrantedOnlyByDevSeed = `SELECT * FROM auth_dev_login_lookup('admin@example.test')`
+
+func TestRuntimeRoleIsUnprivilegedAndCannotRunDevLoginLookup(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
 	ctx := t.Context()
@@ -59,20 +64,13 @@ func TestRuntimeRoleIsUnprivileged(t *testing.T) {
 		t.Fatalf("runtime role owns objects: relations=%d schemas=%d database=%v (owners bypass non-forced RLS)", ownedRels, ownedSchemas, ownsDB)
 	}
 
-	// No DDL in public.
 	_, err = d.App.Exec(ctx, `CREATE TABLE public.should_not_exist (id int)`)
-	wantSQLState(t, err, "42501")
+	wantSQLState(t, err, sqlStateInsufficientPrivilege)
 
-	// The SECURITY DEFINER dev login lookup (cross-tenant email oracle) is
-	// not executable after migrations; only the dev seed grants it.
-	_, err = d.App.Exec(ctx, `SELECT * FROM auth_dev_login_lookup('admin@example.test')`)
-	wantSQLState(t, err, "42501")
+	_, err = d.App.Exec(ctx, crossTenantEmailOracleGrantedOnlyByDevSeed)
+	wantSQLState(t, err, sqlStateInsufficientPrivilege)
 }
 
-// (b) RLS catalog rule (PLAN §2c): every table in schema public with a
-// tenant_id column has relrowsecurity AND relforcerowsecurity AND at least one
-// policy; the only exemptions are rlsExempt. The tenants table (no tenant_id;
-// its policy is on id) is held to the same rule.
 func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
@@ -105,7 +103,7 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 		t.Fatalf("found only %d tenant tables; catalog query is wrong or migrations missing", len(rels))
 	}
 	for _, r := range rels {
-		if _, ok := rlsExempt[r.name]; ok {
+		if _, ok := rlsExemptTablesRequiringSecurityReview[r.name]; ok {
 			continue
 		}
 		if !r.enabled || !r.forced || !r.polic {
@@ -114,9 +112,6 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	}
 }
 
-// ownerOnlyPolicies are reviewed policies that do not filter by tenant. They
-// apply only to the owner role (never palemo_app) and are read/purge only.
-// Adding to this list needs a security review.
 var ownerOnlyPolicies = map[string]string{
 	"tenants.owner_definer_lookup":                "SECURITY DEFINER tenant lookup before the tenant is known (Ecopa org id)",
 	"users.owner_definer_lookup":                  "SECURITY DEFINER user lookup before the tenant is known (dev login, Ecopa sub)",
@@ -126,13 +121,7 @@ var ownerOnlyPolicies = map[string]string{
 	"tasks.owner_definer_search":                  "SECURITY DEFINER task_search_ids (000014): title GIN search under RLS; filters tenant_id = app_current_tenant_id() explicitly, returns ids only (capped)",
 }
 
-// (b2) The policies themselves filter by tenant: every tenant table has a
-// permissive policy for palemo_app whose USING and WITH CHECK reference
-// app_current_tenant_id() (app.tenant_id), and every permissive policy that
-// applies to palemo_app/PUBLIC does so too (permissive policies are OR-ed,
-// so a single USING (true) would open the table). Owner-only exceptions are
-// listed in ownerOnlyPolicies.
-func TestRLSPoliciesFilterByTenant(t *testing.T) {
+func TestEveryPermissiveAppPolicyFiltersByTenantBecausePermissivePoliciesAreORed(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
 
@@ -174,8 +163,9 @@ func TestRLSPoliciesFilterByTenant(t *testing.T) {
 			}
 			continue
 		}
-		if p.permissive != "PERMISSIVE" {
-			continue // restrictive policies can only narrow access
+		restrictivePolicyCanOnlyNarrowAccess := p.permissive != "PERMISSIVE"
+		if restrictivePolicyCanOnlyNarrowAccess {
+			continue
 		}
 		usingOK := p.cmd == "INSERT" || refsTenant(p.qual)
 		checkOK := p.cmd == "SELECT" || p.cmd == "DELETE" || refsTenant(p.check) || (p.check == "" && refsTenant(p.qual))
@@ -197,8 +187,6 @@ func TestRLSPoliciesFilterByTenant(t *testing.T) {
 		}
 	}
 
-	// Every RLS-checked table (see TestEveryTenantTableHasForcedRLS) has a
-	// tenant-filtering ALL policy for the runtime role.
 	tables, err := pgx.CollectRows(mustAppQuery(t, d, `
 		SELECT c.relname FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -210,7 +198,7 @@ func TestRLSPoliciesFilterByTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tbl := range tables {
-		if _, ok := rlsExempt[tbl]; ok {
+		if _, ok := rlsExemptTablesRequiringSecurityReview[tbl]; ok {
 			continue
 		}
 		if !covered[tbl] {
@@ -228,7 +216,6 @@ func mustAppQuery(t *testing.T, d *testdb.DB, sql string) pgx.Rows {
 	return rows
 }
 
-// fixture is two tenants, each with one user and one division.
 type fixture struct {
 	d                    *testdb.DB
 	tenantA, tenantB     uuid.UUID
@@ -259,14 +246,11 @@ func newFixture(t *testing.T) fixture {
 	return f
 }
 
-// (c) Cross-tenant isolation enforced by RLS even when a query forgets the
-// tenant filter or passes the wrong tenant.
-func TestCrossTenantIsolation(t *testing.T) {
+func TestRLSIsolatesTenantsEvenWhenQueryOmitsOrMisstatesTenantFilter(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
 
-	// No tenant context at all: default deny.
 	var n int
 	if err := f.d.App.QueryRow(ctx, `SELECT count(*) FROM divisions`).Scan(&n); err != nil {
 		t.Fatal(err)
@@ -276,7 +260,6 @@ func TestCrossTenantIsolation(t *testing.T) {
 	}
 
 	err := db.InTenantTx(ctx, f.d.App, f.tenantA, func(tx pgx.Tx) error {
-		// Unfiltered read sees only tenant A.
 		ids, err := pgx.CollectRows(mustQuery(ctx, t, tx, `SELECT tenant_id FROM divisions`), pgx.RowTo[uuid.UUID])
 		if err != nil {
 			return err
@@ -294,7 +277,6 @@ func TestCrossTenantIsolation(t *testing.T) {
 			}
 		}
 
-		// Generated sqlc query asked for B's row with B's tenant id: RLS still hides it.
 		qs := q.New(tx)
 		if _, err := qs.GetDivision(ctx, q.GetDivisionParams{TenantID: f.tenantB, ID: f.divisionB}); !errors.Is(err, pgx.ErrNoRows) {
 			t.Errorf("GetDivision(tenant B) under tenant A: err = %v, want ErrNoRows", err)
@@ -303,7 +285,6 @@ func TestCrossTenantIsolation(t *testing.T) {
 			t.Errorf("GetDivision(own) err = %v", err)
 		}
 
-		// Update and delete of B's rows affect nothing.
 		if tag := mustExec(ctx, t, tx, `UPDATE divisions SET name = 'pwned' WHERE id = $1`, f.divisionB); tag.RowsAffected() != 0 {
 			t.Errorf("UPDATE of tenant B division affected %d rows", tag.RowsAffected())
 		}
@@ -316,8 +297,6 @@ func TestCrossTenantIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// DELETE (on a table where the runtime role has DELETE): seed one
-	// supervisor row in B, then try to delete it from A.
 	f.d.Seed(t, f.tenantB, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by) VALUES ($1, $2, $3, $3)`,
 			f.tenantB, f.divisionB, f.userB)
@@ -333,14 +312,12 @@ func TestCrossTenantIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Insert with tenant_id = B under tenant A: rejected by WITH CHECK.
 	err = db.InTenantTx(ctx, f.d.App, f.tenantA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO divisions (tenant_id, name) VALUES ($1, 'Smuggled')`, f.tenantB)
 		return err
 	})
-	wantSQLState(t, err, "42501") // new row violates row-level security policy
+	wantSQLState(t, err, sqlStateInsufficientPrivilege)
 
-	// B's data is unchanged (checked as B).
 	err = db.InTenantTx(ctx, f.d.App, f.tenantB, func(tx pgx.Tx) error {
 		var name string
 		var sup int
@@ -357,9 +334,7 @@ func TestCrossTenantIsolation(t *testing.T) {
 	}
 }
 
-// (d) Composite foreign keys reject references to another tenant's rows
-// (FK checks bypass RLS, so this layer is required, PLAN K2′).
-func TestCompositeFKRejectsCrossTenantParent(t *testing.T) {
+func TestCompositeFKRejectsCrossTenantParentBecauseFKChecksBypassRLS(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := t.Context()
@@ -380,13 +355,12 @@ func TestCompositeFKRejectsCrossTenantParent(t *testing.T) {
 			_, err := tx.Exec(ctx, tc.sql, tc.args...)
 			return err
 		})
-		if pe := pgErr(err); pe == nil || pe.Code != "23503" {
+		if pe := pgErr(err); pe == nil || pe.Code != sqlStateForeignKeyViolation {
 			t.Errorf("%s: err = %v, want foreign_key_violation (23503)", tc.name, err)
 		}
 	}
 }
 
-// (e) A task belongs to at most one parent: CHECK num_nonnulls(kpi_id, project_id) <= 1.
 func TestTaskSingleParentCheck(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -400,21 +374,17 @@ func TestTaskSingleParentCheck(t *testing.T) {
 		})
 	}
 	k, p := uuid.NewV7(), uuid.NewV7()
-	// Both set: the CHECK fires (CHECKs run before the deferred FK triggers).
-	if pe := pgErr(insert(&k, &p)); pe == nil || pe.Code != "23514" {
+	if pe := pgErr(insert(&k, &p)); pe == nil || pe.Code != sqlStateCheckViolation {
 		t.Fatalf("kpi_id and project_id both set: err = %v, want check_violation (23514)", pe)
 	}
-	// Control: one parent passes the CHECK and only fails the FK (unknown id).
-	if pe := pgErr(insert(&k, nil)); pe == nil || pe.Code != "23503" {
+	if pe := pgErr(insert(&k, nil)); pe == nil || pe.Code != sqlStateForeignKeyViolation {
 		t.Fatalf("only kpi_id set (unknown): err = %v, want foreign_key_violation (23503), not the CHECK", pe)
 	}
-	// Standalone task (no parent) is allowed.
 	if err := insert(nil, nil); err != nil {
 		t.Fatalf("standalone task: %v", err)
 	}
 }
 
-// (f) audit_events is append-only for the runtime role.
 func TestAuditEventsAppendOnly(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -439,12 +409,12 @@ func TestAuditEventsAppendOnly(t *testing.T) {
 			_, err := tx.Exec(ctx, stmt)
 			return err
 		})
-		wantSQLState(t, err, "42501")
+		wantSQLState(t, err, sqlStateInsufficientPrivilege)
 	}
 }
 
-// (g) InTenantTx sets app.tenant_id transaction-locally: after the tx the
-// same pooled connection sees no tenant and RLS denies everything.
+const onePhysicalConnectionForcesReuse = 1
+
 func TestTenantSettingDoesNotLeakAcrossPooledConnection(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -454,7 +424,7 @@ func TestTenantSettingDoesNotLeakAcrossPooledConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.MaxConns = 1 // force reuse of the same physical connection
+	cfg.MaxConns = onePhysicalConnectionForcesReuse
 	single, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -483,8 +453,6 @@ func TestTenantSettingDoesNotLeakAcrossPooledConnection(t *testing.T) {
 		t.Fatalf("after tenant tx on the same connection: app.tenant_id=%v divisions visible=%d; want unset and 0", deref(setting), c)
 	}
 }
-
-// ---- helpers ---------------------------------------------------------------
 
 func mustQuery(ctx context.Context, t *testing.T, tx pgx.Tx, sql string, args ...any) pgx.Rows {
 	t.Helper()

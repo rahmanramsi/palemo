@@ -1,5 +1,3 @@
-// "Time logged" on the task page (J-S3): the caller's own entries for this task, newest first,
-// 10 per page with "Load more" (sub-list in a card, so the cursor is not in the URL).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { TimerOffIcon } from "lucide-react";
@@ -47,7 +45,6 @@ export function TaskTimeLog({ taskId }: { taskId: string }) {
   const { t } = useLingui();
   const params = { task_id: taskId, limit: PAGE_SIZE };
   const query = useInfiniteQuery({
-    // Own suffix: same URL prefix (invalidated with every time log), but infinite-shaped data.
     queryKey: [...getListMyTimeEntriesQueryKey(params), "infinite"],
     queryFn: ({ pageParam, signal }) =>
       listMyTimeEntries({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
@@ -59,7 +56,6 @@ export function TaskTimeLog({ taskId }: { taskId: string }) {
   let body;
   if (query.isPending) {
     body = (
-      // One text line, like the empty state that usually follows (no shift when it arrives).
       <div className="text-sm">
         <SkeletonText width="60%" />
         <LoadingStatus label={t`Loading time log…`} />

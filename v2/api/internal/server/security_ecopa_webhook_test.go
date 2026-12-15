@@ -34,15 +34,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// ECOPA §17 core security, end to end: the production composition
-// (server.NewHandler + handlers.NewEcopaRoot + the `ecopa register` CLI)
-// on a real listener, the fake Ecopa (ecopatest) and Postgres as
-// palemo_app. Covers #1–#9 (webhook), #20–#21 (secrets, log hygiene) and
-// #23–#24 (registration). Every log line written during the test (server,
-// handlers, auth, RP, slog default) and the CLI output is captured and must
-// not contain any secret or token value seen during the run.
-
-// ewLogs is a goroutine-safe log sink.
 type ewLogs struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -65,7 +56,7 @@ type ewEnv struct {
 	regCode string
 
 	mu      sync.Mutex
-	secrets map[string]string // label → value that must never be logged
+	secrets map[string]string
 }
 
 func (e *ewEnv) secret(label, v string) {
@@ -122,7 +113,6 @@ func newEwEnv(t *testing.T) *ewEnv {
 	return e
 }
 
-// register runs `palemo-api ecopa register` with the runtime pool.
 func (e *ewEnv) register(args ...string) int {
 	a := &cli.App{IO: cli.IO{Stdin: strings.NewReader(e.regCode + "\n"), Stdout: e.cliOut, Stderr: e.cliOut},
 		Cfg:  &config.Config{Env: config.EnvDevelopment, PublicOrigin: e.origin, EcopaAllowInsecureHTTP: true, SecretKeys: e.keys},
@@ -160,7 +150,6 @@ func (e *ewEnv) linkOrg(tenant uuid.UUID, org string) {
 	})
 }
 
-// user inserts an Ecopa-linked user and returns its id and a live session.
 func (e *ewEnv) user(tenant uuid.UUID, sub, role string) (uuid.UUID, string) {
 	e.t.Helper()
 	id := uuid.NewV7()
@@ -219,8 +208,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 	t.Cleanup(func() { e.assertNoSecretsLogged(t) })
 	var keyIntegration, reqID string
 
-	// §17 #24: 401/409/422/429/503 → no request id, state off, verification
-	// code cleared (Ecopa did not rotate it), audited kind; one request each.
 	t.Run("registration error mapping", func(t *testing.T) {
 		for _, c := range []struct {
 			mode   ecopatest.RegistrationMode
@@ -261,9 +248,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #23: timeout → exactly one request (no retry), both secrets were
-	// stored encrypted before it was sent, the code is kept (outcome
-	// unknown) and a plain re-register is refused without a new request.
 	t.Run("registration timeout", func(t *testing.T) {
 		e.fake.SetRegistrationMode(ecopatest.RegTimeout)
 		n0 := len(e.fake.RegistrationRequests())
@@ -277,7 +261,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		if len(reqs) != n0+1 {
 			t.Fatal("no registration request reached the fake")
 		}
-		// Request in flight: secrets already persisted, sealed, recoverable.
 		ki, rv := e.raw(ecopaconfig.KeyIntegration), e.raw(ecopaconfig.KeyRegistrationVerification)
 		if !secretbox.IsSealed(ki) || !secretbox.IsSealed(rv) || strings.Contains(ki, reqs[n0].WebhookSecret) || strings.Contains(rv, e.regCode) {
 			t.Fatal("secrets not stored encrypted before the request")
@@ -329,8 +312,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 	clientID, clientSecret := "pct-"+ewRandHex(8), ewRandHex(24)
 	e.secret("client_secret", clientSecret)
 
-	// §17 #8 and #2: mismatching approvals and cross-phase signatures are
-	// rejected and store no credentials; then the real approval activates.
 	t.Run("approval callbacks and secret separation", func(t *testing.T) {
 		_, cookie := e.user(tA, "1000", "staff")
 		noCreds := func(label string) {
@@ -352,11 +333,9 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		expectDelivery(t, e.send(e.regCode, e.fake.RegistrationApproved(reqID, "palemo", clientID, clientSecret, "https://evil.example"+server.EcopaCallbackPath)),
 			422, webhook.StatusRejected, webhook.CodeRedirectURIMismatch)
 		noCreds("wrong redirect_uri")
-		// Registration event signed with key_integration → 401.
 		expectDelivery(t, e.send(keyIntegration, e.fake.RegistrationApproved(reqID, "palemo", clientID, clientSecret, callback)),
 			401, webhook.StatusRejected, webhook.CodeInvalidSignature)
 		noCreds("registration signed with key_integration")
-		// Operational event signed with the registration code → 401, no effect.
 		expectDelivery(t, e.send(e.regCode, e.fake.UserDisabled(ident("1000", "org-a"))), 401, webhook.StatusRejected, webhook.CodeInvalidSignature)
 		if e.me(cookie) != http.StatusOK || e.receipts() != 0 {
 			t.Fatal("rejected delivery had an effect")
@@ -374,8 +353,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #20: no plaintext secret in ecopa_config_integration; a sealed
-	// value moved to another key does not decrypt (AAD = key name).
 	t.Run("secrets encrypted at rest with AAD", func(t *testing.T) {
 		rows, err := e.f.db.App.Query(context.Background(), `SELECT name, coalesce(value, '') FROM ecopa_config_integration`)
 		if err != nil {
@@ -410,7 +387,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 				}
 			}
 		}
-		// Move the client_secret ciphertext into api_token (attacker with DB write).
 		if _, err := e.f.db.App.Exec(context.Background(), `INSERT INTO ecopa_config_integration (name, value) VALUES ('api_token', $1)
 			ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`, vals[ecopaconfig.KeyClientSecret]); err != nil {
 			t.Fatal(err)
@@ -423,8 +399,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #1 and #3: bad signatures → 401; header/body event mismatch and
-	// another app's slug → 422; none has an effect (no receipt, session live).
 	t.Run("signature and envelope rejections", func(t *testing.T) {
 		_, cookie := e.user(tA, "1001", "staff")
 		ev := e.fake.UserDisabled(ident("1001", "org-a"))
@@ -442,8 +416,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #4: concurrent deliveries of one event → exactly one effect; a
-	// retry → 200 duplicate, effects and audit not doubled.
 	t.Run("duplicates and concurrency", func(t *testing.T) {
 		uid, cookie := e.user(tA, "1002", "staff")
 		ev := e.fake.UserDisabled(ident("1002", "org-a"))
@@ -480,13 +452,10 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #5 and #6: revoked/disabled/deleted/platform_admin change → the
-	// old session is 401; a stale grant after revoke keeps the user revoked;
-	// blocked users cannot sign in again (except after user.updated).
 	t.Run("revocations and stale grant", func(t *testing.T) {
 		revUser, revCookie := e.user(tA, "1003", "staff")
 		id := ident("1003", "org-a")
-		grant := ecopatest.Stale(e.fake.AccessGranted(id), time.Minute) // older than the revoke
+		grant := ecopatest.Stale(e.fake.AccessGranted(id), time.Minute)
 		expectDelivery(t, e.send(keyIntegration, e.fake.AccessRevoked(id, false)), 200, webhook.StatusApplied, "")
 		if e.me(revCookie) != http.StatusUnauthorized {
 			t.Fatal("app.access.revoked: old session still valid")
@@ -524,8 +493,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #7: app.admin_bootstrap for org A changes nothing in tenant B and
-	// creates no division/team.
 	t.Run("admin bootstrap stays in its tenant", func(t *testing.T) {
 		bUser, bCookie := e.user(tB, "2001", "staff")
 		e.user(tA, "2001", "staff")
@@ -554,7 +521,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// §17 #9: body > 1 MiB → 413 before any processing.
 	t.Run("oversized body", func(t *testing.T) {
 		r0 := e.receipts()
 		big := bytes.Repeat([]byte("a"), 1<<20+1)
@@ -564,8 +530,6 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		}
 	})
 
-	// SSO round trip + back-channel logout so the leak check also covers the
-	// authorization code, state, binding cookie, ID token and logout token.
 	t.Run("sso login and backchannel logout", func(t *testing.T) {
 		_, _ = e.user(tA, "3001", "staff")
 		cookie, loc := e.ssoLogin(t, ident("3001", "org-a"))
@@ -580,15 +544,12 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		if e.me(cookie) != http.StatusUnauthorized {
 			t.Fatal("backchannel logout did not revoke the session")
 		}
-		// Revoked user (1003) cannot sign in through SSO.
 		if c, loc := e.ssoLogin(t, ident("1003", "org-a")); c != "" || !strings.HasPrefix(loc, "/login?error=") {
 			t.Fatalf("revoked user signed in: %q", loc)
 		}
 	})
 }
 
-// ssoLogin runs redirect → fake authorize → callback and returns the
-// session cookie ("" when none) and the final Location.
 func (e *ewEnv) ssoLogin(t *testing.T, id ecopatest.Identity) (string, string) {
 	t.Helper()
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -645,8 +606,6 @@ func (e *ewEnv) ssoLogin(t *testing.T, id ecopatest.Identity) (string, string) {
 	return "", hdr.Get("Location")
 }
 
-// assertNoSecretsLogged: §17 #21 — no captured log line or CLI output
-// contains a secret or token value used during the test.
 func (e *ewEnv) assertNoSecretsLogged(t *testing.T) {
 	logs := e.logs.String()
 	if !strings.Contains(logs, "ecopa webhook") || !strings.Contains(logs, "oidc backchannel logout") {

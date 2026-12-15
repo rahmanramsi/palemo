@@ -17,39 +17,31 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// Template bounds (openapi.yaml ProjectTemplateCreate; foundation decision 6).
 const (
 	MaxTemplateTasks     = 100
 	MaxTemplateChecklist = 30
 	MaxOffsetDays        = 3650
 )
 
-// TemplateTask is one task of a template structure (offsets in days
-// relative to the project start_date).
 type TemplateTask struct {
-	Title           string   `json:"title"`
-	Description     *string  `json:"description"`
-	OffsetStartDays int32    `json:"offset_start_days"`
-	OffsetDueDays   int32    `json:"offset_due_days"`
-	Checklist       []string `json:"checklist"`
-	// KnowledgeIDs (input only) are the knowledge items to link to this
-	// task; Knowledge (output only) the linked items the caller may read.
-	// Both live in template_task_knowledge_links, never in structure_json.
-	KnowledgeIDs []uuid.UUID          `json:"-"`
-	Knowledge    []knowledgelinks.Ref `json:"-"`
+	Title           string               `json:"title"`
+	Description     *string              `json:"description"`
+	OffsetStartDays int32                `json:"offset_start_days"`
+	OffsetDueDays   int32                `json:"offset_due_days"`
+	Checklist       []string             `json:"checklist"`
+	KnowledgeIDs    []uuid.UUID          `json:"-"`
+	Knowledge       []knowledgelinks.Ref `json:"-"`
 }
 
-// Structure is the stored template structure (project_templates.structure_json).
-// DurationDays is the largest offset_due_days (0 without tasks).
 type Structure struct {
 	DurationDays int32          `json:"duration_days"`
 	Tasks        []TemplateTask `json:"tasks"`
 }
 
-// Template is a project template; Tasks is nil for list items.
 type Template struct {
 	ID           uuid.UUID
 	Name         string
@@ -66,8 +58,6 @@ type Template struct {
 var errTemplateNameTaken = apperr.New(apperr.ErrConflict, httpx.CodeConflict,
 	"A project template with this name already exists.")
 
-// decodeStructure parses and re-checks a stored structure (bounded; a row
-// written outside the API is treated as corrupt, not trusted).
 func decodeStructure(b []byte) (Structure, error) {
 	var st Structure
 	if err := json.Unmarshal(b, &st); err != nil {
@@ -96,22 +86,18 @@ func templateFrom(id uuid.UUID, name string, desc, typ pgtype.Text, st Structure
 	}
 	return Template{
 		ID: id, Name: name, Description: textPtr(desc), ProjectType: textPtr(typ),
-		DurationDays: st.DurationDays, TaskCount: int32(len(tasks)), Tasks: tasks, //nolint:gosec // bounded
+		DurationDays: st.DurationDays, TaskCount: intconv.SaturateInt32(len(tasks)), Tasks: tasks,
 		Version: version, CreatedAt: created.Time.UTC(), UpdatedAt: updated.Time.UTC(),
 	}
 }
 
 type templateListRow = q.ListProjectTemplatesRow
 
-// TemplateList is the search/sort input of GET /project-templates: Q is the
-// lower-cased trimmed name substring ("" = none), Sort name or created_at.
 type TemplateList struct {
 	Q    string
 	Sort pagination.Sort
 }
 
-// ListTemplates lists the tenant's templates filtered by f.Q and ordered by
-// f.Sort (name or created_at, then id).
 func (s *Service) ListTemplates(ctx context.Context, cursor *string, limit int, f TemplateList) (pagination.Page[Template], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -182,7 +168,6 @@ func (s *Service) ListTemplates(ctx context.Context, cursor *string, limit int, 
 	return out, err
 }
 
-// GetTemplate returns a template with its structure.
 func (s *Service) GetTemplate(ctx context.Context, id uuid.UUID) (Template, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -207,7 +192,6 @@ func (s *Service) GetTemplate(ctx context.Context, id uuid.UUID) (Template, erro
 	return out, err
 }
 
-// withTaskKnowledge fills Tasks[i].Knowledge (readable, live items; one query).
 func withTaskKnowledge(ctx context.Context, qq *q.Queries, p authz.Principal, t *Template) error {
 	refs, err := knowledgelinks.TemplateTaskLinks(ctx, qq, p, t.ID, len(t.Tasks))
 	if err != nil {
@@ -219,9 +203,6 @@ func withTaskKnowledge(ctx context.Context, qq *q.Queries, p authz.Principal, t 
 	return nil
 }
 
-// setTaskKnowledge replaces the template's task links with tasks[i].KnowledgeIDs
-// (422 tasks[i].knowledge_ids[j] not_found for a missing or unreadable item)
-// and returns the number of links for the audit.
 func setTaskKnowledge(ctx context.Context, qq *q.Queries, p authz.Principal, templateID uuid.UUID, tasks []TemplateTask) (int, error) {
 	byTask := make([][]uuid.UUID, len(tasks))
 	n := 0
@@ -232,7 +213,6 @@ func setTaskKnowledge(ctx context.Context, qq *q.Queries, p authz.Principal, tem
 	return n, knowledgelinks.SetTemplateTaskLinks(ctx, qq, p, templateID, byTask)
 }
 
-// TemplateInput is a validated createProjectTemplate body.
 type TemplateInput struct {
 	Name        string
 	Description *string
@@ -240,7 +220,6 @@ type TemplateInput struct {
 	Tasks       []TemplateTask
 }
 
-// CreateTemplate creates a template (manager, admin; idempotent; audited).
 func (s *Service) CreateTemplate(ctx context.Context, in TemplateInput) (Template, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -284,8 +263,6 @@ func (s *Service) CreateTemplate(ctx context.Context, in TemplateInput) (Templat
 	return out, err
 }
 
-// DeleteTemplate soft-deletes a template (manager, admin). version nil =
-// no If-Match. Projects created from it keep their tasks and template_id.
 func (s *Service) DeleteTemplate(ctx context.Context, id uuid.UUID, version *int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -317,8 +294,6 @@ func (s *Service) DeleteTemplate(ctx context.Context, id uuid.UUID, version *int
 	})
 }
 
-// buildStructure normalizes validated tasks into the stored structure
-// (duration = largest offset_due_days, empty checklists as []).
 func buildStructure(tasks []TemplateTask) (Structure, []byte, error) {
 	st := Structure{Tasks: tasks}
 	if st.Tasks == nil {
@@ -334,8 +309,6 @@ func buildStructure(tasks []TemplateTask) (Structure, []byte, error) {
 	return st, raw, err
 }
 
-// templateAudit is the audited summary of a template (no task text).
-// version 0 is omitted (create).
 func templateAudit(name string, desc, typ *string, st Structure, version int32) audit.Fields {
 	checklist := 0
 	for _, t := range st.Tasks {
@@ -349,9 +322,6 @@ func templateAudit(name string, desc, typ *string, st Structure, version int32) 
 	return f
 }
 
-// TemplatePatch is a validated updateProjectTemplate body. Set* flags mark
-// nullable members that were present (nil value = clear); Tasks nil = keep
-// the current tasks, non-nil (possibly empty) = replace them all.
 type TemplatePatch struct {
 	Name           *string
 	SetDescription bool
@@ -361,9 +331,6 @@ type TemplatePatch struct {
 	Tasks          *[]TemplateTask
 }
 
-// UpdateTemplate applies a PATCH with If-Match (manager, admin; audited).
-// The row is locked, the patch merged and the whole structure written in
-// one statement, so a tasks replacement is atomic.
 func (s *Service) UpdateTemplate(ctx context.Context, id uuid.UUID, version int32, in TemplatePatch) (Template, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -419,7 +386,6 @@ func (s *Service) UpdateTemplate(ctx context.Context, id uuid.UUID, version int3
 		}
 		after := templateAudit(r.Name, desc, typ, st, r.Version)
 		if in.Tasks != nil {
-			// Replacing tasks replaces their knowledge links (task indexes change).
 			links, err := setTaskKnowledge(ctx, qq, p, id, *in.Tasks)
 			if err != nil {
 				return err

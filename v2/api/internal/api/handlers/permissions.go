@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"slices"
 	"time"
 	"uuid"
 
@@ -14,13 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/reviews"
 	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
-
-// Per-resource permission flags (openapi *Permissions, gap W3-1). Display
-// hints only: every flag is authz.Decide (authz/permissions.go) on the same
-// Resource the mutation checks, built from facts already loaded with the
-// resource (no extra query per row). The server still authorizes every
-// mutation. Without a principal (should not happen behind auth) flags are
-// omitted.
 
 func caller(ctx context.Context) (authz.Principal, bool) { return authz.PrincipalFrom(ctx) }
 
@@ -50,19 +44,16 @@ func taskPerms(p authz.Principal, t tasks.Task) *gen.TaskPermissions {
 	var kpi *authz.Resource
 	if t.Kpi != nil {
 		kpi = &authz.Resource{DivisionID: t.Kpi.DivisionID, PastYear: t.Kpi.PastYear,
-			IsPIC: t.Kpi.PicID != nil && *t.Kpi.PicID == p.UserID}
+			IsPIC: (t.Kpi.PicID != nil && *t.Kpi.PicID == p.UserID) || slices.Contains(t.Kpi.PicIDs, p.UserID)}
 	}
 	f := authz.TaskFlags(p, authz.Resource{DivisionID: t.DivisionID, IsCreator: t.CreatedBy == p.UserID,
-		IsAssignee: t.AssigneeID != nil && *t.AssigneeID == p.UserID},
+		IsAssignee: t.IsAssignee(p.UserID)},
 		authz.TaskState{Status: t.Status, HasAssignee: t.AssigneeID != nil, ProjectClosed: closed, Kpi: kpi})
 	return &gen.TaskPermissions{CanEdit: f.CanEdit, CanChangeStatus: f.CanChangeStatus, CanSubmit: f.CanSubmit,
 		CanDelete: f.CanDelete, CanManageChecklist: f.CanManageChecklist, CanTrackTime: f.CanTrackTime,
-		CanLinkKnowledge: f.CanLinkKnowledge}
+		CanLinkKnowledge: f.CanLinkKnowledge, CanSetReviewers: f.CanSetReviewers}
 }
 
-// knowPerms reuses Item.CanEdit: the knowledge service already computed
-// Decide(ActionKnowledgeWrite) on the full Resource (incl. IsShared, which
-// needs the shares); delete uses the same action.
 func knowPerms(i knowledge.Item) *gen.KnowledgePermissions {
 	return &gen.KnowledgePermissions{CanEdit: i.CanEdit, CanDelete: i.CanEdit}
 }

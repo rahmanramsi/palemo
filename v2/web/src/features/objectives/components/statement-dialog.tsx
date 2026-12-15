@@ -1,9 +1,3 @@
-// Lazy chunk: "Edit vision and mission" (`?about=edit`), the one place to change them (PLAN §4).
-// PATCH /divisions/{id} {vision?, missions?} with If-Match from the division version (supervisor of
-// the division, manager, admin; J-V0). `missions` is the new active list in order: an item with
-// `id` keeps that mission, one without adds a mission, a mission left out is archived. Archiving a
-// mission that objectives of the current year still use asks first, inside this dialog (no second
-// modal, UX §8.2).
 import { Plural, useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,18 +41,13 @@ export default function StatementDialog({
   open,
   onClose,
   division,
-  addMission = false,
 }: {
   open: boolean;
   onClose: Close;
-  /** The cached division: after "Load latest version" it carries the new version. */
   division: Division;
-  /** "Add mission" (`about=mission`): open with a new, focused mission row. */
-  addMission?: boolean;
 }) {
   const { t } = useLingui();
   const { dirty, setDirty, opening } = useOpening(open);
-  const newRowRef = useRef<HTMLTextAreaElement>(null);
   const name = division.name;
   return (
     <ResponsiveDialog
@@ -67,15 +56,8 @@ export default function StatementDialog({
       title={t`Vision and mission`}
       description={name}
       dirty={dirty}
-      {...(addMission ? { initialFocus: newRowRef } : {})}
     >
-      <StatementForm
-        key={opening}
-        division={division}
-        onClose={onClose}
-        onDirty={setDirty}
-        newRowRef={addMission ? newRowRef : undefined}
-      />
+      <StatementForm key={opening} division={division} onClose={onClose} onDirty={setDirty} />
     </ResponsiveDialog>
   );
 }
@@ -87,7 +69,6 @@ function rowsOf(division: Division): MissionRow[] {
   return division.missions.map((m) => ({ key: m.id, id: m.id, text: m.text }));
 }
 
-/** The request's `missions`: ids kept, text trimmed, order = position. */
 function missionInputs(rows: readonly MissionRow[]): MissionInput[] {
   return rows.map((r) => (r.id ? { id: r.id, text: r.text.trim() } : { text: r.text.trim() }));
 }
@@ -96,7 +77,6 @@ function sameMissions(a: readonly MissionInput[], b: readonly MissionInput[]): b
   return a.length === b.length && a.every((m, i) => m.id === b[i]?.id && m.text === b[i]?.text);
 }
 
-/** Missions about to be archived that objectives of the current year use. */
 type ArchiveWarning = { items: { id: string; text: string; count: number | null }[] };
 
 function focusIn(root: HTMLElement | null, rowKey: string, selector: string) {
@@ -112,13 +92,10 @@ function StatementForm({
   division,
   onClose,
   onDirty,
-  newRowRef,
 }: {
   division: Division;
   onClose: Close;
   onDirty: (dirty: boolean) => void;
-  /** Set: start with one new mission row, its input bound to this ref (initial focus). */
-  newRowRef?: React.RefObject<HTMLTextAreaElement | null> | undefined;
 }) {
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -126,16 +103,9 @@ function StatementForm({
   const update = useUpdateDivisionStatement();
   const listRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
-  // Archive warning shown in the dialog; the next submit with the same list confirms it.
   const [warning, setWarning] = useState<{ list: string; info: ArchiveWarning } | null>(null);
-  // Once per opening (a new key per render would reset the form in a loop).
-  const [initialRows] = useState<MissionRow[]>(() => [
-    ...rowsOf(division),
-    ...(newRowRef && division.missions.length < MISSIONS_MAX
-      ? [{ key: newRowKey(), id: null, text: "" }]
-      : []),
-  ]);
-  const [baseline] = useState(() => ({
+  const [initialRows] = useState<MissionRow[]>(() => rowsOf(division));
+  const [valuesWhenOpened] = useState(() => ({
     vision: division.vision ?? "",
     missions: missionInputs(rowsOf(division)),
   }));
@@ -143,20 +113,16 @@ function StatementForm({
     ...apiFormOptions,
     defaultValues: { vision: division.vision ?? "", missions: initialRows },
     validators: { onChange: statementFormSchema },
-    // A row added after the last validation keeps its error only at form level (TanStack Form
-    // hands it to the row's field on the next validation): validate again so it shows (W-25).
     onSubmitInvalid: async ({ formApi }) => {
       await formApi.validate("change");
       errors.focusFirstInvalid();
     },
     onSubmit: async ({ value }) => {
       errors.clear();
-      // Send only what changed since the form opened (`baseline`): after a 412 and "Load latest
-      // version" an untouched part still holds old values and must not overwrite someone else's change.
       const changes: { vision?: string | null; missions?: MissionInput[] } = {};
-      if (value.vision !== baseline.vision) changes.vision = textOrNull(value.vision);
+      if (value.vision !== valuesWhenOpened.vision) changes.vision = textOrNull(value.vision);
       const missions = missionInputs(value.missions);
-      if (!sameMissions(missions, baseline.missions)) changes.missions = missions;
+      if (!sameMissions(missions, valuesWhenOpened.missions)) changes.missions = missions;
       if (Object.keys(changes).length === 0) {
         onClose({ force: true });
         return;
@@ -172,9 +138,7 @@ function StatementForm({
         }
       }
       try {
-        // Non-empty (checked above), so it satisfies the "at least one field" union.
         await update(division, changes as DivisionUpdate);
-        // No toast: the header behind shows the new vision and missions (W-27).
         onClose({ force: true });
       } catch (e) {
         errors.handleError(form, e);
@@ -189,7 +153,6 @@ function StatementForm({
     },
   });
 
-  /** Active missions left out of `next` that objectives of this year still point at. */
   const archiveWarning = async (next: MissionInput[]): Promise<ArchiveWarning | null> => {
     const kept = new Set(next.map((m) => m.id).filter(Boolean));
     const archived = division.missions.filter((m) => !kept.has(m.id));
@@ -201,9 +164,7 @@ function StatementForm({
         staleTime: 0,
       });
       counts = new Map(summary.items.map((i) => [i.mission.id, i.objective_count]));
-    } catch {
-      // Counts unknown: ask anyway (fail safe), without numbers.
-    }
+    } catch {}
     const items = archived
       .map((m) => ({ id: m.id, text: m.text, count: counts ? (counts.get(m.id) ?? 0) : null }))
       .filter((m) => m.count === null || m.count > 0);
@@ -212,14 +173,12 @@ function StatementForm({
 
   const keyList = useStore(form.store, (s) => s.values.missions.map((m) => m.key).join("|"));
   const keys = keyList ? keyList.split("|") : [];
-  // Rows of saved missions (removing one archives it on save) vs new rows (removing discards it).
   const savedList = useStore(form.store, (s) =>
     s.values.missions.map((m) => (m.id ? 1 : 0)).join(""),
   );
   const isSaved = (i: number) => savedList.charAt(i) === "1";
   const count = keys.length;
   const full = count >= MISSIONS_MAX;
-  // Any change to the list after the warning asks again on the next save.
   const listKey = useStore(form.store, (s) => JSON.stringify(missionInputs(s.values.missions)));
   const shownWarning = warning && warning.list === listKey ? warning.info : null;
 
@@ -249,7 +208,6 @@ function StatementForm({
       );
   };
 
-  /** "Keep missions": the missions the warning names go back to their places in the list. */
   const keepMissions = (info: ArchiveWarning) => {
     const restore = new Set(info.items.map((m) => m.id));
     division.missions.forEach((m, original) => {
@@ -320,15 +278,11 @@ function StatementForm({
               {keys.map((key, i) => {
                 const n = i + 1;
                 return (
-                  // Keyed by position: field names carry the index (`missions[i].text`), matching
-                  // 422 `errors[].field`; moveFieldValues/removeFieldValue move the field state.
                   <li key={i} data-mission-row={key} className="flex items-start gap-1">
                     <form.Field name={`missions[${i}].text`}>
                       {(field) => (
                         <FormField field={field} label={t`Mission ${n}`} className="min-w-0 flex-1">
                           {(control) => (
-                            // One line (contract) that wraps to show long missions (F10): line
-                            // breaks are dropped and Enter submits, like an <input>.
                             <Textarea
                               {...control}
                               rows={1}
@@ -339,9 +293,6 @@ function StatementForm({
                                   e.currentTarget.form?.requestSubmit();
                                 }
                               }}
-                              ref={
-                                newRowRef && !isSaved(i) && i === count - 1 ? newRowRef : undefined
-                              }
                               data-mission-text=""
                               autoComplete="off"
                               maxLength={MISSION_TEXT_MAX}
@@ -355,7 +306,6 @@ function StatementForm({
                         </FormField>
                       )}
                     </form.Field>
-                    {/* Buttons instead of dragging (WCAG 2.5.7); aligned with the input. */}
                     <div className="mt-[1.375rem] flex shrink-0">
                       <Button
                         type="button"
@@ -420,7 +370,6 @@ function StatementForm({
       </OverlayBody>
       <OverlayFooter>
         {shownWarning ? (
-          // Back to the list with the missions restored, not "Cancel" (it would discard everything).
           <Button type="button" variant="outline" onClick={() => keepMissions(shownWarning)}>
             {t`Keep missions`}
           </Button>
@@ -437,13 +386,11 @@ function StatementForm({
   );
 }
 
-/** Consequence before archiving missions in use (W-28): which, and how many objectives each. */
 function ArchiveAlert({ warning }: { warning: ArchiveWarning }) {
   const { t } = useLingui();
   const ref = useRef<HTMLDivElement>(null);
   const year = currentYear();
   const missions = warning.items.length;
-  // Focus the consequence when it appears, so the next "Archive and save" is a choice (W-28).
   useEffect(() => ref.current?.focus(), []);
   return (
     <Alert ref={ref} tabIndex={-1} role="alert" className="outline-none">

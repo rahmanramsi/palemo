@@ -1,6 +1,3 @@
-// The one field error slot (UX §8.1, F-8, IA-28): icon + red text, rendered AFTER the control and
-// its FieldDescription/hint in every form, so the error never jumps above the hint. FormField uses
-// it; one-off fields (checklist add/rename, settings sections, DateField's own error) use it too.
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -11,7 +8,6 @@ export function FieldErrorMessage({
 }: {
   id?: string | undefined;
   messages: readonly ReactNode[];
-  /** Announce at once (errors that appear without a submit, e.g. a server reply to an inline add). */
   alert?: boolean;
 }) {
   if (messages.length === 0) return null;

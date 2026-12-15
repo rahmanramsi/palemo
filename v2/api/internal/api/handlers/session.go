@@ -17,14 +17,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// SessionHandlers implements login/logout and admin session revocation (core).
 type SessionHandlers struct {
 	*Deps
 }
 
-// DevLogin is compiled only with the devlogin build tag and enabled only
-// when APP_ENV=development; otherwise 404 (auth.DevLogin). Rate limited per
-// IP by the server (ratelimit.Login).
 func (h *SessionHandlers) DevLogin(ctx context.Context, req gen.DevLoginRequestObject) (gen.DevLoginResponseObject, error) {
 	r, ok := RequestFrom(ctx)
 	if !ok || req.Body == nil {
@@ -48,7 +44,6 @@ func (h *SessionHandlers) DevLogin(ctx context.Context, req gen.DevLoginRequestO
 	}}, nil
 }
 
-// Logout revokes the current session (idempotent) and clears the cookie.
 func (h *SessionHandlers) Logout(ctx context.Context, _ gen.LogoutRequestObject) (gen.LogoutResponseObject, error) {
 	cookie, err := h.Sessions.Logout(ctx)
 	if err != nil {
@@ -57,7 +52,6 @@ func (h *SessionHandlers) Logout(ctx context.Context, _ gen.LogoutRequestObject)
 	return gen.Logout204Response{Headers: gen.Logout204ResponseHeaders{SetCookie: &cookie, ClearSiteData: clearSiteCache(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// LogoutAll revokes every session of the caller (audited) and clears the cookie.
 func (h *SessionHandlers) LogoutAll(ctx context.Context, _ gen.LogoutAllRequestObject) (gen.LogoutAllResponseObject, error) {
 	id, ok := auth.IdentityFrom(ctx)
 	if !ok {
@@ -80,8 +74,6 @@ func (h *SessionHandlers) LogoutAll(ctx context.Context, _ gen.LogoutAllRequestO
 	return gen.LogoutAll204Response{Headers: gen.LogoutAll204ResponseHeaders{SetCookie: &cookie, ClearSiteData: clearSiteCache(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// RevokeUserSessions signs a user out everywhere (admin; authorized by the
-// server before this runs). Idempotent; audited in the same transaction.
 func (h *SessionHandlers) RevokeUserSessions(ctx context.Context, req gen.RevokeUserSessionsRequestObject) (gen.RevokeUserSessionsResponseObject, error) {
 	err := h.InTx(ctx, func(tx pgx.Tx) error {
 		tenantID, _ := reqctx.TenantID(ctx)
@@ -106,10 +98,6 @@ func (h *SessionHandlers) RevokeUserSessions(ctx context.Context, req gen.Revoke
 	return gen.RevokeUserSessions204Response{Headers: gen.RevokeUserSessions204ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// clearSiteCache is the Clear-Site-Data value of the sign-out responses: the
-// browser drops its HTTP cache for the origin, incl. document pictures that
-// getKnowledgeDocumentMedia lets it keep privately (max-age), so they cannot
-// be reopened from the cache on a shared device after sign-out.
 func clearSiteCache() *string {
 	v := `"cache"`
 	return &v

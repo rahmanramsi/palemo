@@ -1,7 +1,3 @@
-// Radio group for 2–3 options with a description each (UX §8.2: direction and actual source use a
-// RadioGroup). Native radios in a labelled radiogroup: keyboard arrows, form semantics and screen readers work
-// without extra code. Rules behind the options go in `help` ("?" after the legend, W-5), not as
-// helper lines under every option (F-r6-017).
 import { useId, type ReactNode } from "react";
 
 import { RequiredMark } from "@/shared/forms/required";
@@ -18,7 +14,6 @@ export function ChoiceGroup<T extends string>({
   help,
 }: {
   legend: string;
-  /** HelpPopover after the legend (outside it, so it is not part of the group's name). */
   help?: ReactNode;
   name: string;
   value: T;

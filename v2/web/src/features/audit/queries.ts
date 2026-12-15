@@ -10,7 +10,6 @@ import { usePermissions } from "@/shared/lib/permissions";
 
 export const auditRoute = getRouteApi("/_app/audit");
 
-/** The URL filters as form values ("" for unset). */
 export function useAuditFilterValues(): AuditFilterValues {
   const search = auditRoute.useSearch();
   return {
@@ -22,13 +21,6 @@ export function useAuditFilterValues(): AuditFilterValues {
   };
 }
 
-/**
- * GET /audit for the current URL filters (admin only; others get 403). Calendar days from the URL
- * become RFC 3339 instants in the organization time zone (`to` = start of the next day, exclusive).
- * An invalid combination is not sent (`issues` explains it; the server would answer 422).
- * `allowed` is false when `/me.permissions.view_audit` says no (display only: the page shows the
- * forbidden state without a request; the server still answers 403 on its own).
- */
 export function useAuditList() {
   const search = auditRoute.useSearch();
   const tz = useOrgTimeZone();
@@ -40,9 +32,13 @@ export function useAuditList() {
   const params: ListAuditEventsParams = {
     limit: search.limit,
     ...(search.cursor ? { cursor: search.cursor } : {}),
-    ...(search.entity_type ? { entity_type: search.entity_type } : {}),
-    ...(search.entity_type && search.entity_id ? { entity_id: search.entity_id } : {}),
-    ...(search.actor_id ? { actor_id: search.actor_id } : {}),
+    ...(search.user_id
+      ? { user_id: search.user_id }
+      : {
+          ...(search.entity_type ? { entity_type: search.entity_type } : {}),
+          ...(search.entity_type && search.entity_id ? { entity_id: search.entity_id } : {}),
+          ...(search.actor_id ? { actor_id: search.actor_id } : {}),
+        }),
     ...(search.from ? { from: dayStartInZone(search.from, tz) } : {}),
     ...(search.to ? { to: dayStartInZone(addDays(search.to, 1), tz) } : {}),
   };
@@ -52,11 +48,6 @@ export function useAuditList() {
   return { search, query, issues, valid, allowed };
 }
 
-/**
- * One audit event for the `?event=<id>` sheet. Uses the row from the current page when it is there;
- * otherwise GET /audit/{event_id} (a shared deep link, or a page that moved on). 404 = unknown id or
- * another organization.
- */
 export function useAuditEvent(
   id: string | undefined,
   pageEvents: readonly AuditEvent[] | undefined,

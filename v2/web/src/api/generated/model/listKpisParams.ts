@@ -54,7 +54,7 @@ export type ListKpisParams = {
    * @pattern ^(me|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$
    */
   pic_id?: string;
-  /** `true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source_v2` is `checkins` (monitoring KPIs included); `manual` and task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. */
+  /** `true`: only KPIs with `needs_checkin` (check-in due or overdue; R4/R7 "Perlu check-in"): KPIs whose `actual_source_v2` is `checkins` (monitoring KPIs included); `manual` and task-based KPIs are never listed. `false`: only KPIs without (all non-check-in KPIs included). Organization time zone. Periods that ended before the KPI was created never make a KPI need a check-in. */
   needs_checkin?: boolean;
   /** `true`: every item's `kpi.periods` is filled (period table "Per periode", R7: KPI × periods in one response, check-ins loaded for the whole page in one query). Use with `division_id` and `year`. Default false. */
   include_periods?: boolean;

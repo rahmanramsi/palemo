@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/shared/lib/utils";
 
-/** Small "Code: <request id>" line with a copy button (UX §8.4.5, PLAN §3). */
 export function RequestIdCopy({
   requestId,
   className,

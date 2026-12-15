@@ -1,18 +1,26 @@
-// Duration text for the queue's waiting time ("5 hours", "3 days"). Locale-aware Intl unit format,
-// largest whole unit; no Intl.DurationFormat (not available in every supported browser).
-
 const cache = new Map<string, Intl.NumberFormat>();
 
-export function formatWaiting(locale: string, seconds: number): string {
-  let unit: Intl.NumberFormatOptions["unit"] = "minute";
-  let value = Math.max(1, Math.floor(seconds / 60));
-  if (seconds >= 2 * 86_400) {
-    unit = "day";
-    value = Math.floor(seconds / 86_400);
-  } else if (seconds >= 3600) {
-    unit = "hour";
-    value = Math.floor(seconds / 3600);
+const waitingSteps: [Intl.NumberFormatOptions["unit"], number][] = [
+  ["minute", 60],
+  ["hour", 24],
+  ["day", 7],
+  ["week", 4.35],
+  ["month", 12],
+  ["year", Number.POSITIVE_INFINITY],
+];
+
+function waitingParts(seconds: number): { unit: Intl.NumberFormatOptions["unit"]; value: number } {
+  let amount = seconds / 60;
+  for (const [unit, size] of waitingSteps) {
+    const rounded = Math.max(1, Math.round(amount));
+    if (rounded < size) return { unit, value: rounded };
+    amount /= size;
   }
+  return { unit: "year", value: Math.round(amount) };
+}
+
+export function formatWaiting(locale: string, seconds: number): string {
+  const { unit, value } = waitingParts(seconds);
   const key = `${locale}|${unit ?? ""}`;
   let nf = cache.get(key);
   if (!nf) {
@@ -22,12 +30,21 @@ export function formatWaiting(locale: string, seconds: number): string {
   return nf.format(value);
 }
 
-/** Pending for 2 days or longer: highlighted in the queue (oldest first). */
-export function isLongWait(seconds: number): boolean {
-  return seconds >= 2 * 86_400;
+export function waitingSecondsOf(
+  item: { status: string; submitted_at: string; waiting_seconds: number },
+  now: number = Date.now(),
+): number {
+  if (item.status !== "pending") return item.waiting_seconds;
+  const submitted = new Date(item.submitted_at).getTime();
+  return Number.isNaN(submitted) ? item.waiting_seconds : Math.max(0, (now - submitted) / 1000);
 }
 
-/** "A, B or C" in the active locale. */
+const shownAsTwoDaysFromSeconds = 1.5 * 86_400;
+
+export function isLongWait(seconds: number): boolean {
+  return seconds >= shownAsTwoDaysFromSeconds;
+}
+
 export function formatNameList(locale: string, names: readonly string[]): string {
   try {
     return new Intl.ListFormat(locale, { type: "disjunction" }).format(names);

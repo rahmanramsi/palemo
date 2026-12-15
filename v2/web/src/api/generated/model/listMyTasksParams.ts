@@ -27,10 +27,13 @@
 import type { CursorParameter } from './cursorParameter.ts';
 import type { LimitParameter } from './limitParameter.ts';
 import type { ListMyTasksDue } from './listMyTasksDue.ts';
+import type { ListMyTasksState } from './listMyTasksState.ts';
 
 export type ListMyTasksParams = {
-  /** `today`: due today; `overdue`: due before today; `week`: due within the current ISO week. Omit for all open tasks. */
+  /** `today`: due today; `overdue`: due before today; `week`: due within the current ISO week. Omit for all open tasks. Only with `state=open`; combined with `state=closed` → 400 `invalid_parameter` (field `due`). */
   due?: ListMyTasksDue;
+  /** `open` (default): open tasks; `closed`: `done` and `rejected` tasks, newest change first. Part of the cursor filter set. */
+  state?: ListMyTasksState;
   /**
    * Title search (1–200 characters after trimming; 400 `invalid_parameter` otherwise). Case-insensitive word-prefix match: the text is split into words (letters/digits; punctuation separates words) and every word must be the start of some word of the title, e.g. `rep q3` matches `Quarterly report Q3`. Text without any letter or digit matches nothing. Combined with the other filters (AND) and part of the cursor filter set. Rate limited as a search endpoint when set.
    * @minLength 1

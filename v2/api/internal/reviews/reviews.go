@@ -1,14 +1,10 @@
-// Package reviews implements the review gate (PLAN phase 3, Q4; J-S5, J-S6,
-// J-V1, J-V2, J-M3): submit, routing (pure function RouteReview), decide
-// with an eligibility re-check, the caller's queues and the task history.
-// Every task reaches done only through an approved review; history is
-// append-only (DB triggers).
 package reviews
 
 import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -23,11 +19,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/progress"
+	"github.com/palemo/palemo/v2/api/internal/reviewroute"
 	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
 
-// Problem codes (openapi.yaml submitTask/decideReview, Conflict and
-// UnprocessableEntity responses). Task status codes are shared with tasks.
 const (
 	CodeNoEligibleReviewer   = "no_eligible_reviewer"
 	CodeReviewNotesRequired  = "review_notes_required"
@@ -35,7 +30,6 @@ const (
 	CodeReviewAlreadyDecided = "review_already_decided"
 )
 
-// Decisions (contract ReviewDecision) and review statuses.
 const (
 	DecisionApprove         = "approve"
 	DecisionRequestRevision = "request_revision"
@@ -47,7 +41,6 @@ const (
 	StatusRejected          = "rejected"
 )
 
-// HistoryLimit bounds TaskDetail.reviews (newest first).
 const HistoryLimit = 100
 
 var (
@@ -74,49 +67,39 @@ func errNotesRequired() error {
 	return e
 }
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements the review use cases. Tenant and actor come only from
-// the session principal in ctx.
 type Service struct {
-	InTx TxRunner
-	// Now is the request clock (waiting time); Today the tenant calendar day.
+	InTx  TxRunner
 	Now   func() time.Time
 	Today func() time.Time
 }
 
-// Review is one submission of a task. Task is set for queue/get reads
-// (context fields only) and nil in a task's history.
 type Review struct {
-	ID            uuid.UUID
-	TaskID        uuid.UUID
-	DivisionID    uuid.UUID
-	SubmissionNo  int32
-	AssigneeID    uuid.UUID
-	SubmittedBy   org.Person
-	SubmittedAt   time.Time
-	Pool          Pool
-	Status        string
-	SubmitNotes   *string
-	DecisionNotes *string
-	DecidedBy     *org.Person
-	DecidedAt     *time.Time
-	Reviewers     []org.Person // snapshot, PoolDesignated only
-	Task          *tasks.Task
-	// WaitingSeconds: now − submitted_at (pending) or decided_at − submitted_at.
+	ID             uuid.UUID
+	TaskID         uuid.UUID
+	DivisionID     uuid.UUID
+	SubmissionNo   int32
+	AssigneeID     uuid.UUID
+	SubmittedBy    org.Person
+	SubmittedAt    time.Time
+	Pool           Pool
+	Status         string
+	SubmitNotes    *string
+	DecisionNotes  *string
+	DecidedBy      *org.Person
+	DecidedAt      *time.Time
+	Reviewers      []org.Person
+	Task           *tasks.Task
 	WaitingSeconds int32
-	// KpiYearClosed: the task's KPI belongs to an objective of a past year
-	// (tenant calendar) — approving is admin-only (approveYearOpen).
-	KpiYearClosed bool
+	KpiYearClosed  bool
+	TaskPICs       []uuid.UUID
+	TaskReviewers  []uuid.UUID
 }
 
-// kpiYearClosed mirrors approveYearOpen's year rule on a loaded row.
 func (s *Service) kpiYearClosed(year pgtype.Int2, live pgtype.Bool) bool {
 	return year.Valid && live.Valid && live.Bool && s.Today != nil && progress.IsPastYear(int(year.Int16), s.Today())
 }
-
-// ---- row mapping ------------------------------------------------------
 
 func textPtr(t pgtype.Text) *string {
 	if !t.Valid {
@@ -142,11 +125,8 @@ func datePtr(d pgtype.Date) *time.Time {
 	return &t
 }
 
-// coreRow is the common review column list (ListTaskReviews).
 type coreRow = q.ListTaskReviewsRow
 
-// ctxRow is the review + task context column list (GetReviewDetail and the
-// queue queries share it).
 type ctxRow = q.GetReviewDetailRow
 
 func reviewFrom(r coreRow) Review {
@@ -159,7 +139,7 @@ func reviewFrom(r coreRow) Review {
 	if r.DecidedBy != nil {
 		rv.DecidedBy = &org.Person{ID: *r.DecidedBy, Name: r.DeciderName.String}
 	}
-	if rv.Pool == PoolDesignated {
+	if rv.Pool == PoolDesignated || rv.Pool == PoolTask {
 		rv.Reviewers = make([]org.Person, 0, len(r.ReviewerIds))
 		for i, id := range r.ReviewerIds {
 			name := ""
@@ -174,7 +154,7 @@ func reviewFrom(r coreRow) Review {
 
 func clampSeconds(d time.Duration) int32 {
 	s := int64(d / time.Second)
-	return int32(max(0, min(s, math.MaxInt32))) //nolint:gosec // clamped
+	return int32(max(0, min(s, math.MaxInt32))) //nolint:gosec
 }
 
 func (s *Service) now() time.Time {
@@ -192,6 +172,7 @@ func (s *Service) detailFrom(r ctxRow) Review {
 		SubmitterName: r.SubmitterName, DeciderName: r.DeciderName, ReviewerIds: r.ReviewerIds, ReviewerNames: r.ReviewerNames,
 	})
 	rv.KpiYearClosed = s.kpiYearClosed(r.KpiObjectiveYear, r.KpiObjectiveLive)
+	rv.TaskPICs, rv.TaskReviewers = r.TaskPicIds, r.TaskReviewerIds
 	t := &tasks.Task{
 		ID: r.TaskID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, KpiID: r.KpiID, KpiName: textPtr(r.KpiName),
 		ObjectiveID: r.ObjectiveID, ObjectiveName: textPtr(r.ObjectiveName), ProjectID: r.ProjectID,
@@ -216,9 +197,6 @@ func notFoundIfNoRows(err error) error {
 	return err
 }
 
-// History returns the review history of a task the caller was already
-// authorized to read (J-S6): newest first, at most HistoryLimit, one query.
-// It does not re-check task visibility.
 func (s *Service) History(ctx context.Context, taskID uuid.UUID) ([]Review, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -237,20 +215,24 @@ func (s *Service) history(ctx context.Context, qq *q.Queries, tenantID, taskID u
 	if err != nil {
 		return nil, err
 	}
+	pics, err := qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: tenantID, ID: taskID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	trs, err := qq.TaskReviewerIDs(ctx, q.TaskReviewerIDsParams{TenantID: tenantID, TaskID: taskID})
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Review, 0, len(rows))
 	for _, r := range rows {
 		rv := reviewFrom(r)
 		rv.KpiYearClosed = s.kpiYearClosed(r.KpiObjectiveYear, r.KpiObjectiveLive)
+		rv.TaskPICs, rv.TaskReviewers = pics, trs
 		out = append(out, rv)
 	}
 	return out, nil
 }
 
-// ---- authorization facts ----------------------------------------------
-
-// resourceOf builds the authz resource of a review for principal p.
-// currentAssignee is the task's current assignee (may differ from the
-// snapshot after a reassignment); both count as "own work".
 func resourceOf(p authz.Principal, r Review, currentAssignee *uuid.UUID) authz.Resource {
 	inSnapshot := false
 	for _, rv := range r.Reviewers {
@@ -260,24 +242,19 @@ func resourceOf(p authz.Principal, r Review, currentAssignee *uuid.UUID) authz.R
 		}
 	}
 	return authz.Resource{
-		DivisionID:  r.DivisionID,
-		IsAssignee:  r.AssigneeID == p.UserID || (currentAssignee != nil && *currentAssignee == p.UserID),
+		DivisionID: r.DivisionID,
+		IsAssignee: r.AssigneeID == p.UserID || (currentAssignee != nil && *currentAssignee == p.UserID) ||
+			slices.Contains(r.TaskPICs, p.UserID),
 		IsSubmitter: r.SubmittedBy.ID == p.UserID,
 		IsDecider:   r.DecidedBy != nil && r.DecidedBy.ID == p.UserID,
-		IsReviewer:  CurrentlyEligible(p, r.Pool, r.DivisionID, inSnapshot),
+		IsReviewer:  CurrentlyEligible(p, r.Pool, r.DivisionID, inSnapshot, r.TaskReviewers, r.TaskPICs),
 	}
 }
 
-// ReadResource is getReview's authz resource for a review loaded elsewhere
-// (internal/refnames): r needs DivisionID, AssigneeID, SubmittedBy.ID,
-// DecidedBy, Pool and Reviewers (the snapshot as getReview loads it).
 func ReadResource(p authz.Principal, r Review, currentAssignee *uuid.UUID) authz.Resource {
 	return resourceOf(p, r, currentAssignee)
 }
 
-// Get returns one review with task context (getReview). Readable by the
-// submitter, the assignee, currently eligible reviewers, the decider and
-// division readers; otherwise 404.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (Review, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -295,9 +272,6 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Review, error) {
 	return out, err
 }
 
-// ---- submit -------------------------------------------------------------
-
-// taskAudit are the audited task fields changed by the review gate.
 func taskAudit(status string, version int32, completed bool) audit.Fields {
 	return audit.Fields{"status": status, "version": version, "completed": completed}
 }
@@ -319,15 +293,11 @@ func projectOpen(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, project
 	return nil
 }
 
-// SubmitResult is the task after submission with its review history.
 type SubmitResult struct {
 	Task    tasks.Task
 	History []Review
 }
 
-// Submit moves a task to review and appends a pending review routed per Q4
-// (idempotent, audited). version is the optional If-Match (checked when
-// checkVersion). notes is the optional note for the reviewer.
 func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, checkVersion bool, notes *string) (SubmitResult, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -340,8 +310,12 @@ func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, c
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
+		pics, err := qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: p.TenantID, ID: taskID})
+		if err != nil {
+			return notFoundIfNoRows(err)
+		}
 		if err := authz.Require(ctx, authz.ActionTaskSubmit, authz.Resource{DivisionID: t.DivisionID,
-			IsCreator: t.CreatedBy == p.UserID, IsAssignee: t.AssigneeID != nil && *t.AssigneeID == p.UserID}); err != nil {
+			IsCreator: t.CreatedBy == p.UserID, IsAssignee: slices.Contains(pics, p.UserID)}); err != nil {
 			return err
 		}
 		if checkVersion && t.Version != version {
@@ -358,9 +332,13 @@ func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, c
 		if err := projectOpen(ctx, qq, p.TenantID, t.ProjectID); err != nil {
 			return err
 		}
-		route, err := s.route(ctx, qq, p, t)
+		route, ok, err := reviewroute.Load(ctx, qq, p.TenantID, reviewroute.Task{ID: t.ID, DivisionID: t.DivisionID,
+			KpiID: t.KpiID, ProjectID: t.ProjectID, AssigneeID: t.AssigneeID, AssigneeRole: t.AssigneeRole.String}, p.UserID)
 		if err != nil {
 			return err
+		}
+		if !ok {
+			return errNoReviewer
 		}
 		no, err := qq.ReviewNextSubmissionNo(ctx, q.ReviewNextSubmissionNoParams{TenantID: p.TenantID, TaskID: taskID})
 		if err != nil {
@@ -395,13 +373,12 @@ func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, c
 		}
 		after := audit.Fields{"task_id": taskID.String(), "submission_no": no, "status": StatusPending,
 			"reviewer_pool": string(route.Pool), "assignee_id": t.AssigneeID.String(), "submit_notes_length": noteLen(notes)}
-		if route.Pool == PoolDesignated {
+		if route.Pool == PoolDesignated || route.Pool == PoolTask {
 			after["reviewer_count"] = len(route.Reviewers)
 		}
 		if err := audit.Record(ctx, tx, audit.Event{Action: "review.submit", EntityType: audit.EntityReview, EntityID: reviewID, After: after}); err != nil {
 			return err
 		}
-		// Response: the task detail and history, read in the same transaction.
 		ts := &tasks.Service{InTx: func(ctx context.Context, fn func(tx pgx.Tx) error) error { return fn(tx) }, Today: s.Today}
 		if out.Task, err = ts.Get(ctx, taskID); err != nil {
 			return err
@@ -419,40 +396,6 @@ func noteLen(s *string) int {
 	return len([]rune(*s))
 }
 
-// route loads the routing facts (bounded, index-backed) and applies RouteReview.
-func (s *Service) route(ctx context.Context, qq *q.Queries, p authz.Principal, t q.ReviewLockTaskRow) (Route, error) {
-	in := RoutingInput{AssigneeID: *t.AssigneeID, SubmitterID: p.UserID, AssigneeRole: authz.Role(t.AssigneeRole.String)}
-	var err error
-	if t.KpiID != nil || t.ProjectID != nil {
-		if in.Designated, err = qq.ReviewDesignatedReviewers(ctx, q.ReviewDesignatedReviewersParams{
-			TenantID: p.TenantID, KpiID: t.KpiID, ProjectID: t.ProjectID}); err != nil {
-			return Route{}, err
-		}
-	}
-	if in.DivisionSupervisors, err = qq.ReviewDivisionSupervisors(ctx, q.ReviewDivisionSupervisorsParams{
-		TenantID: p.TenantID, DivisionID: t.DivisionID}); err != nil {
-		return Route{}, err
-	}
-	if in.Managers, err = qq.ReviewUsersWithRole(ctx, q.ReviewUsersWithRoleParams{TenantID: p.TenantID, Role: string(authz.RoleManager)}); err != nil {
-		return Route{}, err
-	}
-	if in.Admins, err = qq.ReviewUsersWithRole(ctx, q.ReviewUsersWithRoleParams{TenantID: p.TenantID, Role: string(authz.RoleAdmin)}); err != nil {
-		return Route{}, err
-	}
-	r, ok := RouteReview(in)
-	if !ok {
-		return Route{}, errNoReviewer
-	}
-	return r, nil
-}
-
-// ---- decide -------------------------------------------------------------
-
-// approveYearOpen refuses approving a task under a KPI whose objective
-// belongs to a past year (tenant calendar, progress.IsPastYear) unless the
-// decider is admin (403 objective_year_closed, same rule as the past-year
-// objective/KPI writes). Evaluated at decision time; request_revision and
-// reject are not affected (they do not complete work on the closed year).
 func (s *Service) approveYearOpen(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID *uuid.UUID) error {
 	if kpiID == nil || p.Role == authz.RoleAdmin {
 		return nil
@@ -470,9 +413,6 @@ func (s *Service) approveYearOpen(ctx context.Context, qq *q.Queries, p authz.Pr
 	return nil
 }
 
-// Decide approves, requests a revision or rejects a pending review
-// (idempotent, audited). Eligibility is re-checked now (G4); the first
-// decision wins (row lock).
 func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision string, notes *string) (Review, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -496,12 +436,14 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		rv := s.detailFrom(r)
-		// Lock order: task, then review.
-		t, err := qq.ReviewLockTask(ctx, q.ReviewLockTaskParams{TenantID: p.TenantID, ID: rv.TaskID})
+		t, err := qq.ReviewLockTask(ctx, q.ReviewLockTaskParams{TenantID: p.TenantID, ID: r.TaskID})
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
+		if r, err = qq.GetReviewDetail(ctx, q.GetReviewDetailParams{TenantID: p.TenantID, ID: reviewID}); err != nil {
+			return notFoundIfNoRows(err)
+		}
+		rv := s.detailFrom(r)
 		if err := authz.Require(ctx, authz.ActionReviewDecide, resourceOf(p, rv, t.AssigneeID)); err != nil {
 			return err
 		}
@@ -556,7 +498,6 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 			After:  taskAudit(taskStatus, nv, taskStatus == tasks.StatusDone)}); err != nil {
 			return err
 		}
-		// A done/rejected task can no longer be tracked: end its running timer.
 		if taskStatus == tasks.StatusDone || taskStatus == tasks.StatusRejected {
 			if err := tasks.StopTaskTimers(ctx, tx, qq, p.TenantID, rv.TaskID, "task_"+taskStatus); err != nil {
 				return err

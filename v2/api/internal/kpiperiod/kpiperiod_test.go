@@ -53,34 +53,26 @@ func TestDefaultsAndPercent(t *testing.T) {
 
 func TestCheckinStatus(t *testing.T) {
 	M := kpiperiod.Monthly
-	// Feb 21: 7 days left (Feb 22..28 window) → not yet due; January ended
-	// Jan 31, overdue from Feb 7.
-	s := kpiperiod.CheckinStatus(M, 2027, d(2027, 2, 21), nil)
+	s := kpiperiod.CheckinStatus(M, 2027, d(2027, 2, 21), kpiperiod.YearStart(2027), nil)
 	if s.Due || !s.Overdue || s.MissingCount != 1 || s.DuePeriod == nil || s.DuePeriod.Label != "2027-01" {
 		t.Fatalf("Feb 21 = %+v", s)
 	}
-	// Feb 22 with January filled: February due.
-	s = kpiperiod.CheckinStatus(M, 2027, d(2027, 2, 22), []time.Time{d(2027, 1, 1)})
+	s = kpiperiod.CheckinStatus(M, 2027, d(2027, 2, 22), kpiperiod.YearStart(2027), []time.Time{d(2027, 1, 1)})
 	if !s.Due || s.Overdue || s.MissingCount != 0 || s.DuePeriod.Label != "2027-02" || !s.Needs() {
 		t.Fatalf("Feb 22 = %+v", s)
 	}
-	// Feb 1..6: January just ended, missing and not overdue yet (Jan 31 +
-	// 7 = Feb 7) → due (window end − 6 … end + 6).
 	for day := 1; day <= 6; day++ {
-		s = kpiperiod.CheckinStatus(M, 2027, d(2027, 2, day), nil)
+		s = kpiperiod.CheckinStatus(M, 2027, d(2027, 2, day), kpiperiod.YearStart(2027), nil)
 		if !s.Due || s.Overdue || s.MissingCount != 1 || s.DuePeriod == nil || s.DuePeriod.Label != "2027-01" {
 			t.Fatalf("Feb %d = %+v", day, s)
 		}
 	}
-	// Feb 6 with January filled: nothing due (February not in its last week).
-	s = kpiperiod.CheckinStatus(M, 2027, d(2027, 2, 6), []time.Time{d(2027, 1, 1)})
+	s = kpiperiod.CheckinStatus(M, 2027, d(2027, 2, 6), kpiperiod.YearStart(2027), []time.Time{d(2027, 1, 1)})
 	if s.Needs() || s.DuePeriod != nil {
 		t.Fatalf("Feb 6 filled = %+v", s)
 	}
-	// Year boundary: December of the objective year is due Jan 1..6 of the
-	// next year; a KPI of the next year is not due for it.
 	for day := 1; day <= 6; day++ {
-		s = kpiperiod.CheckinStatus(M, 2027, d(2028, 1, day), nil)
+		s = kpiperiod.CheckinStatus(M, 2027, d(2028, 1, day), kpiperiod.YearStart(2027), nil)
 		if !s.Due || s.DuePeriod.Label == "" {
 			t.Fatalf("2028-01-%02d = %+v", day, s)
 		}
@@ -97,20 +89,54 @@ func TestCheckinStatus(t *testing.T) {
 	if _, ok := kpiperiod.DuePeriod(kpiperiod.Quarterly, 2026, d(2026, 4, 7)); ok {
 		t.Fatal("Q1 overdue (not due) on Apr 7")
 	}
-	// Quarterly in May: Q1 missing → overdue; Q2 not in its last week.
-	s = kpiperiod.CheckinStatus(kpiperiod.Quarterly, 2027, d(2027, 5, 15), nil)
+	s = kpiperiod.CheckinStatus(kpiperiod.Quarterly, 2027, d(2027, 5, 15), kpiperiod.YearStart(2027), nil)
 	if s.Due || !s.Overdue || s.Current == nil || s.Current.Label != "2027-Q2" {
 		t.Fatalf("Q May = %+v", s)
 	}
-	// After the grace window an old year is never flagged.
-	s = kpiperiod.CheckinStatus(M, 2027, d(2028, 2, 1), nil)
+	s = kpiperiod.CheckinStatus(M, 2027, d(2028, 2, 1), kpiperiod.YearStart(2027), nil)
 	if s.Needs() || s.MissingCount != 12 || s.Current != nil {
 		t.Fatalf("2028-02-01 = %+v", s)
 	}
-	// Within the grace window December is overdue from Jan 7.
-	s = kpiperiod.CheckinStatus(M, 2027, d(2028, 1, 7), nil)
+	s = kpiperiod.CheckinStatus(M, 2027, d(2028, 1, 7), kpiperiod.YearStart(2027), nil)
 	if !s.Overdue || s.DuePeriod.Label != "2027-01" {
 		t.Fatalf("2028-01-07 = %+v", s)
+	}
+}
+
+func TestPeriodsEndingBeforeKPICreationAreNeverDueOrOverdue(t *testing.T) {
+	M := kpiperiod.Monthly
+	createdMidDecember := d(2026, 12, 14)
+	from := kpiperiod.TrackedFrom(M, 2026, createdMidDecember)
+	if !from.Equal(d(2026, 12, 1)) {
+		t.Fatalf("tracked from = %s", from)
+	}
+	s := kpiperiod.CheckinStatus(M, 2026, d(2026, 12, 14), from, nil)
+	if s.Needs() || s.MissingCount != 0 || s.DuePeriod != nil {
+		t.Fatalf("created Dec 14, viewed Dec 14 = %+v", s)
+	}
+	s = kpiperiod.CheckinStatus(M, 2026, d(2026, 12, 26), from, nil)
+	if !s.Due || s.Overdue || s.MissingCount != 0 || s.DuePeriod == nil || s.DuePeriod.Label != "2026-12" {
+		t.Fatalf("created Dec 14, Dec window = %+v", s)
+	}
+	s = kpiperiod.CheckinStatus(M, 2026, d(2027, 1, 8), from, nil)
+	if !s.Overdue || s.MissingCount != 1 || s.DuePeriod.Label != "2026-12" {
+		t.Fatalf("created Dec 14, Jan 8 = %+v", s)
+	}
+	filledBeforeCreation := []time.Time{d(2026, 3, 1), d(2026, 11, 1)}
+	s = kpiperiod.CheckinStatus(M, 2026, d(2027, 1, 8), from, filledBeforeCreation)
+	if !s.Overdue || s.MissingCount != 1 {
+		t.Fatalf("manual values before creation must not count as the December value: %+v", s)
+	}
+	if got := kpiperiod.TrackedFrom(kpiperiod.Quarterly, 2027, d(2027, 5, 20)); !got.Equal(d(2027, 4, 1)) {
+		t.Fatalf("quarterly tracked from = %s", got)
+	}
+	if got := kpiperiod.TrackedFrom(M, 2027, d(2026, 11, 3)); !got.Equal(d(2027, 1, 1)) {
+		t.Fatalf("created before the objective year = %s", got)
+	}
+	createdAfterYear := kpiperiod.TrackedFrom(M, 2026, d(2027, 1, 3))
+	s = kpiperiod.CheckinStatus(M, 2026, d(2027, 1, 3), createdAfterYear, nil)
+	if s.Needs() || s.MissingCount != 0 {
+		t.Fatalf("KPI added after its objective year ended = %+v", s)
 	}
 }
 

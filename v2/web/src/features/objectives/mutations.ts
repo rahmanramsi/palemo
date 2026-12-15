@@ -36,10 +36,6 @@ import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
 type Versioned = { id: string; version: number };
 
-/**
- * PATCH /divisions/{id} (vision, `missions`) with If-Match: supervisor of the division, manager,
- * admin. A new mission list renumbers or archives missions, so objectives and summaries refetch.
- */
 export function useUpdateDivisionStatement() {
   const queryClient = useQueryClient();
   const mutation = useUpdateDivisionMutation({
@@ -61,7 +57,6 @@ export function useUpdateDivisionStatement() {
     });
 }
 
-/** POST /objectives with an Idempotency-Key tied to the payload. */
 export function useCreateObjective() {
   const queryClient = useQueryClient();
   const mutation = useCreateObjectiveMutation({
@@ -72,7 +67,6 @@ export function useCreateObjective() {
   );
 }
 
-/** PATCH /objectives/{id} with If-Match from the objective version. */
 export function useUpdateObjective() {
   const queryClient = useQueryClient();
   const mutation = useUpdateObjectiveMutation({
@@ -86,7 +80,6 @@ export function useUpdateObjective() {
     });
 }
 
-/** DELETE /objectives/{id} (409 `objective_has_kpis` while KPIs exist). */
 export function useDeleteObjective() {
   const queryClient = useQueryClient();
   const mutation = useDeleteObjectiveMutation({
@@ -102,7 +95,6 @@ export function useDeleteObjective() {
   };
 }
 
-/** PUT /objectives/{id}/people (complete set of members and reviewers) with If-Match. */
 export function useSaveObjectivePeople() {
   const queryClient = useQueryClient();
   const mutation = useSetObjectivePeople({
@@ -119,7 +111,6 @@ export function useSaveObjectivePeople() {
   };
 }
 
-/** PUT /objectives/{id}/kpi-weights: every KPI at once, total 100 (Q8), If-Match = objective. */
 export function useSaveKpiWeights() {
   const queryClient = useQueryClient();
   const mutation = useSetObjectiveKpiWeights({
@@ -143,7 +134,6 @@ export function useSaveKpiWeights() {
   };
 }
 
-/** POST /objectives/{id}/kpis (resets weights to an equal split on the server). */
 export function useCreateKpi(objectiveId: string) {
   const queryClient = useQueryClient();
   const mutation = useCreateKpiMutation({
@@ -154,11 +144,6 @@ export function useCreateKpi(objectiveId: string) {
   );
 }
 
-/**
- * PATCH /kpis/{id} with If-Match (editors: all fields; PIC: `actual` only). A PATCH without a real
- * change answers 200 with the unchanged KPI (same version/ETag, no audit): that is a success like
- * any other, never a conflict; only 412 means someone else changed it.
- */
 export function useUpdateKpi() {
   const queryClient = useQueryClient();
   const mutation = useUpdateKpiMutation({
@@ -168,7 +153,6 @@ export function useUpdateKpi() {
     mutation.mutateAsync({ kpiId: kpi.id, data, headers: { "If-Match": ifMatch(kpi.version) } });
 }
 
-/** DELETE /kpis/{id} (409 `kpi_has_tasks`); remaining weights are reset to an equal split. */
 export function useDeleteKpi(objectiveId: string) {
   const queryClient = useQueryClient();
   const mutation = useDeleteKpiMutation({

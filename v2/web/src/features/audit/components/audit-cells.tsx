@@ -1,3 +1,4 @@
+import type { I18n } from "@lingui/core";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
@@ -11,20 +12,12 @@ import {
   entityTypeLabel,
   normalizeEntityType,
 } from "@/features/audit/labels";
-import { shortRecordId } from "@/shared/detail/detail-id";
-import { CopyButton } from "@/shared/display/copy-button";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-// Foreground + underline: `text-primary` is 4.04:1 on the dark card (axe color-contrast, E2EB).
 const linkClass = "font-medium underline underline-offset-4 hover:no-underline";
 
-/**
- * Rows: relative time with the exact time on tap, hover or keyboard (W-12). `exact` (event sheet):
- * absolute time in the organization zone with seconds and the zone abbreviation (an audit time
- * must be unambiguous); `<time>` keeps the exact instant.
- */
 export function AuditTime({
   event,
   className,
@@ -44,7 +37,6 @@ export function AuditTime({
   );
 }
 
-/** Actor name: "System" for server actions, otherwise `AuditEvent.actor` (joined by the server). */
 export function AuditActor({ event }: { event: AuditEvent }) {
   const { t } = useLingui();
   if (event.actor_type === "system") {
@@ -61,15 +53,9 @@ export function AuditActor({ event }: { event: AuditEvent }) {
         {event.actor.name}
       </span>
     );
-  // The user row can no longer be resolved (contract: actor = null).
   return <span className="text-muted-foreground">{t`Unknown user`}</span>;
 }
 
-/**
- * Readable action ("Task changed"). `showCode` (event sheet only, W-15): the recorded code
- * (`task.update`, a stable technical identifier, not translated) as secondary text. An unknown
- * code is shown once, as the code.
- */
 export function AuditAction({
   event,
   showCode = false,
@@ -89,19 +75,6 @@ export function AuditAction({
   );
 }
 
-/** "…6f5d1c2a" (the random tail, F-r6-018) with the full value in the title and a copy button. */
-export function ShortId({ value, copyLabel }: { value: string; copyLabel: string }) {
-  return (
-    <span className="inline-flex items-center gap-0.5">
-      <code className="font-numeric text-xs tabular-nums" title={value}>
-        {shortRecordId(value)}
-      </code>
-      <CopyButton value={value} label={copyLabel} className="pointer-coarse:size-11" />
-    </span>
-  );
-}
-
-/** Screen of an audited entity, when the app has one (deleted entities get no link). */
 export function EntityLink({
   type,
   id,
@@ -166,34 +139,38 @@ export function isDeleteAction(action: string): boolean {
   return action.endsWith(".delete");
 }
 
-/** Entity type label + short id (copyable), linked to the entity screen when there is one. */
+export function auditEntityText(i18n: I18n, event: AuditEvent): string {
+  const label = entityTypeLabel(i18n, event.entity_type);
+  const name = entityNameOf(event);
+  return name ? `${label} “${name}”` : label;
+}
+
 export function AuditEntity({ event }: { event: AuditEvent }) {
   const { i18n } = useLinguiRuntime();
-  const { t } = useLingui();
   const label = entityTypeLabel(i18n, event.entity_type);
-  // The name, when the recorded change carries it, so a new "Sales" division is findable by name.
   const name = entityNameOf(event);
-  const text = name ? (
-    <>
-      {label}{" "}
-      <span className="inline-block max-w-64 truncate align-bottom" title={name}>
+  if (!name) return <span>{label}</span>;
+  return (
+    <span className="inline-flex min-w-0 max-w-full gap-1">
+      <span className="shrink-0">{label}</span>
+      <span className="min-w-0 truncate" title={name}>
         “{name}”
       </span>
-    </>
-  ) : (
-    label
+    </span>
   );
+}
+
+export function AuditEntityLink({ event }: { event: AuditEvent }) {
+  const { i18n } = useLinguiRuntime();
+  const text = auditEntityText(i18n, event);
   if (!event.entity_id) return <span>{text}</span>;
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-      <EntityLink
-        type={event.entity_type}
-        id={event.entity_id}
-        deleted={isDeleteAction(event.action)}
-      >
-        {text}
-      </EntityLink>
-      <ShortId value={event.entity_id} copyLabel={t`Copy entity ID`} />
-    </span>
+    <EntityLink
+      type={event.entity_type}
+      id={event.entity_id}
+      deleted={isDeleteAction(event.action)}
+    >
+      <span className="[overflow-wrap:anywhere]">{text}</span>
+    </EntityLink>
   );
 }

@@ -14,17 +14,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// maxDivisionIDs is the contract cap of UserSummary.division_ids.
 const maxDivisionIDs = 200
 
-// personRow is the common shape of the people query rows.
 type personRow = q.ListPeopleRow
 
-// People lists active users for pickers (any authenticated user), limited
-// to the divisions the caller may read (manager/admin: everyone). Only
-// compact fields; division_ids are restricted to readable divisions.
-// qPrefix (lower-cased) matches word prefixes of the name and email (see
-// people.sql). reviewer selects ?purpose=reviewer (see ReviewerCandidates).
 func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPrefix *string, reviewer bool, lq org.ListQuery) (org.Page[org.Person], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -54,7 +47,7 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 			out = org.Page[org.Person]{Items: []org.Person{}}
 			return err
 		}
-		resolve := func(id uuid.UUID) (string, error) {
+		resolveBoundaryVisibleToCaller := func(id uuid.UUID) (string, error) {
 			r, err := qq.GetUser(ctx, q.GetUserParams{TenantID: p.TenantID, ID: id})
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && r.DeactivatedAt.Valid {
 				return "", pagination.ErrInvalidCursor
@@ -62,8 +55,6 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 			if err != nil {
 				return "", err
 			}
-			// Unsigned cursor: the boundary person must be visible to the
-			// caller exactly as in the list (active, in a readable division).
 			if !vis.All {
 				rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: p.TenantID, UserIds: []uuid.UUID{id}, IncludeArchived: true})
 				if err != nil {
@@ -91,7 +82,7 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 				return conv(rs, func(r q.ListPeopleInDivisionsBeforeRow) personRow { return personRow(r) }), err
 			}
 		}
-		page, err := org.PageByName(lq, fh, func(r personRow) (string, uuid.UUID) { return r.DisplayName, r.ID }, resolve, fetch)
+		page, err := org.PageByName(lq, fh, func(r personRow) (string, uuid.UUID) { return r.DisplayName, r.ID }, resolveBoundaryVisibleToCaller, fetch)
 		if err != nil {
 			return err
 		}
@@ -111,7 +102,6 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 				}
 			}
 		}
-		// UserSummary.teams: only for a requested (and readable) division.
 		var teams map[uuid.UUID][]org.TeamRef
 		if divisionID != nil {
 			teams = map[uuid.UUID][]org.TeamRef{}
@@ -145,12 +135,6 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 	return out, err
 }
 
-// reviewerCandidates is GET /people?purpose=reviewer&division_id=: the users
-// PUT /projects|objectives/{id}/people accept for divisionID (active admins
-// and managers, team members of the division, its supervisors), so a
-// supervisor can pick managers/admins outside their own divisions. Only id,
-// name and role are returned (no division_ids). The caller must be able to
-// read the division (else an empty page); a missing division is empty too.
 func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, divisionID uuid.UUID, role, qPrefix *string, lq org.ListQuery) (org.Page[org.Person], error) {
 	filters := pagination.Filters{"q": strVal(qPrefix), "role": strVal(role), "purpose": "reviewer", "division_id": divisionID.String()}
 	fh := pagination.FilterHash("people:name_asc", filters)
@@ -170,8 +154,7 @@ func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, div
 			out = org.Page[org.Person]{Items: []org.Person{}}
 			return err
 		}
-		// Unsigned cursor: the boundary person must be in the candidate set.
-		resolve := func(id uuid.UUID) (string, error) {
+		resolveBoundaryInCandidateSet := func(id uuid.UUID) (string, error) {
 			ids, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: p.TenantID, UserIds: []uuid.UUID{id}, DivisionID: divisionID})
 			if err != nil {
 				return "", err
@@ -194,7 +177,7 @@ func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, div
 			rs, err := qq.ListReviewerCandidatesBefore(ctx, q.ListReviewerCandidatesBeforeParams{TenantID: p.TenantID, Role: rt, Q: qt, DivisionID: divisionID, BeforeName: name, BeforeID: id, RowLimit: limit})
 			return conv(rs, func(r q.ListReviewerCandidatesBeforeRow) personRow { return personRow(r) }), err
 		}
-		page, err := org.PageByName(lq, fh, func(r personRow) (string, uuid.UUID) { return r.DisplayName, r.ID }, resolve, fetch)
+		page, err := org.PageByName(lq, fh, func(r personRow) (string, uuid.UUID) { return r.DisplayName, r.ID }, resolveBoundaryInCandidateSet, fetch)
 		if err != nil {
 			return err
 		}
@@ -206,7 +189,6 @@ func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, div
 	return out, err
 }
 
-// idOrNil returns *id, or the nil uuid (archived divisions: no explicit filter).
 func idOrNil(id *uuid.UUID) uuid.UUID {
 	if id == nil {
 		return uuid.Nil()

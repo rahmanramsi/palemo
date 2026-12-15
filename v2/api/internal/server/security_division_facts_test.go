@@ -16,10 +16,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Division.member_count / Division.objective_count (package 5): values on
-// detail, list and mutation responses, computed per page; read rule of the
-// division (other-division staff and other tenants: 404).
-
 type divisionFacts struct {
 	ID             uuid.UUID `json:"id"`
 	MemberCount    *int      `json:"member_count"`
@@ -42,8 +38,6 @@ func TestDivisionFacts(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	deps := f.deps()
-	// 2026-01-01 03:00 Asia/Jakarta (the default organization time zone) is still 2025 in UTC:
-	// the current year must follow the organization time zone.
 	deps.Now = func() time.Time { return time.Date(2025, 12, 31, 20, 0, 0, 0, time.UTC) }
 	h := f.handler(t, handlers.New(deps), server.Options{})
 
@@ -56,8 +50,6 @@ func TestDivisionFacts(t *testing.T) {
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 
-	// divA members: staff (in two teams, counted once), staff2, sup (supervisor and team member,
-	// counted once). Not counted: a deactivated user, a member of a deleted team only.
 	f.seedTeam(t, f.tenant, divA, "Team A1", staff, sup, gone)
 	f.seedTeam(t, f.tenant, divA, "Team A2", staff, staff2)
 	deleted := f.seedTeam(t, f.tenant, divA, "Deleted", otherStaff)
@@ -72,7 +64,6 @@ func TestDivisionFacts(t *testing.T) {
 		return err
 	})
 
-	// divA objectives: two of 2026 (current year in Jakarta), one of 2025, one deleted 2026.
 	f.seedObjective(t, f.tenant, divA, f.admin, 2026, "O1")
 	f.seedObjective(t, f.tenant, divA, f.admin, 2026, "O2")
 	f.seedObjective(t, f.tenant, divA, f.admin, 2025, "Last year")
@@ -82,7 +73,6 @@ func TestDivisionFacts(t *testing.T) {
 		return err
 	})
 
-	// Another tenant's division with members and objectives never leaks into the counts.
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	otherDiv := f.seedDivision(t, other, "A")
@@ -118,7 +108,7 @@ func TestDivisionFacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		items := page.Items
-		if page.NextCursor != nil { // second page: the per-page aggregate must cover it too
+		if page.NextCursor != nil {
 			w = do(h, req(http.MethodGet, "/api/v1/divisions?limit=1&cursor="+*page.NextCursor, cookie, ""))
 			page.Items, page.NextCursor = nil, nil
 			if err := json.Unmarshal(w.Body.Bytes(), &page, json.RejectUnknownMembers(false)); err != nil {
@@ -167,15 +157,12 @@ func TestDivisionFacts(t *testing.T) {
 			} else {
 				problemOf(t, wb, http.StatusNotFound, httpx.CodeNotFound)
 			}
-			// Another tenant's division: 404 for every role.
 			problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+otherDiv.String(), who.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		})
 	}
 
-	// Staff of another division only: division A is 404.
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+divA.String(), f.login(t, otherStaff), "")), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Mutation responses carry the facts too.
 	w := do(h, withIfMatch(http.MethodPatch, "/api/v1/divisions/"+divA.String(), f.cookie, `{"vision":"Grow"}`, "1"))
 	if w.Code != http.StatusOK {
 		t.Fatalf("patch = %d %s", w.Code, w.Body)

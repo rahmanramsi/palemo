@@ -1,9 +1,3 @@
-// "Share with" picker of the knowledge editor (lazy editor chunk only). Suggestions come from
-// `GET /share-targets` (every division and team of the organization, not only the ones the caller
-// can read, so a supervisor can share with another division). Search runs on the server: the typed
-// text is debounced 300 ms, requests run only while the list is open, and a superseded request is
-// aborted (the generated query passes React Query's AbortSignal). Chips keep the names of picked
-// targets and of the existing shares (`known`, from GET /knowledge/{id}), so no lookup per chip.
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ChipsDrawer } from "@/shared/pickers/chips-drawer";
 import { OptionLabel } from "@/shared/pickers/option-label";
@@ -36,21 +30,13 @@ import { SelectControl } from "@/shared/forms/select-field";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
 
-/** Contract: `q` is 1–100 characters. */
 const Q_MAX = 100;
-/** Suggestions per request (no pagination inside a combobox; refine with search). */
 const SUGGESTION_LIMIT = 20;
 
 type Option = { key: string; type: KnowledgeShareType; id: string; name: string; hint?: string };
 
 const keyOf = (s: { type: KnowledgeShareType; id: string }) => `${s.type}:${s.id}`;
 
-/**
- * The list always opens below the field: flipping it above (the field sits at the end of a long
- * form, near the viewport bottom) covered the "Share with" label and hint. On open, the field is
- * scrolled up just enough to leave room for the list (`scroll-mb-72` = the list's max height);
- * where the page cannot scroll further, the list shrinks to the space below (`--available-height`).
- */
 const keepBelow = { side: "none", align: "shift", fallbackAxisSide: "none" } as const;
 
 function scrollRoomBelow(el: HTMLElement | null) {
@@ -69,9 +55,7 @@ export function ShareTargetPicker({
 }: {
   value: readonly KnowledgeShareInput[];
   onValueChange: (next: KnowledgeShareInput[]) => void;
-  /** Left out of the suggestions: it can always read, and the API rejects it as a share. */
   owningDivisionId: string;
-  /** Existing shares with their names (edit page). */
   known: readonly KnowledgeShare[];
   control?: Partial<FieldControlProps>;
   onBlur?: () => void;
@@ -82,7 +66,6 @@ export function ShareTargetPicker({
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<KnowledgeShareType | "">("");
-  // Names of targets picked in this session (the form value holds only type + id).
   const [picked, setPicked] = useState<ReadonlyMap<string, Option>>(() => new Map());
   const divisions = useDivisionLookup();
   const drawer = useIsMobile();
@@ -98,7 +81,6 @@ export function ShareTargetPicker({
   });
 
   const page = suggestions.data?.items ?? [];
-  // Team hint: the division name from this page or from the readable-division lookup.
   const divisionName = (id: string | null) =>
     id
       ? (page.find((p) => p.type === "division" && p.id === id)?.name ??
@@ -148,7 +130,6 @@ export function ShareTargetPicker({
       <ComboboxEmpty className={drawer ? "flex empty:hidden" : undefined}>
         {emptyText}
       </ComboboxEmpty>
-      {/* Named after the field (the popup is portalled, away from its <label>). */}
       <ComboboxList aria-label={t`Share with`} aria-busy={suggestions.isFetching || undefined}>
         {(o: Option) => (
           <ComboboxItem key={o.key} value={o} className="min-h-10 md:min-h-8">
@@ -167,7 +148,6 @@ export function ShareTargetPicker({
   return (
     <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
       {drawer ? (
-        // Phones: a titled bottom Drawer with the search inside (F-14).
         <ChipsDrawer<Option>
           id={control?.id}
           name={control?.name}
@@ -235,8 +215,6 @@ export function ShareTargetPicker({
             </ComboboxValue>
             <ComboboxChipsInput
               id={control?.id}
-              // Base UI aria-hides everything outside the open popup, including the field's <label>,
-              // so the input carries the same name itself (otherwise only its placeholder names it).
               aria-label={t`Share with`}
               aria-describedby={control?.["aria-describedby"]}
               aria-invalid={control?.["aria-invalid"]}

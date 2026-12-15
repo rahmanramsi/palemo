@@ -8,6 +8,9 @@ import { lazyWithRetry } from "@/shared/lib/lazy";
 import { isForbiddenError } from "@/api/client";
 import { Forbidden, NotFound } from "@/app/access-pages";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
+import { useGetKpi } from "@/api/generated/endpoints/kpis/kpis";
+import type { KpiCheckin } from "@/api/generated/model/kpiCheckin";
+import type { KpiWithObjective } from "@/api/generated/model/kpiWithObjective";
 import { Button } from "@/components/ui/button";
 import { DueSelect } from "@/features/my-work/components/due-filter";
 import { MyTaskCard, TASK_CARD_MIN_H } from "@/features/my-work/components/my-task-card";
@@ -19,6 +22,12 @@ import {
 import { MyKpis } from "@/features/my-work/components/my-kpis";
 import { MyWorkEmpty } from "@/features/my-work/components/my-work-empty";
 import { useMyKpis, useMyTasks } from "@/features/my-work/queries";
+import {
+  handledKey,
+  nextPeriodOf,
+  periodsToFill,
+  periodsToFillCount,
+} from "@/features/my-work/fill-all";
 import { useKpisToUpdate } from "@/features/objectives/kpi-list-queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
@@ -35,20 +44,21 @@ import {
   useOverlayParam,
 } from "@/shared/overlays/use-overlay-param";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
+import type { Task } from "@/api/generated/model/task";
+import { useSession } from "@/app/session";
+import { RejectedToggle, TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
 
 const CreateTaskDialog = lazyWithRetry(() => import("@/shared/tasks/create-task-dialog"));
 const CheckinDialog = lazyWithRetry(
   () => import("@/features/objectives/components/checkin-dialog"),
 );
-/** Warm the dialog chunk on intent (hover, focus, press) and when the page is idle. */
 const preloadCreateTask = () => void CreateTaskDialog.preload();
 
-/**
- * Rendered in the same Suspense boundary as the lazy dialog, so it commits together with it. One
- * frame later it reports "mounted": the dialog first mounts closed and then opens, so its enter
- * transition (starting-style) runs on the very first open too.
- */
-function ReportMounted({ setMounted }: { setMounted: Dispatch<SetStateAction<boolean>> }) {
+function ReportMountedNextFrameSoFirstOpenRunsEnterTransition({
+  setMounted,
+}: {
+  setMounted: Dispatch<SetStateAction<boolean>>;
+}) {
   useEffect(() => {
     const frame = requestAnimationFrame(() => setMounted(true));
     return () => cancelAnimationFrame(frame);
@@ -56,7 +66,6 @@ function ReportMounted({ setMounted }: { setMounted: Dispatch<SetStateAction<boo
   return null;
 }
 
-/** Idle preload of the "New task" chunk (requestIdleCallback where available). */
 function useIdlePreload() {
   useEffect(() => {
     if (typeof requestIdleCallback === "function") {
@@ -69,14 +78,60 @@ function useIdlePreload() {
 }
 
 const title = msg`My work`;
-// grid-cols-1 = minmax(0, 1fr): a card never grows past the column (F-r3-055).
 const listGrid = "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3";
+
+type DueGroup = "overdue" | "today" | "later" | "none";
+
+function dueGroupOf(task: Task, today: string): DueGroup {
+  if (!task.due_date) return "none";
+  if (task.due_date < today) return "overdue";
+  if (task.due_date === today) return "today";
+  return "later";
+}
+
+function DueGroups({ tasks, today }: { tasks: Task[]; today: string }) {
+  const { t } = useLingui();
+  const labels: Record<DueGroup, string> = {
+    overdue: t`Overdue`,
+    today: t`Today`,
+    later: t`Later`,
+    none: t`No due date`,
+  };
+  const order: DueGroup[] = ["overdue", "today", "later", "none"];
+  return (
+    <div className="grid gap-6">
+      {order.map((group) => {
+        const items = tasks.filter((task) => dueGroupOf(task, today) === group);
+        if (items.length === 0) return null;
+        const headingId = `my-work-due-${group}`;
+        return (
+          <section
+            key={group}
+            aria-labelledby={headingId}
+            className="grid gap-3"
+            data-due-group={group}
+          >
+            <h2 id={headingId} className="font-heading text-base font-semibold">
+              {labels[group]}{" "}
+              <span className="font-numeric text-sm font-medium text-muted-foreground tabular-nums">
+                {items.length}
+              </span>
+            </h2>
+            <ul className={listGrid}>
+              {items.map((task) => (
+                <li key={task.id} className="grid min-w-0">
+                  <MyTaskCard task={task} heading="h3" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
 const routeApi = getRouteApi("/_app/my-work");
 
-/**
- * Closes "New task" and drops the parent params with it. Mirrors useOverlayParam().close, which
- * only removes `new`: back in history when the page pushed the entry, otherwise replace the URL.
- */
 function useCloseCreate() {
   const router = useRouter();
   const navigate = useNavigate();
@@ -99,10 +154,6 @@ function useCloseCreate() {
   };
 }
 
-/**
- * Closes the check-in dialog and drops `kpi` with `checkin` (contract §B2): back in history when the
- * page pushed the entry, otherwise replace the URL without both params.
- */
 function useCloseCheckin() {
   const router = useRouter();
   const navigate = useNavigate();
@@ -121,18 +172,73 @@ function useCloseCheckin() {
   };
 }
 
-/** "Fill all (n)": the KPI ids taken when the mode started and the current position. */
-type FillRun = { ids: readonly string[]; index: number };
+type FillRun = {
+  kpiIds: readonly string[];
+  total: number;
+  processed: number;
+  handled: ReadonlySet<string>;
+  finished: ReadonlySet<string>;
+};
 
-/**
- * My work (J-S1, UX §7.1): open tasks assigned to me as cards at every size. GET /me/tasks returns
- * open tasks only (no done/rejected), already ordered by due date (nulls last), then urgent first,
- * then id; the list keeps that server order (never re-sorted here) and has no status filter.
- */
-/**
- * My work is an area of staff, supervisors and managers only (PLAN §4): a role whose navigation has
- * no My work (admins) gets "Page not available" by URL too (IA-9; display only, the API decides).
- */
+function startFillRun(rows: readonly KpiWithObjective[]): FillRun {
+  const fillable = rows.filter((r) => canCheckin(r.kpi));
+  return {
+    kpiIds: fillable.map((r) => r.kpi.id),
+    total: fillable.reduce((sum, r) => sum + periodsToFillCount(r.kpi), 0),
+    processed: 0,
+    handled: new Set(),
+    finished: new Set(),
+  };
+}
+
+function useFillRun(active: boolean, rows: readonly KpiWithObjective[], rowsReady: boolean) {
+  const today = todayInZone(useOrgTimeZone());
+  const [run, setRun] = useState<FillRun | null>(null);
+  if (!active && run !== null) setRun(null);
+  if (active && run === null && rowsReady) setRun(startFillRun(rows));
+  const currentKpiId = run?.kpiIds.find((id) => !run.finished.has(id));
+  const kpiQuery = useGetKpi(currentKpiId ?? "", { query: { enabled: Boolean(currentKpiId) } });
+  const kpi = kpiQuery.data?.id === currentKpiId ? kpiQuery.data : undefined;
+  const targetPeriod = kpi && run ? nextPeriodOf(kpi, today, run.handled) : undefined;
+  const kpiHasNothingLeft =
+    run !== null && kpi !== undefined && !kpiQuery.isFetching && targetPeriod === undefined;
+  if (kpiHasNothingLeft && currentKpiId) {
+    setRun({ ...run, finished: new Set([...run.finished, currentKpiId]) });
+  }
+  const markHandled = (kpiId: string, periodStart: string | undefined) => {
+    if (!run) return;
+    const handled = new Set(run.handled);
+    if (periodStart) handled.add(handledKey(kpiId, periodStart));
+    setRun({ ...run, processed: run.processed + 1, handled });
+  };
+  const skipKpi = (kpiId: string, remaining: number) => {
+    if (!run) return;
+    setRun({
+      ...run,
+      processed: run.processed + Math.max(remaining, 1),
+      finished: new Set([...run.finished, kpiId]),
+    });
+  };
+  return {
+    run,
+    done: run !== null && currentKpiId === undefined,
+    kpiId: currentKpiId,
+    targetPeriod,
+    onSaved: ({ kpiId, checkin }: { kpiId: string; checkin: KpiCheckin | null }) =>
+      markHandled(kpiId, checkin?.period.start ?? targetPeriod),
+    onSkip: () => {
+      if (!currentKpiId) return;
+      if (kpi && kpi.permissions?.can_checkin !== true) {
+        skipKpi(currentKpiId, periodsToFill(kpi, today).length);
+        return;
+      }
+      if (targetPeriod) markHandled(currentKpiId, targetPeriod);
+    },
+    position: (run?.processed ?? 0) + 1,
+    total: Math.max(run?.total ?? 0, (run?.processed ?? 0) + 1),
+  };
+}
+
 export function MyWorkPage() {
   const inNav = useRoleHasArea("/my-work");
   if (!inNav) return <NotFound embedded />;
@@ -144,11 +250,13 @@ function MyWorkContent() {
   const search = routeApi.useSearch();
   useRememberListSearch();
   const list = useListSearch();
-  const query = useMyTasks(search.due, search.q);
+  const board = search.view === "board";
+  const { me } = useSession();
+  const query = useMyTasks(search.due, search.q, !board);
+  const today = todayInZone(useOrgTimeZone());
   const navigate = useNavigate();
   const kpisQuery = useKpisToUpdate();
   const kpiRows = orderKpisToUpdate(kpisQuery.data?.items ?? []);
-  // "My KPIs": the current year in the organization time zone (like the API's calendar rules).
   const kpiYear = Number(todayInZone(useOrgTimeZone()).slice(0, 4));
   const myKpisQuery = useMyKpis(kpiYear);
   const closeCheckin = useCloseCheckin();
@@ -159,36 +267,21 @@ function MyWorkContent() {
       state: (prev) => ({ ...prev, palemoOverlay: "checkin" }),
       resetScroll: false,
     });
-  // "Fill all": snapshot of the fillable KPIs when the mode starts (also after a reload with
-  // `?checkin=all`); saving or skipping moves to the next one, the last one closes the dialog.
-  const [run, setRun] = useState<FillRun | null>(null);
   const fillAll = search.checkin === "all";
-  if (!fillAll && run !== null) setRun(null);
-  if (fillAll && run === null && kpisQuery.data) {
-    setRun({ ids: kpiRows.filter((r) => canCheckin(r.kpi)).map((r) => r.kpi.id), index: 0 });
-  }
-  const runEmpty = fillAll && run !== null && run.ids.length === 0;
+  const fill = useFillRun(fillAll, kpiRows, Boolean(kpisQuery.data));
   useEffect(() => {
-    if (runEmpty) closeCheckin({ force: true });
-  }, [runEmpty, closeCheckin]);
-  const advance = () => {
-    if (!run) return;
-    if (run.index + 1 >= run.ids.length) closeCheckin({ force: true });
-    else setRun({ ids: run.ids, index: run.index + 1 });
-  };
-  const checkinOpen = search.checkin === "new" ? Boolean(search.kpi) : fillAll && run !== null;
-  const checkinKpiId = fillAll ? run?.ids[run.index] : search.kpi;
+    if (fillAll && fill.done) closeCheckin({ force: true });
+  }, [fillAll, fill.done, closeCheckin]);
+  const checkinOpen =
+    search.checkin === "new" ? Boolean(search.kpi) : fillAll && fill.run !== null && !fill.done;
+  const checkinKpiId = fillAll ? fill.kpiId : search.kpi;
   const checkinMounted = useMountAfterFirstOpen(checkinOpen);
   const overlay = useOverlayParam("new");
   const closeCreate = useCloseCreate();
   const createOpen = overlay.value === "task";
   const createMounted = useMountAfterFirstOpen(createOpen);
-  // True once the lazy dialog has committed (closed). Until then a requested open is "pending":
-  // the trigger shows a spinner + aria-busy, and Escape cancels the open.
   const [dialogMounted, setDialogMounted] = useState(false);
   const createPending = createOpen && !dialogMounted;
-  // The dialog opens from the URL (a lazy chunk, maybe after a reload), so Base UI may not know the
-  // opener: name it, so Escape or Cancel returns focus to "Create task", not <body> (F-r7-062).
   const createButtonRef = useRef<HTMLButtonElement>(null);
   useIdlePreload();
   useEffect(() => {
@@ -230,11 +323,9 @@ function MyWorkContent() {
   );
 
   let content;
-  // The KPI section sits above the tasks: hold the task list until it is known (no late shift).
   if (query.isPending || kpisQuery.isPending) {
     content = (
       <>
-        {/* Same grid and card height as the loaded list (no layout shift). */}
         <div className={listGrid} aria-hidden="true">
           {Array.from({ length: 6 }, (_, i) => (
             <SkeletonBlock key={i} className={cn("rounded-xl", TASK_CARD_MIN_H)} />
@@ -255,7 +346,11 @@ function MyWorkContent() {
     content = (
       <EmptyState
         kind="no-results"
-        title={t`No open tasks match “${search.q}”`}
+        title={
+          search.due === "closed"
+            ? t`No done or rejected tasks match “${search.q}”`
+            : t`No open tasks match “${search.q}”`
+        }
         onClearFilters={() => list.clearFilters(["q"])}
       />
     );
@@ -272,20 +367,24 @@ function MyWorkContent() {
   } else {
     content = (
       <>
-        <ul
-          aria-busy={query.isPlaceholderData || undefined}
-          className={cn(
-            listGrid,
-            "transition-opacity",
-            query.isPlaceholderData ? "opacity-60" : null,
-          )}
-        >
-          {tasks.map((task) => (
-            <li key={task.id} className="grid min-w-0">
-              <MyTaskCard task={task} />
-            </li>
-          ))}
-        </ul>
+        {search.due === "all" ? (
+          <DueGroups tasks={tasks} today={today} />
+        ) : (
+          <ul
+            aria-busy={query.isPlaceholderData || undefined}
+            className={cn(
+              listGrid,
+              "transition-opacity",
+              query.isPlaceholderData ? "opacity-60" : null,
+            )}
+          >
+            {tasks.map((task) => (
+              <li key={task.id} className="grid min-w-0">
+                <MyTaskCard task={task} />
+              </li>
+            ))}
+          </ul>
+        )}
         {query.isFetchNextPageError ? (
           <ErrorState
             className="mt-4"
@@ -309,9 +408,6 @@ function MyWorkContent() {
     <>
       <PageHeader title={title} actions={newTaskButton} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {/* "KPIs to update" sits above the task filters and feed. Until it is known, the filter row
-            and the task list are a separate placeholder subtree (own key): when the section
-            appears, everything below it is a new node, so nothing already shown moves (CLS). */}
         {kpisQuery.isPending ? (
           <div key="kpis-pending" className="grid grid-cols-[minmax(0,1fr)] gap-4">
             <SkeletonBlock className="h-[3.75rem] w-full rounded-lg sm:w-[30rem]" />
@@ -326,20 +422,32 @@ function MyWorkContent() {
               onCheckin={(kpiId) => openCheckin("new", kpiId)}
               onFillAll={() => openCheckin("all")}
             />
-            {/* One row even at 360 px, so the first cards show without scrolling (IA-30). */}
-            <div
-              role="search"
-              aria-label={t`Filter tasks`}
-              className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] items-end gap-3 sm:w-fit sm:grid-cols-[11rem_18rem]"
-            >
-              <DueSelect current={search.due} />
-              <ListSearchBox q={search.q} maxLength={200} placeholder={t`Task title`} />
+            <div className="flex flex-wrap items-end gap-3">
+              <TaskViewSwitch view={board ? "board" : "list"} />
+              {board ? (
+                <RejectedToggle shown={search.rejected === "show"} />
+              ) : (
+                <div
+                  role="search"
+                  aria-label={t`Filter tasks`}
+                  className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] items-end gap-3 sm:w-fit sm:grid-cols-[11rem_18rem]"
+                >
+                  <DueSelect current={search.due} />
+                  <ListSearchBox q={search.q} maxLength={200} placeholder={t`Task title`} />
+                </div>
+              )}
             </div>
             <section key="tasks" aria-label={t`Tasks`}>
-              {content}
+              {board && me ? (
+                <TaskBoardView
+                  scope={{ assignee_id: me.user.id }}
+                  label={t`My tasks`}
+                  showRejected={search.rejected === "show"}
+                />
+              ) : (
+                content
+              )}
             </section>
-            {/* "My KPIs" goes below the feed and only after the tasks are shown, so it never
-                moves the cards or the skeleton (CLS); hidden while it loads or when empty. */}
             {query.isPending || myKpisQuery.isPending ? null : (
               <MyKpis
                 year={kpiYear}
@@ -357,7 +465,7 @@ function MyWorkContent() {
       </div>
       {createMounted ? (
         <Suspense fallback={null}>
-          <ReportMounted setMounted={setDialogMounted} />
+          <ReportMountedNextFrameSoFirstOpenRunsEnterTransition setMounted={setDialogMounted} />
           <CreateTaskDialog
             open={createOpen && dialogMounted}
             onClose={closeCreate}
@@ -373,13 +481,14 @@ function MyWorkContent() {
             onClose={closeCheckin}
             kpiId={checkinKpiId}
             mode="new"
-            {...(fillAll && run
+            {...(fillAll && fill.run
               ? {
-                  onSaved: advance,
+                  periodStart: fill.targetPeriod,
+                  onSaved: fill.onSaved,
                   sequence: {
-                    position: run.index + 1,
-                    total: run.ids.length,
-                    onSkip: advance,
+                    position: fill.position,
+                    total: fill.total,
+                    onSkip: fill.onSkip,
                   },
                 }
               : {})}

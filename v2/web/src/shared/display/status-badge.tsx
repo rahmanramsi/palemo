@@ -1,5 +1,3 @@
-// Text badges for statuses (UX §7.6: text + icon, never color alone). Screens map their enum to a
-// `tone` and a translated label; risk (`on_track` / `at_risk` / `late`) has a ready-made badge.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react";
@@ -35,9 +33,6 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        // One line (h-6) where there is room; in a cell narrower than the label it wraps inside
-        // the badge instead of running into the next column (F-r8-017). `shrink-0` keeps flex rows
-        // on one line.
         "inline-flex min-h-6 w-fit shrink-0 items-center gap-1 rounded-xl px-2 py-0.5 text-xs leading-tight font-medium",
         toneClass[tone],
         className,
@@ -55,7 +50,6 @@ export const riskLabels: Record<Risk, MessageDescriptor> = {
   late: msg`Late`,
 };
 
-/** Label of a `RiskStatus` filter option or count, incl. "Not measured yet" (F-r7-058). */
 export const riskStatusLabels: Record<RiskStatus, MessageDescriptor> = {
   ...riskLabels,
   not_measured: msg`Not measured yet`,
@@ -67,11 +61,6 @@ const riskIcons: Record<Risk, LucideIcon> = {
   late: ClockIcon,
 };
 
-/**
- * Risk badge (✓ / ! / ⏱ + text) with the status tokens of UX §3.4. `measured={false}` (nothing
- * measured yet, e.g. achievement null) shows the neutral "Not measured yet" label (the one wording for this state, F-r7-058) instead of a computed
- * "At risk" (W-35); "Late" stays, because the period has ended.
- */
 export function RiskBadge({
   risk,
   measured = true,
@@ -96,10 +85,6 @@ export function RiskBadge({
   );
 }
 
-/**
- * Risk of an objective or KPI from the API's `risk_status`: `not_measured` (and unknown future
- * values, which the contract says to treat as neutral) shows the neutral "Not measured yet".
- */
 export function RiskStatusBadge({ status, className }: { status: RiskStatus; className?: string }) {
   const known = status === "on_track" || status === "at_risk" || status === "late";
   return (

@@ -1,0 +1,563 @@
+{
+  "date": "2026-12-15",
+  "severity_rule": "journey gagal / perlu URL / jalan buntu = high",
+  "defects": [
+    {
+      "id": "D-21",
+      "severity": "high",
+      "journeys": [
+        "J-W3"
+      ],
+      "status": "fixed",
+      "status_note": "Diperbaiki. My work, Task terlambat, dan Workload tidak lagi menghitung task di project yang tidak aktif (filter status project di query; uji API TestOpenWorkLeavesOutTasksOfCancelledProjects). J-W3 lulus.",
+      "title": "Task project yang dibatalkan tetap tampil sebagai pekerjaan terbuka di My work",
+      "desc": "Setelah supervisor membatalkan project, task project milik Dev Staff masih tampil di My work › All open dengan status \"To do\". Query My work hanya menyaring status task, bukan status project (api/db/queries/tasks.sql:19-45 dan :421-451), dan kartu tidak memakai project_status (web/src/features/my-work/components/my-task-card.tsx). Journey gagal di langkah 6.",
+      "evidence": [
+        {
+          "mp4": "videos/J-W3-membatalkan-project-dengan-alasan-dan-semua-piha-1280.mp4",
+          "t": "1:34–1:47 (langkah 6, lulus)",
+          "shot": "shots/J-W3-desktop/06-staff-task-project-tidak-lagi-tampil-di.png"
+        }
+      ]
+    },
+    {
+      "id": "D-22",
+      "severity": "medium",
+      "journeys": [
+        "J-V3"
+      ],
+      "status": "fixed",
+      "status_note": "Diperbaiki. Nama orang di Workload membuka panel \"Open tasks · ‹nama›\" (GET /tasks?open=true&division_id&assignee_id). J-V3 membuka task lewat panel itu.",
+      "title": "Workload tidak bisa membuka task terbuka seseorang",
+      "desc": "Baris \"Workload per person\" berupa teks tanpa tautan (web/src/features/dashboard/components/workload-page.tsx:172-200), dan tidak ada daftar task divisi per penerima. Supervisor yang melihat anggota kelebihan beban tidak bisa langsung membuka task orang itu. Journey kembali ke task lewat Halaman terbuka karena supervisor baru saja membuatnya.",
+      "evidence": [
+        {
+          "mp4": "videos/J-V3-memindahkan-task-dari-anggota-yang-padat-ke-angg-1280.mp4",
+          "t": "0:45–1:25 (langkah 3, lulus)",
+          "shot": "shots/J-V3-desktop/03-workload-baris-dev-staff-open-tasks-buka.png"
+        }
+      ]
+    },
+    {
+      "id": "D-23",
+      "severity": "medium",
+      "journeys": [
+        "J-S8",
+        "J-V7"
+      ],
+      "status": "fixed",
+      "status_note": "Diperbaiki. Filter Due My work punya \"Done or rejected\" (GET /me/tasks?state=closed, terbaru dulu, Load more). J-S8 dan J-V7 membuka task lewat filter itu.",
+      "title": "Staff tidak bisa menemukan task miliknya yang sudah Done atau Rejected",
+      "desc": "My work hanya memuat status terbuka dan filter Due tidak punya pilihan task selesai (web/src/features/my-work/components/due-filter.tsx:10-13). Task yang disetujui atau ditolak hanya bisa dibuka lagi lewat Halaman terbuka, yang menyimpan maksimal 8 tab (web/src/app/workspace-tabs/model.ts:3).",
+      "evidence": [
+        {
+          "mp4": "videos/J-S8-menyelesaikan-task-sampai-done-setelah-revisi-li-1280.mp4",
+          "t": "2:52–3:00 (langkah 7, lulus)",
+          "shot": "shots/J-S8-desktop/07-my-work-due-done-or-rejected-buka-task-s.png"
+        },
+        {
+          "mp4": "videos/J-V7-menolak-task-dengan-alasan-dan-staff-melihat-aki-1280.mp4",
+          "t": "2:12–2:21 (langkah 8, lulus)",
+          "shot": "shots/J-V7-desktop/08-my-work-due-done-or-rejected-buka-task-s.png"
+        }
+      ]
+    },
+    {
+      "id": "D-24",
+      "severity": "medium",
+      "journeys": [
+        "J-A2",
+        "J-A7"
+      ],
+      "status": "fixed",
+      "status_note": "Diputuskan koordinator dan diperbaiki: daftar audit tetap tanpa nama user target; menu baris User › Aktivitas membuka Log audit dengan filter backend user_id (event tentang dan oleh user itu, admin saja, tenant-scoped). J-A2 dan J-A7 lewat jalur itu.",
+      "title": "Event audit user tidak bisa dikaitkan ke user tertentu",
+      "desc": "Untuk entitas User, daftar dan detail Log audit tidak menampilkan nama atau email (entityNameOf di web/src/features/audit/labels.ts), dan halaman User tidak punya tautan ke event user itu. Admin tidak bisa memastikan event \"User diubah\" milik siapa. Spec memakai event terbaru oleh Dev Admin dengan nilai sebelum/sesudah yang diharapkan.",
+      "evidence": [
+        {
+          "mp4": "videos/J-A2-mengubah-role-user-dan-memastikan-aksesnya-ikut-1280.mp4",
+          "t": "0:57–1:09 (langkah 4, lulus)",
+          "shot": "shots/J-A2-desktop/04-menu-baris-aktivitas-log-audit-user-itu.png"
+        },
+        {
+          "mp4": "videos/J-A7-menonaktifkan-user-yang-keluar-dari-organisasi-1280.mp4",
+          "t": "1:50–2:02 (langkah 6, lulus)",
+          "shot": "shots/J-A7-desktop/06-menu-baris-aktivitas-status-aktif-nonakt.png"
+        }
+      ]
+    },
+    {
+      "id": "D-25",
+      "severity": "low",
+      "journeys": [
+        "J-K9"
+      ],
+      "status": "fixed",
+      "status_note": "Diperbaiki. Toast menjumlah summary.entities (record), sama dengan pratinjau: \"New 0 · Updated 1\". J-K9 memeriksa teks persis.",
+      "title": "Toast impor menghitung baris file, bukan record",
+      "desc": "Pratinjau menampilkan KPI 1 Updated, tetapi toast setelah konfirmasi menulis \"New 0 · Updated 2\", karena KPI yang sama ada di sheet KPI Detail dan KPI Utama. Toast menghitung result.rows (web/src/features/objective-import/components/import-page.tsx:601-608), sedangkan ringkasan pratinjau menghitung record.",
+      "evidence": [
+        {
+          "mp4": "videos/J-K9-merevisi-target-kpi-massal-lewat-ekspor-dan-impo-1280.mp4",
+          "t": "1:38–1:42 (langkah 5, lulus)",
+          "shot": "shots/J-K9-desktop/05-konfirmasi-import-into-2027-impor-selesa.png"
+        }
+      ]
+    },
+    {
+      "id": "D-26",
+      "severity": "low",
+      "journeys": [
+        "J-W1"
+      ],
+      "status": "fixed",
+      "status_note": "Diperbaiki. Reset sesi (keluar, keluar di tab lain, sesi habis) menutup semua toast. J-W1 memeriksa toast task supervisor hilang setelah keluar; lulus juga dalam mode cepat.",
+      "title": "Toast akun sebelumnya tetap tampil setelah ganti akun",
+      "desc": "Supervisor membuat task, keluar, lalu staff masuk di tab yang sama: toast \"Task … created\" milik supervisor masih tampil di sesi staff. Sign out mengosongkan cache query tetapi tidak menutup toast (web/src/app/sign-out.ts:22-37). Di perangkat bersama, judul record user sebelumnya terlihat oleh user berikutnya.",
+      "evidence": [
+        {
+          "mp4": "videos/J-W1-membaca-sop-warisan-kpi-dari-task-dan-menautkan-1280.mp4",
+          "t": "1:07–1:35 (langkah 3, lulus)",
+          "shot": "shots/J-W1-desktop/03-detail-kpi-tasks-create-task-untuk-dev-s.png"
+        }
+      ]
+    },
+    {
+      "id": "D-27",
+      "severity": "low",
+      "journeys": [
+        "J-A7"
+      ],
+      "status": "fixed",
+      "status_note": "Direproduksi dan diperbaiki. Mengetik pencarian lalu membuka menu baris sebelum debounce membuat DataTable mengganti baris dengan skeleton saat filter berganti, sehingga menu ter-unmount. Kini baris lama tetap terpasang (redup, aria-busy) sampai data baru tiba; key baris = id. Uji regresi regression/D-27-user-row-menu.spec.ts gagal sebelum dan lulus sesudah perbaikan.",
+      "title": "Menu baris User tertutup saat daftar dimuat ulang",
+      "desc": "Satu kali, klik \"Keluarkan user dari semua perangkat\" tepat setelah halaman User terbuka gagal karena daftar dimuat ulang dan menu yang terbuka ikut tertutup. Spec kini menunggu daftar selesai dimuat sebelum membuka menu baris.",
+      "evidence": [
+        {
+          "mp4": "videos/J-A7-menonaktifkan-user-yang-keluar-dari-organisasi-1280.mp4",
+          "t": "1:17–1:35 (langkah 3, run lulus)",
+          "shot": "shots/J-A7-desktop/03-user-menu-baris-keluarkan-user-dari-semu.png"
+        }
+      ]
+    },
+    {
+      "id": "D-1",
+      "severity": "high",
+      "journeys": [
+        "J-K6"
+      ],
+      "title": "\"Fill all (n)\" hanya mengisi satu periode per KPI; KPI tetap terlambat",
+      "desc": "KPI seed \"Laporan audit internal selesai\" punya 2 periode tanpa realisasi. Fill all mengisi Oct 2026 saja; KPI itu tetap di \"KPIs to update\" sebagai Actual overdue Nov 2026. Tujuan \"tidak ada KPI yang terlambat dari satu tempat\" gagal. Spec diperketat (setiap KPI yang diisi harus hilang dari daftar) → desktop GAGAL. Ponsel lulus hanya karena run desktop sudah mengisi Oct, sehingga tersisa satu periode.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "\"Fill all (2)\" menghitung periode; dialog \"1 of 2\" Oct 2026 lalu \"2 of 2\" Nov 2026; KPI hilang dari \"KPIs to update\" dan tetap setelah muat ulang (desktop dan ponsel). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-2",
+      "severity": "high",
+      "journeys": [
+        "J-K3"
+      ],
+      "title": "Konteks nav hilang setelah muat ulang Detail KPI",
+      "desc": "Detail KPI \"Tiket selesai tepat waktu\" dibuka dari My work › My KPIs: sebelum reload \"My work\" aktif, setelah reload \"My division\" (ponsel: More) dan breadcrumb ponsel hilang. Nilai realisasi tetap tersimpan. Journey gagal di desktop dan ponsel.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Setelah muat ulang Detail KPI, \"My work\" tetap aktif dan breadcrumb (ponsel: tautan kembali) tetap \"My work\". Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-3",
+      "severity": "medium",
+      "journeys": [
+        "J-M3",
+        "J-S1",
+        "J-S3",
+        "J-S4",
+        "J-M1",
+        "J-A1"
+      ],
+      "title": "Toast \"‹tab› closed · Undo\" otomatis menumpuk dan menutupi aksi",
+      "desc": "Hampir setiap navigasi menutup tab lama dan memunculkan toast \"… closed · Undo\" (hingga 3 bertumpuk). Toast menutupi bar keputusan review (Approve tidak terlihat di J-M3), tombol Submit sticky di ponsel, dan membuat Undo ambigu (J-S4: klik Undo mengenai toast tab, bukan hapus checklist). Diverifikasi di screenshot J-M3 langkah 5. Catatan: kotak caption harness juga ada di pojok kanan bawah rekaman.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Tab yang tertutup muncul sebagai satu pemberitahuan \"‹tab› closed · Reopen\" di ujung strip tab, tidak bertumpuk, tidak menutupi bar keputusan; tidak tampil di ponsel. Toast lain di ponsel ditangani N-1 (diperbaiki ronde 2). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-4",
+      "severity": "medium",
+      "journeys": [
+        "J-V2",
+        "J-S6",
+        "J-M3"
+      ],
+      "title": "Setelah keputusan review, pesan sukses tampil di bawah task berikutnya",
+      "desc": "Setelah Approve/Request revision halaman langsung pindah ke review berikutnya; \"Task approved. N remaining.\" tampil di bawah judul dan badge In review task lain, terbaca seolah task itu yang diputuskan.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Pesan menyebut task yang diputuskan: \"Approved “‹judul›” n remaining.\" dan \"Revision requested for “‹judul›”\"; spec memeriksa judulnya. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-5",
+      "severity": "medium",
+      "journeys": [
+        "J-K1"
+      ],
+      "title": "Misi baru tersembunyi di header divisi tanpa penanda",
+      "desc": "Setelah simpan visi/misi, header hanya menampilkan misi 1–2; misi baru (no. 4) baru terlihat setelah \"Show full text\", tanpa \"+2 lagi\". Spec diperketat: misi harus tampil penuh di layar (bila perlu lewat toggle yang terlihat) → lulus setelah membuka \"Show full text\".",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Header divisi menampilkan penanda \"+2 more\" yang membuka teks penuh; spec mengklik penanda itu. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-6",
+      "severity": "medium",
+      "journeys": [
+        "J-R1",
+        "J-M1",
+        "J-S2",
+        "J-W1",
+        "J-V2",
+        "J-K4"
+      ],
+      "title": "Membuka record dari daftar memindahkan nav/breadcrumb ke area pemilik",
+      "desc": "Task dari Overdue tasks → breadcrumb/back ke \"Operations\" dan sidebar Divisions (tidak bisa kembali ke daftar dalam satu langkah); \"All at risk\" di Overview pindah ke Divisions; SOP dari task pindah ke Knowledge; task revisi pindah ke Projects. Akar yang sama dengan D-2.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Ronde 2: \"All at risk\" dari Ringkasan Operations membuka daftar KPI dengan Overview tetap aktif, juga setelah muat ulang; breadcrumb Overview › Operations overview › Operations kembali ke Ringkasan Operations dalam satu langkah (J-M1, diperiksa spec di desktop dan ponsel). Knowledge yang dibuka dari Standards task (lewat \"All knowledge in Operations\") mempertahankan My work, juga setelah muat ulang (J-S2, diperiksa spec). Task dari Overdue tasks: Overview aktif, breadcrumb Overview › Operations overview › Overdue tasks (J-R1). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-7",
+      "severity": "medium",
+      "journeys": [
+        "J-W2"
+      ],
+      "title": "Dokumen knowledge tidak bisa ditautkan ke KPI dari halamannya sendiri",
+      "desc": "Penulis harus memutar lewat My work › My KPIs › KPI › Link knowledge. Entri KPI di \"Linked to\" dokumen tampak sebagai teks (spec hanya memeriksa teks; dapat diklik atau tidak belum diverifikasi).",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Halaman dokumen punya \"Add link\" di \"Linked to\" dan entri KPI berupa tautan. Spec J-W2 masih menautkan lewat Detail KPI (jalur katalog), jadi \"Add link\" hanya terlihat, tidak dijalankan. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-8",
+      "severity": "medium",
+      "journeys": [
+        "J-V3"
+      ],
+      "title": "Workload terbuka di divisi lain, Overdue > Open",
+      "desc": "Workload supervisor terbuka di \"JRN divisi 1214-164250\" (dibuat J-A1), bukan Operations; Overdue (97) lebih besar dari Open (89) tanpa penjelasan.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Workload terbuka di Operations (divisi bawaan) tanpa memilih; kolom \"Open\" diganti \"Due this week\" sehingga Overdue > Due this week tidak lagi kontradiktif. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-9",
+      "severity": "medium",
+      "journeys": [
+        "J-A1"
+      ],
+      "title": "Angka header divisi basi setelah perubahan",
+      "desc": "\"Tim 0\" tetap setelah tim dibuat; \"Anggota 1\" padahal tab Anggota berisi 2; benar setelah reload.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "\"Tim 1\" dan \"Anggota 2\" langsung benar setelah tim dibuat, sebelum muat ulang. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-10",
+      "severity": "medium",
+      "journeys": [
+        "J-W4"
+      ],
+      "title": "Memperpendek masa retensi log audit tanpa peringatan",
+      "desc": "Langkah journey meminta \"perhatikan peringatan\"; hanya ada petunjuk rentang 30–3.650 hari, tidak ada peringatan bahwa log lama akan dihapus. (Bukan kriteria berhasil, jadi status tetap lulus.)",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Memperpendek retensi membuka dialog \"Hapus event audit yang lebih lama dari n hari?\" dengan \"Tindakan ini tidak bisa diurungkan.\"; spec memeriksa dialog itu. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-11",
+      "severity": "low",
+      "journeys": [
+        "J-A3"
+      ],
+      "title": "Log audit di ponsel: form filter memenuhi layar, ikon aksi tanpa label",
+      "desc": "Di 360px form filter tetap terbuka sehingga hasil di bawah lipatan; setelah menutup detail halaman kembali ke atas. Aksi baris \"semua event entitas\"/\"detail\" hanya ikon. Sel entitas Divisi hanya ID terpotong.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Di 360 px filter terlipat sebagai tombol \"Filter (n)\"; aksi baris berlabel (\"Semua event entitas ini\", \"Tampilkan perubahan\"); sel entitas menampilkan nama (Divisi “JRN arsip …”). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-12",
+      "severity": "low",
+      "journeys": [
+        "J-K7",
+        "J-K1"
+      ],
+      "title": "Fakta header \"Objectives 2026\" mengabaikan tahun terpilih",
+      "desc": "Dengan Year=2027 header tetap \"Objectives 2026: …\"; misi 2027 menampilkan Achievement 100% dengan Year elapsed 0%.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Ronde 2: header Objectives 2027 menampilkan \"Year elapsed Not started\", bukan 0%. Chip misi tetap \"Achievement 100%\": nilai itu benar menurut semantik API (KPI manual Business Development 2027 dengan realisasi 4 dari target 4); data tidak diubah. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-13",
+      "severity": "low",
+      "journeys": [
+        "J-R1",
+        "J-V2",
+        "J-S5",
+        "J-W3"
+      ],
+      "title": "Aksi utama yang tidak cocok dengan konteks",
+      "desc": "Manager/reviewer melihat tombol primer \"Submit/Resubmit for review — On behalf of Dev Staff\"; task terkunci di review masih menawarkan Start timer dan Link knowledge; project batal masih menawarkan Link knowledge.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Aksi primer: diperbaiki. Reviewer/manager tidak lagi mendapat primer \"Submit/Resubmit for review — On behalf of …\" pada task milik orang lain (J-R1: task terlambat yang dibuka manager hanya punya menu \"…\"; J-V2: halaman review tanpa aksi pengajuan). Start timer / Link knowledge pada task In review dan Link knowledge pada project batal: ditolak (keputusan tercatat: api/PLAN.md:282, kontrak can_track_time dan kontrak tautan project); perilaku itu tetap terlihat di J-S5 dan J-W3. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-14",
+      "severity": "low",
+      "journeys": [
+        "J-V1"
+      ],
+      "title": "Antrean review: waktu tunggu tidak cocok, nama project terpotong, bar keputusan menutupi catatan",
+      "desc": "\"Waiting 2 days\" di antrean vs \"Submitted 3 days ago\" di detail; \"Project zt1d815…\" tidak terbaca; bar sticky menutupi field \"Notes for the assignee\".",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Ronde 2: fakta \"Part of\" membungkus nama project, tidak dipotong. Halaman keputusan review menampilkan \"zt1d8158 Alpha\" utuh (J-V2), halaman task \"uxf rj chain C mxj3wxqq\" utuh (J-S2). Waktu tunggu antrean sama dengan detail (J-V1). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-15",
+      "severity": "low",
+      "journeys": [
+        "J-W5"
+      ],
+      "title": "Unduh .docx tersembunyi di menu \"…\", istilah berbagi tidak konsisten",
+      "desc": "Fakta \"File DOCX · 7 KB\" bukan tautan; berbagi \"Division only\" di daftar vs \"Everyone in Operations\" di detail.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Fakta File berupa tombol unduh terlihat \"DOCX · 7 KB\" (nama aksesibel \"Download DOCX · 7 KB\"); spec mengunduh lewat tombol itu tanpa menu \"…\". Istilah berbagi sama di detail (\"Division only\"). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-16",
+      "severity": "low",
+      "journeys": [
+        "J-W3",
+        "J-V5"
+      ],
+      "title": "Activity tanpa isi penting",
+      "desc": "Pembatalan project: label \"Reason\" tanpa teks alasan; \"Project people changed\" tidak menyebut siapa yang ditambah.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Activity pembatalan menampilkan \"Reason JRN dibatalkan: anggaran dialihkan\"; perubahan orang menyebut nama dan peran (laporan F2, J-V5). Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-17",
+      "severity": "low",
+      "journeys": [
+        "J-K5",
+        "J-V0b",
+        "J-V4"
+      ],
+      "title": "Objective/KPI: banyak tombol primer, angka cakupan membingungkan, chip ringkasan tidak ikut filter",
+      "desc": "Setiap kartu KPI punya \"Add realisasi\" hijau di samping \"Edit objective\"; \"KPIs 2\" vs \"Measured 1 of 1 KPI\"; dengan Risk=At risk chip misi tetap menghitung semua.",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Satu aksi primer (\"Edit objective\"); \"Record actual\" di kartu KPI kini outline; \"KPIs 2 · 1 monitoring\" sejalan dengan \"Measured 1 of 1 KPI\". Chip ringkasan dengan filter Risk tidak diperiksa di rekaman ini. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-18",
+      "severity": "low",
+      "journeys": [
+        "J-M2",
+        "J-M4",
+        "J-M5",
+        "J-K2"
+      ],
+      "title": "Format tanggal dan istilah tidak konsisten",
+      "desc": "Field tanggal MM/DD/YYYY (\"01/04/2027\") vs DD/MM/YYYY di Log audit; \"Start day 0\" tanpa penjelasan di form template; peringatan impor memakai jargon (\"add \\\"No KPI Detail\\\" to be sure\").",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Field tanggal \"Jan 4, 2027\"/\"Jan 13, 2027\" sama dengan tabel; \"Day 0 = project start date\" di bawah Start day; peringatan impor \"Matched by similar name: …\" tanpa jargon. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-19",
+      "severity": "low",
+      "journeys": [
+        "J-A1",
+        "J-N1",
+        "J-K2"
+      ],
+      "title": "Label tab halaman terbuka ganda/tidak konsisten",
+      "desc": "Beberapa tab \"JRN divisi 1214…\" untuk divisi yang sama; tab halaman Organisasi berlabel \"Divisi\"; dua tab \"Business Develop…\".",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "Ronde 2: halaman Import objectives punya tab sendiri berlabel \"‹h1› · ‹divisi›\" (\"Import objective…\" terpotong, diawali h1), sesuai PLAN §4 baris Halaman terbuka. Tab Organisasi berlabel Organisasi, satu tab per divisi. Rekaman ronde lama sudah ditimpa."
+    },
+    {
+      "id": "D-20",
+      "severity": "low",
+      "journeys": [
+        "J-V0",
+        "J-K6"
+      ],
+      "title": "KPI bulanan baru langsung \"Check-in late\" 11 periode; prefix \"±\" di field nilai ponsel",
+      "desc": "KPI dibuat pertengahan Desember langsung terlambat dengan periode tertunggak sejak Jan 2026; field Value di 360px menampilkan \"±\".",
+      "evidence": [],
+      "status": "fixed",
+      "status_note": "KPI baru tidak terlambat (\"Not measured yet\", tanpa \"Actual overdue\"); field Value di 360 px tanpa \"±\" (sufiks satuan). Akibatnya KPI JRN tidak bisa lagi menjadi data \"KPIs to update\"; lihat catatan data. Rekaman ronde lama sudah ditimpa."
+    }
+  ],
+  "rejected": [
+    {
+      "journey": "J-V0",
+      "claim": "Agregasi Total tersimpan sebagai Average",
+      "decision": "Ditolak sebagai cacat: caption langkah salah menulis \"Total\"; spec memang memilih Average (default untuk satuan %). Caption diperbaiki dan spec kini memeriksa \"Actual to date calculation: Average\" dan Monthly di Detail KPI setelah muat ulang → lulus."
+    },
+    {
+      "journey": "J-W1",
+      "claim": "Tidak ada task dengan SOP yang sudah tertaut",
+      "decision": "Celah data, bukan cacat aplikasi: dump seed tidak punya task staff dengan SOP tertaut/warisan selain sisa uji lama (E2EB/E2EC/JR2). Spec menautkan SOP sendiri; status lulus dipertahankan dengan catatan. \"Linked to › Task\" berupa teks: ditolak, spec mengklik tautan itu di langkah 3."
+    },
+    {
+      "journey": "J-A3",
+      "claim": "Detail event audit tidak pernah tampil",
+      "decision": "Celah rekaman: spec memastikan dialog \"Event audit\" dengan pelaku, waktu, Sebelum/Sesudah terlihat; screenshot diambil setelah dialog ditutup."
+    }
+  ],
+  "notes": {
+    "J-N2": {
+      "goal": "ya",
+      "note": "My settings menampilkan Dev Staff, email, Language, Theme; setelah Sign out tetap di Sign in setelah reload."
+    },
+    "J-S1": {
+      "goal": "ya",
+      "note": "Today/This week menampilkan due date dan asal; pencarian menyaring. Tidak ada toast tab bertumpuk (D-3 diperbaiki)."
+    },
+    "J-S3": {
+      "goal": "ya",
+      "note": "Timer di shell; entri bertahan setelah reload. Ponsel: toast tidak lagi menutupi bar Submit (N-1 diperbaiki)."
+    },
+    "J-S4": {
+      "goal": "ya",
+      "note": "Centang bertahan, item terhapus kembali lewat Undo; tidak ada toast tab yang menutupi (D-3 diperbaiki)."
+    },
+    "J-S6": {
+      "goal": "ya",
+      "note": "Pesan \"Revision requested for “‹judul›”\" menyebut task yang diputuskan (D-4 diperbaiki)."
+    },
+    "J-S7": {
+      "goal": "ya",
+      "note": "Task lepas tampil di Today, tetap setelah reload."
+    },
+    "J-K3": {
+      "goal": "ya",
+      "note": "Realisasi tersimpan; setelah muat ulang My work tetap aktif dan breadcrumb My work (D-2 diperbaiki)."
+    },
+    "J-W1": {
+      "goal": "sebagian",
+      "verdict": "uji lulus dipertahankan",
+      "note": "Menautkan dua SOP berhasil dan bertahan; SOP yang sudah tertaut ke pekerjaan tidak ada di data seed (celah data)."
+    },
+    "J-W2": {
+      "goal": "ya",
+      "note": "Buat, baca, edit, reload berhasil; dokumen kini punya \"Add link\" dan tautan KPI (D-7), spec masih lewat Detail KPI."
+    },
+    "J-W5": {
+      "goal": "ya",
+      "note": "Kata kunci + Kind=SOP menyaring; unduh lewat tombol \"DOCX · 7 KB\" yang terlihat (D-15 diperbaiki)."
+    },
+    "J-K1": {
+      "goal": "ya",
+      "note": "Misi baru terlihat lewat penanda \"+2 more\" (D-5 diperbaiki); objective 2027 dibuat."
+    },
+    "J-V0": {
+      "goal": "ya",
+      "note": "KPI baru tidak langsung terlambat (D-20 diperbaiki); agregasi Average dan Monthly tetap setelah reload."
+    },
+    "J-V0b": {
+      "goal": "sebagian",
+      "note": "Q3 3.7→4.4 memperbarui tabel, grafik, capaian 64%→80%; capaian sebelum tidak ditampilkan berdampingan."
+    },
+    "J-K5": {
+      "goal": "ya",
+      "note": "Capaian objective berubah ke 50% setelah KPI B 'Monitoring only'; banyak tombol primer (D-17)."
+    },
+    "J-K6": {
+      "goal": "ya",
+      "note": "Fill all (2) mengisi Oct lalu Nov 2026; KPI hilang dari daftar dan tetap setelah muat ulang (D-1 diperbaiki)."
+    },
+    "J-V2": {
+      "goal": "ya",
+      "note": "Pesan sukses menyebut judul task yang diputuskan (D-4 diperbaiki); badge turun 2."
+    },
+    "J-V3": {
+      "goal": "ya",
+      "note": "Workload terbuka di Operations; kolom Done/Due this week/Overdue dengan total (D-8 diperbaiki)."
+    },
+    "J-V4": {
+      "goal": "ya",
+      "note": "Spec menyiapkan KPI seed tanpa realisasi Nov 2026; filter At risk + Needs actual berlaku; detail KPI menampilkan risiko dan tren."
+    },
+    "J-V5": {
+      "goal": "ya",
+      "note": "Anggota dan reviewer tetap setelah reload; Activity tidak menyebut siapa (D-16)."
+    },
+    "J-W3": {
+      "goal": "ya",
+      "note": "Banner dan Activity menampilkan alasan pembatalan (D-16 diperbaiki); Link knowledge masih ada di project batal (D-13)."
+    },
+    "J-M1": {
+      "goal": "ya",
+      "note": "\"All at risk\" membuka daftar KPI berisiko dengan Overview tetap aktif setelah muat ulang; breadcrumb kembali ke Operations overview dalam satu langkah (D-6 diperbaiki)."
+    },
+    "J-R1": {
+      "goal": "ya",
+      "note": "Daftar terlambat urut tertua; setelah muat ulang breadcrumb kembali ke Overdue tasks dalam satu langkah (D-6). Aksi \"Submit … on behalf\" belum diperiksa ulang (D-13)."
+    },
+    "J-K2": {
+      "goal": "ya",
+      "note": "Pratinjau mendeteksi Business Development 2027, semua Unchanged, impor nonaktif; jargon peringatan (D-18)."
+    },
+    "J-M2": {
+      "goal": "ya",
+      "note": "Tanggal \"Jan 4, 2027\" → \"Jan 13, 2027\" dan tenggat task benar setelah reload (D-18 diperbaiki)."
+    },
+    "J-M5": {
+      "goal": "ya",
+      "note": "Template dengan Day 0/Day 5 dan satu checklist tersimpan; Day 0 tidak dijelaskan di form (D-18)."
+    },
+    "J-M3": {
+      "goal": "ya",
+      "note": "Badge berkurang, task Done oleh Dev Manager; bar keputusan tidak tertutup toast (D-3 diperbaiki)."
+    },
+    "J-M4": {
+      "goal": "ya",
+      "note": "Tabel durasi, filter tipe, empty state dan Clear filters berfungsi."
+    },
+    "J-W4": {
+      "goal": "ya",
+      "note": "Tidak ada \"Buat project\"; memperpendek retensi meminta konfirmasi dampak (D-10 diperbaiki)."
+    },
+    "J-A1": {
+      "goal": "ya",
+      "note": "Divisi, supervisor, tim, anggota tersimpan; angka header langsung benar (D-9 diperbaiki)."
+    },
+    "J-A2": {
+      "goal": "ya",
+      "note": "Role sama → 'Pilih role lain'; role baru tetap setelah reload; kartu ponsel tanpa status."
+    },
+    "J-A3": {
+      "goal": "ya",
+      "note": "Filter terlipat \"Filter (n)\", aksi berlabel, nama entitas tampil di 360 px (D-11 diperbaiki)."
+    },
+    "J-A5": {
+      "goal": "ya",
+      "note": "Divisi terarsip read-only dengan Pulihkan; setelah dipulihkan kembali ke Aktif. Dialog dampak tidak terekam."
+    },
+    "J-N1": {
+      "goal": "ya",
+      "note": "Tab Operations aktif; setelah reload tab Log audit tertutup tetap tertutup; label tab tidak konsisten (D-19)."
+    }
+  },
+  "round": "ronde D-21–D-27",
+  "new_findings": []
+}

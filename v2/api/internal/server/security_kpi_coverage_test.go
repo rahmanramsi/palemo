@@ -14,12 +14,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Package 5 R2/R3: the objective achievement covers only the MEASURED
-// SCORED KPIs (weights renormalised; the 120 % cap stays); monitoring KPIs
-// (tracking_only or no target) are not_measured, excluded from weights and
-// every aggregate, and counted in RiskCounts.monitoring. Checked on the Go
-// path (GET /objectives/{id}) and the SQL aggregates (?risk= list, mission
-// summary, dashboard).
 func TestKpiCoverageAndMonitoring(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -61,8 +55,6 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 		return w.Body.Bytes()
 	}
 	o := jsonOf[objectiveJSON](t, get("/api/v1/objectives/"+obj.String()))
-	// R2: only "Measured" counts (80), not (80 + 0)/2 = 40 and not the
-	// tracking-only 500 % (capped 120).
 	if o.Achievement == nil || *o.Achievement != 80 || o.MeasuredKpiCount != 1 || o.ScoredKpiCount != 2 || o.MeasuredWeight != 50 {
 		t.Fatalf("objective coverage = %+v", o)
 	}
@@ -75,7 +67,6 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 			t.Errorf("no-target KPI: target %v target_value %v", k.Target, k.TargetVal)
 		}
 	}
-	// SQL path (?risk=) classifies the objective the same way.
 	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?year=2027&risk="+o.RiskStatus, f.cookie, ""))); !slices.Contains(ids, obj.String()) {
 		t.Errorf("objective missing under ?risk=%s (SQL and Go disagree)", o.RiskStatus)
 	}
@@ -115,7 +106,6 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 		t.Errorf("overview totals = %+v", ov.Totals)
 	}
 
-	// R3 weights: monitoring KPIs may not be listed; the scored ones total 100.
 	oe := etagOf(t, do(h, req(http.MethodGet, "/api/v1/objectives/"+obj.String(), f.cookie, "")))
 	problemOf(t, do(h, withIfMatch(http.MethodPut, "/api/v1/objectives/"+obj.String()+"/kpi-weights", f.cookie,
 		`{"weights":[{"kpi_id":"`+a.String()+`","weight":50},{"kpi_id":"`+b.String()+`","weight":40},{"kpi_id":"`+c.String()+`","weight":10}]}`, oe)),
@@ -131,7 +121,6 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 		}
 		return out
 	}
-	// Creating a monitoring KPI (no target) leaves the scored weights.
 	w := do(h, idemReq(http.MethodPost, "/api/v1/objectives/"+obj.String()+"/kpis", f.cookie,
 		`{"name":"Trend","unit":"%","direction":"higher_is_better","actual_source":"checkins","definition":"Rata-rata bulanan"}`))
 	if w.Code != http.StatusCreated {
@@ -150,7 +139,6 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 	if got := weights(); got[a.String()] != 60 || got[b.String()] != 40 {
 		t.Fatalf("weights changed by a monitoring KPI: %v", got)
 	}
-	// Giving it a target makes it scored: equal split over the 3 scored KPIs.
 	ke := etagOf(t, do(h, req(http.MethodGet, "/api/v1/kpis/"+created.ID, f.cookie, "")))
 	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+created.ID, f.cookie, `{"target":50}`, ke)); w.Code != http.StatusOK {
 		t.Fatalf("set target = %d %s", w.Code, w.Body)
@@ -158,8 +146,6 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 	if got := weights(); got[a.String()] != 34 || got[b.String()] != 33 {
 		t.Fatalf("weights after monitoring → scored = %v, want 34/33/33", got)
 	}
-	// A scored check-in sum KPI starts every year at 0: a non-zero baseline
-	// is rejected (create and PATCH); tracking-only or average is fine.
 	pr := problemOf(t, do(h, idemReq(http.MethodPost, "/api/v1/objectives/"+obj.String()+"/kpis", f.cookie,
 		`{"name":"Leads","unit":"leads","direction":"higher_is_better","actual_source":"checkins","baseline":100,"target":120}`)),
 		http.StatusUnprocessableEntity, httpx.CodeValidation)
@@ -191,19 +177,16 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 	}
 }
 
-// Package 5 R1: a check-in KPI with sum aggregation compares its achievement
-// with the stepped expected line (completed periods ÷ periods); average
-// compares with the target (100 %). Same result in Go (GET) and SQL (?risk=).
 func TestKpiCheckinExpectedLine(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	deps := f.deps()
-	deps.Now = func() time.Time { return checkinClock } // 2027-07-28: 6 of 12 months completed
+	deps.Now = func() time.Time { return checkinClock }
 	h := f.handler(t, handlers.New(deps), server.Options{})
 
 	div := f.seedDivision(t, f.tenant, "Sales")
 	obj := f.seedObjective(t, f.tenant, div, f.admin, 2027, "Grow")
-	sum := f.seedCheckinKPI(t, f.tenant, div, obj, f.admin, nil) // target 120, sum, monthly
+	sum := f.seedCheckinKPI(t, f.tenant, div, obj, f.admin, nil)
 	avg := uuid.NewV7()
 	f.exec(t, f.tenant, `INSERT INTO kpis (id, tenant_id, division_id, objective_id, name, baseline, target, actual_source,
 			frequency, aggregation, unit, weight, position, created_by)
@@ -218,7 +201,6 @@ func TestKpiCheckinExpectedLine(t *testing.T) {
 		}
 	}
 	k := jsonOf[kpiJSON](t, do(h, req(http.MethodGet, "/api/v1/kpis/"+sum.String(), f.cookie, "")).Body.Bytes())
-	// 60 of 120 = 50 % vs stepped 50 % → on track (year elapsed ~57 % would not matter).
 	if k.Actual == nil || *k.Actual != 60 || k.Achievement == nil || *k.Achievement != 50 || k.RiskStatus != "on_track" {
 		t.Fatalf("sum KPI = %+v", k)
 	}

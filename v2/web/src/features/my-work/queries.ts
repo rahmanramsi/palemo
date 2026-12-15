@@ -6,53 +6,39 @@ import type { ListKpisParams } from "@/api/generated/model/listKpisParams";
 import type { ListMyTasksParams } from "@/api/generated/model/listMyTasksParams";
 import { nextCursorParam } from "@/shared/data-table/load-more";
 
-export type DueFilter = "today" | "overdue" | "week" | "all";
+export type DueFilter = "today" | "overdue" | "week" | "all" | "closed";
 
-/** Cards per request ("Load more" adds the next page). */
 export const MY_TASKS_PAGE_SIZE = 25;
+const SEPARATE_FROM_PLAIN_LIST_CACHE_SUFFIX = "infinite";
 
-/**
- * GET /me/tasks as "Load more" pages (K-UX15; UX §7.1 shows cards at every size). The cursor is
- * not in the URL, so a refresh starts at the first page; the `due` tab is in the URL. Pages are
- * appended in server order (due date nulls last, urgent first, id); `due` is evaluated by the
- * server in Asia/Jakarta.
- */
-export function useMyTasks(due: DueFilter, q: string | undefined) {
+export function useMyTasks(due: DueFilter, q: string | undefined, enabled = true) {
   const params: ListMyTasksParams = {
     limit: MY_TASKS_PAGE_SIZE,
-    ...(due === "all" ? {} : { due }),
+    ...(due === "all" ? {} : due === "closed" ? { state: "closed" } : { due }),
     ...(q ? { q } : {}),
   };
   return useInfiniteQuery({
-    // Own suffix: infinite data must not share a cache entry with a plain list query.
-    queryKey: [...getListMyTasksQueryKey(params), "infinite"] as const,
+    queryKey: [...getListMyTasksQueryKey(params), SEPARATE_FROM_PLAIN_LIST_CACHE_SUFFIX] as const,
     queryFn: ({ pageParam, signal }) =>
       listMyTasks({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
-    // Keep the previous cards only while the search text changes within the same tab (no skeleton
-    // flash per keystroke). No keepPreviousData across tabs: on a tab change the old tab's cards would stay, then be reordered when
-    // the new tab arrives (shared task ids reuse their DOM nodes), a late shift of ~0.5 CLS at
-    // 390 px. The fixed-height skeleton appears within the click instead (UX §12.2, cards do not jump).
+    enabled,
     placeholderData: (previous, previousQuery) => {
-      const prev = previousQuery?.queryKey[1] as ListMyTasksParams | undefined;
-      return prev?.due === params.due ? previous : undefined;
+      const previousParams = previousQuery?.queryKey[1] as ListMyTasksParams | undefined;
+      const keepCardsOnlyWithinSameDueTab =
+        previousParams?.due === params.due && previousParams?.state === params.state;
+      return keepCardsOnlyWithinSameDueTab ? previous : undefined;
     },
   });
 }
 
-/** "My KPIs" page size (GET /kpis?pic_id=me&year=…; "Load more" adds the next cursor page). */
 export const MY_KPIS_PAGE_SIZE = 50;
 
-/**
- * My work › "My KPIs" (PLAN §4, F4): every KPI the caller is PIC of in `year` (the current year in
- * the organization time zone), as cursor pages in the API's order. The key starts with
- * getListKpisQueryKey(params), so invalidateAfterCheckin() (prefix `/api/v1/kpis`) refreshes it.
- */
 export function useMyKpis(year: number) {
   const params: ListKpisParams = { pic_id: "me", year, limit: MY_KPIS_PAGE_SIZE };
   return useInfiniteQuery({
-    queryKey: [...getListKpisQueryKey(params), "infinite"] as const,
+    queryKey: [...getListKpisQueryKey(params), SEPARATE_FROM_PLAIN_LIST_CACHE_SUFFIX] as const,
     queryFn: ({ pageParam, signal }) =>
       listKpis({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,

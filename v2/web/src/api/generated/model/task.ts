@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { TaskAssignee } from './taskAssignee.ts';
 import type { TaskContext } from './taskContext.ts';
 import type { TaskPermissions } from './taskPermissions.ts';
 import type { TaskPriority } from './taskPriority.ts';
@@ -49,7 +50,13 @@ export interface Task {
   priority: TaskPriority;
   /** @nullable */
   assignee_id: string | null;
+  /** Deprecated. The primary PIC; use `assignees`. */
   assignee: UserSummary | null;
+  /**
+     * All PICs of the task, primary first.
+     * @maxItems 10
+     */
+  assignees: TaskAssignee[];
   /**
      * @maxLength 10
      * @nullable

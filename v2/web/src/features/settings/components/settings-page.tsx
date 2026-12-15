@@ -1,6 +1,3 @@
-// Personal settings (IA-8, IA-34): only this user's profile link and browser preferences. The
-// organization's settings live on /org/settings (admin). Language and theme are single selects
-// that apply at once (IA-22) and are stored per browser (preferences.tsx).
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
@@ -31,8 +28,6 @@ function ProfileSection() {
   const { t } = useLingui();
   const user = useUserSummary();
   const { me } = useSession();
-  // Only an Ecopa-authenticated session has an Ecopa profile to edit (F-r4-038): dev sign-ins and
-  // accounts not linked to Ecopa don't get the link.
   const profileUrl =
     me?.identity_provider === "ecopa" ? safeExternalUrl(me.ecopa_profile_url) : undefined;
   const none = <span className="text-muted-foreground">{t`None`}</span>;
@@ -101,8 +96,6 @@ export function SettingsPage() {
         <SettingsCard id="settings-preferences-heading" heading={t`Preferences`}>
           <PreferenceSelect
             label={t`Language`}
-            // "browser" = no explicit choice (`/me.locale_preference` null): the server follows
-            // Accept-Language.
             value={localePreference ?? browserLocale}
             options={[
               { value: browserLocale, label: t`Browser language` },

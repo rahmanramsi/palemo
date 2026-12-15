@@ -1,10 +1,3 @@
--- Wave 5 (integrate): listProjectTypes — distinct project types for the durations dashboard
--- filter and the project type suggestions. Projects use the read visibility predicate
--- (authz.ReadableDivisions, written as
--- NOT (restricted AND division_id <> ALL(ids)) because OR is banned); templates are tenant-wide
--- (readable by every tenant user). @q is lower-cased and trimmed by the handler ('' = no
--- filter). Bounded by @row_limit; projects_type_idx (000020) serves the projects arm.
-
 -- name: ListProjectTypes :many
 SELECT x.project_type::text AS project_type
 FROM (

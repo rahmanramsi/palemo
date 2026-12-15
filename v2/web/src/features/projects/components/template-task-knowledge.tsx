@@ -1,6 +1,3 @@
-// Knowledge for one template task (`tasks[i].knowledge_ids`, ≤ 10): a chips picker searched on the
-// server (GET /knowledge?q=, only while open). Projects created from the template link these items
-// to the copied tasks.
 import { useLingui } from "@lingui/react/macro";
 import { useStore } from "@tanstack/react-form";
 import { useState } from "react";
@@ -44,7 +41,6 @@ export function TemplateTaskKnowledge({ form, index }: { form: TemplateForm; ind
               error={result.error}
               value={field.state.value}
               onValueChange={(ids) => {
-                // Keep the chip names of newly picked items (shown before the next search).
                 const known = form.getFieldValue(`tasks[${index}].knowledge_names`);
                 const next = { ...known };
                 for (const o of options) if (ids.includes(o.id)) next[o.id] = o.name;

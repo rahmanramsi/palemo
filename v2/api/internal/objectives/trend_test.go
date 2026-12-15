@@ -20,7 +20,7 @@ func TestTrendOf(t *testing.T) {
 		vals      []kpiperiod.Value
 		nilTrend  bool
 		last      string
-		prev      string // "" = none
+		prev      string
 		delta     *float64
 		improving *bool
 	}{

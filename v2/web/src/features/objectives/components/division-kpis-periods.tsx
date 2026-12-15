@@ -1,9 +1,3 @@
-// Division › KPIs › "By period" (PLAN §4, R7; contract-web.md §C): KPI × periods of the year like
-// the owner's "KPI Utama" sheet. One request per page (`GET /kpis?include_periods=true`). Columns
-// are the 12 months; a quarterly period spans its 3 months and a yearly one all 12, so every value
-// sits under the months it covers. Cells show the period's check-in value as the API sends it; the
-// period the KPI must fill now (`due_period_start`) is marked "Due" or "Late" (API flags). The
-// table scrolls inside its own focusable region with the KPI column frozen (UX §9.6).
 import { useLingui } from "@lingui/react/macro";
 import { ClockIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -22,12 +16,11 @@ import { KpiLink } from "@/shared/display/kpi-link";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
-import { monitoringLabel } from "@/features/objectives/labels";
+import { actualSourceV2Labels, monitoringLabel } from "@/features/objectives/labels";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-/** Columns (months) a period covers, from its start and end dates (YYYY-MM-DD). */
 function monthSpan(p: KpiPeriodValue): { first: number; span: number } {
   const first = Number(p.period.start.slice(5, 7));
   const last = Number(p.period.end.slice(5, 7));
@@ -54,13 +47,13 @@ function PeriodCell({ kpi, value }: { kpi: Kpi; value: KpiPeriodValue }) {
       ) : (
         <span className="text-muted-foreground" title={label}>
           <span aria-hidden="true">–</span>
-          <span className="sr-only">{t`No check-in`}</span>
+          <span className="sr-only">{t`No actual`}</span>
         </span>
       )}
       {due ? (
         kpi.checkin_overdue ? (
           <StatusBadge tone="late" icon={ClockIcon}>
-            {t`Late`}
+            {t`Overdue`}
           </StatusBadge>
         ) : (
           <StatusBadge tone="at_risk" icon={ClockIcon}>
@@ -101,7 +94,6 @@ function KpiRowHeader({ row }: { row: KpiWithObjective }) {
   );
 }
 
-/** True while the element's content is wider than its box (focusable scroll region, WCAG 2.1.1). */
 function useOverflowsX(el: HTMLElement | null): boolean {
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -132,6 +124,7 @@ export function DivisionKpiPeriodsTable({
   empty: ReactNode;
 }) {
   const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
   const format = useFormat();
   const periodText = usePeriodText();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -186,7 +179,7 @@ export function DivisionKpiPeriodsTable({
                 scope="col"
                 className={cn(cellClass, "min-w-20 text-right font-medium whitespace-nowrap")}
               >
-                {t`Actual`}
+                {t`Actual to date`}
               </th>
               <th
                 scope="col"
@@ -199,9 +192,18 @@ export function DivisionKpiPeriodsTable({
           <tbody>
             {rows.map((row) => {
               const kpi = row.kpi;
-              const periods = kpi.periods ?? [];
+              const perPeriod = kpi.actual_source_v2 === "checkins";
+              const periods = perPeriod ? (kpi.periods ?? []) : [];
               const cells: ReactNode[] = [];
               let month = 1;
+              if (!perPeriod) {
+                cells.push(
+                  <td key="source" colSpan={12} className={cn(cellClass, "text-muted-foreground")}>
+                    {i18n._(actualSourceV2Labels[kpi.actual_source_v2])}
+                  </td>,
+                );
+                month = 13;
+              }
               for (const p of periods) {
                 const { first, span } = monthSpan(p);
                 if (first > month) {

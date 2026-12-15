@@ -13,9 +13,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// Timeout errors map to retryable problems with Retry-After and never leak
-// the Postgres message or SQL (PLAN §2c).
-func TestTimeoutErrorMapping(t *testing.T) {
+func TestTimeoutErrorsAreRetryableAndNeverLeakPostgresMessageOrSQL(t *testing.T) {
 	const secret = "SELECT * FROM users WHERE email = 'x'"
 	pg := func(code string) error {
 		return fmt.Errorf("list: %w", &pgconn.PgError{Code: code, Message: secret, InternalQuery: secret})

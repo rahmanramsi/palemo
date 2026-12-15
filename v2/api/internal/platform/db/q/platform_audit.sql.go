@@ -13,7 +13,6 @@ import (
 )
 
 const globalInsertPlatformAuditEvent = `-- name: GlobalInsertPlatformAuditEvent :exec
-
 INSERT INTO platform_audit_events (actor_type, actor_tenant_id, actor_id, action, request_id, before, after)
 VALUES ($1, $2::uuid, $3::uuid, $4,
         $5::text, $6::jsonb, $7::jsonb)
@@ -29,8 +28,6 @@ type GlobalInsertPlatformAuditEventParams struct {
 	After         []byte
 }
 
-// platform_audit_events (instance-level, append-only, no RLS; ECOPA.md P7). Written through
-// audit.RecordPlatform. Never store secret values in before/after.
 func (q *Queries) GlobalInsertPlatformAuditEvent(ctx context.Context, arg GlobalInsertPlatformAuditEventParams) error {
 	_, err := q.db.Exec(ctx, globalInsertPlatformAuditEvent,
 		arg.ActorType,

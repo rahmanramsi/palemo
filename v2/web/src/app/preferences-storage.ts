@@ -1,10 +1,6 @@
-// UI preferences cached in localStorage for the first paint (K-UX5). Only non-sensitive values;
-// unknown values are ignored. Keys and allowlists are mirrored in public/theme-init.js.
-
 export const themeModes = ["light", "dark", "system"] as const;
 export type ThemeMode = (typeof themeModes)[number];
 
-// Tone presets (K-UX3). The tone is a tenant setting; the cache only avoids a flash on load.
 export const tones = [
   "forest",
   "ocean",
@@ -22,9 +18,7 @@ export const storageKeys = {
   themeMode: "palemo-theme-mode",
   tone: "palemo-tone",
   locale: "palemo-locale",
-  /** Role and nav item counts of the last session, for the boot skeleton (theme-init.js). */
   bootNav: "palemo-boot-nav",
-  /** "1" when the last /division visit showed the division switcher (boot skeleton). */
   bootSwitcher: "palemo-boot-switcher",
 } as const;
 
@@ -32,16 +26,14 @@ export function readPreference(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null; // storage disabled (private mode, policy)
+    return null;
   }
 }
 
 export function writePreference(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
-  } catch {
-    // Preference is still applied for this page; it just won't survive a reload.
-  }
+  } catch {}
 }
 
 export function isThemeMode(value: unknown): value is ThemeMode {
@@ -74,7 +66,6 @@ export function subscribeSystemDark(onChange: () => void): () => void {
   return () => query.removeEventListener("change", onChange);
 }
 
-/** Applies the resolved mode to <html> and the browser chrome colour (theme-color). */
 export function applyThemeMode(mode: ThemeMode): void {
   const root = document.documentElement;
   const dark = mode === "dark" || (mode === "system" && systemPrefersDark());

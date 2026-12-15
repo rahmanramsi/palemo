@@ -21,14 +21,12 @@ import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
 type Versioned = { id: string; version: number };
 
-/** POST /projects (blank or from a template) with an Idempotency-Key tied to the payload. */
 export function useCreateProject() {
   const queryClient = useQueryClient();
   const mutation = useCreateProjectMutation({
     mutation: {
       onSuccess: async (project) => {
         await storeProject(queryClient, project);
-        // Template projects come with tasks: refresh task lists (my work, project tasks).
         if (project.tasks_total > 0) {
           await Promise.all([
             invalidateTaskLists(queryClient),
@@ -43,7 +41,6 @@ export function useCreateProject() {
   );
 }
 
-/** PATCH /projects/{id} with If-Match from the record's version (412/428 handled by forms). */
 export function useUpdateProject() {
   const queryClient = useQueryClient();
   const mutation = useUpdateProjectMutation({
@@ -60,12 +57,10 @@ export function useUpdateProject() {
   };
 }
 
-/** DELETE /projects/{id} (only without tasks; 409 `project_has_tasks` otherwise). */
 export function useDeleteProject() {
   const queryClient = useQueryClient();
   const mutation = useDeleteProjectMutation({
     mutation: {
-      // The detail entry is removed by the caller after it navigated away (no refetch → 404).
       onSuccess: () => invalidateProjectLists(queryClient),
     },
   });
@@ -75,14 +70,12 @@ export function useDeleteProject() {
         projectId: project.id,
         headers: { "If-Match": ifMatch(project.version) },
       }),
-    /** Drop the deleted project's cached detail (call after leaving its page). */
     forget: (projectId: string) =>
       queryClient.removeQueries({ queryKey: getGetProjectQueryKey(projectId) }),
     isPending: mutation.isPending,
   };
 }
 
-/** PUT /projects/{id}/people (complete set of members + reviewers) with If-Match. */
 export function useSetProjectPeople() {
   const queryClient = useQueryClient();
   const mutation = useSetProjectPeopleMutation({

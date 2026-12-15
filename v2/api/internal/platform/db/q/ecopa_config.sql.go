@@ -12,18 +12,11 @@ import (
 )
 
 const globalGetEcopaRegistrationMessageCode = `-- name: GlobalGetEcopaRegistrationMessageCode :one
-
-
 SELECT registration_message_code
 FROM ecopa_integration_state
 WHERE id
 `
 
-// No DELETE query: palemo_app has only SELECT/INSERT/UPDATE on this table
-// (000015); a secret is cleared by writing NULL (Store.ClearSecret).
-// ecopa_integration_state (000028): Palemo-owned single-row instance table next to the
-// standard key table. registration_message_code is written in the same transaction as
-// registration_message (config.Store.SetRegistrationMessage).
 func (q *Queries) GlobalGetEcopaRegistrationMessageCode(ctx context.Context) (pgtype.Text, error) {
 	row := q.db.QueryRow(ctx, globalGetEcopaRegistrationMessageCode)
 	var registration_message_code pgtype.Text
@@ -32,7 +25,6 @@ func (q *Queries) GlobalGetEcopaRegistrationMessageCode(ctx context.Context) (pg
 }
 
 const globalListEcopaConfig = `-- name: GlobalListEcopaConfig :many
-
 SELECT name, value
 FROM ecopa_config_integration
 ORDER BY name
@@ -44,10 +36,6 @@ type GlobalListEcopaConfigRow struct {
 	Value pgtype.Text
 }
 
-// ecopa_config_integration (instance-level, no tenant, no RLS; ECOPA.md §10.1). Owner: ecopa-core.
-// Global*: reviewed instance queries. Values of secret keys are secretbox ciphertexts; the
-// allowlist of the 15 standard keys is enforced in internal/ecopa/config.
-// At most the 15 standard keys exist; the LIMIT is a safety bound.
 func (q *Queries) GlobalListEcopaConfig(ctx context.Context) ([]GlobalListEcopaConfigRow, error) {
 	rows, err := q.db.Query(ctx, globalListEcopaConfig)
 	if err != nil {

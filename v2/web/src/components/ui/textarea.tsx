@@ -1,13 +1,6 @@
 import * as React from "react";
 import { cn } from "cn";
 
-/**
- * F-1 / F-r7-063: one height per kind of field, so the same field looks the same on every screen.
- * `sm`: short notes and fields inside repeated rows (template tasks, submit note).
- * `md`: descriptions and notes of a form (project, task, objective, statement, review notes).
- * Both grow with the text (`field-sizing-content`) up to the cap, then scroll. The Markdown editor
- * (Knowledge text) is the one exception and sets its own size.
- */
 const sizes = {
   sm: { rows: 2, className: "min-h-16 max-h-[40dvh]" },
   md: { rows: 4, className: "min-h-24 max-h-[50dvh]" },

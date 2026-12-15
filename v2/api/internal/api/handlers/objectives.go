@@ -15,16 +15,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/objectives"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// ObjectiveHandlers implements objectives, KPIs, KPI weights and objective
-// people (PLAN phase 2: J-V0, J-V0b, J-V5): listObjectives, createObjective,
-// getObjective, updateObjective, deleteObjective, setObjectivePeople,
-// setObjectiveKpiWeights, listObjectiveKpis, createKpi, getKpi, updateKpi,
-// deleteKpi. Service layer: internal/objectives. Owner: wave-3 objectives
-// agent (this file and objectives_*.go only).
 type ObjectiveHandlers struct {
 	*Deps
 }
@@ -33,7 +28,6 @@ func (h *ObjectiveHandlers) objSvc(ctx context.Context) *objectives.Service {
 	return &objectives.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }}
 }
 
-// Contract limits (openapi.yaml ObjectiveCreate, KpiCreate, PeoplePut, KpiWeightsPut).
 const (
 	objMaxDescriptionLen = 4000
 	objMaxUnitLen        = 32
@@ -42,13 +36,8 @@ const (
 	objMaxNumber         = 1e12
 )
 
-// ---- mapping ----------------------------------------------------------
-
 func objFloat(p *float64) nullable.Nullable[float64] { return nullableOf(p) }
 
-// legacyRisk is the contract field `risk` of objectives and KPIs: the
-// baseline Risk enum has no not_measured, so it is reported as on_track
-// (neutral); `risk_status` carries the full value (RiskStatus).
 func legacyRisk(r progress.Risk) gen.Risk {
 	if r == progress.NotMeasured {
 		return gen.Risk(progress.OnTrack)
@@ -56,8 +45,30 @@ func legacyRisk(r progress.Risk) gen.Risk {
 	return gen.Risk(r)
 }
 
-// objKpiPicOut is the KPI person in charge {id, name} (KpiSummary.pic and
-// Kpi.pic). PicName must come from the same query as the KPI (no N+1).
+func objKpiPicsOut(k objectives.KPI) []gen.TaskAssignee {
+	out := make([]gen.TaskAssignee, 0, len(k.PICs))
+	for _, x := range k.PICs {
+		a := gen.TaskAssignee{Id: x.ID, Name: x.Name, IsPrimary: x.Primary}
+		if x.Role != "" {
+			r := gen.Role(x.Role)
+			a.Role = &r
+		}
+		out = append(out, a)
+	}
+	if len(out) == 0 && k.PicID != nil {
+		out = append(out, gen.TaskAssignee{Id: *k.PicID, Name: k.PicName, IsPrimary: true})
+	}
+	return out
+}
+
+func objPicsIn(v *apperr.ValidationError, legacy *uuid.UUID, legacySet bool, ids *[]uuid.UUID) ([]uuid.UUID, bool) {
+	list, set := taskPeopleIn(v, "pic_ids", ids, objectives.MaxKpiPics)
+	if set && legacySet && ((legacy == nil) != (len(list) == 0) || legacy != nil && len(list) > 0 && list[0] != *legacy) {
+		v.Add("pic_id", "not_allowed", "pic_id must be the first entry of pic_ids.")
+	}
+	return list, set
+}
+
 func objKpiPicOut(k objectives.KPI) nullable.Nullable[gen.UserSummary] {
 	if k.PicID == nil {
 		return nullable.NewNullNullable[gen.UserSummary]()
@@ -65,9 +76,6 @@ func objKpiPicOut(k objectives.KPI) nullable.Nullable[gen.UserSummary] {
 	return nullable.NewNullableWithValue(gen.UserSummary{Id: *k.PicID, Name: k.PicName})
 }
 
-// objLegacySource is the baseline response enum `actual_source`: a
-// check-in KPI is reported as manual (the value cannot be added to a
-// response enum additively); `actual_source_v2` carries the full value.
 func objLegacySource(src progress.Source) gen.KpiActualSource {
 	if src == objectives.SourceCheckins {
 		return gen.KpiActualSourceManual
@@ -75,7 +83,6 @@ func objLegacySource(src progress.Source) gen.KpiActualSource {
 	return gen.KpiActualSource(src)
 }
 
-// zeroIfNil is the legacy `baseline` / `target` number (0 when unset).
 func zeroIfNil(p *float64) float64 {
 	if p == nil {
 		return 0
@@ -84,7 +91,7 @@ func zeroIfNil(p *float64) float64 {
 }
 
 func objKpiPeriodOut(p kpiperiod.Period) gen.KpiPeriod {
-	return gen.KpiPeriod{Start: dateOut(p.Start), End: dateOut(p.End), Index: int32(p.Index), Label: p.Label} //nolint:gosec // 1..12
+	return gen.KpiPeriod{Start: dateOut(p.Start), End: dateOut(p.End), Index: intconv.SaturateInt32(p.Index), Label: p.Label}
 }
 
 func objNullablePeriod(p *kpiperiod.Period) nullable.Nullable[gen.KpiPeriod] {
@@ -94,8 +101,6 @@ func objNullablePeriod(p *kpiperiod.Period) nullable.Nullable[gen.KpiPeriod] {
 	return nullable.NewNullableWithValue(objKpiPeriodOut(*p))
 }
 
-// objTrendOut maps a KPI trend (null without check-ins / for KPIs whose
-// actual is not from check-ins).
 func objTrendOut(t *objectives.Trend) nullable.Nullable[gen.KpiTrend] {
 	if t == nil {
 		return nullable.NewNullNullable[gen.KpiTrend]()
@@ -107,10 +112,6 @@ func objTrendOut(t *objectives.Trend) nullable.Nullable[gen.KpiTrend] {
 	})
 }
 
-// pctOut is an achievement percent as sent to clients: rounded to 1
-// decimal like the mission summary and dashboard aggregates (round1), so
-// one value reads the same on every screen. Risk and aggregates are
-// computed from the unrounded value before this.
 func pctOut(p *float64) nullable.Nullable[float64] {
 	if p == nil {
 		return nullable.NewNullNullable[float64]()
@@ -150,7 +151,7 @@ func objKpiSummaryOut(k objectives.KPI) gen.KpiSummary {
 		Id: k.ID, Name: k.Name, Unit: k.Unit, Baseline: zeroIfNil(k.Baseline), Target: zeroIfNil(k.Target),
 		Actual: objFloat(k.Actual), Direction: gen.KpiDirection(k.Direction), Weight: k.Weight,
 		ActualSource: objLegacySource(k.Source), Achievement: pctOut(k.Achievement),
-		Risk: legacyRisk(k.Risk), RiskStatus: gen.RiskStatus(k.Risk), PicId: nullableOf(k.PicID), Pic: objKpiPicOut(k),
+		Risk: legacyRisk(k.Risk), RiskStatus: gen.RiskStatus(k.Risk), PicId: nullableOf(k.PicID), Pic: objKpiPicOut(k), Pics: objKpiPicsOut(k),
 		ActualSourceV2: gen.KpiActualSourceV2(k.Source), Frequency: gen.KpiFrequency(k.Frequency),
 		Aggregation: gen.KpiAggregation(k.Aggregation), TrackingOnly: k.TrackingOnly, Monitoring: k.Monitoring,
 		TargetValue: objFloat(k.Target), BaselineValue: objFloat(k.Baseline), LastCheckinAt: nullableOf(k.LastCheckinAt),
@@ -159,8 +160,6 @@ func objKpiSummaryOut(k objectives.KPI) gen.KpiSummary {
 	}
 }
 
-// objKpiSummariesOut maps an objective's KPIs with per-KPI permissions
-// (from the KPI rows already loaded; ObjectiveDetail).
 func objKpiSummariesOut(ctx context.Context, ks []objectives.KPI) []gen.KpiSummary {
 	out := mapItems(ks, objKpiSummaryOut)
 	if p, ok := caller(ctx); ok {
@@ -188,10 +187,14 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 	} else {
 		due = nullable.NewNullNullable[openapi_types.Date]()
 	}
+	trackedFrom := nullable.NewNullNullable[openapi_types.Date]()
+	if k.Source == objectives.SourceCheckins {
+		trackedFrom = nullable.NewNullableWithValue(dateOut(k.Checkin.TrackedFrom))
+	}
 	return gen.Kpi{
 		Id: k.ID, ObjectiveId: k.ObjectiveID, DivisionId: k.DivisionID, Name: k.Name, Unit: k.Unit,
 		Baseline: zeroIfNil(k.Baseline), Target: zeroIfNil(k.Target), Direction: gen.KpiDirection(k.Direction), Weight: k.Weight,
-		PicId: nullableOf(k.PicID), Pic: pic, ActualSource: objLegacySource(k.Source),
+		PicId: nullableOf(k.PicID), Pic: pic, Pics: objKpiPicsOut(k), ActualSource: objLegacySource(k.Source),
 		Actual: objFloat(k.Actual), Achievement: pctOut(k.Achievement), Risk: legacyRisk(k.Risk), RiskStatus: gen.RiskStatus(k.Risk),
 		TasksTotal: k.TasksTotal, TasksDone: k.TasksDone, Position: k.Position, Version: k.Version,
 		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt, Permissions: perms, KnowledgeLinks: links,
@@ -200,14 +203,12 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 		TrackingOnly: k.TrackingOnly, Monitoring: k.Monitoring,
 		TargetValue: objFloat(k.Target), BaselineValue: objFloat(k.Baseline), LastCheckinAt: nullableOf(k.LastCheckinAt),
 		CurrentPeriod: objNullablePeriod(k.Checkin.Current), CheckinDue: k.Checkin.Due, CheckinOverdue: k.Checkin.Overdue,
-		NeedsCheckin: k.Checkin.Needs(), MissingCheckinCount: int32(k.Checkin.MissingCount), //nolint:gosec // 0..12
-		DuePeriodStart: due, Periods: objPeriodsOut(k.Periods),
+		NeedsCheckin: k.Checkin.Needs(), MissingCheckinCount: intconv.SaturateInt32(k.Checkin.MissingCount),
+		DuePeriodStart: due, CheckinTrackedFrom: trackedFrom, Periods: objPeriodsOut(k.Periods),
 		LastCheckinPeriod: objNullablePeriod(k.LastCheckinPeriod), Trend: objTrendOut(k.Trend),
 	}
 }
 
-// objOut maps a list item with the caller's objective and per-KPI flags
-// (pure, from the loaded rows: no extra query per item).
 func objOut(ctx context.Context, today time.Time) func(objectives.Objective) gen.Objective {
 	p, ok := caller(ctx)
 	return func(o objectives.Objective) gen.Objective {
@@ -217,8 +218,8 @@ func objOut(ctx context.Context, today time.Time) func(objectives.Objective) gen
 			Achievement: pctOut(o.Achievement), Risk: legacyRisk(o.Risk), RiskStatus: gen.RiskStatus(o.Risk), Kpis: objKpiSummariesOut(ctx, o.KPIs),
 			Version: o.Version, CreatedBy: o.CreatedBy, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
 			CreatedByUser:    userRefOut(&o.CreatedBy, o.CreatedByName),
-			MeasuredKpiCount: int32(o.Coverage.Measured), ScoredKpiCount: int32(o.Coverage.Scored), //nolint:gosec // ≤ 50
-			MeasuredWeight: int32(o.Coverage.MeasuredWeight), //nolint:gosec // ≤ 5000
+			MeasuredKpiCount: intconv.SaturateInt32(o.Coverage.Measured), ScoredKpiCount: intconv.SaturateInt32(o.Coverage.Scored),
+			MeasuredWeight: intconv.SaturateInt32(o.Coverage.MeasuredWeight),
 		}
 		if ok {
 			f := objPerms(p, o, today)
@@ -228,8 +229,6 @@ func objOut(ctx context.Context, today time.Time) func(objectives.Objective) gen
 	}
 }
 
-// objDetailOut maps an objective detail; today is the tenant calendar day
-// (past-year rule of the permission flags).
 func objDetailOut(ctx context.Context, o objectives.Objective, today time.Time) gen.ObjectiveDetail {
 	people := make([]gen.PersonAssignment, 0, len(o.People))
 	for _, a := range o.People {
@@ -247,8 +246,8 @@ func objDetailOut(ctx context.Context, o objectives.Objective, today time.Time) 
 		Version: o.Version, CreatedBy: o.CreatedBy, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt, People: people,
 		CreatedByUser: userRefOut(&o.CreatedBy, o.CreatedByName), DivisionName: o.DivisionName,
 		ActivityVersion: o.ActivityVersion, KnowledgeLinks: knowledgeLinksOut(o.KnowledgeLinks),
-		MeasuredKpiCount: int32(o.Coverage.Measured), ScoredKpiCount: int32(o.Coverage.Scored), //nolint:gosec // ≤ 50
-		MeasuredWeight: int32(o.Coverage.MeasuredWeight), //nolint:gosec // ≤ 5000
+		MeasuredKpiCount: intconv.SaturateInt32(o.Coverage.Measured), ScoredKpiCount: intconv.SaturateInt32(o.Coverage.Scored),
+		MeasuredWeight: intconv.SaturateInt32(o.Coverage.MeasuredWeight),
 	}
 	if p, ok := caller(ctx); ok {
 		d.Permissions = objPerms(p, o, today)
@@ -256,16 +255,12 @@ func objDetailOut(ctx context.Context, o objectives.Objective, today time.Time) 
 	return d
 }
 
-// ---- validation -------------------------------------------------------
-
 func objYear(v *apperr.ValidationError, field string, y int32) {
 	if y < objMinYear || y > objMaxYear {
 		v.Add(field, "out_of_range", "Must be 2000 to 2100.")
 	}
 }
 
-// objNumber checks a KPI number (finite, |x| <= 1e12) and rounds it to the
-// 4 decimals the database stores.
 func objNumber(v *apperr.ValidationError, field string, x float64) float64 {
 	if math.IsNaN(x) || math.IsInf(x, 0) || math.Abs(x) > objMaxNumber {
 		v.Add(field, "out_of_range", "Must be between -1e12 and 1e12.")
@@ -274,8 +269,6 @@ func objNumber(v *apperr.ValidationError, field string, x float64) float64 {
 	return objectives.Round4(x)
 }
 
-// objOptNumber reads an optional nullable KPI number (baseline, target):
-// missing or null → nil (none); set reports presence.
 func objOptNumber(v *apperr.ValidationError, field string, n nullable.Nullable[float64]) (*float64, bool) {
 	x, set := nullableIn(n)
 	if x == nil {
@@ -285,7 +278,6 @@ func objOptNumber(v *apperr.ValidationError, field string, n nullable.Nullable[f
 	return &r, set
 }
 
-// objUnit validates a unit (0..32 characters, single line); "" → nil.
 func objUnit(v *apperr.ValidationError, s string) *string {
 	s = strings.TrimSpace(s)
 	switch {
@@ -335,7 +327,6 @@ func objAggregation(v *apperr.ValidationError, a *gen.KpiAggregation) *kpiperiod
 	return &x
 }
 
-// objMaxDefinitionLen is KpiCreate.definition maxLength.
 const objMaxDefinitionLen = 1000
 
 func objPic(v *apperr.ValidationError, n nullable.Nullable[uuid.UUID]) (*uuid.UUID, bool) {
@@ -355,9 +346,6 @@ func objActual(v *apperr.ValidationError, n nullable.Nullable[float64]) (*float6
 	return a, set
 }
 
-// ---- objectives -------------------------------------------------------
-
-// ListObjectives lists readable objectives with KPI summaries.
 func (h *ObjectiveHandlers) ListObjectives(ctx context.Context, req gen.ListObjectivesRequestObject) (gen.ListObjectivesResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -388,8 +376,6 @@ func (h *ObjectiveHandlers) ListObjectives(ctx context.Context, req gen.ListObje
 	}, Headers: gen.ListObjectives200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListKpis lists readable KPIs across objectives with their objective
-// (GET /kpis; one aggregate query per page).
 func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisRequestObject) (gen.ListKpisResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -435,7 +421,6 @@ func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisReques
 		Headers: gen.ListKpis200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateObjective creates an objective (idempotent).
 func (h *ObjectiveHandlers) CreateObjective(ctx context.Context, req gen.CreateObjectiveRequestObject) (gen.CreateObjectiveResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -462,7 +447,6 @@ func (h *ObjectiveHandlers) CreateObjective(ctx context.Context, req gen.CreateO
 		ETag: ETag(o.Version), Location: apiBase + "/objectives/" + o.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetObjective returns an objective with KPIs and people.
 func (h *ObjectiveHandlers) GetObjective(ctx context.Context, req gen.GetObjectiveRequestObject) (gen.GetObjectiveResponseObject, error) {
 	o, err := h.objSvc(ctx).GetObjective(ctx, req.ObjectiveId)
 	if err != nil {
@@ -472,7 +456,6 @@ func (h *ObjectiveHandlers) GetObjective(ctx context.Context, req gen.GetObjecti
 		ETag: ETag(o.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateObjective changes name/year/description (If-Match).
 func (h *ObjectiveHandlers) UpdateObjective(ctx context.Context, req gen.UpdateObjectiveRequestObject) (gen.UpdateObjectiveResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -513,7 +496,6 @@ func (h *ObjectiveHandlers) UpdateObjective(ctx context.Context, req gen.UpdateO
 		ETag: ETag(o.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteObjective soft-deletes an objective without KPIs.
 func (h *ObjectiveHandlers) DeleteObjective(ctx context.Context, req gen.DeleteObjectiveRequestObject) (gen.DeleteObjectiveResponseObject, error) {
 	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
 	if err != nil {
@@ -529,7 +511,6 @@ func (h *ObjectiveHandlers) DeleteObjective(ctx context.Context, req gen.DeleteO
 	return gen.DeleteObjective204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// SetObjectivePeople replaces members and reviewers (If-Match).
 func (h *ObjectiveHandlers) SetObjectivePeople(ctx context.Context, req gen.SetObjectivePeopleRequestObject) (gen.SetObjectivePeopleResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -559,6 +540,9 @@ func (h *ObjectiveHandlers) SetObjectivePeople(ctx context.Context, req gen.SetO
 			v.Add(f+".user_id", "not_allowed", "A user may appear at most once.")
 		}
 		seen[p.UserId] = struct{}{}
+		if p.IsPic != nil && *p.IsPic {
+			v.Add(f+".is_pic", "not_allowed", "Objectives have no PIC.")
+		}
 		if !p.Role.Valid() {
 			v.Add(f+".role", "not_allowed", "Unknown role.")
 		}
@@ -575,8 +559,6 @@ func (h *ObjectiveHandlers) SetObjectivePeople(ctx context.Context, req gen.SetO
 		ETag: ETag(o.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// SetObjectiveKpiWeights replaces all KPI weights atomically (If-Match on
-// the objective).
 func (h *ObjectiveHandlers) SetObjectiveKpiWeights(ctx context.Context, req gen.SetObjectiveKpiWeightsRequestObject) (gen.SetObjectiveKpiWeightsResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -622,9 +604,6 @@ func (h *ObjectiveHandlers) SetObjectiveKpiWeights(ctx context.Context, req gen.
 		ETag: ETag(o.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ---- KPIs -------------------------------------------------------------
-
-// ListObjectiveKpis lists the KPIs of an objective by position.
 func (h *ObjectiveHandlers) ListObjectiveKpis(ctx context.Context, req gen.ListObjectiveKpisRequestObject) (gen.ListObjectiveKpisResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -640,7 +619,6 @@ func (h *ObjectiveHandlers) ListObjectiveKpis(ctx context.Context, req gen.ListO
 	}, Headers: gen.ListObjectiveKpis200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateKpi adds a KPI (idempotent; weights reset to an equal split).
 func (h *ObjectiveHandlers) CreateKpi(ctx context.Context, req gen.CreateKpiRequestObject) (gen.CreateKpiResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -656,7 +634,9 @@ func (h *ObjectiveHandlers) CreateKpi(ctx context.Context, req gen.CreateKpiRequ
 	in.Baseline, _ = objOptNumber(v, "baseline", b.Baseline)
 	in.Target, _ = objOptNumber(v, "target", b.Target)
 	in.Definition, _ = optionalText(v, "definition", b.Definition, objMaxDefinitionLen)
-	in.PicID, _ = objPic(v, b.PicId)
+	var picSet bool
+	in.PicID, picSet = objPic(v, b.PicId)
+	in.PicIDs, _ = objPicsIn(v, in.PicID, picSet, b.PicIds)
 	in.Actual, _ = objActual(v, b.Actual)
 	if err := v.OrNil(); err != nil {
 		return nil, err
@@ -669,7 +649,6 @@ func (h *ObjectiveHandlers) CreateKpi(ctx context.Context, req gen.CreateKpiRequ
 		ETag: ETag(k.Version), Location: apiBase + "/kpis/" + k.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetKpi returns a KPI.
 func (h *ObjectiveHandlers) GetKpi(ctx context.Context, req gen.GetKpiRequestObject) (gen.GetKpiResponseObject, error) {
 	k, err := h.objSvc(ctx).GetKPI(ctx, req.KpiId)
 	if err != nil {
@@ -679,7 +658,6 @@ func (h *ObjectiveHandlers) GetKpi(ctx context.Context, req gen.GetKpiRequestObj
 		ETag: ETag(k.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateKpi changes a KPI, or only its manual actual value (PIC path).
 func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequestObject) (gen.UpdateKpiResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -690,7 +668,7 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 	}
 	b := req.Body
 	if b.Name == nil && b.Unit == nil && !b.Baseline.IsSpecified() && !b.Target.IsSpecified() && b.Direction == nil &&
-		!b.PicId.IsSpecified() && b.ActualSource == nil && !b.Actual.IsSpecified() && !b.Definition.IsSpecified() &&
+		!b.PicId.IsSpecified() && b.PicIds == nil && b.ActualSource == nil && !b.Actual.IsSpecified() && !b.Definition.IsSpecified() &&
 		b.Frequency == nil && b.Aggregation == nil && b.TrackingOnly == nil {
 		return nil, errNoFields()
 	}
@@ -718,6 +696,7 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 		in.Source = &s
 	}
 	in.PicID, in.SetPic = objPic(v, b.PicId)
+	in.PicIDs, in.SetPics = objPicsIn(v, in.PicID, in.SetPic, b.PicIds)
 	in.Actual, in.SetActual = objActual(v, b.Actual)
 	if err := v.OrNil(); err != nil {
 		return nil, err
@@ -730,7 +709,6 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 		ETag: ETag(k.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteKpi soft-deletes a KPI without tasks.
 func (h *ObjectiveHandlers) DeleteKpi(ctx context.Context, req gen.DeleteKpiRequestObject) (gen.DeleteKpiResponseObject, error) {
 	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
 	if err != nil {

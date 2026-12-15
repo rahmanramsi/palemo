@@ -15,7 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// Queue statuses of listMyReviews.
 const (
 	QueuePending = "pending"
 	QueueDecided = "decided"
@@ -39,10 +38,6 @@ func parseTSKey(after []string) (pgtype.Timestamptz, error) {
 	return pgtype.Timestamptz{Time: t, Valid: true}, nil
 }
 
-// ListMine is the caller's review queue (J-V1, J-M3). pending: reviews the
-// caller is currently eligible to decide (designated snapshot, supervisor of
-// the division, manager/admin pool), never their own work, oldest
-// submission first. decided: reviews the caller decided, newest first.
 func (s *Service) ListMine(ctx context.Context, status string, lq org.ListQuery) (pagination.Page[Review], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -128,9 +123,6 @@ func (s *Service) decided(ctx context.Context, qq *q.Queries, p authz.Principal,
 	return pagination.Keyset(lq.Cursor, lq.Limit, fh, key, nil, fetch)
 }
 
-// queueScope returns the pending-queue scope of p beyond designated reviews:
-// the supervised divisions (supervisors only; never nil) and the role pool
-// ("" for none). Shared by the queue list and PendingCount.
 func queueScope(p authz.Principal) ([]uuid.UUID, string) {
 	divisions := []uuid.UUID{}
 	if p.Role == authz.RoleSupervisor {
@@ -145,13 +137,8 @@ func queueScope(p authz.Principal) ([]uuid.UUID, string) {
 	return divisions, ""
 }
 
-// PendingCountCap bounds Me.pending_reviews_count (the web shows "99+").
 const PendingCountCap = 100
 
-// PendingCount counts, up to PendingCountCap, the pending reviews p can decide
-// now: the same branches as the pending queue (GET /me/reviews), so it matches
-// the rows listed there and their can_decide. One bounded, index-backed query
-// on the caller's transaction (tenant already set).
 func PendingCount(ctx context.Context, tx q.DBTX, p authz.Principal) (int, error) {
 	divisions, rolePool := queueScope(p)
 	n, err := q.New(tx).CountPendingReviews(ctx, q.CountPendingReviewsParams{TenantID: p.TenantID, UserID: p.UserID,

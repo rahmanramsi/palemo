@@ -36,6 +36,7 @@ import type { KpiPermissions } from './kpiPermissions.ts';
 import type { KpiTrend } from './kpiTrend.ts';
 import type { Risk } from './risk.ts';
 import type { RiskStatus } from './riskStatus.ts';
+import type { TaskAssignee } from './taskAssignee.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface Kpi {
@@ -65,6 +66,11 @@ export interface Kpi {
      * @maximum 100
      */
   weight: number;
+  /**
+     * All PICs of the KPI, primary first. Every PIC may update the actual value and check in.
+     * @maxItems 10
+     */
+  pics: TaskAssignee[];
   /**
      * Person in charge; may update `actual` when `actual_source` is `manual`.
      * @nullable
@@ -149,9 +155,9 @@ export interface Kpi {
      * @nullable
      */
   last_checkin_at: string | null;
-  /** Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. */
+  /** Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective's year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due. */
   checkin_due: boolean;
-  /** Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). */
+  /** Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective's year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered). */
   checkin_overdue: boolean;
   /** `checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in). */
   needs_checkin: boolean;
@@ -164,7 +170,13 @@ export interface Kpi {
   /** The period of `frequency` containing today when today is within the objective's year; null otherwise. */
   current_period: KpiPeriod | null;
   /**
-     * Check-in KPIs only (0 otherwise): ended periods of the objective's year without a check-in.
+     * Check-in KPIs only (null otherwise): start of the first period that can be due or overdue, `max(Jan 1 of the objective year, start of the period containing the KPI's creation date in the organization time zone)`. Earlier periods never count for `checkin_due`, `checkin_overdue`, `needs_checkin` and `missing_checkin_count`, but a value may still be entered for them. After the objective year when the KPI was created after it.
+     * @maxLength 10
+     * @nullable
+     */
+  checkin_tracked_from: string | null;
+  /**
+     * Check-in KPIs only (0 otherwise): ended periods of the objective's year without a check-in, counted from `checkin_tracked_from` (periods that ended before the KPI was created are not counted).
      * @minimum 0
      * @maximum 12
      */

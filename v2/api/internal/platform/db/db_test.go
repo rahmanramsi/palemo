@@ -14,10 +14,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/testdb"
 )
 
-// Security tests (PLAN §7, K2′) for the transaction helper: a nil tenant is
-// refused, and a failing or panicking fn rolls back without leaking the
-// tenant setting. Tenant-setting leakage across pooled connections is covered
-// in internal/securitytest.
 func singleConnPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	d := testdb.New(t)
@@ -25,7 +21,7 @@ func singleConnPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.MaxConns = 1 // force connection reuse between transactions
+	cfg.MaxConns = 1
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -95,10 +91,7 @@ func TestInTenantTxRollsBackOnErrorAndPanic(t *testing.T) {
 	}
 }
 
-// Session timeouts (PLAN §2c) are enforced by the pool itself, as a second
-// layer to ALTER ROLE palemo_app SET …: a NewPool connection must report the
-// configured values even if the role defaults were missing.
-func TestNewPoolSetsSessionTimeouts(t *testing.T) {
+func TestNewPoolEnforcesSessionTimeoutsEvenWithoutRoleDefaults(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
 	pool, err := db.NewPool(t.Context(), db.PoolConfig{

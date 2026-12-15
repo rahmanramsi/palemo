@@ -15,12 +15,6 @@ import (
 	"testing"
 )
 
-// TestFieldErrorCodesDocumented is the parity guard for errors[].code
-// (ProblemFieldError.code): every string literal the server passes as a
-// field-error code — ValidationError.Add(field, "<code>", msg) or
-// FieldError{Code: "<code>"} — must be listed in the ProblemFieldError.code
-// description of openapi.yaml. Problem-level codes (Code* constants) are
-// covered by TestFeatureProblemCodesDocumented and the platform test.
 func TestFieldErrorCodesDocumented(t *testing.T) {
 	t.Parallel()
 	documented := fieldErrorCodes(t, specFile)
@@ -96,7 +90,6 @@ func strLit(e ast.Expr) (string, bool) {
 	return s, true
 }
 
-// isFieldErrorLit reports whether kv sits in a FieldError composite literal.
 func isFieldErrorLit(af *ast.File, kv *ast.KeyValueExpr) bool {
 	found := false
 	ast.Inspect(af, func(n ast.Node) bool {
@@ -113,7 +106,7 @@ func isFieldErrorLit(af *ast.File, kv *ast.KeyValueExpr) bool {
 				case *ast.Ident:
 					name = t.Name
 				case nil:
-					name = "FieldError" // element of []apperr.FieldError{{...}}
+					name = "FieldError"
 				}
 				found = name == "FieldError"
 			}
@@ -123,8 +116,6 @@ func isFieldErrorLit(af *ast.File, kv *ast.KeyValueExpr) bool {
 	return found
 }
 
-// fieldErrorCodes extracts the backticked codes from the description of
-// components/schemas/ProblemFieldError.
 func fieldErrorCodes(t *testing.T, path string) map[string]bool {
 	t.Helper()
 	f, err := os.Open(path)

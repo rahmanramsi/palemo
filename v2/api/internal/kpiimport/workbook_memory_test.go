@@ -14,9 +14,8 @@ import (
 	"uuid"
 )
 
-// rawXLSX builds a minimal workbook with one sheet "KPI Detail" whose
-// sheetData rows are written by rows, one shared string sst (when not
-// empty) and a percent cell style (s="1").
+const maxElapsedWithRaceDetectorSlowdown = 20 * time.Second
+
 func rawXLSX(t *testing.T, sst string, rows func(w io.Writer)) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -52,8 +51,6 @@ func rawXLSX(t *testing.T, sst string, rows func(w io.Writer)) []byte {
 	return buf.Bytes()
 }
 
-// measure runs fn and returns the peak heap growth (sampled every ms) and
-// the bytes allocated in total.
 func measure(fn func()) (peak, total uint64) {
 	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	runtime.GC()
@@ -83,10 +80,6 @@ func measure(fn func()) (peak, total uint64) {
 	return top - min(base, top), ms.TotalAlloc - alloc0
 }
 
-// TestReadWorkbookBoundedMemory: the review's reproductions (SEC-1: a small
-// file whose grid repeats one long shared string; SEC-2/PC-2: values only
-// right of the kept columns, up to the row-number cap) are rejected or read
-// with bounded heap, allocation and time.
 func TestReadWorkbookBoundedMemory(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds multi-MB workbooks")
@@ -107,19 +100,13 @@ func TestReadWorkbookBoundedMemory(t *testing.T) {
 		wantErr    bool
 		maxElapsed time.Duration
 	}{
-		// SEC-1: 2020 × 40 cells, one 32 000 / 40 000-character shared
-		// string (≈ 5 GB once materialised before the kept-bytes budget).
 		"shared string grid 32k": {data: rawXLSX(t, strings.Repeat("x", 32000), grid(2020, 40)), wantErr: true},
 		"shared string grid 40k": {data: rawXLSX(t, strings.Repeat("y", 40000), grid(2020, 40)), wantErr: true},
-		// SEC-2: 100 000 rows with one number at XFD (≈ 227 GB allocated by
-		// the excelize-based reader).
 		"far column rows": {data: rawXLSX(t, "s", func(w io.Writer) {
 			for r := 1; r <= 100000; r++ {
 				fmt.Fprintf(w, `<row r="%d"><c r="XFD%d"><v>1</v></c></row>`, r, r)
 			}
 		})},
-		// Blank cells up to the row-number cap and ~60 MB unpacked (the
-		// most XML a sheet may have): walked once, nothing kept.
 		"blank cells at the size cap": {data: rawXLSX(t, "s", func(w io.Writer) {
 			for r := 1; r <= maxScanRows; r++ {
 				fmt.Fprintf(w, `<row r="%d">`, r)
@@ -129,7 +116,6 @@ func TestReadWorkbookBoundedMemory(t *testing.T) {
 				_, _ = io.WriteString(w, `</row>`)
 			}
 		})},
-		// PC-2: 10 000 rows × 120 percent-formatted cells right of column 40.
 		"wide percent rows": {data: rawXLSX(t, "s", func(w io.Writer) {
 			for r := 1; r <= 10000; r++ {
 				fmt.Fprintf(w, `<row r="%d">`, r)
@@ -155,16 +141,13 @@ func TestReadWorkbookBoundedMemory(t *testing.T) {
 			if total > 2<<30 {
 				t.Errorf("allocated %d MiB (> 2 GiB)", total>>20)
 			}
-			if elapsed > 20*time.Second { // race detector: ~10× slower
+			if elapsed > maxElapsedWithRaceDetectorSlowdown {
 				t.Errorf("took %v", elapsed)
 			}
 		})
 	}
 }
 
-// PC-2: the commit uses the workbook parsed by Preparse (before the
-// idempotency transaction) when it gets the same bytes; other bytes are
-// read again, and without a principal Preparse parses nothing.
 func TestPreparsedWorkbook(t *testing.T) {
 	file := rawXLSX(t, "s", func(io.Writer) {})
 	want := &workbook{}

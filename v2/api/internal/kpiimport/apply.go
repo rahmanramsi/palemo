@@ -12,6 +12,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 )
 
 var errStale = apperr.New(apperr.ErrConflict, httpx.CodeConflict, "The data changed during the import; run it again.")
@@ -37,8 +38,6 @@ func strAny(s *string) any {
 	return *s
 }
 
-// kpiFields are the audited business fields of a KPI (free text as length
-// + digest, like the other audits).
 func kpiFields(v kpiVals) audit.Fields {
 	f := audit.Fields{
 		"name": v.Name, "unit": strAny(v.Unit), "baseline": numAny(v.Baseline), "target": numAny(v.Target),
@@ -46,12 +45,25 @@ func kpiFields(v kpiVals) audit.Fields {
 		"frequency": string(v.Frequency), "aggregation": string(v.Aggregation), "tracking_only": v.TrackingOnly,
 	}
 	audit.PutText(f, "definition", v.Definition)
+	ids := make([]string, 0, len(v.PicIDs))
+	for _, id := range v.PicIDs {
+		ids = append(ids, id.String())
+	}
+	f["pic_ids"] = ids
 	return f
 }
 
-// apply writes the plan in the caller's transaction (division and the
-// year's objectives are locked by loadState). Order: vision, missions,
-// objectives, KPIs, weights, tasks, check-ins; one summary audit at the end.
+func writePics(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, ids []uuid.UUID) error {
+	if _, err := qq.DeleteKpiSecondaryPics(ctx, q.DeleteKpiSecondaryPicsParams{TenantID: tenantID, KpiID: kpiID}); err != nil {
+		return err
+	}
+	if len(ids) < 2 {
+		return nil
+	}
+	_, err := qq.InsertKpiSecondaryPics(ctx, q.InsertKpiSecondaryPicsParams{TenantID: tenantID, KpiID: kpiID, UserIds: ids[1:]})
+	return err
+}
+
 func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 	qq := q.New(tx)
 	t, d := p.st.tenantID, p.st.divisionID
@@ -85,6 +97,9 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 			if err != nil {
 				return err
 			}
+			if err := writePics(ctx, qq, t, id, args.PicIDs); err != nil {
+				return err
+			}
 			kp.ent.id, kp.ent.created = &id, true
 			touched[op] = true
 			after := kpiFields(args)
@@ -95,7 +110,7 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 			continue
 		}
 		if len(kp.ent.changed) == 1 && kp.ent.changed[0] == "weight" {
-			continue // weights are written per objective below
+			continue
 		}
 		n, err := qq.ImportUpdateKpi(ctx, q.ImportUpdateKpiParams{
 			Name: args.Name, Unit: pgText(args.Unit), Baseline: pgFloat(args.Baseline), Target: pgFloat(args.Target),
@@ -108,6 +123,9 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 		}
 		if n == 0 {
 			return errStale
+		}
+		if err := writePics(ctx, qq, t, kp.existing.id, args.PicIDs); err != nil {
+			return err
 		}
 		touched[op] = true
 		before := kpiFields(kp.existing.vals)
@@ -128,10 +146,6 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 	return p.auditSummary(ctx, tx)
 }
 
-// applyCheckins writes every changed check-in with
-// objectives.UpsertKpiCheckinsLockedTx (the year's objectives are locked
-// FOR UPDATE by the commit): one KPI lock, one upsert, one version bump and
-// one audit insert statement for the whole import, no re-reads.
 func (p *planner) applyCheckins(ctx context.Context, tx pgx.Tx) error {
 	var items []objectives.CheckinInput
 	var plans []*checkinPlan
@@ -142,7 +156,7 @@ func (p *planner) applyCheckins(ctx context.Context, tx pgx.Tx) error {
 		}
 		in := objectives.CheckinInput{KpiID: *cp.kpi.ent.id, PeriodStart: cp.period.Start, Value: cp.value}
 		if cp.existing != nil {
-			in.Note = cp.existing.note // keep the note written in the app
+			in.Note = cp.existing.note
 		}
 		items = append(items, in)
 		plans = append(plans, cp)
@@ -157,8 +171,6 @@ func (p *planner) applyCheckins(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// visionWrites reports whether the import sets the division's vision
-// (a new value for an empty vision, or a changed one).
 func (p *planner) visionWrites() bool {
 	if p.vision == nil {
 		return false
@@ -259,7 +271,7 @@ func (p *planner) applyObjective(ctx context.Context, tx pgx.Tx, qq *q.Queries, 
 			return err
 		}
 		r, err := qq.ImportCreateObjective(ctx, q.ImportCreateObjectiveParams{
-			TenantID: t, DivisionID: d, Year: int16(p.opts.Year), Name: op.name, //nolint:gosec // 2000..2100
+			TenantID: t, DivisionID: d, Year: intconv.SaturateInt16(p.opts.Year), Name: op.name,
 			Description: pgText(op.desc), MissionID: mid, CreatedBy: actor,
 		})
 		if err != nil {
@@ -291,9 +303,6 @@ func (p *planner) applyObjective(ctx context.Context, tx pgx.Tx, qq *q.Queries, 
 	return nil
 }
 
-// applyWeights: custom weights (Bobot) or the equal resplit of the scored
-// KPIs (objectives.ResplitWeightsTx, shared with createKpi); objectives
-// whose KPIs were created or changed get their version bumped (activity).
 func (p *planner) applyWeights(ctx context.Context, tx pgx.Tx, qq *q.Queries, touched map[*objPlan]bool) error {
 	t := p.st.tenantID
 	for _, op := range p.objOrderAll() {
@@ -334,7 +343,6 @@ func (p *planner) applyWeights(ctx context.Context, tx pgx.Tx, qq *q.Queries, to
 			}
 			bump = true
 		case op.resplit:
-			// Bumps the objective version itself when the weights change.
 			if err := objectives.ResplitWeightsTx(ctx, tx, t, *op.ent.id); err != nil {
 				return err
 			}
@@ -387,8 +395,6 @@ func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, acto
 	return nil
 }
 
-// auditSummary records one division.import_objectives event with the
-// counts per entity (no file content).
 func (p *planner) auditSummary(ctx context.Context, tx pgx.Tx) error {
 	res := p.result(false, true)
 	counts := audit.Fields{}

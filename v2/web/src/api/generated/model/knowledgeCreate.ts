@@ -26,20 +26,25 @@
  */
 import type { KnowledgeKind } from './knowledgeKind.ts';
 import type { KnowledgeShareInput } from './knowledgeShareInput.ts';
+import type { KnowledgeStatus } from './knowledgeStatus.ts';
 
+/**
+ * Every field is optional, so `{}` creates an untitled item in the caller's home division.
+ */
 export interface KnowledgeCreate {
   /**
-     * Owning division (immutable).
+     * Owning division (immutable). Default: the caller's first active member division, then the first supervised division; none → 422 `required`.
      * @maxLength 36
      */
-  division_id: string;
-  kind: KnowledgeKind;
+  division_id?: string;
+  kind?: KnowledgeKind;
   /**
-     * Trimmed; blank → 422 `required`.
+     * Trimmed; blank → 422 `required`. Default: "Untitled document" (`en`) or "Dokumen tanpa judul" (`id`), from the caller's language.
      * @minLength 1
      * @maxLength 200
      */
-  title: string;
+  title?: string;
+  status?: KnowledgeStatus;
   /**
      * Legacy raw Markdown. Optional (default empty): new items get their content through `PUT /knowledge/{id}/document`. At most 65536 bytes of valid UTF-8 without NUL characters (422 field `body_markdown`, codes `too_long` / `invalid_format`).
      * @deprecated

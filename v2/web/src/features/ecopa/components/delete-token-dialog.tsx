@@ -1,4 +1,3 @@
-// Lazy chunk: confirm DELETE /platform/ecopa/api-token.
 import { useLingui } from "@lingui/react/macro";
 
 import { toast } from "@/components/ui/toast-manager";

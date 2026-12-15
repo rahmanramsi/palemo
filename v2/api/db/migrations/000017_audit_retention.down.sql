@@ -1,6 +1,5 @@
 DROP FUNCTION audit_purge_expired(uuid, integer);
 
--- Restore the strict append-only trigger of 000001.
 CREATE OR REPLACE FUNCTION forbid_mutation() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp

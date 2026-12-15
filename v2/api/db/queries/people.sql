@@ -1,24 +1,3 @@
--- People picker (GET /people): active users only, compact fields. Keyset on
--- (display_name, id) like ListUsers; *Before variants return DESC order.
--- q: lower-cased, trimmed search term ('' = no filter). A user matches when
--- ' ' || q occurs in the haystack
---   ' ' || name || E'\n' || ' ' || email-local-words || '@domain' || E'\n' || ' ' || email
--- i.e. q is a prefix of the full name or of any name word (tabs folded to
--- spaces), of any word of the email local part (. _ - + folded to spaces;
--- the last word runs on into '@domain', so 'rahman@' matches
--- ahmad.rahman@x.test) or of the full email. q never contains control characters (validated), so a
--- match cannot span two segments. One predicate, no OR; evaluated as a
--- filter on the (tenant_id, display_name, id) keyset scan (users is a small
--- table per tenant). role: optional exact role filter.
--- ListPeopleInDivisions restricts to users who are team members or
--- supervisors of any of division_ids. The caller passes the intersection of
--- the ?division_id filter and the divisions the caller may read; manager and
--- admin without a filter use ListPeople.
--- ListReviewerCandidates (?purpose=reviewer&division_id=): the set
--- PUT /projects|objectives/{id}/people accepts for division_id (mirrors
--- ProjectAssignableUsers): active admins and managers, team members of the
--- division and its supervisors (role supervisor).
-
 -- name: ListPeople :many
 SELECT id, display_name, role
 FROM users
@@ -131,12 +110,6 @@ WHERE u.tenant_id = @tenant_id
 ORDER BY u.display_name DESC, u.id DESC
 LIMIT @row_limit;
 
--- Division ids per user for one page of people (UserSummary.division_ids),
--- one query instead of N. Membership (non-deleted teams) and supervision; the
--- caller drops divisions the viewer may not read. Archived divisions are left out
--- (memberships are kept), except keep_division_id (the explicit ?division_id= of
--- GET /people / GET /users; uuid nil = none); include_archived keeps them all (cursor
--- boundary check of GET /people, which lists members of archived divisions too).
 -- name: ListPeopleDivisionIDs :many
 SELECT tm.user_id, t.division_id
 FROM team_members tm
@@ -152,8 +125,6 @@ WHERE ds.tenant_id = @tenant_id AND ds.user_id = ANY(@user_ids::uuid[])
   AND NOT (d.archived_at IS NOT NULL AND d.id <> @keep_division_id::uuid AND NOT @include_archived::boolean)
 ORDER BY 1, 2;
 
--- GET /people?division_id= (default purpose): each listed user's live teams in that division
--- (UserSummary.teams), at most 20 per user ordered by name, for the whole page in one query.
 -- name: ListPeopleTeamsInDivision :many
 SELECT x.user_id, x.team_id, x.team_name
 FROM (

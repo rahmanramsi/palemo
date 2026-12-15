@@ -17,11 +17,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Owner decision 2026-12-13 #4 (knowledge links) security tests: cross-tenant
-// 404, the knowledge read rule in related_knowledge / template links (parity
-// with GET /knowledge/{id}), assignee rights limited to their own task, the
-// per-target cap, the audit, and template links copied to new projects.
-
 func (f *fixture) seedKnowledge(t *testing.T, tenant, division, author uuid.UUID, title string) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -96,7 +91,6 @@ func relatedIDs(d taskDetailLinks) []string {
 	return out
 }
 
-// Another tenant's targets and items → 404 / 422 not_found; nothing written.
 func TestKnowledgeLinksCrossTenant(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -124,7 +118,6 @@ func TestKnowledgeLinksCrossTenant(t *testing.T) {
 	for coll, id := range map[string]uuid.UUID{"objectives": own.objective, "kpis": own.kpi, "projects": own.project, "tasks": own.task} {
 		fieldCode(t, do(h, linkReq(coll, id, f.cookie, otherItem)), "knowledge_id", "not_found")
 		problemOf(t, do(h, unlinkReq(coll, id, f.cookie, otherItem)), http.StatusNotFound, httpx.CodeNotFound)
-		// Missing knowledge_id → required (same code as other required ids).
 		fieldCode(t, do(h, idemReq(http.MethodPost, "/api/v1/"+coll+"/"+id.String()+"/knowledge-links", f.cookie, `{}`)), "knowledge_id", "required")
 	}
 	if d := getTaskLinks(t, h, f.cookie, own.task); len(d.RelatedKnowledge) != 0 {
@@ -141,9 +134,6 @@ func TestKnowledgeLinksCrossTenant(t *testing.T) {
 	}
 }
 
-// related_knowledge: direct + KPI + project links, dedup (task wins), direct
-// first, only items the caller may read, deleted items hidden; linked_targets
-// only lists records the caller may read. Add/remove are audited with ids.
 func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -153,11 +143,10 @@ func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	f.seedTeam(t, f.tenant, divA, "TA", staff)
 	staffCookie := f.login(t, staff)
-	s := f.seedTaskWork(t, f.tenant, divA, f.admin, &staff) // project task assigned to staff
+	s := f.seedTaskWork(t, f.tenant, divA, f.admin, &staff)
 	kpiTask := uuid.NewV7()
 	f.exec(t, f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, kpi_id, title, assignee_id, created_by) VALUES ($1, $2, $3, $4, 'KPI task', $5, $6)`,
 		kpiTask, f.tenant, divA, s.kpi, staff, f.admin)
-	// A task in division B linked to the same item: staff may not read it.
 	sb := f.seedTaskWork(t, f.tenant, divB, f.admin, nil)
 
 	iA := f.seedKnowledge(t, f.tenant, divA, f.admin, "A item")
@@ -171,7 +160,7 @@ func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 	if loc := w.Header().Get("Location"); loc != "/api/v1/tasks/"+s.task.String()+"/knowledge-links/"+iA.String() {
 		t.Errorf("Location = %q", loc)
 	}
-	mustStatus(t, do(h, linkReq("tasks", s.task, f.cookie, iA)), http.StatusOK) // already linked
+	mustStatus(t, do(h, linkReq("tasks", s.task, f.cookie, iA)), http.StatusOK)
 	for _, it := range []uuid.UUID{iA, iAuthor, iB, iDel} {
 		mustStatus(t, do(h, linkReq("projects", s.project, f.cookie, it)), http.StatusCreated)
 	}
@@ -179,7 +168,6 @@ func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 	mustStatus(t, do(h, linkReq("tasks", sb.task, f.cookie, iA)), http.StatusCreated)
 	f.exec(t, f.tenant, `UPDATE knowledge_items SET deleted_at = now() WHERE id = $1`, iDel)
 
-	// Newest link first after the direct one: iB (admin only), iAuthor.
 	got := relatedIDs(getTaskLinks(t, h, staffCookie, s.task))
 	want := []string{iA.String() + ":task", iAuthor.String() + ":project"}
 	if !slices.Equal(got, want) {
@@ -194,7 +182,6 @@ func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 		t.Errorf("KPI task related_knowledge = %v", got)
 	}
 
-	// linked_targets of iA: staff sees the task and project in A, not the task in B.
 	var kd struct {
 		LinkedTargets []struct {
 			Type string `json:"type"`
@@ -217,7 +204,6 @@ func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 		t.Errorf("staff linked_targets = %v, want %v", targets, wantT)
 	}
 
-	// Audit: ids only, on the target entity.
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action = 'knowledge_link.create'
 		AND entity_type = 'project' AND entity_id = $1 AND after->>'knowledge_id' IS NOT NULL AND after ? 'target_id'`, s.project); n != 4 {
 		t.Errorf("project link audit rows = %d, want 4", n)
@@ -227,15 +213,12 @@ func TestRelatedKnowledgeHonoursReadRule(t *testing.T) {
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action = 'knowledge_link.delete' AND entity_type = 'task' AND entity_id = $1`, s.task); n != 1 {
 		t.Errorf("unlink audit rows = %d, want 1", n)
 	}
-	// Removing the direct link: the (older) project link of iA is inherited now.
 	want = []string{iAuthor.String() + ":project", iA.String() + ":project"}
 	if got := relatedIDs(getTaskLinks(t, h, staffCookie, s.task)); !slices.Equal(got, want) {
 		t.Errorf("after unlink related_knowledge = %v, want %v", got, want)
 	}
 }
 
-// The assignee links/unlinks on their own task only; another readable task
-// → 403, an unreadable one → 404; an unreadable item is 422 not_found.
 func TestAssigneeLinksOnlyOwnTask(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -263,12 +246,10 @@ func TestAssigneeLinksOnlyOwnTask(t *testing.T) {
 	fieldCode(t, do(h, linkReq("tasks", own.task, cookie, secret)), "knowledge_id", "not_found")
 	problemOf(t, do(h, linkReq("tasks", others.task, cookie, item)), http.StatusForbidden, "forbidden")
 	problemOf(t, do(h, linkReq("tasks", hidden.task, cookie, item)), http.StatusNotFound, httpx.CodeNotFound)
-	// Not the creator of the project/KPI/objective: no link rights there.
 	problemOf(t, do(h, linkReq("projects", own.project, cookie, item)), http.StatusForbidden, "forbidden")
 	problemOf(t, do(h, linkReq("kpis", own.kpi, cookie, item)), http.StatusForbidden, "forbidden")
 	problemOf(t, do(h, linkReq("objectives", own.objective, cookie, item)), http.StatusForbidden, "forbidden")
 
-	// Someone else's link on the peer's task cannot be removed by staff.
 	mustStatus(t, do(h, linkReq("tasks", others.task, f.cookie, item)), http.StatusCreated)
 	problemOf(t, do(h, unlinkReq("tasks", others.task, cookie, item)), http.StatusForbidden, "forbidden")
 	mustStatus(t, do(h, unlinkReq("tasks", own.task, cookie, item)), http.StatusNoContent)
@@ -277,7 +258,6 @@ func TestAssigneeLinksOnlyOwnTask(t *testing.T) {
 	}
 }
 
-// At most 10 direct links per target (422 knowledge_link_limit).
 func TestKnowledgeLinkCap(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -311,11 +291,6 @@ func TestKnowledgeLinkCap(t *testing.T) {
 	}
 }
 
-// The SQL knowledge read predicate of the link reads (KR) equals GET
-// /knowledge/{id} for every rule (division, author, division share, team
-// share, deleted share target, deleted item, admin/manager), checked through
-// ProjectTemplateTask.knowledge; a project created from the template copies
-// the links to its tasks.
 func TestKnowledgeLinkReadParity(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -359,7 +334,6 @@ func TestKnowledgeLinkReadParity(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &tpl); err != nil {
 		t.Fatal(err)
 	}
-	// A deleted item is never listed; an unknown id is rejected.
 	f.exec(t, f.tenant, `UPDATE knowledge_items SET deleted_at = now() WHERE id = $1`, items[5])
 	fieldCode(t, do(h, idempotent(req(http.MethodPost, "/api/v1/project-templates", mgrCookie, `{"name":"Bad","tasks":[
 		{"title":"T0","offset_start_days":0,"offset_due_days":1,"knowledge_ids":["`+uuid.NewV7().String()+`"]}]}`), "tpl-bad")),
@@ -401,7 +375,6 @@ func TestKnowledgeLinkReadParity(t *testing.T) {
 		})
 	}
 
-	// Project from the template (manager): task 0 gets the live links.
 	w = do(h, idempotent(req(http.MethodPost, "/api/v1/projects", mgrCookie, `{"division_id":"`+divA.String()+
 		`","name":"From tpl","start_date":"2026-07-01","finish_date":"2026-07-31","template_id":"`+tpl.ID+`"}`), "prj-links"))
 	mustStatus(t, w, http.StatusCreated)

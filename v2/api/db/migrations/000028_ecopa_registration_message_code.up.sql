@@ -1,18 +1,3 @@
--- 000028 Ecopa registration message code (F-before-047).
---
--- ecopa_config_integration has the exact schema of the Ecopa standard (contract #01) and may
--- hold only the 15 standard keys, so the stable, localizable code of registration_message lives
--- in this Palemo-owned, instance-level, single-row table (no tenant_id, no tenant data; same
--- exception class as ecopa_config_integration in 000015). The app writes the code in the same
--- transaction as registration_message (config.Store.SetRegistrationMessage). NULL = no message,
--- or a message recorded before this migration that the backfill below could not classify.
---
--- Backfill (best effort, from the fixed texts the app wrote before this migration):
---   'Dikonfigurasi manual (dev-configure, hanya development).'        -> configured_manually_dev
---   'Permintaan registrasi disiapkan; menunggu respons Ecopa.'        -> registration_prepared
---   'Menunggu persetujuan admin Ecopa.'                               -> awaiting_approval
---   any other non-empty message while registration_status = rejected -> registration_rejected
---   any other non-empty message while registration_status is empty   -> registration_failed
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE ecopa_integration_state (

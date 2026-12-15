@@ -1,7 +1,3 @@
-// Decision parts of the review page (D-11): while the review is pending and the user may decide,
-// the notes form in the main column (lazy) and the sticky decision bar (Approve / Request revision
-// / Reject) at the bottom of every width; otherwise a status card in the aside ("waiting" for the
-// assignee/submitter, or the recorded decision once decided).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
@@ -29,7 +25,6 @@ const ReviewDecisionForm = lazyWithRetry(
 
 type BridgeState = { busy: boolean; choose: (decision: ReviewDecision) => void } | null;
 
-/** Link between the decision bar (page chunk) and the lazy notes form that submits. */
 export interface DecisionBridge {
   set: (state: BridgeState) => void;
   get: () => BridgeState;
@@ -52,12 +47,10 @@ export function createDecisionBridge(): DecisionBridge {
   };
 }
 
-/** Display only: `permissions.can_decide` (optional in the contract; absent → no form). */
 export function canDecideReview(review: ReviewQueueItem): boolean {
   return review.status === "pending" && review.permissions?.can_decide === true;
 }
 
-/** Main column: who reviews, the closed-year note and the notes field (lazy). */
 export function ReviewDecisionSection({
   review,
   bridge,
@@ -89,7 +82,6 @@ export function ReviewDecisionSection({
   );
 }
 
-/** Sticky bottom bar of the review page (D-11, D-23): the final actions, always in reach. */
 export function ReviewDecisionBar({
   review,
   bridge,
@@ -100,21 +92,15 @@ export function ReviewDecisionBar({
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const state = useSyncExternalStore(bridge.subscribe, bridge.get);
-  // Until the form chunk is loaded (or while saving) the buttons stay focusable but inert.
   const inert = !state || state.busy;
   const choose = (decision: ReviewDecision) => {
     if (!inert) state.choose(decision);
   };
   const canApprove = review.permissions?.can_approve === true;
-  // Full labels at every width (W-15, W-30), on ONE row at 360 px (F-r4-018: two rows plus the
-  // bottom nav took a third of the screen): below sm the icons are left out and each button grows
-  // from its label's width. Approve (primary) is last in DOM and focus order. The bar is sticky in
-  // flow, so it never covers the end of the page; focused fields stay above it (D-23).
   const button = "pointer-coarse:h-11 max-sm:min-w-0 max-sm:flex-auto max-sm:px-2";
   const icon = "max-sm:hidden";
   return (
     <div className="flex flex-nowrap items-center justify-end gap-2">
-      {/* Status text only while saving (no instructional copy); the empty slot keeps the layout. */}
       <p className="me-auto hidden text-sm text-muted-foreground sm:block">
         {state?.busy ? t`Saving decision…` : null}
       </p>
@@ -153,7 +139,6 @@ export function ReviewDecisionBar({
   );
 }
 
-/** Aside: the recorded decision, or why this user waits instead of deciding. */
 export function ReviewStatusCard({
   review,
   lostRace,
@@ -169,7 +154,6 @@ export function ReviewStatusCard({
     if (focus) document.getElementById("review-status-heading")?.focus();
   }, [focus]);
   if (review.status === "pending") {
-    // `own` only picks the explanation; the API rejects anyone who may not decide anyway.
     const own =
       me !== null &&
       (review.task.assignee?.id === me.user.id || review.submitted_by.id === me.user.id);
@@ -208,6 +192,7 @@ export function ReviewStatusCard({
       ) : null}
       <Link
         to="/reviews"
+        activeOptions={{ exact: true }}
         className={buttonVariants({ variant: "outline", className: "w-fit pointer-coarse:h-11" })}
       >
         {t`Back to review queue`}

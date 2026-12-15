@@ -1,5 +1,3 @@
-// Project templates management (manager/admin): list page, cache helpers. The picker on the
-// new-project page searches templates with `useTemplateSearch` (queries.ts).
 import { keepPreviousData, type QueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
@@ -11,7 +9,6 @@ import {
 
 export const templatesRoute = getRouteApi("/_app/projects/templates/");
 
-/** GET /project-templates for the current URL page (ordered by name, then id). */
 export function useTemplatesList() {
   const search = templatesRoute.useSearch();
   const query = useListProjectTemplates(
@@ -25,7 +22,6 @@ export function useTemplatesList() {
   return { search, query };
 }
 
-/** Every template list (management page and the new-project picker). */
 export function invalidateTemplateLists(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: getListProjectTemplatesQueryKey() });
 }

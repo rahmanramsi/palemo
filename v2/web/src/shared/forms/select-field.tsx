@@ -1,9 +1,3 @@
-// The one select (UX §8.6 F-2, K-UX16b): Base UI `Select` for a few fixed choices (status, role,
-// year, page size) and a client-filtered `Combobox` (`searchable`) for short preloaded lists. Long
-// server lists (divisions, teams, templates, project types) use the server-searched pickers in
-// src/shared/pickers (`DivisionSelectControl`, `RemoteSelectControl`, F-6). Replaces native <select>, which ESLint bans outside src/components/ui.
-// - `SelectControl` / `SearchableSelectControl`: the bare control; spread FormField's `control`.
-// - `SelectField`: labelled control for URL list filters (same props as the old NativeSelect).
 import { useLingui } from "@lingui/react/macro";
 import { useId, useState, type ReactNode } from "react";
 
@@ -32,28 +26,20 @@ import { ComboboxDrawer } from "@/shared/pickers/combobox-drawer";
 export type SelectOption<T extends string = string> = { value: T; label: string };
 
 export type SelectControlProps<T extends string> = Partial<FieldControlProps> & {
-  /** Name when there is no visible label. */
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;
-  /** Options are still loading: a value not in `options` shows "…" instead of "Unknown". */
   loading?: boolean | undefined;
-  /** Selected value; `undefined` or "" = none ("all" when `allLabel` is set). */
   value: T | "" | undefined;
   options: readonly SelectOption<T>[];
   onValueChange: (value: T | undefined) => void;
-  /** Adds a first "all/none" choice that clears the value. */
   allLabel?: string | undefined;
-  /** Shown while nothing is chosen and there is no `allLabel`. */
   placeholder?: string | undefined;
-  /** Number choices (year, page size): Manrope with tabular figures. */
   numeric?: boolean | undefined;
   disabled?: boolean | undefined;
   onBlur?: (() => void) | undefined;
-  /** Width only (`w-*`, `max-w-*`); the look comes from src/components/ui. */
   className?: string | undefined;
 };
 
-/** Text of `value`; a value not in `options` shows "…" while loading, then "Unknown". */
 function useLabelOf<T extends string>(options: readonly SelectOption<T>[], loading: boolean) {
   const { t } = useLingui();
   return (value: string) =>
@@ -91,7 +77,6 @@ export function SelectControl<T extends string>({
         className={cn(
           "w-full",
           numeric && "font-numeric tabular-nums",
-          // "All …" is a real choice, not a hint: full-contrast text (muted fails 4.5:1 in dark).
           allLabel !== undefined && "data-placeholder:text-foreground!",
           className,
         )}
@@ -116,7 +101,6 @@ export function SelectControl<T extends string>({
   );
 }
 
-/** Combobox over a fully loaded list, filtered on the client; same props as `SelectControl`. */
 export function SearchableSelectControl<T extends string>({
   value,
   options,
@@ -136,7 +120,6 @@ export function SearchableSelectControl<T extends string>({
   const { t } = useLingui();
   const labelOf = useLabelOf(options, loading);
   const selected = value ? { value, label: labelOf(value) } : null;
-  // Phones: the shared titled bottom Drawer, like every long combobox (F-14).
   const drawer = useIsMobile();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -237,10 +220,6 @@ export function SearchableSelectControl<T extends string>({
   );
 }
 
-/**
- * Labelled select for URL list filters (status, kind, role, division, year). `searchable` turns it
- * into a client-filtered Combobox for long lists (divisions).
- */
 export function SelectField<T extends string>({
   label,
   value,
@@ -254,16 +233,13 @@ export function SelectField<T extends string>({
   help,
 }: {
   label: string;
-  /** "?" popover (HelpPopover) after the label, for the rule behind the values (W-5, F-r6-015). */
   help?: ReactNode;
   value: T | undefined;
   options: readonly SelectOption<T>[];
   onChange: (value: T | undefined) => void;
-  /** Adds an "all" choice (and a clear button when `searchable`). */
   allLabel?: string;
   numeric?: boolean;
   searchable?: boolean;
-  /** Options are still loading (see `SelectControlProps.loading`). */
   loading?: boolean;
   className?: string;
 }) {
@@ -272,7 +248,6 @@ export function SelectField<T extends string>({
   return (
     <div className={cn("grid content-start gap-1.5", className)}>
       {help ? (
-        // The fixed-size "?" overlaps the label line (-my) so the label row keeps its height.
         <div className="flex min-w-0 items-center gap-1">
           <Label htmlFor={id}>{label}</Label>
           <span className="-my-1.5 inline-flex">{help}</span>

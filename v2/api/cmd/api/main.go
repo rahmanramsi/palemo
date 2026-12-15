@@ -1,4 +1,3 @@
-// Command api is the Palemo v2 HTTP API (composition root).
 package main
 
 import (
@@ -20,6 +19,9 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/ecopa/oidcrp"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/reconcile"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
+	"github.com/palemo/palemo/v2/api/internal/knowledge"
+	"github.com/palemo/palemo/v2/api/internal/knowledge/docmigrate"
+	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/clientip"
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
 	"github.com/palemo/palemo/v2/api/internal/platform/cookies"
@@ -32,17 +34,25 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
+const (
+	runningJobsGracefulStopTimeout                   = 10 * time.Second
+	expiredSessionsAndIdempotencyKeysCleanupInterval = 10 * time.Minute
+)
+
 func main() {
-	// Operator subcommands (ECOPA.md §4): `palemo-api ecopa <cmd> …` runs
-	// against the owner DSN and exits; no HTTP server is started.
 	if len(os.Args) > 1 && os.Args[1] == "ecopa" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		code := cli.Main(ctx, os.Args[2:], cli.IO{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv})
 		stop()
 		os.Exit(code)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "knowledge" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := docmigrate.Main(ctx, os.Args[2:], docmigrate.IO{Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv})
+		stop()
+		os.Exit(code)
+	}
 	if err := run(); err != nil {
-		// Config errors never contain secret values (see config.Load).
 		fmt.Fprintln(os.Stderr, "palemo-api:", err)
 		os.Exit(1)
 	}
@@ -57,11 +67,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if cfg.ObjectStore, err = config.LoadObjectStore(os.Getenv, cfg.Env); err != nil {
+		return err
+	}
 	logger := logx.New(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(logger)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx, restoreDefaultSignalHandling := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer restoreDefaultSignalHandling()
 
 	pool, err := db.NewPool(ctx, db.PoolConfig{
 		URL:                cfg.DatabaseURL,
@@ -75,7 +88,25 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close() // last: after the HTTP server has drained
+	defer pool.Close()
+
+	store, err := objectstore.New(cfg.ObjectStore)
+	if err != nil {
+		return err
+	}
+	owner, err := knowledge.DeploymentOwner(ctx, pool)
+	if err != nil {
+		return err
+	}
+	store.SetOwner(owner)
+	if err := ensureBucket(ctx, store, cfg.ObjectStore.CreateBucket); err != nil {
+		if !errors.Is(err, objectstore.ErrUnavailable) && !errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("object store: %w", err)
+		}
+		logger.Warn("object store unreachable at start; knowledge document requests fail until it answers",
+			slog.String("error", err.Error()))
+		go retryEnsureBucket(ctx, store, cfg.ObjectStore.CreateBucket, logger)
+	}
 
 	readiness := &health.Readiness{}
 	ips := clientip.New(cfg.TrustedProxyCIDRs)
@@ -90,7 +121,6 @@ func run() error {
 	sessions := auth.NewService(pool, sessCfg, logger)
 	idem := &idempotency.Service{Pool: pool, Logger: logger}
 
-	// Phase 8 (Ecopa) services and River background jobs.
 	ecopaStore := ecopaconfig.NewStore(pool, cfg.SecretKeys)
 	if err := ecopaStore.CheckKeys(ctx); err != nil {
 		return err
@@ -102,15 +132,16 @@ func run() error {
 	reg := jobs.NewRegistry()
 	maintenance.Register(reg, maintenance.Deps{Pool: pool, Logger: logger, Config: ecopaStore})
 	reconcile.Register(reg, reconcile.Deps{Pool: pool, Logger: logger, Config: ecopaStore})
-	// River gets a context that SIGTERM does not cancel: cancelling the
-	// Start context is River's abrupt stop (running jobs are cancelled).
-	// Shutdown order: HTTP drain → deferred graceful jobs.Stop → pool.Close.
-	jobClient, err := jobs.Start(context.WithoutCancel(ctx), pool, reg, jobs.Options{Run: cfg.JobsEnabled, Logger: logger})
+	if cfg.ObjectStore.OrphanCleanup {
+		knowledge.RegisterOrphanCleanup(reg, knowledge.OrphanDeps{Pool: pool, Store: store, Owner: owner, Logger: logger})
+	}
+	riverStartContextSIGTERMCannotAbort := context.WithoutCancel(ctx)
+	jobClient, err := jobs.Start(riverStartContextSIGTERMCannotAbort, pool, reg, jobs.Options{Run: cfg.JobsEnabled, Logger: logger})
 	if err != nil {
 		return err
 	}
 	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runningJobsGracefulStopTimeout)
 		defer cancel()
 		if err := jobs.Stop(stopCtx, jobClient, reg.Running()); err != nil {
 			logger.Warn("background jobs did not stop cleanly", slog.String("error", err.Error()))
@@ -119,7 +150,7 @@ func run() error {
 
 	deps := &handlers.Deps{
 		Pool: pool, Logger: logger, Config: cfg, Sessions: sessions,
-		Idempotency: idem, Limiter: limiter, ClientIP: ips,
+		Idempotency: idem, Limiter: limiter, ClientIP: ips, ObjectStore: store,
 		EcopaProfileURL: ecopaStore.ProfileURL,
 		Ecopa:           &handlers.EcopaDeps{Config: ecopaStore, RP: rp, Jobs: jobClient},
 	}
@@ -130,12 +161,11 @@ func run() error {
 	}
 	handler, err := server.NewHandler(server.Options{
 		Logger:         logger,
-		DB:             health.PoolPinger{Pool: pool}, // /readyz: busy pool is not unready
+		DB:             health.PoolPinger{Pool: pool},
 		Readiness:      readiness,
 		TrustedOrigins: cfg.TrustedOrigins,
 		MaxBodyBytes:   cfg.MaxBodyBytes,
 		HandlerTimeout: cfg.HandlerTimeout,
-		// Expensive routes (20 s deadline; also rate-limit class "expensive").
 		RouteTimeouts: middleware.ExpensiveRoutes(server.APIBasePath,
 			"GET /dashboard/overview", "GET /dashboard/divisions/{division_id}",
 			"GET /dashboard/workload", "GET /dashboard/durations"),
@@ -150,11 +180,9 @@ func run() error {
 		return err
 	}
 
-	// Expired sessions and idempotency keys: small batches every 10 minutes
-	// until shutdown (PLAN §2c).
 	cleanupCtx, stopCleanup := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopCleanup()
-	go sessions.Cleanup(cleanupCtx, 10*time.Minute)
+	go sessions.Cleanup(cleanupCtx, expiredSessionsAndIdempotencyKeysCleanupInterval)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -182,19 +210,14 @@ func run() error {
 	case <-ctx.Done():
 	}
 
-	// Shutdown (PLAN §2c): 1) /readyz → 503 so the load balancer stops
-	// sending new requests; 2) keep serving during the drain delay;
-	// 3) Server.Shutdown waits for in-flight requests up to the deadline;
-	// 4) the deferred jobs.Stop lets running River jobs finish (10 s);
-	// 5) the deferred pool.Close runs last.
-	stop() // restore default signal handling: a second SIGINT/SIGTERM kills the process
+	restoreDefaultSignalHandling()
 	readiness.SetShuttingDown()
 	logger.Info("shutdown signal received; readyz now 503",
 		slog.Duration("drain_delay", cfg.ShutdownDrainDelay), slog.Duration("timeout", cfg.ShutdownTimeout))
 	if cfg.ShutdownDrainDelay > 0 {
 		select {
 		case <-time.After(cfg.ShutdownDrainDelay):
-		case err := <-serveErr: // server died during the delay
+		case err := <-serveErr:
 			if !errors.Is(err, http.ErrServerClosed) {
 				return fmt.Errorf("http server: %w", err)
 			}
@@ -208,5 +231,37 @@ func run() error {
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}
 	logger.Info("http server stopped; stopping background jobs, then closing database pool")
-	return nil // deferred jobs.Stop, then pool.Close, run after the server has drained
+	return nil
+}
+
+const (
+	bucketCheckTimeout = 10 * time.Second
+	bucketRetryEvery   = 30 * time.Second
+)
+
+func ensureBucket(ctx context.Context, store *objectstore.S3, create bool) error {
+	cctx, cancel := context.WithTimeout(ctx, bucketCheckTimeout)
+	defer cancel()
+	return store.EnsureBucket(cctx, create)
+}
+
+func retryEnsureBucket(ctx context.Context, store *objectstore.S3, create bool, logger *slog.Logger) {
+	t := time.NewTicker(bucketRetryEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		err := ensureBucket(ctx, store, create)
+		if err == nil {
+			logger.Info("object store reachable; bucket checked")
+			return
+		}
+		if !errors.Is(err, objectstore.ErrUnavailable) && !errors.Is(err, context.DeadlineExceeded) {
+			logger.Error("object store bucket check failed; knowledge documents are unavailable", slog.String("error", err.Error()))
+			return
+		}
+	}
 }

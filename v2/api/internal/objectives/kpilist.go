@@ -15,11 +15,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// ObjectiveRef is the objective summary of a KPI list row (KpiObjectiveRef).
 type ObjectiveRef struct {
 	ID         uuid.UUID
 	Name       string
@@ -27,26 +27,19 @@ type ObjectiveRef struct {
 	DivisionID uuid.UUID
 }
 
-// KPIWithObjective is one GET /kpis item.
 type KPIWithObjective struct {
 	KPI       KPI
 	Objective ObjectiveRef
 }
 
-// KPIListParams are the validated listKpis parameters.
 type KPIListParams struct {
-	DivisionID  *uuid.UUID
-	ObjectiveID *uuid.UUID
-	Year        *int32
-	Risk        *progress.Risk
-	// PicMe: ?pic_id=me — the caller's KPIs, also outside the divisions
-	// they can read (the PIC may read them, as getKpi). PicID: ?pic_id=<id>
-	// within the normal visibility. At most one is set.
-	PicMe bool
-	PicID *uuid.UUID
-	// NeedsCheckin: ?needs_checkin= (due or overdue, R4/R5).
-	NeedsCheckin *bool
-	// IncludePeriods: fill KPI.Periods (one check-in query per page).
+	DivisionID     *uuid.UUID
+	ObjectiveID    *uuid.UUID
+	Year           *int32
+	Risk           *progress.Risk
+	PicMe          bool
+	PicID          *uuid.UUID
+	NeedsCheckin   *bool
 	IncludePeriods bool
 	Cursor         *string
 	Limit          int
@@ -54,7 +47,7 @@ type KPIListParams struct {
 
 type kpiAcrossRow = q.ListKpisAcrossRow
 
-func kpiAcrossFrom(r kpiAcrossRow, today pgtype.Date) KPIWithObjective {
+func kpiAcrossFrom(r kpiAcrossRow, today pgtype.Date, loc *time.Location) KPIWithObjective {
 	k := kpiFrom(kpiRow{
 		ID: r.ID, ObjectiveID: r.ObjectiveID, DivisionID: r.DivisionID, Name: r.Name, Unit: r.Unit,
 		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource, Actual: r.Actual,
@@ -62,16 +55,12 @@ func kpiAcrossFrom(r kpiAcrossRow, today pgtype.Date) KPIWithObjective {
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly,
 		CheckinStarts: r.CheckinStarts, CheckinValues: r.CheckinValues, LastCheckinAt: r.LastCheckinAt,
-	}, int(r.ObjectiveYear), today.Time)
+	}, int(r.ObjectiveYear), today.Time, loc)
 	return KPIWithObjective{KPI: k, Objective: ObjectiveRef{
 		ID: r.ObjectiveID, Name: r.ObjectiveName, Year: int32(r.ObjectiveYear), DivisionID: r.DivisionID,
 	}}
 }
 
-// ListKPIsAcross lists the KPIs of live objectives in the divisions the
-// caller may read (PLAN §2c G2, same rule as reading the objective; filtered
-// in SQL), ordered like ListObjectives and then by KPI position, id. Task
-// counts, achievement and risk come from the same single query per page.
 func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (pagination.Page[KPIWithObjective], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -86,9 +75,8 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 	var pic *uuid.UUID
 	switch {
 	case lp.PicMe:
-		// The caller's own KPIs: readable as their PIC wherever they are, so
-		// the division restriction is replaced by the PIC filter.
-		vis = authz.DivisionFilter{All: true}
+		picReadsOwnKpisInEveryDivision := authz.DivisionFilter{All: true}
+		vis = picReadsOwnKpisInEveryDivision
 		me := p.UserID
 		pic = &me
 		filters["pic_id"] = "me:" + me.String()
@@ -103,8 +91,6 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 	}
 	if lp.DivisionID != nil {
 		filters["division_id"] = lp.DivisionID.String()
-		// An unreadable ?division_id= is 404, like the division's own GET
-		// (unknown and other-tenant ids are checked in the transaction).
 		var ok bool
 		if vis, ok = vis.Intersect(*lp.DivisionID); !ok {
 			return pagination.Page[KPIWithObjective]{}, apperr.ErrNotFound
@@ -123,17 +109,15 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 	}
 	filters["visible"] = visibilityKey(vis)
 	fh := pagination.FilterHash("kpis:objective_year_desc,objective_name,objective_id,position,id", filters)
-	// Archived divisions (000034) are hidden unless the list is scoped to one
-	// division or objective (pic_id=me alone is not a scope).
-	hide := lp.DivisionID == nil && lp.ObjectiveID == nil
+	hideArchivedUnlessScopedToDivisionOrObjective := lp.DivisionID == nil && lp.ObjectiveID == nil
 
 	var year pgtype.Int2
 	if lp.Year != nil {
-		year = pgtype.Int2{Int16: int16(*lp.Year), Valid: true} //nolint:gosec // validated 2000..2100
+		year = pgtype.Int2{Int16: intconv.SaturateInt16(int(*lp.Year)), Valid: true}
 	}
-	visible := func(div uuid.UUID, kpiPic *uuid.UUID) bool {
+	visible := func(div uuid.UUID, kpiPics []uuid.UUID) bool {
 		if lp.PicMe {
-			return kpiPic != nil && *kpiPic == p.UserID
+			return slices.Contains(kpiPics, p.UserID)
 		}
 		return vis.All || slices.Contains(vis.IDs, div)
 	}
@@ -151,13 +135,11 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 			}
 		}
 		if !vis.All && len(vis.IDs) == 0 {
-			_, err := pagination.Decode(lp.Cursor, fh) // still reject a bad cursor
+			_, badCursorErr := pagination.Decode(lp.Cursor, fh)
 			out = pagination.Page[KPIWithObjective]{Items: []KPIWithObjective{}}
-			return err
+			return badCursorErr
 		}
-		// Unsigned cursors: a boundary re-read by id must pass the list's
-		// visibility predicate, or a forged id would reveal a hidden row.
-		resolve := func(id uuid.UUID) ([]string, error) {
+		resolveBoundaryOnlyIfVisible := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetKpiAcrossBoundary(ctx, q.GetKpiAcrossBoundaryParams{TenantID: p.TenantID, ID: id})
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -165,19 +147,19 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 				}
 				return nil, err
 			}
-			if !visible(r.DivisionID, r.PicID) {
+			if !visible(r.DivisionID, r.PicIds) {
 				return nil, pagination.ErrInvalidCursor
 			}
 			return []string{strconv.Itoa(int(r.Year)), r.Name, r.ObjectiveID.String(), strconv.Itoa(int(r.Position))}, nil
 		}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]kpiAcrossRow, error) {
-			by, bn, bo, bp := int16(sentinelYear), "", uuid.Nil(), int32(-1)
+			by, bn, bo, bp := int16(sentinelYearSortsFirst), "", uuid.Nil(), int32(-1)
 			if after != nil {
 				if len(after) != 4 {
 					return nil, pagination.ErrInvalidCursor
 				}
 				y, err := strconv.ParseInt(after[0], 10, 16)
-				if err != nil || y < 2000 || y > sentinelYear {
+				if err != nil || y < 2000 || y > sentinelYearSortsFirst {
 					return nil, pagination.ErrInvalidCursor
 				}
 				o, err := uuid.Parse(after[2])
@@ -191,17 +173,16 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 				by, bn, bo, bp = int16(y), after[1], o, int32(pos)
 			}
 			if lp.Risk == nil {
-				// No ?risk=: keyset + LIMIT first, task counts for the page only.
 				if backward {
 					rs, err := qq.ListKpisAcrossPageBefore(ctx, q.ListKpisAcrossPageBeforeParams{
-						Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
+						Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrObjective, DivisionIds: idsOrEmpty(vis.IDs),
 						Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
 						BeforePosition: bp, BeforeID: id, RowLimit: limit,
 					})
 					return convRows(rs, func(r q.ListKpisAcrossPageBeforeRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
 				}
 				rs, err := qq.ListKpisAcrossPage(ctx, q.ListKpisAcrossPageParams{
-					Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
+					Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrObjective, DivisionIds: idsOrEmpty(vis.IDs),
 					Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
 					AfterPosition: bp, AfterID: id, RowLimit: limit,
 				})
@@ -209,14 +190,14 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 			}
 			if backward {
 				rs, err := qq.ListKpisAcrossBefore(ctx, q.ListKpisAcrossBeforeParams{
-					Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
+					Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrObjective, DivisionIds: idsOrEmpty(vis.IDs),
 					Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, BeforeYear: by, BeforeName: bn, BeforeObjectiveID: bo,
 					BeforePosition: bp, BeforeID: id, Risk: risk, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListKpisAcrossBeforeRow) kpiAcrossRow { return kpiAcrossRow(r) }), err
 			}
 			return qq.ListKpisAcross(ctx, q.ListKpisAcrossParams{
-				Today: today, TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
+				Today: today, Tz: p.Loc().String(), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrObjective, DivisionIds: idsOrEmpty(vis.IDs),
 				Year: year, ObjectiveID: lp.ObjectiveID, PicID: pic, NeedsCheckin: needs, AfterYear: by, AfterName: bn, AfterObjectiveID: bo,
 				AfterPosition: bp, AfterID: id, Risk: risk, RowLimit: limit,
 			})
@@ -224,11 +205,18 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 		key := func(r kpiAcrossRow) ([]string, uuid.UUID) {
 			return []string{strconv.Itoa(int(r.ObjectiveYear)), r.ObjectiveName, r.ObjectiveID.String(), strconv.Itoa(int(r.Position))}, r.ID
 		}
-		page, err := pagination.Keyset(lp.Cursor, lp.Limit, fh, key, resolve, fetch)
+		page, err := pagination.Keyset(lp.Cursor, lp.Limit, fh, key, resolveBoundaryOnlyIfVisible, fetch)
 		if err != nil {
 			return err
 		}
-		out = pagination.MapPage(page, func(r kpiAcrossRow) KPIWithObjective { return kpiAcrossFrom(r, today) })
+		out = pagination.MapPage(page, func(r kpiAcrossRow) KPIWithObjective { return kpiAcrossFrom(r, today, p.Loc()) })
+		ptrs := make([]*KPI, 0, len(out.Items))
+		for i := range out.Items {
+			ptrs = append(ptrs, &out.Items[i].KPI)
+		}
+		if err := attachKpiPics(ctx, qq, p.TenantID, ptrs); err != nil {
+			return err
+		}
 		if lp.IncludePeriods {
 			return withPeriods(ctx, qq, p.TenantID, out.Items, today.Time)
 		}
@@ -237,8 +225,8 @@ func (s *Service) ListKPIsAcross(ctx context.Context, lp KPIListParams) (paginat
 	return out, err
 }
 
-// withPeriods fills KPI.Periods of a page of KPIs with ONE check-in query
-// for the whole page (kpi_id = ANY; no N+1).
+const maxPeriodsPerKpiYear = 12
+
 func withPeriods(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, items []KPIWithObjective, today time.Time) error {
 	ids := make([]uuid.UUID, 0, len(items))
 	freq := make(map[uuid.UUID]kpiperiod.Frequency, len(items))
@@ -251,7 +239,7 @@ func withPeriods(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, items [
 	byKPI := make(map[uuid.UUID][]Checkin, len(ids))
 	if len(ids) > 0 {
 		rows, err := qq.ListKpiCheckinsForKpis(ctx, q.ListKpiCheckinsForKpisParams{TenantID: tenantID, KpiIds: ids,
-			RowLimit: int32(12 * len(ids))}) //nolint:gosec // page size ≤ 100
+			RowLimit: intconv.SaturateInt32(maxPeriodsPerKpiYear * len(ids))})
 		if err != nil {
 			return err
 		}

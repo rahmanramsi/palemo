@@ -5,8 +5,6 @@ import (
 	"uuid"
 )
 
-// Table-driven tests for the central rule table (PLAN §7: role/ownership
-// that is not entitled → 403; unreadable division → 404).
 func TestDecide(t *testing.T) {
 	t.Parallel()
 	tenant, divA, divB := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
@@ -20,9 +18,7 @@ func TestDecide(t *testing.T) {
 	supA := p(RoleSupervisor, []uuid.UUID{divA}, nil)
 	staffA := p(RoleStaff, nil, []uuid.UUID{divA})
 	staffNone := p(RoleStaff, nil, nil)
-	// Demoted supervisor whose division_supervisors row survived a race:
-	// the stale row grants neither supervision nor visibility.
-	staleSup := p(RoleStaff, []uuid.UUID{divA}, nil)
+	demotedSupervisorWithStaleRow := p(RoleStaff, []uuid.UUID{divA}, nil)
 	inA := Resource{DivisionID: divA}
 	inB := Resource{DivisionID: divB}
 
@@ -34,7 +30,6 @@ func TestDecide(t *testing.T) {
 		want Effect
 		code string
 	}{
-		// Administration: admin only, 403 for others.
 		{"admin lists users", admin, ActionUserList, Resource{}, Allow, ""},
 		{"manager lists users", manager, ActionUserList, Resource{}, Deny, CodeForbidden},
 		{"staff lists users", staffA, ActionUserList, Resource{}, Deny, CodeForbidden},
@@ -48,7 +43,6 @@ func TestDecide(t *testing.T) {
 		{"anyone lists people", staffNone, ActionPeopleList, Resource{}, Allow, ""},
 		{"anyone reads tenant", staffNone, ActionTenantRead, Resource{}, Allow, ""},
 
-		// Dashboard (Q2) and platform admin (wave 5).
 		{"staff views dashboard", staffA, ActionDashboardView, Resource{}, Deny, CodeForbidden},
 		{"supervisor views dashboard", supA, ActionDashboardView, Resource{}, Allow, ""},
 		{"supervisor dashboard own division", supA, ActionDashboardDivision, inA, Allow, ""},
@@ -59,10 +53,9 @@ func TestDecide(t *testing.T) {
 		{"platform admin staff", Principal{TenantID: tenant, UserID: self, Role: RoleStaff, PlatformAdmin: true}, ActionPlatformWrite, Resource{}, Allow, ""},
 		{"platform admin gets no division", Principal{TenantID: tenant, UserID: self, Role: RoleStaff, PlatformAdmin: true}, ActionDivisionRead, inB, Hide, ""},
 
-		{"stale supervisor row (staff) writes objective", staleSup, ActionObjectiveWrite, inA, Hide, ""},
-		{"stale supervisor row (staff) reads division", staleSup, ActionDivisionRead, inA, Hide, ""},
+		{"stale supervisor row (staff) writes objective", demotedSupervisorWithStaleRow, ActionObjectiveWrite, inA, Hide, ""},
+		{"stale supervisor row (staff) reads division", demotedSupervisorWithStaleRow, ActionDivisionRead, inA, Hide, ""},
 
-		// Read visibility (G2).
 		{"manager reads any division", manager, ActionDivisionRead, inB, Allow, ""},
 		{"admin reads any division", admin, ActionTaskRead, inB, Allow, ""},
 		{"supervisor reads own division", supA, ActionObjectiveRead, inA, Allow, ""},
@@ -73,14 +66,12 @@ func TestDecide(t *testing.T) {
 		{"scoped action without division fails closed", admin, ActionDivisionRead, Resource{}, Deny, CodeForbidden},
 		{"assignee reads task outside membership", staffNone, ActionTaskRead, Resource{DivisionID: divB, IsAssignee: true}, Allow, ""},
 
-		// Structure changes: admin; unreadable → 404 before 403.
 		{"admin sets supervisors", admin, ActionDivisionSetSupervisors, inA, Allow, ""},
 		{"supervisor sets supervisors own", supA, ActionDivisionSetSupervisors, inA, Deny, CodeForbidden},
 		{"staff sets supervisors other", staffA, ActionDivisionSetSupervisors, inB, Hide, ""},
 		{"manager creates team", manager, ActionTeamCreate, inA, Deny, CodeForbidden},
 		{"supervisor renames own division", supA, ActionDivisionRename, inA, Deny, CodeForbidden},
 
-		// Vision/mission, objectives, KPIs (J-V0, Q5).
 		{"supervisor updates own profile", supA, ActionDivisionUpdateProfile, inA, Allow, ""},
 		{"supervisor updates other profile", supA, ActionDivisionUpdateProfile, inB, Hide, ""},
 		{"manager writes objective", manager, ActionObjectiveWrite, inB, Allow, ""},
@@ -92,7 +83,6 @@ func TestDecide(t *testing.T) {
 		{"supervisor writes past-year objective", supA, ActionObjectiveWrite, Resource{DivisionID: divA, PastYear: true}, Deny, CodeObjectiveYearClosed},
 		{"manager writes past-year kpi", manager, ActionKpiWrite, Resource{DivisionID: divA, PastYear: true}, Deny, CodeObjectiveYearClosed},
 		{"PIC updates past-year actual", staffA, ActionKpiUpdateActual, Resource{DivisionID: divA, IsPIC: true, PastYear: true}, Deny, CodeObjectiveYearClosed},
-		// KPI knowledge links (api-gaps-3 #2): editors (past-year rule) or the PIC (any year).
 		{"PIC links knowledge", staffA, ActionKpiLinkKnowledge, Resource{DivisionID: divA, IsPIC: true}, Allow, ""},
 		{"PIC links knowledge past year", staffA, ActionKpiLinkKnowledge, Resource{DivisionID: divA, IsPIC: true, PastYear: true}, Allow, ""},
 		{"PIC links knowledge other division", staffNone, ActionKpiLinkKnowledge, Resource{DivisionID: divB, IsPIC: true}, Allow, ""},
@@ -103,12 +93,10 @@ func TestDecide(t *testing.T) {
 		{"staff past-year objective stays plain 403", staffA, ActionObjectiveWrite, Resource{DivisionID: divA, PastYear: true}, Deny, CodeForbidden},
 		{"admin writes past-year objective", admin, ActionObjectiveWrite, Resource{DivisionID: divA, PastYear: true}, Allow, ""},
 
-		// Project templates (J-M2): manager and admin.
 		{"manager creates template", manager, ActionTemplateWrite, Resource{}, Allow, ""},
 		{"supervisor creates template", supA, ActionTemplateWrite, Resource{}, Deny, CodeForbidden},
 		{"staff creates template", staffA, ActionTemplateWrite, Resource{}, Deny, CodeForbidden},
 
-		// Projects/tasks (Q6).
 		{"member creates project", staffA, ActionProjectCreate, inA, Allow, ""},
 		{"admin creates project", admin, ActionProjectCreate, inA, Deny, CodeForbidden},
 		{"admin member creates project", Principal{TenantID: tenant, UserID: self, Role: RoleAdmin, MemberDivisionIDs: []uuid.UUID{divA}}, ActionProjectCreate, inA, Deny, CodeForbidden},
@@ -121,7 +109,6 @@ func TestDecide(t *testing.T) {
 		{"assignee submits", staffA, ActionTaskSubmit, Resource{DivisionID: divA, IsAssignee: true}, Allow, ""},
 		{"staff submits others' task", staffA, ActionTaskSubmit, inA, Deny, CodeForbidden},
 
-		// Reviews (Q4): self-review and non-reviewers are refused.
 		{"self review", supA, ActionReviewDecide, Resource{DivisionID: divA, IsAssignee: true, IsReviewer: true}, Deny, CodeSelfReviewForbidden},
 		{"not a reviewer", supA, ActionReviewDecide, inA, Deny, CodeNotAReviewer},
 		{"eligible reviewer", manager, ActionReviewDecide, Resource{DivisionID: divB, IsReviewer: true}, Allow, ""},
@@ -129,11 +116,9 @@ func TestDecide(t *testing.T) {
 		{"designated reviewer outside division reads review", staffNone, ActionReviewRead, Resource{DivisionID: divB, IsReviewer: true}, Allow, ""},
 		{"stranger reads review", staffA, ActionReviewRead, inB, Hide, ""},
 
-		// Timer (phase 4): assignee only.
 		{"assignee starts timer", staffNone, ActionTimeStart, Resource{DivisionID: divB, IsAssignee: true}, Allow, ""},
 		{"supervisor starts timer on others' task", supA, ActionTimeStart, inA, Deny, CodeTimerNotAssignee},
 
-		// Knowledge (phase 6): own read predicate.
 		{"shared reader reads knowledge", staffA, ActionKnowledgeRead, Resource{DivisionID: divB, IsShared: true}, Allow, ""},
 		{"unshared knowledge hidden", staffA, ActionKnowledgeRead, inB, Hide, ""},
 		{"shared reader cannot write", staffA, ActionKnowledgeWrite, Resource{DivisionID: divB, IsShared: true}, Deny, CodeForbidden},
@@ -142,11 +127,9 @@ func TestDecide(t *testing.T) {
 		{"member edits others' knowledge", staffA, ActionKnowledgeWrite, inA, Deny, CodeForbidden},
 		{"supervisor creates knowledge in other division", supA, ActionKnowledgeCreate, inB, Hide, ""},
 
-		// Audit view (J-A3): admin only.
 		{"admin lists audit", admin, ActionAuditList, Resource{}, Allow, ""},
 		{"manager lists audit", manager, ActionAuditList, Resource{}, Deny, CodeForbidden},
 
-		// Fail closed.
 		{"unknown action", admin, Action("nope"), inA, Deny, CodeForbidden},
 		{"invalid role", p(Role("root"), nil, nil), ActionMeRead, Resource{}, Deny, CodeForbidden},
 		{"zero principal", Principal{}, ActionMeRead, Resource{}, Deny, CodeForbidden},
@@ -180,19 +163,17 @@ func TestReadableDivisions(t *testing.T) {
 	}
 }
 
-// Every policy action is one Decide knows (no silent default-deny typos).
 func TestPoliciesUseKnownActions(t *testing.T) {
 	t.Parallel()
-	// PlatformAdmin: platform actions need the instance flag, not a tenant role.
 	admin := Principal{TenantID: uuid.NewV7(), UserID: uuid.NewV7(), Role: RoleAdmin, PlatformAdmin: true}
 	for id, p := range Policies {
 		res := Resource{DivisionID: uuid.NewV7(), UserID: admin.UserID, IsReviewer: true}
-		if p.Action == ActionTimeStart {
-			res.IsAssignee = true // only the assignee tracks time
+		if onlyAssigneeTracksTime := p.Action == ActionTimeStart; onlyAssigneeTracksTime {
+			res.IsAssignee = true
 		}
 		who := admin
-		if p.Action == ActionProjectCreate {
-			who.Role = RoleManager // owner decision 2026-12-13 #1: admins do not create projects
+		if adminsDoNotCreateProjects := p.Action == ActionProjectCreate; adminsDoNotCreateProjects {
+			who.Role = RoleManager
 		}
 		if d := Decide(who, p.Action, res); !d.Allowed() {
 			t.Errorf("%s: admin is denied %s (%+v); unknown action?", id, p.Action, d)
@@ -200,12 +181,7 @@ func TestPoliciesUseKnownActions(t *testing.T) {
 	}
 }
 
-// Archived divisions (000034): write actions → 409 division_archived, but
-// only after the 404/403 rules (the archive state is never revealed to a
-// caller without the right); reads, the division dashboard and
-// archive/unarchive stay allowed; Require records the written division for
-// the in-transaction re-check.
-func TestDecideArchivedDivision(t *testing.T) {
+func TestDecideArchivedDivisionConflictsOnlyAfterNotFoundAndForbidden(t *testing.T) {
 	t.Parallel()
 	tenant, divA, divB, self := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	archived := []uuid.UUID{divA}
@@ -249,7 +225,6 @@ func TestDecideArchivedDivision(t *testing.T) {
 		t.Error("WithDivisionArchived must return a modified copy")
 	}
 
-	// Require records only allowed division write actions.
 	active := Principal{TenantID: tenant, UserID: self, Role: RoleAdmin}
 	ctx := WithCheck(WithPrincipal(t.Context(), active), &Check{})
 	_ = Require(ctx, ActionTaskRead, Resource{DivisionID: divA})

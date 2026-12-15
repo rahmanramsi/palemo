@@ -1,18 +1,7 @@
--- 000017 per-organization audit retention (Ecopa standard: Organization Owner = tenant admin,
--- default 365 days, 30–3650; EXECUTION.md: E10 rejected). Design from the comment above
--- forbid_mutation() in 000001: the single allowed DELETE path on audit_events is the
--- owner-owned SECURITY DEFINER function audit_purge_expired, which sets a transaction-local
--- purge flag; platform_audit_events is never purged through it.
-
 ALTER TABLE tenants ADD COLUMN audit_retention_days integer NOT NULL DEFAULT 365
     CONSTRAINT tenants_audit_retention_days_check CHECK (audit_retention_days BETWEEN 30 AND 3650);
--- Same column-level grant pattern as name/tone/version (000006) and timezone (000011).
 GRANT UPDATE (audit_retention_days) ON tenants TO palemo_app;
 
--- Append-only trigger, now with the purge exception: a row-level DELETE on public.audit_events
--- is allowed only when the current user is the table owner (i.e. inside an owner SECURITY
--- DEFINER function) AND the transaction-local flag palemo.audit_purge = 'on' is set (only
--- audit_purge_expired sets it). UPDATE, TRUNCATE and every other table stay forbidden.
 CREATE OR REPLACE FUNCTION forbid_mutation() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp
@@ -29,11 +18,6 @@ BEGIN
 END;
 $$;
 
--- Deletes at most p_batch (1..10000) audit events of p_tenant older than the tenant's
--- audit_retention_days, oldest first, and returns the number deleted (call repeatedly until it
--- returns less than p_batch). Sets app.tenant_id to p_tenant (refuses a different tenant already
--- set in the transaction), so the deletes go through the tenant_isolation policy (FORCE RLS
--- applies to the owner) and the audit_events_tenant_created_idx index.
 CREATE FUNCTION audit_purge_expired(p_tenant uuid, p_batch integer) RETURNS integer
     LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, public, pg_temp

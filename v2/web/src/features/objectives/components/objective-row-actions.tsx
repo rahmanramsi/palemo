@@ -16,9 +16,7 @@ export function ObjectiveRowActions({
   onDelete,
 }: {
   objective: Objective;
-  /** Omitted when `objective.permissions.can_edit` is not true (fail closed). */
   onEdit?: ((objective: Objective) => void) | undefined;
-  /** Omitted when `objective.permissions.can_delete` is not true (fail closed). */
   onDelete?: ((objective: Objective) => void) | undefined;
 }) {
   const { t } = useLingui();

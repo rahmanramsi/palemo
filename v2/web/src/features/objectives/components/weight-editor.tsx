@@ -1,8 +1,3 @@
-// KPI weight editor (Q8, UX §7.5): all weights edited together, integers 1–100 (contract), live
-// total, "Split evenly", PUT /objectives/{id}/kpi-weights with If-Match = objective version. Save
-// stays enabled: an invalid total shows an error next to the total and moves focus there.
-// In place (D-7, F-r5-026): each KPI row/card shows its own weight field (`input`), the KPI values
-// stay visible, and total + Cancel / Split evenly / Save sit in a bar docked at the bottom (`bar`).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,7 +28,6 @@ import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
 import { cn } from "@/shared/lib/utils";
 import { namedFieldErrorText } from "@/shared/forms/form-field";
 
-/** Equal split in integers, remainder to the first KPIs (same rule as the API, Q8). */
 export function evenSplit(count: number): number[] {
   if (count === 0) return [];
   const base = Math.floor(100 / count);
@@ -41,7 +35,6 @@ export function evenSplit(count: number): number[] {
   return Array.from({ length: count }, (_, i) => base + (i < rest ? 1 : 0));
 }
 
-/** Typed text that is not a whole number ("33,3", "33.3", "abc"): flagged while typing. */
 function isNotWhole(text: string): boolean {
   const trimmed = text.trim();
   return trimmed !== "" && !/^\d+$/u.test(trimmed);
@@ -55,21 +48,14 @@ function parseWeight(text: string): number | null {
 }
 
 export interface WeightEditorParts {
-  /** Props for the <form> that wraps the KPI table while editing. */
   formProps: {
     ref: RefObject<HTMLFormElement | null>;
     noValidate: true;
     "aria-label": string;
     onSubmit: (e: FormEvent) => void;
   };
-  /** Server errors not tied to one weight (shown above the table). */
   alert: ReactNode;
-  /**
-   * The weight field of one KPI. DataTable renders both the table and the cards (CSS picks one),
-   * so `where` keeps the two fields' ids apart; both edit the same value.
-   */
   input: (kpi: Kpi, where: "row" | "card") => ReactNode;
-  /** Total, Cancel, Split evenly and Save, docked at the bottom of the viewport. */
   bar: ReactNode;
 }
 
@@ -90,10 +76,7 @@ export function useWeightEditor({
   const totalId = useId();
   const totalRef = useRef<HTMLParagraphElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  // The "Set weights" button unmounts when editing starts: move focus to the first weight so
-  // keyboard users do not land on <body> (WCAG 2.4.3).
   useEffect(() => {
-    // The first VISIBLE weight (the table or the cards is display: none).
     [...(formRef.current?.querySelectorAll<HTMLInputElement>("input[data-weight]") ?? [])]
       .find((el) => el.checkVisibility())
       ?.focus();
@@ -104,7 +87,6 @@ export function useWeightEditor({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
 
-  // 422 `weights[i].weight` → row i (rows are sent in `kpis` order); other field errors → alert.
   const serverErrors = indexedFieldErrors(error, "weights");
   const textFor = (kpi: Kpi) => texts[kpi.id] ?? String(kpi.weight);
   const values = kpis.map((k) => parseWeight(textFor(k)));
@@ -148,7 +130,6 @@ export function useWeightEditor({
     return (
       <span className="inline-grid gap-1">
         <span className="inline-flex items-center gap-2">
-          {/* The card shows "Weight" as its row's term (F-r6-019): the label stays for AT. */}
           <label
             htmlFor={inputId}
             className={where === "card" ? "sr-only" : "text-xs text-muted-foreground"}
@@ -212,12 +193,10 @@ export function useWeightEditor({
           ) : null}
           {invalidCount > 0 ? <span>{t`Fix the highlighted weights`}</span> : null}
         </p>
-        {/* The rule sits behind "?" (W-5, F-r4-033); errors and the total say what to fix. */}
         <HelpPopover label={t`KPI weights`}>
           <Trans>Whole numbers from 1 to 100 that add up to 100%</Trans>
         </HelpPopover>
       </div>
-      {/* Announced after typing pauses (±300 ms), not on every keystroke (UX §7.5). */}
       <p role="status" className="sr-only">
         {t`Total ${announcedText}`}
       </p>
@@ -263,7 +242,6 @@ export function useWeightEditor({
         unmappedFieldErrors={serverErrors.rest}
         onLoadLatest={() => {
           setError(undefined);
-          // Keep the typed weights; the refetched objective supplies the version for the next save.
           void fetchLatestObjective(queryClient, objective.id);
         }}
       />

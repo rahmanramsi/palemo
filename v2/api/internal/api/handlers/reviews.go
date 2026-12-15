@@ -14,23 +14,15 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/reviews"
 )
 
-// ReviewHandlers implements the review gate (PLAN phase 3: J-S5, J-S6, J-V1,
-// J-V2, J-M3): submitTask, getReview, decideReview, listMyReviews. Service
-// layer: internal/reviews. Owner: wave-4 reviews agent (this file and
-// reviews_*.go only).
 type ReviewHandlers struct {
 	*Deps
 }
 
-// reviewSvc builds the service with the request clock and tenant calendar.
 func (d *Deps) reviewSvc(ctx context.Context) *reviews.Service {
 	return &reviews.Service{InTx: d.InTx, Now: d.NowTime, Today: func() time.Time { return d.TodayFor(ctx) }}
 }
 
-// Contract limits (TaskSubmit.notes, ReviewDecisionRequest.notes).
 const reviewMaxNotes = 4000
-
-// ---- mapping ----------------------------------------------------------
 
 func reviewPersonOut(p *org.Person) nullable.Nullable[gen.UserSummary] {
 	if p == nil {
@@ -39,16 +31,21 @@ func reviewPersonOut(p *org.Person) nullable.Nullable[gen.UserSummary] {
 	return nullable.NewNullableWithValue(personOut(*p))
 }
 
+func reviewerScopeOut(p reviews.Pool) gen.ReviewerScope {
+	if p == reviews.PoolTask {
+		return gen.ReviewerScopeAssignedReviewers
+	}
+	return gen.ReviewerScope(p)
+}
+
 func reviewersOut(r reviews.Review) *[]gen.UserSummary {
-	if r.Pool != reviews.PoolDesignated {
+	if r.Pool != reviews.PoolDesignated && r.Pool != reviews.PoolTask {
 		return nil
 	}
 	out := peopleOut(r.Reviewers, maxSummaryItems)
 	return &out
 }
 
-// reviewOut maps a review. currentAssignee is the task's current assignee
-// (permissions: own work cannot be decided); nil falls back to r.Task.
 func reviewOut(ctx context.Context, r reviews.Review, currentAssignee *uuid.UUID) gen.Review {
 	var perms *gen.ReviewPermissions
 	if p, ok := caller(ctx); ok {
@@ -56,7 +53,7 @@ func reviewOut(ctx context.Context, r reviews.Review, currentAssignee *uuid.UUID
 	}
 	return gen.Review{
 		Id: r.ID, TaskId: r.TaskID, SubmissionNo: r.SubmissionNo, Status: gen.ReviewStatus(r.Status),
-		ReviewerScope: gen.ReviewerScope(r.Pool), Reviewers: reviewersOut(r), SubmittedBy: personOut(r.SubmittedBy),
+		ReviewerScope: reviewerScopeOut(r.Pool), Reviewers: reviewersOut(r), SubmittedBy: personOut(r.SubmittedBy),
 		SubmittedAt: r.SubmittedAt, SubmitNotes: nullableStr(r.SubmitNotes), DecidedBy: reviewPersonOut(r.DecidedBy),
 		DecidedAt: nullableTimeOut(r.DecidedAt), DecisionNotes: nullableStr(r.DecisionNotes),
 		Permissions: perms,
@@ -78,12 +75,7 @@ func reviewQueueItemOut(ctx context.Context, r reviews.Review) gen.ReviewQueueIt
 	return item
 }
 
-// reviewHistory is the J-S6 hook used by TaskHandlers (getTask, updateTask):
-// the review history of a task the caller was already authorized to read,
-// newest first, at most 100 (TaskDetail.reviews), one tenant-filtered query.
-// It does not re-check task visibility.
-// assignee is the task's current assignee (TaskDetail.assignee_id).
-func (d *Deps) reviewHistory(ctx context.Context, taskID uuid.UUID, assignee nullable.Nullable[uuid.UUID]) ([]gen.Review, error) {
+func (d *Deps) reviewHistoryOfAuthorizedTask(ctx context.Context, taskID uuid.UUID, assignee nullable.Nullable[uuid.UUID]) ([]gen.Review, error) {
 	rs, err := d.reviewSvc(ctx).History(ctx, taskID)
 	if err != nil {
 		return nil, err
@@ -99,17 +91,12 @@ func reviewsOut(ctx context.Context, rs []reviews.Review, currentAssignee *uuid.
 	return mapItems(rs, func(r reviews.Review) gen.Review { return reviewOut(ctx, r, currentAssignee) })
 }
 
-// reviewNotesIn validates optional notes (≤ 4000 characters, no control
-// characters except newlines/tabs); blank → nil.
 func reviewNotesIn(n nullable.Nullable[string]) (*string, error) {
 	v := &apperr.ValidationError{}
 	s, _ := optionalText(v, "notes", n, reviewMaxNotes)
 	return s, v.OrNil()
 }
 
-// ---- operations ---------------------------------------------------------
-
-// SubmitTask submits a task for review (idempotent, optional If-Match).
 func (h *ReviewHandlers) SubmitTask(ctx context.Context, req gen.SubmitTaskRequestObject) (gen.SubmitTaskResponseObject, error) {
 	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
 	if err != nil {
@@ -131,7 +118,6 @@ func (h *ReviewHandlers) SubmitTask(ctx context.Context, req gen.SubmitTaskReque
 		ETag: ETag(res.Task.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetReview returns a review with task context.
 func (h *ReviewHandlers) GetReview(ctx context.Context, req gen.GetReviewRequestObject) (gen.GetReviewResponseObject, error) {
 	r, err := h.reviewSvc(ctx).Get(ctx, req.ReviewId)
 	if err != nil {
@@ -141,7 +127,6 @@ func (h *ReviewHandlers) GetReview(ctx context.Context, req gen.GetReviewRequest
 		Headers: gen.GetReview200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DecideReview approves, requests a revision or rejects (idempotent).
 func (h *ReviewHandlers) DecideReview(ctx context.Context, req gen.DecideReviewRequestObject) (gen.DecideReviewResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -163,7 +148,6 @@ func (h *ReviewHandlers) DecideReview(ctx context.Context, req gen.DecideReviewR
 		Headers: gen.DecideReview200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListMyReviews is the caller's review queue (pending or decided).
 func (h *ReviewHandlers) ListMyReviews(ctx context.Context, req gen.ListMyReviewsRequestObject) (gen.ListMyReviewsResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {

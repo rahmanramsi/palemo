@@ -10,9 +10,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// Explicit nulls the contract does not allow must not decode as "absent"
-// (PATCH /me with null or {"theme":null} was a silent 200 no-op).
-func TestRejectNulls(t *testing.T) {
+func TestRejectNullsTheContractDisallowsInsteadOfTreatingThemAsAbsent(t *testing.T) {
 	t.Parallel()
 	type patch struct {
 		Theme  *string                   `json:"theme,omitempty"`
@@ -28,7 +26,7 @@ func TestRejectNulls(t *testing.T) {
 		`{"vision":null}`:            nil,
 		`{"extra":null}`:             nil,
 		`{"theme":"dark"}`:           nil,
-		`{"vision":"x","a~/b":null}`: nil, // unknown member: left to RejectUnknownMembers
+		`{"vision":"x","a~/b":null}`: nil,
 	} {
 		var p patch
 		err := httpx.ClassifyJSONDecodeError(httpx.RejectNulls([]byte(in), &p))

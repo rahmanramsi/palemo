@@ -2,7 +2,6 @@ import { useLingui } from "@lingui/react/macro";
 
 import { SectionNav, SectionNavLink } from "@/shared/components/section-nav";
 
-/** Links between the Ecopa integration's sibling pages (IA-19, IA-36): Configuration, Account sync. */
 export function EcopaSectionNav() {
   const { t } = useLingui();
   return (

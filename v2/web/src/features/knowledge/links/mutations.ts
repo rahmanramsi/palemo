@@ -1,16 +1,3 @@
-// Link / unlink knowledge on a target (contract-web.md §B5):
-// POST /{objectives|kpis|projects|tasks}/{id}/knowledge-links {knowledge_id} (Idempotency-Key;
-// 201 created, 200 already linked) and DELETE …/knowledge-links/{knowledge_id} (204; 404 = gone,
-// treated as done). Linking never changes the target's version (no If-Match).
-//
-// Invalidation after add/remove:
-// - the target's detail (objective / kpi / project / task);
-// - kpi and project targets: every task detail (`TaskDetail.related_knowledge` inherits from the
-//   task's KPI and project) — keys starting with "/api/v1/tasks/";
-// - the knowledge item's detail (`linked_targets`);
-// - every loaded Activity list (keys ending in "/activity"): the link is an activity entry of the
-//   target (and, for a KPI, of its objective) but changes no version, so the lists' version keys
-//   would not reload them. Only lists on screen refetch (not awaited).
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -70,7 +57,6 @@ function invalidateAfterLink(
     queryClient.invalidateQueries({ queryKey: api[targetType].key(targetId) }),
     queryClient.invalidateQueries({ queryKey: getGetKnowledgeQueryKey(knowledgeId) }),
   ];
-  // Not awaited: the link is done once the target shows it; the Activity rows follow.
   void queryClient.invalidateQueries({
     predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].endsWith("/activity"),
   });
@@ -85,13 +71,16 @@ function invalidateAfterLink(
   return Promise.all(jobs);
 }
 
+function isAlreadyUnlinked(error: unknown): boolean {
+  return isApiError(error) && error.status === 404;
+}
+
 export function useKnowledgeLinkMutations(
   targetType: KnowledgeLinkTargetType,
   targetId: string,
 ): KnowledgeLinkMutations {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(0);
-  // One key per (target, item) attempt: a retry after a failure reuses it, success drops it.
   const [keys] = useState(() => new Map<string, string>());
 
   const track = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -122,11 +111,28 @@ export function useKnowledgeLinkMutations(
       try {
         await api[targetType].remove(targetId, knowledgeId);
       } catch (error) {
-        // Already unlinked (another tab/user): the wanted state holds.
-        if (!(isApiError(error) && error.status === 404)) throw error;
+        if (!isAlreadyUnlinked(error)) throw error;
       }
       await invalidateAfterLink(queryClient, targetType, targetId, knowledgeId);
     });
 
   return { add, remove, isPending: pending > 0 };
+}
+
+export function useLinkKnowledgeToTarget(knowledgeId: string) {
+  const queryClient = useQueryClient();
+  const [keys] = useState(() => new Map<string, string>());
+  return async (targetType: KnowledgeLinkTargetType, targetId: string) => {
+    const slot = `${targetType}:${targetId}`;
+    const key = keys.get(slot) ?? createIdempotencyKey();
+    keys.set(slot, key);
+    const link = await api[targetType].add(
+      targetId,
+      { knowledge_id: knowledgeId },
+      { "Idempotency-Key": key },
+    );
+    keys.delete(slot);
+    await invalidateAfterLink(queryClient, targetType, targetId, knowledgeId);
+    return link;
+  };
 }

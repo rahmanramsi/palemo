@@ -13,9 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// AuditHandlers implements the audit view (PLAN phase 7: J-A3):
-// listAuditEvents. Service layer: internal/auditview. Owner: wave-4
-// auditcarry agent (this file and auditview_*.go only).
 type AuditHandlers struct {
 	*Deps
 }
@@ -24,8 +21,6 @@ func (h *AuditHandlers) auditSvc() *auditview.Service {
 	return &auditview.Service{InTx: h.InTx}
 }
 
-// ListAuditEvents lists the tenant's audit trail, newest first (admin only;
-// the route policy decides before the handler, the service re-checks).
 func (h *AuditHandlers) ListAuditEvents(ctx context.Context, req gen.ListAuditEventsRequestObject) (gen.ListAuditEventsResponseObject, error) {
 	pr := req.Params
 	lq, err := listQuery(pr.Cursor, pr.Limit)
@@ -52,11 +47,14 @@ func (h *AuditHandlers) ListAuditEvents(ctx context.Context, req gen.ListAuditEv
 			v.Add("to", "out_of_range", "The range may span at most 366 days.")
 		}
 	}
+	if pr.UserId != nil && (pr.EntityType != nil || pr.EntityId != nil || pr.ActorId != nil) {
+		v.Add("user_id", "not_allowed", "user_id cannot be combined with entity_type, entity_id or actor_id.")
+	}
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
 	page, err := h.auditSvc().List(ctx, auditview.Filter{EntityType: entityType, EntityID: pr.EntityId,
-		ActorID: pr.ActorId, From: pr.From, To: pr.To}, lq)
+		ActorID: pr.ActorId, UserID: pr.UserId, From: pr.From, To: pr.To}, lq)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +64,6 @@ func (h *AuditHandlers) ListAuditEvents(ctx context.Context, req gen.ListAuditEv
 		Headers: gen.ListAuditEvents200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetAuditEvent returns one event of the tenant (admin only, same rule as
-// the list; another tenant's or unknown id → 404), stripped like the list.
 func (h *AuditHandlers) GetAuditEvent(ctx context.Context, req gen.GetAuditEventRequestObject) (gen.GetAuditEventResponseObject, error) {
 	e, err := h.auditSvc().Get(ctx, req.EventId)
 	if err != nil {
@@ -96,7 +92,7 @@ func auditEventOut(e auditview.Event) gen.AuditEvent {
 	}
 	return gen.AuditEvent{Id: e.ID, CreatedAt: e.CreatedAt, ActorType: gen.AuditActorType(e.ActorType), ActorId: id(e.ActorID),
 		Actor: actor, Action: e.Action, EntityType: gen.AuditEntityType(e.EntityType), EntityId: id(e.EntityID), RequestId: nullableStr(e.RequestID),
-		Before: obj(e.Before), After: obj(e.After), Refs: auditRefsOut(e.Refs)}
+		Before: obj(e.Before), After: obj(e.After), Refs: auditRefsOut(e.Refs), EntityName: nullableStr(e.EntityName)}
 }
 
 func auditRefsOut(rs map[uuid.UUID]auditview.Ref) map[string]gen.AuditRef {

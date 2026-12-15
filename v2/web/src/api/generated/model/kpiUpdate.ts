@@ -56,6 +56,12 @@ export type KpiUpdate = {
   target?: number | null;
   direction?: KpiDirection;
   /**
+     * All PICs, primary first (at most 10). Each must be an active member of the objective's division (422 `pic_not_in_division` on `pic_ids[i]`). Replaces `pic_id`; when both are sent, `pic_id` must equal the first entry (422 `not_allowed` on `pic_id`). An empty list removes every PIC.
+     * @maxItems 10
+     * @items.maxLength 36
+     */
+  pic_ids?: string[];
+  /**
      * @maxLength 36
      * @nullable
      */
@@ -78,4 +84,4 @@ export type KpiUpdate = {
   aggregation?: KpiAggregation;
   /** Monitor only: no achievement scoring and no weight. Omitted = unchanged. */
   tracking_only?: boolean;
-} & ({ name: string; } | { unit: string; } | { baseline: number | null; } | { target: number | null; } | { direction: KpiDirection; } | { pic_id: string | null; } | { actual_source: KpiActualSourceInput; } | { actual: number | null; } | { definition: string | null; } | { frequency: KpiFrequency; } | { aggregation: KpiAggregation; } | { tracking_only: boolean; });
+} & ({ name: string; } | { unit: string; } | { baseline: number | null; } | { target: number | null; } | { direction: KpiDirection; } | { pic_ids: string[]; } | { pic_id: string | null; } | { actual_source: KpiActualSourceInput; } | { actual: number | null; } | { definition: string | null; } | { frequency: KpiFrequency; } | { aggregation: KpiAggregation; } | { tracking_only: boolean; });

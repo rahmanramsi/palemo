@@ -1,5 +1,3 @@
-// ISO week picker for the workload (J-V3): previous / next week buttons, the week's dates and
-// "This week". The week lives in the URL (`?week=YYYY-Www`, absent = current week).
 import { useLingui } from "@lingui/react/macro";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
@@ -14,7 +12,6 @@ export function WeekPicker({
 }: {
   week: string;
   currentWeek: string;
-  /** `undefined` = the current week (kept out of the URL). */
   onChange: (week: string | undefined) => void;
 }) {
   const { t } = useLingui();
@@ -25,7 +22,6 @@ export function WeekPicker({
   const dates = format.dateRange(range.start, range.end);
   return (
     <div role="group" aria-label={t`Week`} className="grid gap-1.5">
-      {/* leading-none like the field labels, so "Week" lines up with "Division" */}
       <span className="text-sm leading-none font-medium" aria-hidden="true">
         {t`Week`}
       </span>
@@ -40,7 +36,6 @@ export function WeekPicker({
           <ChevronLeftIcon aria-hidden="true" />
           <span className="sr-only">{t`Previous week`}</span>
         </Button>
-        {/* Phones: the week on its own line above the buttons, so previous/next stay together. */}
         <p
           aria-live="polite"
           className="font-numeric order-first basis-full text-sm tabular-nums sm:order-none sm:min-w-[15rem] sm:basis-auto"

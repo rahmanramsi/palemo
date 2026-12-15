@@ -33,9 +33,6 @@ type CreateTeamRow struct {
 	Version    int32
 }
 
-// The division must exist and not be deleted: the caller checks GetDivision
-// first (FK only proves existence). Duplicate name in the division -> 23505
-// (teams_division_name_uidx) -> 409.
 func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (CreateTeamRow, error) {
 	row := q.db.QueryRow(ctx, createTeam, arg.TenantID, arg.DivisionID, arg.Name)
 	var i CreateTeamRow
@@ -61,11 +58,6 @@ type DeleteTeamMembersParams struct {
 	TeamID   uuid.UUID
 }
 
-// Member set replacement (PUT /teams/{id}/members) after LockTeam: delete,
-// then insert. Only active users of this tenant are inserted; the caller
-// compares the returned ids with the request and rolls back with 422 when
-// any is missing. FOR SHARE serializes with a concurrent deactivation
-// (UpdateUser removes the deactivated user's memberships).
 func (q *Queries) DeleteTeamMembers(ctx context.Context, arg DeleteTeamMembersParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, deleteTeamMembers, arg.TenantID, arg.TeamID)
 	if err != nil {
@@ -202,7 +194,6 @@ func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams
 }
 
 const listTeams = `-- name: ListTeams :many
-
 SELECT t.id, t.division_id, t.name, t.created_at, t.updated_at, t.version,
        (SELECT count(*) FROM team_members tm WHERE tm.tenant_id = t.tenant_id AND tm.team_id = t.id)::integer AS member_count
 FROM teams t
@@ -237,12 +228,6 @@ type ListTeamsRow struct {
 	MemberCount int32
 }
 
-// teams (RLS: tenant_id = app.tenant_id). Soft delete: deleted_at.
-// Keyset pagination by (name, id) like divisions (index
-// teams_tenant_name_id_idx); *Before variants return DESC order.
-// ListTeams: optional ?division_id filter (NULL = all). ListVisibleTeams:
-// restricted to division_ids (caller passes the intersection of the filter and
-// the divisions the caller may read). Teams of deleted divisions are hidden.
 func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]ListTeamsRow, error) {
 	rows, err := q.db.Query(ctx, listTeams,
 		arg.TenantID,
@@ -926,7 +911,6 @@ type LockTeamRow struct {
 	Version    int32
 }
 
-// Row lock for PUT /teams/{id}/members. Zero rows = not found.
 func (q *Queries) LockTeam(ctx context.Context, arg LockTeamParams) (LockTeamRow, error) {
 	row := q.db.QueryRow(ctx, lockTeam, arg.TenantID, arg.ID)
 	var i LockTeamRow
@@ -958,8 +942,6 @@ type UpdateTeamRow struct {
 	Version    int32
 }
 
-// If-Match rename. Zero rows = not found or stale version (GetTeam tells 404
-// from 412).
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (UpdateTeamRow, error) {
 	row := q.db.QueryRow(ctx, updateTeam,
 		arg.Name,

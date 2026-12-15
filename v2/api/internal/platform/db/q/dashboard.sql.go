@@ -13,18 +13,19 @@ import (
 )
 
 const dashboardDivisionSummaries = `-- name: DashboardDivisionSummaries :many
-
 WITH kr AS (
     SELECT k.division_id, k.objective_id, k.weight::float8 AS weight,
            r.ach, r.mon,
            CASE WHEN r.mon THEN NULL
                 WHEN r.ach > $6::float8 THEN $6::float8 ELSE r.ach END AS cach,
            progress_kpi_risk(r.ach, o.year, $7::date, r.mon, k.actual_source, k.aggregation, k.frequency) AS risk,
-           kpi_checkin_needs(k.actual_source, k.frequency, o.year, $7::date, ck.has_due, ck.overdue_have) AS needs,
-           kpi_checkin_overdue(k.actual_source, k.frequency, o.year, $7::date, ck.overdue_have) AS overdue
+           kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $7::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($8::text, k.created_at)::date),
+                                  ck.has_due, ck.overdue_have) AS needs,
+           kpi_checkin_overdue_from(k.actual_source, k.frequency, o.year, $7::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($8::text, k.created_at)::date),
+                                    ck.overdue_have) AS overdue
     FROM kpis k
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-        AND o.deleted_at IS NULL AND o.year = $8::smallint
+        AND o.deleted_at IS NULL AND o.year = $9::smallint
     LEFT JOIN LATERAL (
         SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
         FROM tasks t
@@ -34,8 +35,9 @@ WITH kr AS (
     LEFT JOIN LATERAL (
         SELECT sum(ci.value)::float8 AS total, avg(ci.value)::float8 AS mean,
                (array_agg(ci.value::float8 ORDER BY ci.period_start DESC))[1] AS latest,
-               bool_or(ci.period_start = kpi_checkin_due_period(k.frequency, o.year, $7::date)) AS has_due,
-               count(*) FILTER (WHERE ci.period_start < kpi_overdue_before(k.frequency, o.year, $7::date)) AS overdue_have
+               bool_or(ci.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $7::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($8::text, k.created_at)::date))) AS has_due,
+               count(*) FILTER (WHERE ci.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($8::text, k.created_at)::date)
+                                  AND ci.period_start < kpi_overdue_before(k.frequency, o.year, $7::date)) AS overdue_have
         FROM kpi_checkins ci
         WHERE ci.tenant_id = k.tenant_id AND ci.kpi_id = k.id AND k.actual_source = 'checkins'
     ) ck ON true
@@ -44,8 +46,6 @@ WITH kr AS (
                progress_kpi_achievement(k.baseline::float8, k.target::float8,
                    progress_kpi_value(k.actual_source, k.actual::float8, c.done, c.total,
                        progress_kpi_checkin_actual(k.aggregation, ck.total, ck.mean, ck.latest))) AS ach
-        -- OFFSET 0: r.ach / r.mon stay plain columns, so progress_kpi_risk and the check-in
-        -- flags inline instead of running as per-row SQL function calls (≈5× on the dashboard).
         OFFSET 0
     ) r
     WHERE k.tenant_id = $1
@@ -83,11 +83,11 @@ oa AS (
         GROUP BY kr.objective_id
     ) w ON w.objective_id = ob.id
     CROSS JOIN LATERAL (
-        SELECT progress_year_risk(w.ach, $8::smallint, $7::date) AS risk
+        SELECT progress_year_risk(w.ach, $9::smallint, $7::date) AS risk
     ) r
     WHERE ob.tenant_id = $1
       AND ob.deleted_at IS NULL
-      AND ob.year = $8::smallint
+      AND ob.year = $9::smallint
       AND NOT ($2::boolean AND ob.division_id <> ALL($3::uuid[]))
       AND ob.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
     GROUP BY ob.division_id
@@ -168,6 +168,7 @@ type DashboardDivisionSummariesParams struct {
 	RowLimit       int32
 	AchievementCap float64
 	Today          pgtype.Date
+	Tz             string
 	Year           int16
 }
 
@@ -207,49 +208,6 @@ type DashboardDivisionSummariesRow struct {
 	TotPrjLate           int32
 }
 
-// Wave 5 queries owned by the 'dashboard' agent (internal/platform/db/q/dashboard.sql.go after make sqlc-generate).
-// Tenant rules: sqlc.yaml (tenant_id = $n first predicate; Global* only for reviewed instance/pre-tenant queries).
-//
-// Phase 5 dashboard (J-V3, J-V4, J-M1, J-M4). Every query is ONE aggregate statement whose cost
-// depends on the rows of the visible divisions, never on a query per row (no N+1); result lists
-// are bounded by @row_limit (top-N, ≤ 500 divisions/people, ≤ 200 duration groups).
-//
-// Achievement and risk use the SQL mirror of internal/progress (migrations 000008/000021:
-// progress_kpi_actual, progress_kpi_achievement, progress_year_elapsed, progress_span_elapsed,
-// progress_risk; 000026: progress_year_risk) with the same inputs as the list queries
-// (objectives.sql, kpis.sql, projects.sql):
-//
-//	KPI actual  = progress_kpi_value (the one definition, mirror of progress.ActualOf): stored,
-//	              task counts (only for non-manual KPIs) or the check-in aggregate (migration
-//	              000031, progress_kpi_checkin_actual over the KPI's check-ins).
-//	monitoring  = progress_kpi_monitoring (R3: tracking_only or no target): not_measured, never
-//	              late, excluded from every achievement (capped NULL), counted as kpis.monitoring.
-//	objective   = sum(weight * capped) / sum(weight) over the measured scored KPIs only (R2;
-//	              capped IS NOT NULL), NULL when none is measured, with capped = min(KPI
-//	              achievement, @achievement_cap) (progress.AchievementCapPercent, owner decision
-//	              2026-12-13; kr.cach). kpi_achievement = avg(capped). KPI risk and the top-KPI
-//	              list use the raw KPI achievement.
-//	KPI risk    = progress_kpi_risk (R1: check-in KPIs compare with their expected line).
-//	objective risk = progress_year_risk(achievement, year, today): late past Dec 31 when not
-//	              achieved, not_measured for a NULL achievement, otherwise on_track/at_risk.
-//	              Risk counts include not_measured, so at_risk never counts unmeasured items.
-//	check-ins   = kpi_checkin_needs / kpi_checkin_overdue (R4/R5) over the KPI's check-ins.
-//	project risk (active only) = progress_risk(done/total*100 (0 without tasks),
-//	              progress_span_elapsed(start, finish, today), today > finish).
-//
-// today / week bounds are parameters in the tenant time zone (computed by the app), never now().
-//
-// Visibility (authz.DashboardDivisions, PLAN Q2): restricted = false for admin/manager (all
-// divisions); otherwise division_ids is the complete visible set, written as
-// NOT (restricted AND division_id <> ALL(ids)) because OR is banned by the tenant rule.
-// Open task statuses: todo, in_progress, review, revision.
-// Archived divisions (migration 000034): hide_archived = true leaves them out of the overview
-// (rows, totals, division count) and of durations without ?division_id=; false for the
-// dashboard of one division (opened directly). The predicate sits in every CTE so the
-// aggregates never compute archived rows.
-// J-M1 overview (and the summary of one division with restricted = true, ids = {id}): one row
-// per visible division ordered by name, at most @row_limit rows. Totals and the visible
-// division count are window aggregates over ALL visible divisions (evaluated before LIMIT).
 func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardDivisionSummariesParams) ([]DashboardDivisionSummariesRow, error) {
 	rows, err := q.db.Query(ctx, dashboardDivisionSummaries,
 		arg.TenantID,
@@ -259,6 +217,7 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 		arg.RowLimit,
 		arg.AchievementCap,
 		arg.Today,
+		arg.Tz,
 		arg.Year,
 	)
 	if err != nil {
@@ -328,7 +287,6 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT timezone($1::text, p.completed_at)::date AS done_date,
-               -- Completed before a future start_date counts as 0 days (contract minimum 0).
                greatest(0, timezone($1::text, p.completed_at)::date - p.start_date) AS days
     ) d
     WHERE p.tenant_id = $2
@@ -369,12 +327,6 @@ type DashboardDurationsRow struct {
 	GroupTotal         int32
 }
 
-// J-M4 durations of completed projects whose completion date (tenant time zone @tz) is in
-// [@from_date, @to_date] (instants [@done_from, @done_to) computed by the app), grouped by
-// type (NULL = untyped), largest groups first, at most @row_limit groups; group_total counts
-// every group (window, before LIMIT). days = completion date − start_date; planned =
-// finish_date − start_date; on time = completion date ≤ finish_date.
-// project_type: NULL = every type (IS NOT DISTINCT FROM keeps untyped rows when no filter).
 func (q *Queries) DashboardDurations(ctx context.Context, arg DashboardDurationsParams) ([]DashboardDurationsRow, error) {
 	rows, err := q.db.Query(ctx, dashboardDurations,
 		arg.Tz,
@@ -431,7 +383,6 @@ type DashboardGetDivisionRow struct {
 	Name string
 }
 
-// One live division (name for DivisionRef; 404 when deleted or unknown).
 func (q *Queries) DashboardGetDivision(ctx context.Context, arg DashboardGetDivisionParams) (DashboardGetDivisionRow, error) {
 	row := q.db.QueryRow(ctx, dashboardGetDivision, arg.TenantID, arg.ID)
 	var i DashboardGetDivisionRow
@@ -448,6 +399,7 @@ WHERE t.tenant_id = $1
   AND t.division_id = $2
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
   AND t.due_date < $3::date
 ORDER BY t.due_date, t.id
 LIMIT $4
@@ -470,8 +422,6 @@ type DashboardOverdueTasksRow struct {
 	OverdueTotal int32
 }
 
-// J-V4 overdue open tasks of one division: the most overdue first (due_date, id), at most
-// @row_limit, plus the count of ALL overdue open tasks (window, before LIMIT).
 func (q *Queries) DashboardOverdueTasks(ctx context.Context, arg DashboardOverdueTasksParams) ([]DashboardOverdueTasksRow, error) {
 	rows, err := q.db.Query(ctx, dashboardOverdueTasks,
 		arg.TenantID,
@@ -568,7 +518,6 @@ type DashboardTopKpisRow struct {
 	PicName       pgtype.Text
 }
 
-// J-V4 top KPIs of one division and year (same filter and order), with objective name and PIC.
 func (q *Queries) DashboardTopKpis(ctx context.Context, arg DashboardTopKpisParams) ([]DashboardTopKpisRow, error) {
 	rows, err := q.db.Query(ctx, dashboardTopKpis,
 		arg.TenantID,
@@ -677,10 +626,6 @@ type DashboardTopObjectivesRow struct {
 	Risk        string
 }
 
-// J-V4 top objectives of one division and year (risk late or at_risk; not_measured is never
-// listed): late first, then the largest gap (elapsed − achievement, unmeasured late = 0), at
-// most @row_limit. measured = false → achievement
-// is null in the response (sqlc cannot infer nullability through a CTE column).
 func (q *Queries) DashboardTopObjectives(ctx context.Context, arg DashboardTopObjectivesParams) ([]DashboardTopObjectivesRow, error) {
 	rows, err := q.db.Query(ctx, dashboardTopObjectives,
 		arg.RowLimit,
@@ -761,9 +706,6 @@ type DashboardTopProjectsRow struct {
 	Risk       string
 }
 
-// J-V4 top active projects of one division (same order), with task counts. progress is 0
-// without tasks (the risk rule's value, progress.ProjectRisk); the app reports it as null
-// (nothing measured) when task_count = 0.
 func (q *Queries) DashboardTopProjects(ctx context.Context, arg DashboardTopProjectsParams) ([]DashboardTopProjectsRow, error) {
 	rows, err := q.db.Query(ctx, dashboardTopProjects,
 		arg.RowLimit,
@@ -800,26 +742,27 @@ func (q *Queries) DashboardTopProjects(ctx context.Context, arg DashboardTopProj
 
 const dashboardWorkload = `-- name: DashboardWorkload :many
 WITH x AS (
-    SELECT t.assignee_id, 1 AS done, 0 AS open, 0 AS overdue
+    SELECT ta.user_id AS assignee_id, 1 AS done, 0 AS open, 0 AS overdue
     FROM tasks t
+    JOIN task_assignees ta ON ta.tenant_id = t.tenant_id AND ta.task_id = t.id
     WHERE t.tenant_id = $1
       AND t.division_id = $3
       AND t.deleted_at IS NULL
       AND t.completed_at >= $4::timestamptz
       AND t.completed_at < $5::timestamptz
-      AND t.assignee_id IS NOT NULL
     UNION ALL
-    SELECT t.assignee_id,
+    SELECT ta.user_id AS assignee_id,
            0,
            (t.due_date >= $6::date)::integer,
            (t.due_date < $7::date)::integer
     FROM tasks t
+    JOIN task_assignees ta ON ta.tenant_id = t.tenant_id AND ta.task_id = t.id
     WHERE t.tenant_id = $1
       AND t.division_id = $3
       AND t.deleted_at IS NULL
       AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
       AND t.due_date <= $8::date
-      AND t.assignee_id IS NOT NULL
 ),
 agg AS (
     SELECT x.assignee_id, sum(x.done) AS done, sum(x.open) AS open, sum(x.overdue) AS overdue
@@ -879,17 +822,6 @@ type DashboardWorkloadRow struct {
 	TotalOverdue int32
 }
 
-// J-V3 workload of one division and ISO week, per person:
-//
-//	done    = tasks completed in [@done_from, @done_to) (the week's Monday 00:00 → next Monday
-//	          00:00 in the tenant time zone),
-//	open    = open tasks with due_date in [@week_start, @week_end],
-//	overdue = open tasks with due_date < @today and ≤ @week_end.
-//
-// People = live team members of the division plus assignees with at least one counted task
-// (deactivated members without counted tasks are left out); ordered by name, at most
-// @row_limit. Totals (window, before LIMIT) cover every listed person; unassigned tasks are
-// not anyone's workload and are not counted. Two index range scans (completed / open by due).
 func (q *Queries) DashboardWorkload(ctx context.Context, arg DashboardWorkloadParams) ([]DashboardWorkloadRow, error) {
 	rows, err := q.db.Query(ctx, dashboardWorkload,
 		arg.TenantID,

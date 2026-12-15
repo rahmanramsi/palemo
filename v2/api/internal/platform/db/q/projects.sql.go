@@ -76,7 +76,7 @@ const deleteProjectPeople = `-- name: DeleteProjectPeople :many
 DELETE FROM project_people
 WHERE tenant_id = $1
   AND project_id = $2
-RETURNING user_id, role
+RETURNING user_id, role, is_pic
 `
 
 type DeleteProjectPeopleParams struct {
@@ -87,6 +87,7 @@ type DeleteProjectPeopleParams struct {
 type DeleteProjectPeopleRow struct {
 	UserID uuid.UUID
 	Role   string
+	IsPic  bool
 }
 
 func (q *Queries) DeleteProjectPeople(ctx context.Context, arg DeleteProjectPeopleParams) ([]DeleteProjectPeopleRow, error) {
@@ -98,7 +99,7 @@ func (q *Queries) DeleteProjectPeople(ctx context.Context, arg DeleteProjectPeop
 	items := []DeleteProjectPeopleRow{}
 	for rows.Next() {
 		var i DeleteProjectPeopleRow
-		if err := rows.Scan(&i.UserID, &i.Role); err != nil {
+		if err := rows.Scan(&i.UserID, &i.Role, &i.IsPic); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -198,8 +199,8 @@ func (q *Queries) InsertProjectChecklistItems(ctx context.Context, arg InsertPro
 }
 
 const insertProjectPeople = `-- name: InsertProjectPeople :execrows
-INSERT INTO project_people (tenant_id, project_id, user_id, role)
-SELECT $1, $2, unnest($3::uuid[]), unnest($4::text[])
+INSERT INTO project_people (tenant_id, project_id, user_id, role, is_pic)
+SELECT $1, $2, unnest($3::uuid[]), unnest($4::text[]), unnest($5::boolean[])
 `
 
 type InsertProjectPeopleParams struct {
@@ -207,6 +208,7 @@ type InsertProjectPeopleParams struct {
 	ProjectID uuid.UUID
 	UserIds   []uuid.UUID
 	Roles     []string
+	IsPics    []bool
 }
 
 func (q *Queries) InsertProjectPeople(ctx context.Context, arg InsertProjectPeopleParams) (int64, error) {
@@ -215,6 +217,7 @@ func (q *Queries) InsertProjectPeople(ctx context.Context, arg InsertProjectPeop
 		arg.ProjectID,
 		arg.UserIds,
 		arg.Roles,
+		arg.IsPics,
 	)
 	if err != nil {
 		return 0, err
@@ -247,9 +250,6 @@ type InsertProjectTasksRow struct {
 	Position int32
 }
 
-// Tasks copied from a template (createProject with template_id), one
-// statement for the whole structure (bounded by the template limits).
-// The arrays are parallel; empty description = NULL.
 func (q *Queries) InsertProjectTasks(ctx context.Context, arg InsertProjectTasksParams) ([]InsertProjectTasksRow, error) {
 	rows, err := q.db.Query(ctx, insertProjectTasks,
 		arg.TenantID,
@@ -281,7 +281,7 @@ func (q *Queries) InsertProjectTasks(ctx context.Context, arg InsertProjectTasks
 }
 
 const listProjectPeople = `-- name: ListProjectPeople :many
-SELECT pp.user_id, u.display_name, u.role AS user_role, pp.role
+SELECT pp.user_id, u.display_name, u.role AS user_role, pp.role, pp.is_pic
 FROM project_people pp
 JOIN users u ON u.tenant_id = pp.tenant_id AND u.id = pp.user_id
 WHERE pp.tenant_id = $1
@@ -300,9 +300,9 @@ type ListProjectPeopleRow struct {
 	DisplayName string
 	UserRole    string
 	Role        string
+	IsPic       bool
 }
 
-// People of a project (bounded by PeoplePut maxItems 200).
 func (q *Queries) ListProjectPeople(ctx context.Context, arg ListProjectPeopleParams) ([]ListProjectPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listProjectPeople, arg.TenantID, arg.ProjectID)
 	if err != nil {
@@ -317,6 +317,7 @@ func (q *Queries) ListProjectPeople(ctx context.Context, arg ListProjectPeoplePa
 			&i.DisplayName,
 			&i.UserRole,
 			&i.Role,
+			&i.IsPic,
 		); err != nil {
 			return nil, err
 		}
@@ -329,7 +330,6 @@ func (q *Queries) ListProjectPeople(ctx context.Context, arg ListProjectPeoplePa
 }
 
 const listProjects = `-- name: ListProjects :many
-
 SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
        s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
@@ -394,20 +394,6 @@ type ListProjectsRow struct {
 	Risk        string
 }
 
-// projects queries (owner: projects domain agent, wave 3). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-// Progress and risk: tasks_total / tasks_done come from one LATERAL aggregate
-// per project row inside the same statement (never a query per row). risk
-// uses the SQL mirror of internal/progress (migration 000008); a project
-// that is not active (completed, cancelled) is on_track. today is always a
-// parameter (organization time zone), never now().
-// Every read/write shares the same column list so the row types convert.
-// W3 list sort/search: one query per sort key and direction so each keeps a
-// plain index-ordered row comparison: ”/ByStart/ByName/ByCreated =
-// (finish_date|start_date|name|created_at, id); After = ascending after the
-// boundary, Before = descending before it, Last = descending first page of
-// sort=-name (dates/timestamps use infinity sentinels). q: lower-cased
-// literal substring (” = no filter), strpos(lower(name), q) > 0, a filter
-// on the keyset scan. Indexes projects_finish_idx and 000013.
 func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]ListProjectsRow, error) {
 	rows, err := q.db.Query(ctx, listProjects,
 		arg.Today,
@@ -1427,9 +1413,6 @@ type ListProjectsPageRow struct {
 	Risk        string
 }
 
-// Without ?risk=: page first (projects only, index order, at most row_limit rows), then the
-// task counts and risk for that page only. ListProjects/ListProjectsBefore (risk computed
-// for every visible project before the LIMIT) are used only when ?risk= is set.
 func (q *Queries) ListProjectsPage(ctx context.Context, arg ListProjectsPageParams) ([]ListProjectsPageRow, error) {
 	rows, err := q.db.Query(ctx, listProjectsPage,
 		arg.Today,
@@ -2392,7 +2375,6 @@ type LockProjectRow struct {
 	StatusChangedBy *uuid.UUID
 }
 
-// Row lock for If-Match writes (update, delete, people).
 func (q *Queries) LockProject(ctx context.Context, arg LockProjectParams) (LockProjectRow, error) {
 	row := q.db.QueryRow(ctx, lockProject, arg.TenantID, arg.ID)
 	var i LockProjectRow
@@ -2441,9 +2423,6 @@ type ProjectAssignableUsersParams struct {
 	DivisionID uuid.UUID
 }
 
-// Users of ids that may be assigned to a project of division_id: active
-// users of this tenant who are admin or manager, a team member of the
-// division, or a supervisor of the division (role supervisor).
 func (q *Queries) ProjectAssignableUsers(ctx context.Context, arg ProjectAssignableUsersParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, projectAssignableUsers, arg.TenantID, arg.UserIds, arg.DivisionID)
 	if err != nil {
@@ -2528,13 +2507,6 @@ type ProjectsCompletionBlockersRow struct {
 	HasPendingReviews bool
 }
 
-// What blocks completing or closing projects (PATCH status completed|cancelled → 409
-// project_has_pending_reviews / project_has_open_tasks; ProjectPermissions.can_complete): per
-// project, whether a live task is open (not done/rejected) and whether a live task has a pending
-// review. One aggregate for a whole list page (project_ids bounded by the page limit; indexes
-// tasks_project_idx, reviews_task_pending_uidx). Projects without live tasks return no row
-// (nothing blocks them). Under the project row lock (LockProject) the answer is stable: task
-// create/update/submit take FOR SHARE on the project (TaskProjectParent).
 func (q *Queries) ProjectsCompletionBlockers(ctx context.Context, arg ProjectsCompletionBlockersParams) ([]ProjectsCompletionBlockersRow, error) {
 	rows, err := q.db.Query(ctx, projectsCompletionBlockers, arg.TenantID, arg.ProjectIds)
 	if err != nil {
@@ -2579,9 +2551,6 @@ type ProjectsStatusMetaRow struct {
 	CreatedByName       pgtype.Text
 }
 
-// Per-page project facts that the list/detail rows do not carry (000027): who/when/why of the
-// last status change and the creator's name, for a whole page in ONE statement (no N+1).
-// Users are joined on the (tenant_id, id) key; a missing user yields NULL names.
 func (q *Queries) ProjectsStatusMeta(ctx context.Context, arg ProjectsStatusMetaParams) ([]ProjectsStatusMetaRow, error) {
 	rows, err := q.db.Query(ctx, projectsStatusMeta, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -2638,12 +2607,7 @@ SET name         = coalesce($1, name),
     start_date   = coalesce($6, start_date),
     finish_date  = coalesce($7, finish_date),
     status       = coalesce($8, status),
-    -- completed_at: set when the project becomes completed, kept while it stays
-    -- completed, cleared otherwise (reopen/cancel).
     completed_at = CASE WHEN coalesce($8, status) = 'completed' THEN coalesce(completed_at, now()) ELSE NULL END,
-    -- status who/when/why (000027): the service decides (it holds the row lock and the
-    -- current status): status_changed = the status really changes; set_status_reason writes
-    -- status_reason (NULL clears it).
     status_changed_at = CASE WHEN $9::boolean THEN now() ELSE status_changed_at END,
     status_changed_by = CASE WHEN $9::boolean THEN $10::uuid ELSE status_changed_by END,
     status_reason     = CASE WHEN $11::boolean THEN $12::text ELSE status_reason END,
@@ -2678,9 +2642,6 @@ type UpdateProjectRow struct {
 	Version int32
 }
 
-// PATCH after LockProject + version check. NULL name/dates/status = unchanged;
-// set_* flags write the nullable members (NULL clears). completed_at is kept
-// only while the status stays completed.
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (UpdateProjectRow, error) {
 	row := q.db.QueryRow(ctx, updateProject,
 		arg.Name,

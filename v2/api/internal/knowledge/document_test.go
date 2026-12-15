@@ -8,9 +8,6 @@ import (
 	"uuid"
 )
 
-// One upload at a time per user (review SEC-2/PERF-3): a second upload by
-// the same user waits (bounded by its deadline), another user does not, and
-// unused entries are dropped.
 func TestUserLocks(t *testing.T) {
 	t.Parallel()
 	l := &userLocks{m: map[userKey]*userLock{}}
@@ -40,8 +37,6 @@ func TestUserLocks(t *testing.T) {
 	}
 }
 
-// Pictures: at most mediaUserSlots in flight per user (review SEC-2), so
-// one user cannot hold every global mediaSlots slot.
 func TestMediaUserSlots(t *testing.T) {
 	t.Parallel()
 	l := &userLocks{m: map[userKey]*userLock{}, slots: mediaUserSlots}

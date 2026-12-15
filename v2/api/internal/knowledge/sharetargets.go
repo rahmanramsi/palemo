@@ -12,11 +12,8 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// MaxTargetQuery bounds listShareTargets q (characters, after trimming).
 const MaxTargetQuery = 100
 
-// ShareTarget is one picker entry: names only (contract ShareTarget).
-// DivisionID is set for teams.
 type ShareTarget struct {
 	Type       string
 	ID         uuid.UUID
@@ -24,8 +21,6 @@ type ShareTarget struct {
 	DivisionID *uuid.UUID
 }
 
-// TargetFilter is the validated listShareTargets query. Type is "",
-// ShareDivision or ShareTeam; Q is the trimmed word-prefix text or nil.
 type TargetFilter struct {
 	Type   string
 	Q      *string
@@ -35,10 +30,6 @@ type TargetFilter struct {
 
 type targetRow = q.ListShareTargetsRow
 
-// ListShareTargets lists every non-deleted division and team of the
-// caller's tenant by name, id (listShareTargets). Deliberately tenant-wide:
-// a share picker must offer targets outside the caller's divisions. Only
-// names are returned; reading a division/team keeps its own visibility.
 func (s *Service) ListShareTargets(ctx context.Context, f TargetFilter) (pagination.Page[ShareTarget], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {

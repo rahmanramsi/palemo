@@ -1,29 +1,26 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod/mini";
 
+import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { KpiDetailPage } from "@/features/objectives/components/kpi-detail-page";
-import { isoDate, optionalEnum } from "@/shared/lib/search";
+import { type InferSearch, isoDate, optionalEnum, searchObject } from "@/shared/lib/search";
 
 const title = msg`KPI`;
 
-// KPI detail (PLAN §4 "Detail KPI", R6; contract-web.md §B/§C). Overlays (UX §8.2):
-// - `checkin=new`: "Add check-in"; `period` (KpiPeriod.start) optional, default = the KPI's
-//   `due_period_start`, else its current period.
-// - `checkin=edit&period=<KpiPeriod.start>`: edit or delete that period's check-in (If-Match).
-// - `task=new`: add a task under this KPI.
-// - `actual=edit`: "Update actual" of a manual KPI.
-const searchSchema = z.object({
+const searchSchema = searchObject({
+  activity: optionalEnum(["open"]),
   checkin: optionalEnum(["new", "edit"]),
   period: isoDate,
   task: optionalEnum(["new"]),
   actual: optionalEnum(["edit"]),
+  from: originSearchParam,
 });
 
-export type KpiDetailSearch = z.infer<typeof searchSchema>;
+export type KpiDetailSearch = InferSearch<typeof searchSchema>;
 
 export const Route = createFileRoute("/_app/kpis/$kpiId")({
   validateSearch: searchSchema,
+  search: { middlewares: [keepNavigationOrigin<KpiDetailSearch>()] },
   staticData: { title },
   component: KpiDetailPage,
 });

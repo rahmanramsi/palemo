@@ -1,13 +1,3 @@
-// The one date field (UX §8.6 F-9, K-UX16b) for API `format: date` values (`YYYY-MM-DD`): a typed
-// text input (locale order, visible format hint, parsed on blur/Enter) plus a calendar button. The
-// calendar opens in a Popover on desktop and a bottom Drawer on phones; both and react-day-picker
-// are lazy-loaded (F-15/F-16), preloaded when the input or button gets focus or hover. Use inside
-// `FormField` (spread `control`); the value is the ISO string, "" while empty (send `null`/omit per
-// the request schema).
-//
-// Text that is not a date (or is outside `min`/`max`) stays in the box with an error, the value is
-// not changed, and the surrounding <form> cannot submit until it is fixed (F-9). Inside a FormField
-// the error shows in the field's error slot and marks the Field invalid.
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { CalendarIcon, LoaderCircleIcon } from "lucide-react";
@@ -34,7 +24,7 @@ import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
 import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
-import { dateOrder, formatDateText, parseDateText } from "@/shared/pickers/date-text";
+import { dateOrder, isoDateParts, parseDateText } from "@/shared/pickers/date-text";
 import { labelText } from "@/shared/pickers/label-text";
 import { FieldErrorMessage } from "@/shared/forms/field-error-message";
 
@@ -46,10 +36,8 @@ export type DateFieldProps = Omit<
   ComponentProps<"input">,
   "type" | "value" | "onChange" | "min" | "max" | "defaultValue"
 > & {
-  /** `YYYY-MM-DD` or "". */
   value: string;
   onValueChange: (value: string) => void;
-  /** `YYYY-MM-DD` bounds for the calendar and typed text (e.g. `min={startDate}` on an end date). */
   min?: string | undefined;
   max?: string | undefined;
 };
@@ -76,22 +64,19 @@ export function DateField({
   const groupRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  // Text being edited (null = show the formatted value).
   const [draft, setDraft] = useState<string | null>(null);
   const [textError, setTextError] = useState<TextError>(null);
-  // Read by the form submit guard in the same tick as the blur that sets it.
   const textErrorRef = useRef<TextError>(null);
   const [open, setOpen] = useState(false);
   const [popupReady, setPopupReady] = useState(false);
   const [title, setTitle] = useState("");
   const mounted = useMountAfterFirstOpen(open);
-  // F-7: the calendar closes on a pick, taking its footer live region with it; this one stays.
   const [announcement, setAnnouncement] = useState("");
 
   const pattern = i18n._(order === "dmy" ? msg`DD/MM/YYYY` : msg`MM/DD/YYYY`);
-  const text = draft ?? formatDateText(value, order);
-  // Typed but not (yet) a value: the overlay counts it as a change (F-r8-038).
-  useReportUnsavedText(draft !== null && draft.trim() !== formatDateText(value, order));
+  const shown = isoDateParts(value) ? format.date(value) : "";
+  const text = draft ?? shown;
+  useReportUnsavedText(draft !== null && draft.trim() !== shown);
 
   function messageFor(kind: TextError): string | null {
     if (kind === "format") return i18n._(msg`Enter the date as ${pattern}`);
@@ -106,22 +91,19 @@ export function DateField({
     reportError?.(messageFor(kind));
   }
 
-  // Clear the FormField error if this field goes away while showing one.
   useEffect(() => () => reportError?.(null), [reportError]);
 
-  // F-9: a mistyped date must not be submitted as "no date". Block the form's submit (before
-  // React's delegated onSubmit runs) and send focus back here.
   useEffect(() => {
     const form = inputRef.current?.form;
     if (!form) return;
-    const guard = (e: Event) => {
+    const blockSubmitWhileTextIsNotADate = (e: Event) => {
       if (textErrorRef.current === null) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       inputRef.current?.focus();
     };
-    form.addEventListener("submit", guard);
-    return () => form.removeEventListener("submit", guard);
+    form.addEventListener("submit", blockSubmitWhileTextIsNotADate);
+    return () => form.removeEventListener("submit", blockSubmitWhileTextIsNotADate);
   }, []);
 
   function preload() {
@@ -132,16 +114,14 @@ export function DateField({
     });
   }
 
-  /** Parses the typed text; true when it was accepted (or nothing was typed). */
   function commit(): boolean {
     if (draft === null) return textErrorRef.current === null;
-    const parsed = parseDateText(draft, order);
+    const parsed = parseDateText(draft, order, i18n.locale);
     let kind: TextError = null;
     if (parsed === null) kind = "format";
     else if (parsed && min && parsed < min) kind = "min";
     else if (parsed && max && parsed > max) kind = "max";
     if (kind !== null || parsed === null) {
-      // Keep the typed text so it can be fixed; the saved value is unchanged.
       showError(kind);
       return false;
     }
@@ -160,8 +140,6 @@ export function DateField({
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter" && draft !== null) {
-      // Commit first, then submit as Enter would have, after React has rendered the new value
-      // (filter forms read their state in onSubmit).
       e.preventDefault();
       const form = e.currentTarget.form;
       const hasSubmit = form?.querySelector(
@@ -187,10 +165,7 @@ export function DateField({
           {...props}
           ref={inputRef}
           type="text"
-          inputMode="numeric"
           autoComplete="off"
-          // No placeholder: the format hint below is the one visible hint (it would only repeat it,
-          // cut off in narrow filter columns).
           disabled={disabled}
           value={text}
           aria-invalid={textError !== null || ariaInvalid || undefined}
@@ -234,7 +209,6 @@ export function DateField({
           </InputGroupButton>
         </InputGroupAddon>
       </InputGroup>
-      {/* Same place and type as a FieldDescription (UX §8.1: hints under the control). */}
       <p
         id={hintId}
         className="font-numeric text-sm leading-normal text-muted-foreground tabular-nums"

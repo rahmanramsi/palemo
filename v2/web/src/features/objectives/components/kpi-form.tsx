@@ -1,8 +1,3 @@
-// KPI form (UX §8.2: own route). Numbers are typed as locale text (`id` "1.234,5") and parsed on
-// submit; field names match the request body so 422 errors map 1:1 (e.g. `baseline`
-// `kpi_sum_baseline_not_zero`). Package 5 (PLAN §4 "KPI baru"): definition, optional starting value
-// and target, "Monitoring only" (`tracking_only`), actual source incl. check-ins, check-in frequency
-// and aggregation (default by unit, R10: "%" → Average, else Total, until the user picks one).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -52,14 +47,14 @@ import { formColumnClass } from "@/shared/forms/form-page";
 import { useFormat } from "@/shared/lib/format";
 import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
+import { orderedPics } from "@/shared/display/pic-avatars";
+import { PIC_MAX } from "@/shared/tasks/schema";
 
 const directions = ["higher_is_better", "lower_is_better"] as const;
-// Check-ins first: the default for a new KPI (research kpi-okr-apps §2.5, Asana/Weekdone).
 const sources = ["checkins", "manual", "tasks_done", "tasks_done_percent"] as const;
 const frequencies = ["monthly", "quarterly", "yearly"] as const;
 const aggregations = ["sum", "average", "latest"] as const;
 
-/** Fields whose change can resolve a server error reported on another field. */
 const CROSS_FIELD_SOURCES = new Set([
   "baseline",
   "target",
@@ -68,7 +63,6 @@ const CROSS_FIELD_SOURCES = new Set([
   "actual_source",
   "aggregation",
 ]);
-/** Fields the API reports cross-field errors on (starting value, target). */
 const CROSS_FIELD_TARGETS = ["baseline", "target"] as const;
 
 export function KpiForm({
@@ -83,8 +77,6 @@ export function KpiForm({
   objectiveId: string;
   divisionId: string;
   submitLabel: string;
-  /** Sends the request; throws ApiError on failure. */
-  /** Create (no `kpi`): the full KpiCreate body. Edit: only the fields changed since the form opened. */
   onSave: (body: KpiCreate | KpiUpdate) => Promise<unknown>;
   onLoadLatest?: (() => void) | undefined;
 }) {
@@ -96,7 +88,6 @@ export function KpiForm({
     name: kpi?.name ?? "",
     definition: kpi?.definition ?? "",
     unit: kpi?.unit ?? "",
-    // `target_value`/`baseline_value` (null = none); the legacy `target`/`baseline` read 0.
     baseline: kpi ? decimalToText(locale, kpi.baseline_value) : "",
     target: kpi ? decimalToText(locale, kpi.target_value) : "",
     tracking_only: kpi?.tracking_only ?? false,
@@ -105,21 +96,15 @@ export function KpiForm({
     aggregation: kpi?.aggregation ?? defaultAggregation(""),
     actual_source: kpi?.actual_source_v2 ?? "checkins",
     actual: kpi?.actual_source_v2 === "manual" ? decimalToText(locale, kpi.actual) : "",
-    pic_id: kpi?.pic ?? null,
+    pic_ids: kpi ? orderedPics(kpi.pics) : [],
   };
-  // R10: until the user picks an aggregation, it follows the unit. An existing KPI keeps its own.
   const aggregationChosen = useRef(kpi !== undefined);
-  // Values when the form opened. After a 412 and "Load latest version" the edit sends only the
-  // fields that differ from these, so untouched (stale) fields don't overwrite someone else's
-  // change. (form.options.defaultValues follow the refetched record, so they can't be used.)
-  const [baseline] = useState(() => defaultValues);
+  const [valuesWhenOpened] = useState(() => defaultValues);
   const form = useForm({
     ...apiFormOptions,
     listeners: {
       onChange: (props) => {
         apiFormOptions.listeners.onChange(props);
-        // Cross-field 422s (e.g. `kpi_sum_baseline_not_zero` on the starting value) depend on
-        // these fields too: a change to any of them clears the dependent fields' server error.
         if (!CROSS_FIELD_SOURCES.has(props.fieldApi.name)) return;
         for (const name of CROSS_FIELD_TARGETS) {
           if (name === props.fieldApi.name) continue;
@@ -145,33 +130,37 @@ export function KpiForm({
         tracking_only: v.tracking_only,
         direction: v.direction,
         actual_source: v.actual_source,
-        // Frequency and aggregation matter for check-in KPIs only; others keep what they have.
         ...(v.actual_source === "checkins"
           ? { frequency: v.frequency, aggregation: v.aggregation }
           : {}),
-        pic_id: v.pic_id?.id ?? null,
+        pic_ids: v.pic_ids.map((p) => p.id),
         ...(v.actual_source === "manual" ? { actual: parseDecimal(locale, v.actual) } : {}),
       });
       let body: KpiCreate | KpiUpdate = toBody(value);
       if (kpi) {
-        const start = toBody(baseline);
+        const start = toBody(valuesWhenOpened);
         const changes: KpiUpdate = { ...body };
         for (const key of Object.keys(changes) as (keyof KpiUpdate)[]) {
-          if (changes[key] === start[key]) delete changes[key];
+          const now = changes[key];
+          const before = start[key];
+          const same =
+            Array.isArray(now) && Array.isArray(before)
+              ? now.join() === before.join()
+              : now === before;
+          if (same) delete changes[key];
         }
         body = changes;
       }
       try {
         await onSave(body);
       } catch (e) {
-        errors.handleError(form, e);
+        errors.handleError(form, e, { pic_id: "pic_ids" });
       }
     },
   });
   const dirty = useUnsavedChanges(form, errors);
   const source = useStore(form.store, (s) => s.values.actual_source);
   const noTarget = useStore(form.store, (s) => s.values.target.trim() === "");
-  // Frequency is locked once the KPI has check-ins (409 `kpi_has_checkins`).
   const frequencyLocked = kpi?.last_checkin_at != null;
 
   const text = (
@@ -358,14 +347,14 @@ export function KpiForm({
                 choice
                 required
                 field={field}
-                label={t`Check-in frequency`}
+                label={t`Frequency`}
                 disabled={frequencyLocked}
                 description={
                   frequencyLocked ? (
                     <span className="inline-flex items-center gap-1">
                       {t`Locked`}
-                      <HelpPopover label={t`Check-in frequency`}>
-                        {t`This KPI has check-ins. Delete them on the KPI page to change the frequency.`}
+                      <HelpPopover label={t`Frequency`}>
+                        {t`This KPI has period actuals. Delete them on the KPI page to change the frequency.`}
                       </HelpPopover>
                     </span>
                   ) : undefined
@@ -393,10 +382,10 @@ export function KpiForm({
           <form.Field name="aggregation">
             {(field) => (
               <ChoiceGroup
-                legend={t`Actual from check-ins`}
+                legend={t`Actual to date calculation`}
                 help={
                   <OptionsHelp
-                    label={t`Actual from check-ins`}
+                    label={t`Actual to date calculation`}
                     items={aggregations.map((a) => ({
                       term: i18n._(aggregationLabels[a]),
                       text: i18n._(aggregationDescriptions[a]),
@@ -422,19 +411,20 @@ export function KpiForm({
       {source === "manual"
         ? number("actual", t`Actual`, false, t`Leave empty when there is no value yet`)
         : null}
-      <form.Field name="pic_id">
+      <form.Field name="pic_ids">
         {(field) => (
           <FormField
             choice
             field={field}
             label={t`Person in charge`}
-            description={t`A division member who adds check-ins or updates the actual`}
+            description={t`A division member who fills in the actuals`}
           >
             {(control) => (
               <PeoplePicker
+                multiple
                 control={control}
                 value={field.state.value}
-                onValueChange={field.handleChange}
+                onValueChange={(next) => field.handleChange(next.slice(0, PIC_MAX))}
                 onBlur={field.handleBlur}
                 filters={{ division_id: divisionId }}
               />
@@ -455,7 +445,6 @@ export function KpiForm({
   );
 }
 
-/** The options of a choice group with what each means, in the "?" after its legend (W-5). */
 function OptionsHelp({ label, items }: { label: string; items: { term: string; text: string }[] }) {
   return (
     <HelpPopover label={label}>

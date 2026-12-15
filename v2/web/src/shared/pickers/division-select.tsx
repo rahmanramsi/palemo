@@ -1,8 +1,3 @@
-// Division picker (F-6, F-14): searches `GET /divisions?q=&limit=` while open instead of listing
-// the 100-division lookup page. The chosen division's label comes from the lookup when a page has
-// already loaded it (cache only, never fetched for the picker), else from `knownLabel`, else from
-// one `GET /divisions/{id}`. Optional `permission` keeps the divisions whose display flag is true
-// (the API re-checks on save).
 import { useLingui } from "@lingui/react/macro";
 
 import { useGetDivision } from "@/api/generated/endpoints/organization/organization";
@@ -23,9 +18,7 @@ import {
 export type DivisionSelectControlProps = Partial<FieldControlProps> & {
   value: string | undefined;
   onValueChange: (value: string | undefined) => void;
-  /** Name of `value` from another source (a response) when the lookup page doesn't have it. */
   knownLabel?: string | undefined;
-  /** Only divisions with this display flag (e.g. "can_create_project"). */
   permission?: keyof DivisionPermissions | undefined;
   allLabel?: string | undefined;
   placeholder?: string | undefined;
@@ -43,7 +36,6 @@ export function DivisionSelectControl({
   ...props
 }: DivisionSelectControlProps) {
   const { t } = useLingui();
-  // Cached labels only: the picker never preloads the 100-division page (F-6).
   const lookup = useDivisionLookup({ enabled: false });
   const cached = value ? (lookup.data?.byId.get(value)?.name ?? knownLabel) : undefined;
   const single = useGetDivision(value ?? "", {
@@ -68,7 +60,6 @@ export function DivisionSelectControl({
       search={search}
       value={value}
       options={options}
-      // The lookup still resolving the chosen name reads "…", not "Unknown".
       isFetching={result.isFetching || (known === undefined && single.isFetching)}
       error={result.error}
       noneText={t`No divisions found`}
@@ -78,7 +69,6 @@ export function DivisionSelectControl({
   );
 }
 
-/** Labelled division filter for list pages (URL filters). */
 export function DivisionSelectField({
   label,
   className,

@@ -608,7 +608,7 @@ perlu masuk glosarium (R-13) sebelum dipakai.
 ## 7. Komponen field dan picker (Select, Combobox, date picker)
 
 Ditambahkan 2026-12-12. Cakupan: perilaku dan tampilan field di v2/web yang memakai shadcn/ui di atas
-Base UI. Aturan proyek yang sudah ada (K-UX16): Select/Combobox/DatePicker shadcn, satu token radius,
+Base UI. Aturan proyek yang sudah ada ([UX: Komponen field dan picker](../UX-GUIDELINES.md#komponen-field-dan-picker)): Select/Combobox/DatePicker shadcn, satu token radius,
 tanpa picker native, ditegakkan ESLint. Kolom "Terapkan / Hindari" adalah penerapan untuk Palemo,
 bukan kutipan sumber.
 
@@ -699,7 +699,7 @@ Usulan, bukan keputusan. Melanjutkan penomoran 5.3.
 - **R-27 — Satu token tampilan field.** Hanya `--radius` yang diubah; semua trigger/input memakai
   token `rounded-*`, `border-input`, `ring`, dan `aria-invalid:border-destructive` yang sama. Tinggi
   `h-9` di desktop, sekitar 44 px di ponsel; tombol clear/hapus chip dan sel hari ≥ 24×24 px. Aturan
-  ESLint K-UX16 yang sudah ada diperluas untuk menolak radius/warna arbitrer pada field. Dasar: F-01,
+  ESLint aturan [UX: Komponen field dan picker](../UX-GUIDELINES.md#komponen-field-dan-picker) yang sudah ada diperluas untuk menolak radius/warna arbitrer pada field. Dasar: F-01,
   F-23.
 - **R-28 — Satu `DateField` tingkat app.** Input yang bisa diketik + tombol kalender; petunjuk format
   sesuai locale lewat `aria-describedby`; parse saat blur; kalender terbuka di tanggal yang diketik;
@@ -712,7 +712,7 @@ Usulan, bukan keputusan. Melanjutkan penomoran 5.3.
   F-11–F-13.
 - **R-30 — Waktu, bulan, warna.** Bulan (periode KPI) = picker dari Select/Calendar dropdown,
   disimpan `YYYY-MM`; tanpa `type=month`. Warna = palet swatch berlabel, hex dinormalisasi di server.
-  Waktu disimpan `HH:mm`, tetapi kontrolnya perlu keputusan karena K-UX16 melarang picker native:
+  Waktu disimpan `HH:mm`, tetapi kontrolnya perlu keputusan karena [UX: Komponen field dan picker](../UX-GUIDELINES.md#komponen-field-dan-picker) melarang picker native:
   (a) Combobox slot waktu (mis. per 15 menit) sebagai default yang konsisten, atau (b) pengecualian
   tertulis untuk `input type=time` bergaya Input seperti contoh shadcn. Dasar: F-16–F-18.
 - **R-31 — Picker besar: Popover di desktop, Drawer di ponsel.** Berlaku untuk Calendar, Combobox

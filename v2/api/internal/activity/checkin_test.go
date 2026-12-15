@@ -24,7 +24,7 @@ func TestCheckinOf(t *testing.T) {
 		freq          kpiperiod.Frequency
 		before, after []byte
 		nilOut        bool
-		start, label  string // label "" = period nil
+		start, label  string
 		b, a          any
 	}{
 		{name: "create", freq: kpiperiod.Monthly, after: ck("2027-03-01", 6), start: "2027-03-01", label: "2027-03", a: 6.0},

@@ -1,6 +1,3 @@
-// Cache refresh after a task changes (create, edit, status, checklist, delete). Shared because
-// task mutations happen on several screens (My work, task detail, KPI and project task lists,
-// reviews) and every one of them must refresh the same lists and parent progress.
 import type { QueryClient } from "@tanstack/react-query";
 
 import {
@@ -24,11 +21,6 @@ export type TaskParentRef = {
   context?: { objective_id: string | null } | undefined;
 };
 
-/**
- * Invalidate every task list (all filters/pages) and the progress of the task's parents: the KPI
- * (actual from tasks, Q12), its objective and the objectives list, or the project and the projects
- * list. Detail queries of the task itself are updated by the caller.
- */
 export function invalidateAfterTaskChange(
   queryClient: QueryClient,
   task: TaskParentRef | undefined,

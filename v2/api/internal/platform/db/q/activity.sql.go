@@ -29,9 +29,6 @@ type ActivityDeletedChecklistItemIDsParams struct {
 	RowLimit int32
 }
 
-// Checklist items of a task that exist only in the audit trail (hard-deleted): the task id is
-// in the create (after) or delete (before) event. audit_events_checklist_task_idx (000027).
-// Deterministic order past the bound (newest UUIDv7 ids win), as ActivityTaskChildren.
 func (q *Queries) ActivityDeletedChecklistItemIDs(ctx context.Context, arg ActivityDeletedChecklistItemIDsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, activityDeletedChecklistItemIDs, arg.TenantID, arg.TaskID, arg.RowLimit)
 	if err != nil {
@@ -94,7 +91,6 @@ type ActivityDivisionTeamsRow struct {
 	Name string
 }
 
-// Teams of a division (teams_division_idx; the API has no team delete).
 func (q *Queries) ActivityDivisionTeams(ctx context.Context, arg ActivityDivisionTeamsParams) ([]ActivityDivisionTeamsRow, error) {
 	rows, err := q.db.Query(ctx, activityDivisionTeams, arg.TenantID, arg.DivisionID, arg.RowLimit)
 	if err != nil {
@@ -135,9 +131,6 @@ type ActivityKpiRow struct {
 	Frequency  string
 }
 
-// KPI subject (GET /kpis/{id}/activity): the facts the getKpi read rule needs (division, PIC) and
-// its name; live KPI of a live objective (the rows getKpi finds). frequency: the period of
-// check-in entries (ActivityEntry.checkin.period).
 func (q *Queries) ActivityKpi(ctx context.Context, arg ActivityKpiParams) (ActivityKpiRow, error) {
 	row := q.db.QueryRow(ctx, activityKpi, arg.TenantID, arg.ID)
 	var i ActivityKpiRow
@@ -195,9 +188,6 @@ type ActivityObjectiveKpisRow struct {
 	Frequency string
 }
 
-// KPIs of an objective, soft-deleted ones included (their history stays on the objective):
-// kpis_objective_any_idx (000027; kpis_objective_idx is partial on live rows). frequency as
-// ActivityKpi.
 func (q *Queries) ActivityObjectiveKpis(ctx context.Context, arg ActivityObjectiveKpisParams) ([]ActivityObjectiveKpisRow, error) {
 	rows, err := q.db.Query(ctx, activityObjectiveKpis, arg.TenantID, arg.ObjectiveID, arg.RowLimit)
 	if err != nil {
@@ -261,7 +251,6 @@ type ActivityTaskRow struct {
 	Title      string
 }
 
-// Task subject: the facts the task read rule needs (division, assignee) and its title.
 func (q *Queries) ActivityTask(ctx context.Context, arg ActivityTaskParams) (ActivityTaskRow, error) {
 	row := q.db.QueryRow(ctx, activityTask, arg.TenantID, arg.ID)
 	var i ActivityTaskRow
@@ -299,9 +288,6 @@ type ActivityTaskChildrenRow struct {
 	Name       string
 }
 
-// Children of a task: current checklist items (with title) and reviews (name ” = none). Bounded by the
-// caller; ORDER BY makes the kept set deterministic past the bound (newest UUIDv7 ids win), so the
-// activity scope and its keyset pages are stable between requests.
 func (q *Queries) ActivityTaskChildren(ctx context.Context, arg ActivityTaskChildrenParams) ([]ActivityTaskChildrenRow, error) {
 	rows, err := q.db.Query(ctx, activityTaskChildren, arg.RowLimit, arg.TenantID, arg.TaskID)
 	if err != nil {
@@ -323,7 +309,6 @@ func (q *Queries) ActivityTaskChildren(ctx context.Context, arg ActivityTaskChil
 }
 
 const listRecordActivity = `-- name: ListRecordActivity :many
-
 SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.before, a.after,
        u.display_name AS actor_name
 FROM audit_events a
@@ -331,18 +316,20 @@ LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
 WHERE a.tenant_id = $1
   AND a.entity_type = ANY($2::text[])
   AND a.entity_id = ANY($3::uuid[])
-  AND (a.created_at, a.id) < ($4::timestamptz, $5::uuid)
+  AND a.action <> ALL($4::text[])
+  AND (a.created_at, a.id) < ($5::timestamptz, $6::uuid)
 ORDER BY a.created_at DESC, a.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListRecordActivityParams struct {
-	TenantID    uuid.UUID
-	EntityTypes []string
-	EntityIds   []uuid.UUID
-	AfterAt     pgtype.Timestamptz
-	AfterID     uuid.UUID
-	RowLimit    int32
+	TenantID      uuid.UUID
+	EntityTypes   []string
+	EntityIds     []uuid.UUID
+	HiddenActions []string
+	AfterAt       pgtype.Timestamptz
+	AfterID       uuid.UUID
+	RowLimit      int32
 }
 
 type ListRecordActivityRow struct {
@@ -358,21 +345,12 @@ type ListRecordActivityRow struct {
 	ActorName  pgtype.Text
 }
 
-// Record activity (GET /{tasks|projects|objectives|kpis|divisions}/{id}/activity, F-before-032).
-// Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-//
-// A record's activity = audit events of the record itself and of its owned children. The
-// service collects the (bounded) child ids first, then pages the events with ONE statement
-// per page: entity_type = ANY + entity_id = ANY on audit_events_entity_idx
-// (tenant_id, entity_type, entity_id, created_at DESC, id DESC), top-N sorted (the matched set
-// is one record's history). Actor names are LEFT JOINed for the page rows only (no N+1, no
-// email). Keyset on (created_at, id): forward = older (DESC), *Before = newer (ASC, reversed
-// by pagination.Keyset).
 func (q *Queries) ListRecordActivity(ctx context.Context, arg ListRecordActivityParams) ([]ListRecordActivityRow, error) {
 	rows, err := q.db.Query(ctx, listRecordActivity,
 		arg.TenantID,
 		arg.EntityTypes,
 		arg.EntityIds,
+		arg.HiddenActions,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.RowLimit,
@@ -414,18 +392,20 @@ LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
 WHERE a.tenant_id = $1
   AND a.entity_type = ANY($2::text[])
   AND a.entity_id = ANY($3::uuid[])
-  AND (a.created_at, a.id) > ($4::timestamptz, $5::uuid)
+  AND a.action <> ALL($4::text[])
+  AND (a.created_at, a.id) > ($5::timestamptz, $6::uuid)
 ORDER BY a.created_at, a.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListRecordActivityBeforeParams struct {
-	TenantID    uuid.UUID
-	EntityTypes []string
-	EntityIds   []uuid.UUID
-	BeforeAt    pgtype.Timestamptz
-	BeforeID    uuid.UUID
-	RowLimit    int32
+	TenantID      uuid.UUID
+	EntityTypes   []string
+	EntityIds     []uuid.UUID
+	HiddenActions []string
+	BeforeAt      pgtype.Timestamptz
+	BeforeID      uuid.UUID
+	RowLimit      int32
 }
 
 type ListRecordActivityBeforeRow struct {
@@ -446,6 +426,7 @@ func (q *Queries) ListRecordActivityBefore(ctx context.Context, arg ListRecordAc
 		arg.TenantID,
 		arg.EntityTypes,
 		arg.EntityIds,
+		arg.HiddenActions,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.RowLimit,
@@ -496,7 +477,6 @@ type UserNamesByIDsRow struct {
 	DisplayName string
 }
 
-// Display names for a batch of user ids (creator references), ONE statement per page.
 func (q *Queries) UserNamesByIDs(ctx context.Context, arg UserNamesByIDsParams) ([]UserNamesByIDsRow, error) {
 	rows, err := q.db.Query(ctx, userNamesByIDs, arg.TenantID, arg.Ids)
 	if err != nil {

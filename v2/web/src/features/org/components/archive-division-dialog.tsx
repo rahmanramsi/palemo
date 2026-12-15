@@ -1,10 +1,3 @@
-// Lazy chunk: "Archive division" confirmation (Organization › Divisions row action, PLAN §4).
-// POST /divisions/{id}/archive with If-Match (division version) and one Idempotency-Key per
-// confirmation. Success: a toast with "Undo", which restores with the NEW version from the archive
-// response (one-shot, its own Idempotency-Key). 412: "changed by someone else" + "Load latest
-// version" (the latest division supplies the next If-Match; focus then moves to the confirm
-// button). 409 `division_archived` (archived elsewhere): the dialog closes, the lists refresh and a
-// toast says so. Not `destructive` (W-31): archiving can be undone.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
@@ -22,7 +15,6 @@ import { RequestIdCopy } from "@/shared/async/request-id";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 
-/** An action in a toast stays long enough to read and reach (UX §6, WCAG 2.2.1). */
 const UNDO_TIMEOUT_MS = 10_000;
 
 export default function ArchiveDivisionDialog({
@@ -34,21 +26,17 @@ export default function ArchiveDivisionDialog({
   division: Division;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The division left the active list (archived here or elsewhere): the list moves focus. */
   onRemoved?: () => void;
 }) {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const restore = useRestoreDivision();
-  // The version sent in If-Match: the row's, replaced only by "Load latest version".
   const [division, setDivision] = useState(initial);
-  // One key per confirmation of this version: a repeated click or a retry after a network error
-  // replays the same request instead of archiving twice.
-  const [key, setKey] = useState(createIdempotencyKey);
+  const [confirmationIdempotencyKey, setConfirmationIdempotencyKey] =
+    useState(createIdempotencyKey);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
   const name = division.name;
-  // In the dialog's content: finds its footer to focus the confirm button after "Load latest".
   const anchorRef = useRef<HTMLSpanElement>(null);
   const conflictRef = useRef<HTMLDivElement>(null);
   const [focusConfirm, setFocusConfirm] = useState(0);
@@ -69,7 +57,6 @@ export default function ArchiveDivisionDialog({
 
   const close = () => onOpenChange(false);
 
-  // Archived elsewhere meanwhile: close, refresh the lists and say so.
   const alreadyArchived = (name: string) => {
     void invalidateDivisionLists(queryClient);
     close();
@@ -104,7 +91,11 @@ export default function ArchiveDivisionDialog({
     setPending(true);
     setError(undefined);
     try {
-      const archived = await archiveDivisionAction(queryClient, division, key);
+      const archived = await archiveDivisionAction(
+        queryClient,
+        division,
+        confirmationIdempotencyKey,
+      );
       close();
       onRemoved?.();
       showArchived(archived);
@@ -128,7 +119,7 @@ export default function ArchiveDivisionDialog({
       }
       void invalidateDivisionLists(queryClient);
       setDivision(latest);
-      setKey(createIdempotencyKey());
+      setConfirmationIdempotencyKey(createIdempotencyKey());
       setError(undefined);
       setFocusConfirm((n) => n + 1);
     } catch (e) {
@@ -154,8 +145,6 @@ export default function ArchiveDivisionDialog({
     >
       <span ref={anchorRef} hidden />
       {conflict ? (
-        // 412: no "your input is kept" line (FormErrorAlert's form wording); a confirmation has
-        // no input (ARCH-6).
         <Alert
           ref={conflictRef}
           tabIndex={-1}

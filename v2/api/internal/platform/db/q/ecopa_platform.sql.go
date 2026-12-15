@@ -13,8 +13,6 @@ import (
 )
 
 const globalReconcileLinkedTenants = `-- name: GlobalReconcileLinkedTenants :many
-
-
 SELECT maint_list_tenants($1::uuid, $2::integer, true)::uuid AS tenant_id
 `
 
@@ -23,15 +21,6 @@ type GlobalReconcileLinkedTenantsParams struct {
 	PageSize int32
 }
 
-// Wave 5 queries owned by the 'ecopa-platform' agent (internal/platform/db/q/ecopa_platform.sql.go after make sqlc-generate).
-// Tenant rules: sqlc.yaml (tenant_id = $n first predicate; Global* only for reviewed instance/pre-tenant queries).
-// ---------------------------------------------------------------------------
-// Reconciliation (contract #09, ECOPA.md §11). The worker walks linked tenants
-// through the owner-owned maint_list_tenants definer (tenants has RLS) and the
-// linked users of one tenant inside an RLS tenant transaction (500 per batch).
-// ---------------------------------------------------------------------------
-// Linked tenants (ecopa_organization_id set) after the cursor, id order. The
-// definer caps the page at 1000 rows. Instance-level: names no tenant data.
 func (q *Queries) GlobalReconcileLinkedTenants(ctx context.Context, arg GlobalReconcileLinkedTenantsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, globalReconcileLinkedTenants, arg.AfterID, arg.PageSize)
 	if err != nil {
@@ -81,7 +70,6 @@ type GlobalReconcileRunsAfterRow struct {
 	LastError   string
 }
 
-// Newer runs (oldest first; the caller reverses): id > after_id.
 func (q *Queries) GlobalReconcileRunsAfter(ctx context.Context, arg GlobalReconcileRunsAfterParams) ([]GlobalReconcileRunsAfterRow, error) {
 	rows, err := q.db.Query(ctx, globalReconcileRunsAfter, arg.AfterID, arg.PageSize)
 	if err != nil {
@@ -113,7 +101,6 @@ func (q *Queries) GlobalReconcileRunsAfter(ctx context.Context, arg GlobalReconc
 }
 
 const globalReconcileRunsBefore = `-- name: GlobalReconcileRunsBefore :many
-
 SELECT id, state::text AS state, coalesce(args->>'trigger', '')::text AS trigger, attempt::integer AS attempt,
        created_at, attempted_at, finalized_at,
        (metadata->'output')::jsonb AS output,
@@ -142,11 +129,6 @@ type GlobalReconcileRunsBeforeRow struct {
 	LastError   string
 }
 
-// ---------------------------------------------------------------------------
-// Reconcile runs = River job rows of kind ecopa_reconcile (instance-level, no
-// tenant). River's job cleaner bounds the row count; pages are keyset by id.
-// ---------------------------------------------------------------------------
-// Older runs (newest first): id < before_id.
 func (q *Queries) GlobalReconcileRunsBefore(ctx context.Context, arg GlobalReconcileRunsBeforeParams) ([]GlobalReconcileRunsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, globalReconcileRunsBefore, arg.BeforeID, arg.PageSize)
 	if err != nil {
@@ -200,7 +182,6 @@ type ReconcileLinkedUsersRow struct {
 	EcopaAccessEventAt pgtype.Timestamptz
 }
 
-// One batch of the tenant's Ecopa-linked users (users_tenant_ecopa_idx).
 func (q *Queries) ReconcileLinkedUsers(ctx context.Context, arg ReconcileLinkedUsersParams) ([]ReconcileLinkedUsersRow, error) {
 	rows, err := q.db.Query(ctx, reconcileLinkedUsers, arg.TenantID, arg.AfterID, arg.BatchSize)
 	if err != nil {
@@ -245,7 +226,6 @@ type ReconcileRestoreAccessParams struct {
 	Ids      []uuid.UUID
 }
 
-// Restore app access (an active Ecopa result is authoritative); same guards.
 func (q *Queries) ReconcileRestoreAccess(ctx context.Context, arg ReconcileRestoreAccessParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, reconcileRestoreAccess, arg.T0, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -285,9 +265,6 @@ type ReconcileRevokeAccessParams struct {
 	Ids      []uuid.UUID
 }
 
-// Revoke app access of the given linked users when no newer Ecopa access event
-// was applied since the run started (t0). Only changed rows get t0. Never
-// touches role, membership or divisions.
 func (q *Queries) ReconcileRevokeAccess(ctx context.Context, arg ReconcileRevokeAccessParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, reconcileRevokeAccess, arg.T0, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -321,7 +298,6 @@ type ReconcileRevokeSessionsParams struct {
 	Ids      []uuid.UUID
 }
 
-// Revoke every live session of the given users (one statement per batch).
 func (q *Queries) ReconcileRevokeSessions(ctx context.Context, arg ReconcileRevokeSessionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reconcileRevokeSessions, arg.TenantID, arg.Ids)
 	if err != nil {

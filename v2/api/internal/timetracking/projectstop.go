@@ -11,15 +11,8 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
 
-// ReasonProjectClosed is the audited reason of timers stopped because their
-// task's project was completed or cancelled.
 const ReasonProjectClosed = "project_closed"
 
-// StopProjectTimers closes every running time entry on the tasks of a
-// project that is being closed, in the caller's transaction, at the DB clock
-// (capped at 12 h like auto-close). Each stop is audited as a system action
-// (time_entry.system_stop) with the reason, like tasks.StopTaskTimers. It
-// returns the number of entries stopped (bounded: one running entry per user).
 func StopProjectTimers(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID, projectID uuid.UUID, reason string) (int, error) {
 	pid := projectID
 	rs, err := qq.TimeStopForProject(ctx, q.TimeStopForProjectParams{TenantID: tenantID, ProjectID: &pid})

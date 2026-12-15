@@ -1,5 +1,3 @@
-// Package docxtest builds .docx/.docm packages in memory for tests (no
-// binary fixtures in the repository).
 package docxtest
 
 import (
@@ -8,17 +6,13 @@ import (
 	"io"
 )
 
-// Part is one ZIP entry. Store=true writes it uncompressed.
 type Part struct {
-	Name  string
-	Data  []byte
-	Store bool
-	// Reader, when set, streams the entry instead of Data (large generated
-	// entries).
+	Name   string
+	Data   []byte
+	Store  bool
 	Reader io.Reader
 }
 
-// Zip builds a ZIP archive from parts in order.
 func Zip(parts ...Part) []byte {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -53,7 +47,6 @@ const (
 	nsW      = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
 )
 
-// ContentTypes returns [Content_Types].xml for a .docx (macro=false) or .docm.
 func ContentTypes(macro bool) Part {
 	main := mainDocx
 	extra := ""
@@ -65,36 +58,29 @@ func ContentTypes(macro bool) Part {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>` + extra + `<Override PartName="/word/document.xml" ContentType="` + main + `"/></Types>`)}
 }
 
-// RootRels returns _rels/.rels pointing at word/document.xml.
 func RootRels() Part {
 	return Part{Name: "_rels/.rels", Data: []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`)}
 }
 
-// DocumentRels returns word/_rels/document.xml.rels with the given extra
-// relationship elements.
 func DocumentRels(rels string) Part {
 	return Part{Name: "word/_rels/document.xml.rels", Data: []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels + `</Relationships>`)}
 }
 
-// Document returns word/document.xml with body as the w:body content.
 func Document(body string) Part {
 	return Part{Name: "word/document.xml", Data: []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document ` + nsW + `><w:body>` + body + `</w:body></w:document>`)}
 }
 
-// Para is a plain paragraph.
 func Para(text string) string {
 	return `<w:p><w:r><w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
 }
 
-// Minimal is a valid .docx with one paragraph.
 func Minimal(text string) []byte {
 	return Zip(ContentTypes(false), RootRels(), Document(Para(text)))
 }
 
-// Docm is a macro-enabled package with a fake vbaProject.bin.
 func Docm(text string) []byte {
 	return Zip(ContentTypes(true), RootRels(),
 		DocumentRels(`<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>`),
@@ -102,15 +88,11 @@ func Docm(text string) []byte {
 		Part{Name: "word/vbaProject.bin", Data: bytes.Repeat([]byte{0xD0, 0xCF, 0x11, 0xE0}, 1024)})
 }
 
-// WithImage is a .docx with a stored (uncompressed, like real PNG data)
-// image entry of size bytes, generated deterministically.
 func WithImage(text string, size int) []byte {
 	return Zip(ContentTypes(false), RootRels(), Document(Para(text)),
 		Part{Name: "word/media/image1.png", Store: true, Reader: io.LimitReader(&pattern{}, int64(size))})
 }
 
-// pattern is an endless pseudo-random byte stream (xorshift), so stored
-// entries are not trivially compressible.
 type pattern struct{ s uint64 }
 
 func (p *pattern) Read(b []byte) (int, error) {
@@ -121,12 +103,11 @@ func (p *pattern) Read(b []byte) (int, error) {
 		p.s ^= p.s << 13
 		p.s ^= p.s >> 7
 		p.s ^= p.s << 17
-		b[i] = byte(p.s) //nolint:gosec // intentional truncation to the low byte
+		b[i] = byte(p.s) //nolint:gosec
 	}
 	return len(b), nil
 }
 
-// PNG is a tiny valid PNG (1×1, transparent).
 var PNG = []byte{
 	0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
 	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
@@ -137,8 +118,6 @@ var PNG = []byte{
 
 const nsDrawing = `xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"`
 
-// Drawing is an inline DrawingML picture run referencing relationship rid
-// (embed=false: an external r:link picture).
 func Drawing(rid, descr string, cx, cy int, embed bool) string {
 	ref := `r:embed="` + rid + `"`
 	if !embed {
@@ -160,16 +139,10 @@ func itoa(n int) string {
 	return string(b)
 }
 
-// ImageRel is an internal image relationship.
 func ImageRel(rid, target string) string {
 	return `<Relationship Id="` + rid + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="` + target + `"/>`
 }
 
-// WithPictures is a .docx with: a paragraph with text and a PNG
-// (image1.png, 9525×19050 EMU = 1×2 px, alt "Chart"), a picture-only
-// paragraph with an SVG (image2.svg), one with an EMF disguised as .png
-// (image3.png), an external linked picture, a PNG inside a table
-// (image4.png, skipped) and a reference to a missing entry (image5.png).
 func WithPictures() []byte {
 	emf := append([]byte{0x01, 0x00, 0x00, 0x00}, bytes.Repeat([]byte{0x20}, 80)...)
 	body := `<w:p><w:r><w:t>Before</w:t></w:r>` + Drawing("rIdP", "Chart", 9525, 19050, true) + `</w:p>` +

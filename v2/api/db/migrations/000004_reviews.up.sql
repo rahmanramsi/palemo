@@ -1,23 +1,11 @@
--- 000004 reviews (Q4, J-S5/J-S6/J-V1/J-V2/J-M3).
--- One row per submission; history is never overwritten:
---   * a pending row may be decided exactly once (pending -> approved|revision_requested|rejected);
---   * decided rows are immutable, identity/submission columns are immutable, rows are never deleted
---     (enforced by trigger for every role, and by the missing DELETE grant).
-
 CREATE TABLE reviews (
     id            uuid        NOT NULL DEFAULT uuidv7() PRIMARY KEY,
     tenant_id     uuid        NOT NULL REFERENCES tenants (id),
     task_id       uuid        NOT NULL,
     submission_no integer     NOT NULL CHECK (submission_no >= 1),
-    -- Snapshot of the task assignee and submitter at submission time (self-review guard).
     assignee_id   uuid        NOT NULL,
     submitted_by  uuid        NOT NULL,
     submitted_at  timestamptz NOT NULL DEFAULT now(),
-    -- Who may decide (Q4), resolved by the service at submission time:
-    --   designated           -> users in review_reviewers (from objective_people/project_people)
-    --   division_supervisors -> current supervisors of the task's division (shared queue)
-    --   managers             -> all managers of the tenant (shared queue; assignee is a supervisor)
-    --   admins               -> all admins of the tenant (assignee is a manager)
     reviewer_pool text        NOT NULL CHECK (reviewer_pool IN ('designated', 'division_supervisors', 'managers', 'admins')),
     status        text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'revision_requested', 'rejected')),
     notes         text        CHECK (char_length(notes) <= 5000),
@@ -28,9 +16,7 @@ CREATE TABLE reviews (
     UNIQUE (tenant_id, task_id, submission_no),
     CHECK ((status = 'pending') = (decided_by IS NULL)),
     CHECK ((status = 'pending') = (decided_at IS NULL)),
-    -- Notes are mandatory for revision requests and rejections (J-V2).
     CHECK (status NOT IN ('revision_requested', 'rejected') OR (notes IS NOT NULL AND char_length(btrim(notes)) >= 1)),
-    -- Self-review is impossible at the DB level as well.
     CHECK (decided_by IS DISTINCT FROM assignee_id AND decided_by IS DISTINCT FROM submitted_by),
     FOREIGN KEY (tenant_id, task_id) REFERENCES tasks (tenant_id, id),
     FOREIGN KEY (tenant_id, assignee_id) REFERENCES users (tenant_id, id),
@@ -38,9 +24,7 @@ CREATE TABLE reviews (
     FOREIGN KEY (tenant_id, decided_by) REFERENCES users (tenant_id, id)
 );
 
--- At most one open review per task.
 CREATE UNIQUE INDEX reviews_task_pending_uidx ON reviews (tenant_id, task_id) WHERE status = 'pending';
--- Shared queues (J-V1, J-M3), oldest first.
 CREATE INDEX reviews_pending_pool_idx ON reviews (tenant_id, reviewer_pool, submitted_at) WHERE status = 'pending';
 CREATE INDEX reviews_decided_by_idx ON reviews (tenant_id, decided_by, decided_at) WHERE decided_by IS NOT NULL;
 
@@ -56,7 +40,6 @@ CREATE TABLE review_reviewers (
 
 CREATE INDEX review_reviewers_user_idx ON review_reviewers (tenant_id, user_id);
 
--- Immutability guard for reviews.
 CREATE FUNCTION reviews_guard_update() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp

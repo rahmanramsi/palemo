@@ -1,6 +1,3 @@
-// Server search over GET /knowledge for the knowledge pickers (link picker, template task picker).
-// Runs only while the list is open; the typed text is already debounced by the caller (300 ms).
-// Without a search the target's division comes first (stable sort of the returned page).
 import { useListKnowledge } from "@/api/generated/endpoints/knowledge/knowledge";
 import type { KnowledgeItem } from "@/api/generated/model/knowledgeItem";
 

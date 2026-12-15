@@ -7,9 +7,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// ListProjectTypes returns distinct project types for the durations
-// dashboard filter (policy: ActionDashboardView, staff 403; projects are
-// narrowed to the caller's dashboard divisions in SQL). Owner: integrate.
 func (h *DashboardHandlers) ListProjectTypes(ctx context.Context, req gen.ListProjectTypesRequestObject) (gen.ListProjectTypesResponseObject, error) {
 	qText, err := nameQuery(req.Params.Q)
 	if err != nil {

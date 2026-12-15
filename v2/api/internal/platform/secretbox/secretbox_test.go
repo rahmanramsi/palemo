@@ -12,7 +12,7 @@ import (
 
 func mk(b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, KeySize)) }
 
-func TestSealOpenAADAndRotation(t *testing.T) {
+func TestSealOpenNameBoundAsAADTamperingFailsAndRotatedKeyringStillDecryptsOldValues(t *testing.T) {
 	old, err := ParseKeyring("k1:" + mk(1))
 	if err != nil {
 		t.Fatal(err)
@@ -29,16 +29,13 @@ func TestSealOpenAADAndRotation(t *testing.T) {
 	if err != nil || string(got.Bytes()) != string(plain) {
 		t.Fatalf("roundtrip failed: %v", err)
 	}
-	// Ciphertext moved to another key name fails (AAD = name).
 	if _, err := old.Open("api_token", v); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("AAD swap: want ErrDecrypt, got %v", err)
 	}
-	// Tampering fails.
 	tampered := v[:len(v)-2] + map[bool]string{true: "AA", false: "BB"}[!strings.HasSuffix(v, "AA")]
 	if _, err := old.Open("client_secret", tampered); err == nil {
 		t.Fatal("tampered value opened")
 	}
-	// Rotation: new primary encrypts, the old key still decrypts.
 	both, err := ParseKeyring("k2:" + mk(2) + ",k1:" + mk(1))
 	if err != nil {
 		t.Fatal(err)

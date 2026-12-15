@@ -18,11 +18,8 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// MaxCheckinNoteLen is the bound of a check-in note (contract, DB CHECK).
 const MaxCheckinNoteLen = 1000
 
-// checkinFromList maps a check-in row; the period comes from the KPI
-// frequency (period_start is always a period start of it).
 func checkinFromList(r q.ListKpiCheckinsForKpisRow, f kpiperiod.Frequency) Checkin {
 	pd, _ := kpiperiod.PeriodOf(f, r.PeriodStart.Time)
 	c := Checkin{ID: r.ID, KpiID: r.KpiID, Period: pd, Value: r.Value, Note: textPtr(r.Note), CreatedBy: r.CreatedBy,
@@ -33,29 +30,19 @@ func checkinFromList(r q.ListKpiCheckinsForKpisRow, f kpiperiod.Frequency) Check
 	return c
 }
 
-// checkinAudit is the audited business state of a check-in (the note as
-// length + digest, never its text). frequency is the KPI's frequency at the
-// time of the write, so the activity labels the period correctly even after
-// the frequency changes (activity.CheckinOf).
-func checkinAudit(freq kpiperiod.Frequency, periodStart time.Time, value float64, note *string) audit.Fields {
-	f := audit.Fields{"period_start": periodStart.Format(time.DateOnly), "value": value, "frequency": string(freq)}
+func checkinAudit(freqAtWrite kpiperiod.Frequency, periodStart time.Time, value float64, note *string) audit.Fields {
+	f := audit.Fields{"period_start": periodStart.Format(time.DateOnly), "value": value, "frequency": string(freqAtWrite)}
 	audit.PutText(f, "note", note)
 	return audit.Fields{"checkin": f}
 }
 
-// checkinKPI is the locked KPI of a check-in write.
 type checkinKPI struct {
 	ID, ObjectiveID uuid.UUID
 	Year            int
 	Frequency       kpiperiod.Frequency
 }
 
-// lockCheckinKPI share-locks the objective (its year cannot change until
-// commit), locks the KPI row (serializes check-in writes of the KPI), then
-// runs authorize (nil = none) with the locked year — after the lock, so the
-// decision sees the KPI's committed PIC/division, which cannot change until
-// commit — and requires actual source "checkins".
-func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, authorize func(locked q.GetKpiRow, year int) error) (checkinKPI, error) {
+func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, authorizeAfterLocking func(locked q.GetKpiRow, year int) error) (checkinKPI, error) {
 	g, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: tenantID, ID: kpiID})
 	if err != nil {
 		return checkinKPI{}, notFoundIfNoRows(err)
@@ -68,14 +55,12 @@ func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUI
 	if err != nil {
 		return checkinKPI{}, notFoundIfNoRows(err)
 	}
-	if authorize != nil {
-		// Re-read with the KPI row locked: the committed PIC/division, which
-		// cannot change until commit.
+	if authorizeAfterLocking != nil {
 		locked, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: tenantID, ID: kpiID})
 		if err != nil {
 			return checkinKPI{}, notFoundIfNoRows(err)
 		}
-		if err := authorize(locked, int(year)); err != nil {
+		if err := authorizeAfterLocking(locked, int(year)); err != nil {
 			return checkinKPI{}, err
 		}
 	}
@@ -85,13 +70,11 @@ func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUI
 func checkinKPIOf(l q.LockKpiForCheckinRow, year int) (checkinKPI, error) {
 	if progress.Source(l.ActualSource) != SourceCheckins {
 		return checkinKPI{}, apperr.New(apperr.ErrValidation, CodeKpiNotCheckinSource,
-			"This KPI's actual does not come from check-ins (actual_source must be checkins).")
+			"This KPI's actual does not come from period actuals (actual_source must be checkins).")
 	}
 	return checkinKPI{ID: l.ID, ObjectiveID: l.ObjectiveID, Year: year, Frequency: kpiperiod.Frequency(l.Frequency)}, nil
 }
 
-// checkValueNote validates a check-in value (|v| ≤ 1e12, rounded to 4
-// decimals) and note (≤ 1000 characters; trimmed by the caller).
 func checkValueNote(value float64, note *string) (float64, error) {
 	v := &apperr.ValidationError{}
 	if math.IsNaN(value) || math.IsInf(value, 0) || math.Abs(value) > MaxNumber {
@@ -121,8 +104,6 @@ func upsertCheckin(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.T
 	return c, created, err
 }
 
-// validateCheckin checks in against the locked KPI k: the period of its
-// frequency in the objective's year that has started, and the value/note.
 func validateCheckin(k checkinKPI, in CheckinInput, today time.Time) (kpiperiod.Period, float64, error) {
 	pd, ok := kpiperiod.ParseStart(k.Frequency, k.Year, in.PeriodStart)
 	if !ok {
@@ -136,8 +117,6 @@ func validateCheckin(k checkinKPI, in CheckinInput, today time.Time) (kpiperiod.
 	return pd, value, err
 }
 
-// writeCheckin validates in against the locked KPI k and inserts or
-// replaces the period's value (no version bump, audit or re-read).
 func writeCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, k checkinKPI, in CheckinInput, today time.Time) (
 	id uuid.UUID, created bool, before, after audit.Fields, err error) {
 	pd, value, err := validateCheckin(k, in, today)
@@ -166,22 +145,11 @@ func writeCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, k check
 	return id, created, before, checkinAudit(k.Frequency, pd.Start, value, in.Note), nil
 }
 
-// CheckinWrite is the result of one item of UpsertKpiCheckinsLockedTx.
 type CheckinWrite struct {
 	ID      uuid.UUID
 	Created bool
 }
 
-// UpsertKpiCheckinsLockedTx is the importer's batch form of UpsertCheckinTx
-// for check-ins of KPIs of objectives of year that the caller already holds
-// FOR UPDATE (every other KPI / check-in writer share-locks the objective
-// first, so neither the KPIs nor their check-ins can change meanwhile).
-// It locks the KPIs, requires actual source "checkins", validates each item
-// like UpsertCheckinTx (same field errors), writes them all in one
-// statement, bumps each KPI's version once and records one
-// kpi.checkin_upsert audit event per item in one statement. It does NOT
-// authorize and does not re-read the rows. (kpi, period) pairs must be
-// distinct. Statements: 4 in total (UpsertCheckinTx: 8 per item).
 func UpsertKpiCheckinsLockedTx(ctx context.Context, tx pgx.Tx, year int, items []CheckinInput, today time.Time) ([]CheckinWrite, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -212,8 +180,8 @@ func UpsertKpiCheckinsLockedTx(ctx context.Context, tx pgx.Tx, year int, items [
 		kpis[l.ID] = k
 	}
 	type key struct {
-		kpi   uuid.UUID
-		start int64 // period start, Unix seconds (time.Time's location would break ==)
+		kpi             uuid.UUID
+		periodStartUnix int64
 	}
 	arg := q.UpsertKpiCheckinsBatchParams{TenantID: p.TenantID, ActorID: p.UserID}
 	afters := make(map[key]audit.Fields, len(items))
@@ -275,9 +243,6 @@ func UpsertKpiCheckinsLockedTx(ctx context.Context, tx pgx.Tx, year int, items [
 	return out, nil
 }
 
-// finishCheckinWrite bumps the KPI version (derived actual and objective
-// activity changed), audits the event on the KPI and re-reads the check-in
-// (with its creator name) for the response; id uuid.Nil() = deleted.
 func finishCheckinWrite(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID uuid.UUID, k checkinKPI, id uuid.UUID,
 	action string, before, after audit.Fields) (Checkin, error) {
 	if _, err := qq.BumpKpiVersion(ctx, q.BumpKpiVersionParams{TenantID: tenantID, ID: k.ID}); err != nil {
@@ -302,10 +267,6 @@ func finishCheckinWrite(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID 
 	return Checkin{}, apperr.ErrNotFound
 }
 
-// authorizeCheckin loads the KPI and requires ActionKpiUpdateActual (the
-// KPI's PIC, division supervisor, manager, admin; past year admin only;
-// 404 when the KPI is not readable); the returned func re-decides on the
-// locked KPI row with the share-locked objective year (lockCheckinKPI).
 func (s *Service) authorizeCheckin(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID, today time.Time) (func(q.GetKpiRow, int) error, error) {
 	g, err := qq.GetKpi(ctx, q.GetKpiParams{TenantID: p.TenantID, ID: kpiID})
 	if err != nil {
@@ -315,18 +276,14 @@ func (s *Service) authorizeCheckin(ctx context.Context, qq *q.Queries, p authz.P
 	if err := authz.Require(ctx, authz.ActionKpiUpdateActual, res); err != nil {
 		return nil, err
 	}
-	// The decision is re-made on the KPI row re-read under the lock (no
-	// *q.Queries is captured or passed to this func value: it would escape to
-	// the heap and link the type's whole method table, incl. dev-login query
-	// names, into the production binary — TestProductionBinaryHasNoDevLogin).
-	return func(locked q.GetKpiRow, year int) error {
+	reauthorizeOnLockedRowWithoutCapturingQueries := func(locked q.GetKpiRow, year int) error {
 		r := s.kpiRes(p, locked, today)
 		r.PastYear = progress.IsPastYear(year, today)
 		return authz.Require(ctx, authz.ActionKpiUpdateActual, r)
-	}, nil
+	}
+	return reauthorizeOnLockedRowWithoutCapturingQueries, nil
 }
 
-// ListCheckins lists the check-ins of a readable KPI by period.
 func (s *Service) ListCheckins(ctx context.Context, kpiID uuid.UUID) ([]Checkin, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -356,8 +313,6 @@ func (s *Service) ListCheckins(ctx context.Context, kpiID uuid.UUID) ([]Checkin,
 	return out, err
 }
 
-// UpsertCheckin is POST /kpis/{kpi_id}/checkins (authorized, then
-// UpsertCheckinTx in the caller's (idempotency) transaction).
 func (s *Service) UpsertCheckin(ctx context.Context, in CheckinInput) (Checkin, bool, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -377,16 +332,12 @@ func (s *Service) UpsertCheckin(ctx context.Context, in CheckinInput) (Checkin, 
 	return c, created, err
 }
 
-// CheckinPatch is a validated PATCH body (nil Value = unchanged; SetNote
-// false = unchanged, true writes Note, nil clears).
 type CheckinPatch struct {
 	Value   *float64
 	SetNote bool
 	Note    *string
 }
 
-// UpdateCheckin changes the value or note of a check-in with If-Match (the
-// check-in version). Same right as UpsertCheckin; audited.
 func (s *Service) UpdateCheckin(ctx context.Context, kpiID, checkinID uuid.UUID, version int32, in CheckinPatch) (Checkin, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -432,8 +383,6 @@ func (s *Service) UpdateCheckin(ctx context.Context, kpiID, checkinID uuid.UUID,
 	return c, err
 }
 
-// DeleteCheckin hard-deletes a check-in with If-Match. Same right as
-// UpsertCheckin; audited with the deleted value.
 func (s *Service) DeleteCheckin(ctx context.Context, kpiID, checkinID uuid.UUID, version int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {

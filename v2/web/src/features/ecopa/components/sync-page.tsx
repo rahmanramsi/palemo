@@ -1,6 +1,3 @@
-// Platform admin: Ecopa integration › Account sync (W9): "Sync accounts now" (POST
-// /platform/ecopa/reconcile) and the runs list. A workflow command, so it is not on the
-// configuration page (IA-6). Display gate `manage_platform` (fail closed); the API decides (403).
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
@@ -13,7 +10,6 @@ import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { PageHeader } from "@/shared/components/page";
 
-// Same object header as the configuration page (IA-36); "Account sync" is the active section link.
 const title = msg`Ecopa integration`;
 
 export function EcopaSyncPage() {

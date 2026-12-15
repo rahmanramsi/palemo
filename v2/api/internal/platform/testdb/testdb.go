@@ -1,30 +1,3 @@
-// Package testdb gives each security test its own throwaway Postgres 18
-// database with every migration applied, connected as the runtime role so
-// Row-Level Security is really enforced (PLAN §7, research §10).
-//
-// How it works:
-//   - Once per migration set, a template database palemo_test_tpl_<hash> is
-//     built as the owner role (CREATEDB) by applying db/migrations/*.up.sql in
-//     order, then marked IS_TEMPLATE / ALLOW_CONNECTIONS false. <hash> covers
-//     the migration file names and contents, so a changed migration builds a
-//     new template and stale ones are dropped. Building is serialized across
-//     test processes with an advisory lock.
-//   - Each New(t) call clones it with CREATE DATABASE … TEMPLATE … (fast) and
-//     drops the clone in t.Cleanup. Tests are therefore safe for t.Parallel().
-//
-// Configuration (the database name in each URL is replaced as needed):
-//
-//	TEST_DB_OWNER_URL   owner role (CREATEDB); default: MIGRATE_DATABASE_URL
-//	TEST_DB_APP_URL     runtime role; default: DATABASE_URL
-//	TEST_DB_SKIP_UNAVAILABLE=1   skip (instead of fail) when Postgres is unreachable
-//
-// The defaults are read from the module's .env file, else .env.example (the
-// compose.yaml dev roles on 127.0.0.1:55432); credentials are never
-// hard-coded here. Process environment MIGRATE_DATABASE_URL/DATABASE_URL are
-// deliberately NOT used, so a shell configured for another database cannot
-// redirect the tests.
-//
-// Port 5432 is refused: it is the legacy Postgres and must never be touched.
 package testdb
 
 import (
@@ -53,37 +26,28 @@ import (
 const (
 	templatePrefix = "palemo_test_tpl_"
 	clonePrefix    = "palemo_test_"
-	// maintenanceDB is where CREATE/DROP DATABASE run as the owner role.
-	maintenanceDB = "postgres"
+	maintenanceDB  = "postgres"
 )
 
-// DB is one isolated test database.
 type DB struct {
-	Name string
-	// App is a pool connected as the runtime role (non-owner, NOBYPASSRLS).
-	App *pgxpool.Pool
-	// Owner is a pool connected as the schema owner. FORCE RLS applies to the
-	// owner too, so seeding tenant rows needs app.tenant_id (see Seed).
+	Name  string
+	App   *pgxpool.Pool
 	Owner *pgxpool.Pool
 
 	appURL string
 }
 
-// AppURL returns a connection string for this database as the runtime role,
-// for tests that need their own pool settings (e.g. MaxConns = 1).
 func (d *DB) AppURL() string { return d.appURL }
 
 var (
-	setupOnce sync.Once
-	setupErr  error
-	maint     *pgxpool.Pool // owner role, maintenance database
-	ownerBase *url.URL
-	appBase   *url.URL
-	tplName   string
+	setupOnce            sync.Once
+	setupErr             error
+	ownerMaintenancePool *pgxpool.Pool
+	ownerBase            *url.URL
+	appBase              *url.URL
+	tplName              string
 )
 
-// New returns a fresh migrated database for t. It fails the test when
-// Postgres is unavailable unless TEST_DB_SKIP_UNAVAILABLE=1.
 func New(t testing.TB) *DB {
 	t.Helper()
 	setupOnce.Do(func() { setupErr = setup() })
@@ -97,7 +61,7 @@ func New(t testing.TB) *DB {
 	name := clonePrefix + randHex(8)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if _, err := maint.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" TEMPLATE "+pgx.Identifier{tplName}.Sanitize()); err != nil {
+	if _, err := ownerMaintenancePool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" TEMPLATE "+pgx.Identifier{tplName}.Sanitize()); err != nil {
 		t.Fatalf("testdb: create %s: %v", name, err)
 	}
 	d := &DB{Name: name}
@@ -110,7 +74,7 @@ func New(t testing.TB) *DB {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if _, err := maint.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()); err != nil {
+		if _, err := ownerMaintenancePool.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()); err != nil {
 			t.Errorf("testdb: drop %s: %v", name, err)
 		}
 	})
@@ -126,8 +90,6 @@ func New(t testing.TB) *DB {
 	return d
 }
 
-// Seed runs fn as the owner role in a transaction with app.tenant_id set to
-// tenantID, for inserting fixtures (including the tenants row itself).
 func (d *DB) Seed(t testing.TB, tenantID uuid.UUID, fn func(tx pgx.Tx) error) {
 	t.Helper()
 	ctx := context.Background()
@@ -142,7 +104,6 @@ func (d *DB) Seed(t testing.TB, tenantID uuid.UUID, fn func(tx pgx.Tx) error) {
 	}
 }
 
-// SeedTenant inserts a tenant with the given name and returns its id.
 func (d *DB) SeedTenant(t testing.TB, name string) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -160,22 +121,22 @@ func setup() error {
 	if err != nil {
 		return err
 	}
-	defaults, err := loadDotenv(root)
+	dotenvDefaultsNotProcessEnv, err := loadDotenv(root)
 	if err != nil {
 		return err
 	}
-	if ownerBase, err = parseURL("TEST_DB_OWNER_URL", defaults["MIGRATE_DATABASE_URL"]); err != nil {
+	if ownerBase, err = parseURL("TEST_DB_OWNER_URL", dotenvDefaultsNotProcessEnv["MIGRATE_DATABASE_URL"]); err != nil {
 		return err
 	}
-	if appBase, err = parseURL("TEST_DB_APP_URL", defaults["DATABASE_URL"]); err != nil {
+	if appBase, err = parseURL("TEST_DB_APP_URL", dotenvDefaultsNotProcessEnv["DATABASE_URL"]); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	maint, err = newPool(ctx, withDB(ownerBase, maintenanceDB), 4)
+	ownerMaintenancePool, err = newPool(ctx, withDB(ownerBase, maintenanceDB), 4)
 	if err != nil {
-		return fmt.Errorf("%w: connect as owner to %s: %v", errUnavailable, ownerBase.Redacted(), err) //nolint:errorlint // only the sentinel is matched
+		return fmt.Errorf("%w: connect as owner to %s: %v", errUnavailable, ownerBase.Redacted(), err) //nolint:errorlint
 	}
 
 	files, hash, err := migrations()
@@ -196,7 +157,7 @@ func parseURL(env, def string) (*url.URL, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return nil, fmt.Errorf("%s must be a postgres:// URL", env) // never echo: may hold a password
+		return nil, fmt.Errorf("%s must be a postgres:// URL", env)
 	}
 	if p := u.Port(); p == "" || p == "5432" {
 		return nil, fmt.Errorf("%s must name an explicit port other than 5432 (legacy Postgres); use 55432 from compose.yaml", env)
@@ -234,8 +195,6 @@ type migration struct {
 	sql  string
 }
 
-// migrations reads db/migrations/*.up.sql (relative to this source file) in
-// version order and hashes names + contents.
 func migrations() ([]migration, string, error) {
 	root, err := moduleRoot()
 	if err != nil {
@@ -246,18 +205,16 @@ func migrations() ([]migration, string, error) {
 	if err != nil || len(paths) == 0 {
 		return nil, "", fmt.Errorf("no migrations found in %s", dir)
 	}
-	slices.Sort(paths) // zero-padded version prefixes sort correctly
+	slices.Sort(paths)
 	h := sha256.New()
 	out := make([]migration, 0, len(paths))
 	for _, p := range paths {
-		b, err := os.ReadFile(p) //nolint:gosec // fixed repository path
+		b, err := os.ReadFile(p) //nolint:gosec
 		if err != nil {
 			return nil, "", err
 		}
 		name := filepath.Base(p)
 		if strings.Contains(strings.ToUpper(string(b)), "CONCURRENTLY") {
-			// golang-migrate runs such files outside a transaction; the
-			// harness applies each file as one implicit transaction.
 			return nil, "", fmt.Errorf("%s: CONCURRENTLY migrations are not supported by testdb yet", name)
 		}
 		fmt.Fprintf(h, "%s\x00%d\x00", name, len(b))
@@ -267,30 +224,30 @@ func migrations() ([]migration, string, error) {
 	return out, hex.EncodeToString(h.Sum(nil))[:16], nil
 }
 
-// ensureTemplate builds the template once across concurrent test processes.
 func ensureTemplate(ctx context.Context, files []migration) error {
-	conn, err := maint.Acquire(ctx)
+	conn, err := ownerMaintenancePool.Acquire(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: %v", errUnavailable, err) //nolint:errorlint // only the sentinel is matched
+		return fmt.Errorf("%w: %v", errUnavailable, err) //nolint:errorlint
 	}
 	defer conn.Release()
 
 	sum := sha256.Sum256([]byte("palemo-testdb-template"))
-	lockKey := int64(binary.BigEndian.Uint64(sum[:8])) //nolint:gosec // advisory lock key; wraparound is fine
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, lockKey); err != nil {
+	templateBuildLockKey := int64(binary.BigEndian.Uint64(sum[:8])) //nolint:gosec
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, templateBuildLockKey); err != nil {
 		return fmt.Errorf("advisory lock: %w", err)
 	}
 	defer func() {
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, lockKey)
+		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, templateBuildLockKey)
 	}()
 
 	var isTemplate *bool
 	err = conn.QueryRow(ctx, `SELECT datistemplate FROM pg_database WHERE datname = $1`, tplName).Scan(&isTemplate)
+	alreadyBuilt := err == nil && isTemplate != nil && *isTemplate
+	leftHalfBuiltByCrashedRun := err == nil
 	switch {
-	case err == nil && isTemplate != nil && *isTemplate:
-		return nil // already built
-	case err == nil:
-		// Left half-built by a crashed run: rebuild.
+	case alreadyBuilt:
+		return nil
+	case leftHalfBuiltByCrashedRun:
 		if _, err := conn.Exec(ctx, "DROP DATABASE "+pgx.Identifier{tplName}.Sanitize()); err != nil {
 			return fmt.Errorf("drop incomplete template: %w", err)
 		}
@@ -314,8 +271,6 @@ func ensureTemplate(ctx context.Context, files []migration) error {
 	return nil
 }
 
-// dropStaleTemplates removes templates built from older migration sets.
-// Best effort: failures only leave a little disk usage behind.
 func dropStaleTemplates(ctx context.Context, conn *pgx.Conn) {
 	rows, err := conn.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE $1 AND datname <> $2`,
 		templatePrefix+"%", tplName)
@@ -333,8 +288,6 @@ func dropStaleTemplates(ctx context.Context, conn *pgx.Conn) {
 	}
 }
 
-// applyMigrations runs each up file as one simple-protocol Exec (an implicit
-// transaction), matching how golang-migrate applies Postgres migrations.
 func applyMigrations(ctx context.Context, connURL string, files []migration) error {
 	conn, err := pgx.Connect(ctx, connURL)
 	if err != nil {
@@ -349,7 +302,6 @@ func applyMigrations(ctx context.Context, connURL string, files []migration) err
 	return nil
 }
 
-// moduleRoot is v2/api, located relative to this source file.
 func moduleRoot() (string, error) {
 	_, self, _, ok := runtime.Caller(0)
 	if !ok {
@@ -358,13 +310,11 @@ func moduleRoot() (string, error) {
 	return filepath.Join(filepath.Dir(self), "..", "..", ".."), nil
 }
 
-// loadDotenv reads KEY=VALUE lines from .env when present, else .env.example.
-// Only the simple form used by .env.example is supported (no quotes/expansion).
 func loadDotenv(root string) (map[string]string, error) {
 	var b []byte
 	var err error
 	for _, name := range []string{".env", ".env.example"} {
-		b, err = os.ReadFile(filepath.Join(root, name)) //nolint:gosec // fixed repository path
+		b, err = os.ReadFile(filepath.Join(root, name)) //nolint:gosec
 		if err == nil {
 			break
 		}

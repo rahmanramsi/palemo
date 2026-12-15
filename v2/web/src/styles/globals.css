@@ -2,20 +2,26 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/*
- * Palemo v2 theme (W1, PLAN D1), split to stay under the 300-line guideline (PLAN §5).
- * Order matters: later files override earlier ones at equal specificity.
- */
 @import "./theme.css";
 @import "./tokens.css";
 @import "./tones-light.css";
 @import "./tones-dark.css";
 @import "./base.css";
 
-/*
- * Touch sizing (UX §8.6 F-5): `pointer-coarse:` also applies below `md` (48rem), so fields, field
- * buttons and touch targets are ~44 px on phone-width screens whatever the pointer reports
- * (narrow desktop windows, emulators), and stay h-9 on desktop. Overrides Tailwind's built-in
- * `pointer-coarse` variant; every primitive in src/components/ui already uses it.
- */
 @custom-variant pointer-coarse (@media (pointer: coarse) or (width < 48rem));
+
+@media print {
+  html[data-print="knowledge"] body * {
+    visibility: hidden;
+  }
+  html[data-print="knowledge"] [data-print-root],
+  html[data-print="knowledge"] [data-print-root] * {
+    visibility: visible;
+  }
+  html[data-print="knowledge"] [data-print-root] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+  }
+}

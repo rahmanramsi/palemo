@@ -1,8 +1,3 @@
-// KPI detail: one row per period of the objective's year (`Kpi.periods`, R6): expected value,
-// the period's check-in value, actual to date, note and who recorded it. Values are the API's
-// (`expected`, `actual_to_date`); nothing is recomputed here. For a check-in KPI the caller may fill
-// (`permissions.can_checkin`), each period that has started gets "Add" or "Edit"
-// (`?checkin=new|edit&period=<start>`). This table is also the chart's text equivalent (UX §7.6).
 import { useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, ChevronUpIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -19,14 +14,8 @@ import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 
-/** Periods shown on phones before "Show all periods" (JR4-05). */
 const PHONE_PERIODS = 3;
 
-/**
- * Phones: the latest PHONE_PERIODS periods that have started (the year's first ones before any
- * has), so Tasks, Knowledge and Activity are not ~12 cards further down (JR4-05). From md the
- * table is compact and shows every period.
- */
 function recentPeriods(periods: KpiPeriodValue[], today: string): KpiPeriodValue[] {
   const started = periods.filter((p) => p.period.start <= today);
   return started.length > 0 ? started.slice(-PHONE_PERIODS) : periods.slice(0, PHONE_PERIODS);
@@ -59,7 +48,6 @@ export function KpiPeriodsTable({
   };
 
   const value = (v: number | null) => <KpiValue kpi={kpi} value={v} />;
-  /** "‹name› · ‹date›" of the check-in (who recorded it, last change). */
   const by = (p: KpiPeriodValue) => {
     const c = p.checkin;
     if (!c) return null;
@@ -80,7 +68,7 @@ export function KpiPeriodsTable({
         variant="ghost"
         size="sm"
         className="pointer-coarse:h-11"
-        aria-label={t`Edit check-in for ${label}`}
+        aria-label={t`Edit actual for ${label}`}
         onClick={() => onCheckin("edit", p.period.start)}
       >
         <PencilIcon aria-hidden="true" data-icon="inline-start" />
@@ -91,23 +79,21 @@ export function KpiPeriodsTable({
         variant="outline"
         size="sm"
         className="pointer-coarse:h-11"
-        aria-label={t`Add check-in for ${label}`}
+        aria-label={t`Record actual for ${label}`}
         onClick={() => onCheckin("new", p.period.start)}
       >
         <PlusIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Add`}
+        {t({ message: "Record", context: "period actual" })}
       </Button>
     );
   };
 
-  // Fits the main column beside the aside (≈ 34rem at 1280 px), so the table shows from md (cards
-  // only on phones): the note goes under the period, who recorded it under the check-in value.
   const columns: DataTableColumn<KpiPeriodValue>[] = [
     {
       id: "period",
       header: t`Period`,
       rowHeader: true,
-      minWidth: "7.5rem",
+      minWidth: "6.5rem",
       cell: (p) => (
         <span className="grid gap-0.5">
           <span className="font-medium">{periodText(p.period.label, true)}</span>
@@ -128,7 +114,7 @@ export function KpiPeriodsTable({
     },
     {
       id: "value",
-      header: t`Check-in`,
+      header: t`Actual`,
       align: "end",
       width: "8rem",
       cell: (p) => (
@@ -152,7 +138,7 @@ export function KpiPeriodsTable({
             header: t`Actions`,
             headerHidden: true,
             align: "end" as const,
-            width: "5rem",
+            width: "6rem",
             cell: action,
           },
         ]
@@ -178,7 +164,7 @@ export function KpiPeriodsTable({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">{t`Expected`}</dt>
               <dd className="min-w-0 text-right">{value(p.expected)}</dd>
-              <dt className="text-muted-foreground">{t`Check-in`}</dt>
+              <dt className="text-muted-foreground">{t`Actual`}</dt>
               <dd className="min-w-0 text-right">{value(p.checkin?.value ?? null)}</dd>
               <dt className="text-muted-foreground">{t`Actual to date`}</dt>
               <dd className="min-w-0 text-right">{value(p.actual_to_date)}</dd>
@@ -199,7 +185,6 @@ export function KpiPeriodsTable({
         empty={<EmptyState kind="no-data" title={t`No periods`} />}
       />
       {collapsible ? (
-        // Stays rendered in both states, so focus never drops when it toggles.
         <Button
           type="button"
           variant="outline"

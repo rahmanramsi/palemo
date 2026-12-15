@@ -1,5 +1,3 @@
-// Client-side form schemas (full zod; only loaded with the org feature chunks). Limits follow the
-// contract: name 1–200, vision ≤ 2000, mission ≤ 4000 (v2/api/openapi.yaml).
 import { z } from "zod";
 
 export const NAME_MAX = 200;
@@ -16,7 +14,6 @@ export const divisionFormSchema = z.object({
   mission: z.string().max(MISSION_MAX),
 });
 
-/** Empty text → null (the API stores "no vision" as null, never ""). */
 export function textOrNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;

@@ -1,9 +1,3 @@
-// Package db owns the pgx connection pool and the transaction helpers.
-//
-// Row-Level Security (PLAN K2′): the API connects as a non-owner role without
-// BYPASSRLS. Every read or write of tenant data must go through InTenantTx,
-// which sets app.tenant_id transaction-locally (set_config(..., true)) so the
-// value can never leak to the next borrower of a pooled connection.
 package db
 
 import (
@@ -18,31 +12,25 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PoolConfig holds pool settings (values come from config.Config).
 type PoolConfig struct {
-	URL      string
-	MaxConns int32
-	// Session timeouts sent as startup RuntimeParams. They are a second layer
-	// to ALTER ROLE palemo_app SET … (deploy/postgres): the pool enforces them
-	// even against a database where the role defaults were not applied.
-	StatementTimeout   time.Duration
-	LockTimeout        time.Duration
-	TransactionTimeout time.Duration
-	IdleInTxTimeout    time.Duration
-	ConnectTimeout     time.Duration
-	// AllowPrivilegedRole permits a superuser/BYPASSRLS role (never in production).
+	URL                 string
+	MaxConns            int32
+	StatementTimeout    time.Duration
+	LockTimeout         time.Duration
+	TransactionTimeout  time.Duration
+	IdleInTxTimeout     time.Duration
+	ConnectTimeout      time.Duration
 	AllowPrivilegedRole bool
 }
 
-// ErrPrivilegedRole is returned when the runtime role would bypass RLS.
+var errParseURLWithoutEchoingPassword = errors.New("parse DATABASE_URL: invalid connection string")
+
 var ErrPrivilegedRole = errors.New("database role is superuser or has BYPASSRLS; the API must connect as the non-owner application role")
 
-// NewPool creates the pool, verifies connectivity, and refuses to start when
-// the connected role bypasses RLS. Errors never include the connection string.
 func NewPool(ctx context.Context, c PoolConfig) (*pgxpool.Pool, error) {
 	pc, err := pgxpool.ParseConfig(c.URL)
 	if err != nil {
-		return nil, errors.New("parse DATABASE_URL: invalid connection string") // do not wrap: may echo the password
+		return nil, errParseURLWithoutEchoingPassword
 	}
 	if c.MaxConns > 0 {
 		pc.MaxConns = c.MaxConns
@@ -61,7 +49,7 @@ func NewPool(ctx context.Context, c PoolConfig) (*pgxpool.Pool, error) {
 		"idle_in_transaction_session_timeout": c.IdleInTxTimeout,
 	} {
 		if d > 0 {
-			rp[name] = strconv.FormatInt(d.Milliseconds(), 10) // milliseconds
+			rp[name] = postgresMilliseconds(d)
 		}
 	}
 
@@ -105,18 +93,12 @@ func verifyRuntimeRole(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// Beginner is satisfied by *pgxpool.Pool, *pgx.Conn and pgx.Tx.
 type Beginner interface {
 	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
 }
 
-// ErrNoTenant is returned when InTenantTx is called without a tenant.
 var ErrNoTenant = errors.New("db: tenant id is required")
 
-// InTenantTx runs fn in a transaction scoped to tenantID for RLS policies
-// (current_setting('app.tenant_id')). tenantID must come from the
-// authenticated session, never from client input. The transaction is
-// committed when fn returns nil and rolled back on error or panic.
 func InTenantTx(ctx context.Context, b Beginner, tenantID uuid.UUID, fn func(pgx.Tx) error) error {
 	if tenantID == uuid.Nil() {
 		return ErrNoTenant
@@ -129,9 +111,6 @@ func InTenantTx(ctx context.Context, b Beginner, tenantID uuid.UUID, fn func(pgx
 	})
 }
 
-// InTx runs fn in a transaction without a tenant scope. Use it only for
-// tables without RLS (e.g. sessions, login lookups); tenant tables will
-// return no rows (RLS default-deny) when accessed this way.
 func InTx(ctx context.Context, b Beginner, fn func(pgx.Tx) error) error {
 	return inTx(ctx, b, fn)
 }
@@ -146,11 +125,9 @@ func inTx(ctx context.Context, b Beginner, fn func(pgx.Tx) error) (err error) {
 		if committed {
 			return
 		}
-		// Use a fresh context so a cancelled request still releases the
-		// connection cleanly; Rollback after a failed Commit is a no-op.
-		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		rollbackSurvivingRequestCancel, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if rbErr := tx.Rollback(rbCtx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) && err != nil {
+		if rbErr := tx.Rollback(rollbackSurvivingRequestCancel); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) && err != nil {
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
 	}()
@@ -164,28 +141,24 @@ func inTx(ctx context.Context, b Beginner, fn func(pgx.Tx) error) (err error) {
 	return nil
 }
 
-// SetLocalStatementTimeout overrides statement_timeout for the rest of tx
-// only (SET LOCAL semantics via set_config(..., true)), e.g. for expensive
-// dashboard queries (PLAN §2c, G4/G5). The pool default (5 s) and the role
-// default apply everywhere else; transaction_timeout (15 s) still bounds the
-// whole transaction. d is rounded down to milliseconds and must be positive.
 func SetLocalStatementTimeout(ctx context.Context, tx pgx.Tx, d time.Duration) error {
 	if d < time.Millisecond {
 		return errors.New("db: statement timeout must be at least 1ms")
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('statement_timeout', $1, true)`,
-		strconv.FormatInt(d.Milliseconds(), 10)); err != nil {
+		postgresMilliseconds(d)); err != nil {
 		return fmt.Errorf("set local statement_timeout: %w", err)
 	}
 	return nil
 }
 
-// SetLocalJITOff disables JIT compilation for the rest of tx. Aggregate
-// queries over many rows exceed jit_above_cost, and JIT emission (tens of
-// ms) costs more than it saves on these short interactive queries.
 func SetLocalJITOff(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `SELECT set_config('jit', 'off', true)`); err != nil {
 		return fmt.Errorf("set local jit: %w", err)
 	}
 	return nil
+}
+
+func postgresMilliseconds(d time.Duration) string {
+	return strconv.FormatInt(d.Milliseconds(), 10)
 }

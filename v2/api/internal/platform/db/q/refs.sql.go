@@ -48,7 +48,7 @@ func (q *Queries) RefDivisions(ctx context.Context, arg RefDivisionsParams) ([]R
 }
 
 const refKnowledge = `-- name: RefKnowledge :many
-SELECT k.id, k.division_id, k.author_id, k.title,
+SELECT k.id, k.division_id, k.author_id, k.title, k.status,
        ARRAY(SELECT s.division_id FROM knowledge_shares s
              JOIN divisions d ON d.tenant_id = s.tenant_id AND d.id = s.division_id AND d.deleted_at IS NULL
              WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id
@@ -71,11 +71,11 @@ type RefKnowledgeRow struct {
 	DivisionID       uuid.UUID
 	AuthorID         uuid.UUID
 	Title            string
+	Status           string
 	ShareDivisionIds []uuid.UUID
 	ShareTeamIds     []uuid.UUID
 }
 
-// Knowledge items with their live share targets (getKnowledge's read rule).
 func (q *Queries) RefKnowledge(ctx context.Context, arg RefKnowledgeParams) ([]RefKnowledgeRow, error) {
 	rows, err := q.db.Query(ctx, refKnowledge, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -90,6 +90,7 @@ func (q *Queries) RefKnowledge(ctx context.Context, arg RefKnowledgeParams) ([]R
 			&i.DivisionID,
 			&i.AuthorID,
 			&i.Title,
+			&i.Status,
 			&i.ShareDivisionIds,
 			&i.ShareTeamIds,
 		); err != nil {
@@ -122,7 +123,6 @@ type RefKpisRow struct {
 	PicID      *uuid.UUID
 }
 
-// KPI of a live objective (getKpi finds the same rows; its PIC reads it too).
 func (q *Queries) RefKpis(ctx context.Context, arg RefKpisParams) ([]RefKpisRow, error) {
 	rows, err := q.db.Query(ctx, refKpis, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -166,7 +166,6 @@ type RefMissionsRow struct {
 	Text       string
 }
 
-// Missions of live divisions, archived ones included (an objective keeps its archived mission).
 func (q *Queries) RefMissions(ctx context.Context, arg RefMissionsParams) ([]RefMissionsRow, error) {
 	rows, err := q.db.Query(ctx, refMissions, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -188,7 +187,6 @@ func (q *Queries) RefMissions(ctx context.Context, arg RefMissionsParams) ([]Ref
 }
 
 const refObjectives = `-- name: RefObjectives :many
-
 SELECT id, division_id, name
 FROM objectives
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
@@ -205,11 +203,6 @@ type RefObjectivesRow struct {
 	Name       string
 }
 
-// Display names of records by id, for a whole page at once (one statement per record type):
-// ActivityChange.before_name/after_name and WorkspaceTabs.titles. Live records only (the same
-// rows the record's own GET finds). Each row carries the facts the caller-side read check needs
-// (internal/refnames); the service drops rows the caller may not read.
-// Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
 func (q *Queries) RefObjectives(ctx context.Context, arg RefObjectivesParams) ([]RefObjectivesRow, error) {
 	rows, err := q.db.Query(ctx, refObjectives, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -270,9 +263,13 @@ func (q *Queries) RefProjects(ctx context.Context, arg RefProjectsParams) ([]Ref
 const refReviews = `-- name: RefReviews :many
 SELECT r.id, r.division_id, t.title, r.assignee_id, t.assignee_id AS task_assignee_id, r.submitted_by,
        r.decided_by, r.reviewer_pool,
-       ARRAY(SELECT rr.user_id FROM review_reviewers rr
+       ARRAY(SELECT rr.user_id FROM (SELECT x.tenant_id, x.user_id FROM review_reviewers x
+                   WHERE x.tenant_id = r.tenant_id AND x.review_id = r.id AND r.reviewer_pool <> 'task_reviewers'
+                   UNION ALL
+                   SELECT x.tenant_id, x.user_id FROM task_reviewers x
+                   WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id
+             WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::uuid[] AS reviewer_ids
 FROM reviews r
 JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
@@ -297,7 +294,6 @@ type RefReviewsRow struct {
 	ReviewerIds    []uuid.UUID
 }
 
-// A review is named after its (live) task; the facts mirror getReview's read rule.
 func (q *Queries) RefReviews(ctx context.Context, arg RefReviewsParams) ([]RefReviewsRow, error) {
 	rows, err := q.db.Query(ctx, refReviews, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -392,8 +388,6 @@ type RefTeamsRow struct {
 	Name       string
 }
 
-// Task of a live division (getTask finds the same rows).
-// Teams of live divisions (getTeam: the team's division readable).
 func (q *Queries) RefTeams(ctx context.Context, arg RefTeamsParams) ([]RefTeamsRow, error) {
 	rows, err := q.db.Query(ctx, refTeams, arg.TenantID, arg.Ids)
 	if err != nil {

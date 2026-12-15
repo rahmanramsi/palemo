@@ -17,12 +17,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// KPI check-ins (package 5, R4): listKpiCheckins, upsertKpiCheckin,
-// updateKpiCheckin, deleteKpiCheckin on ObjectiveHandlers. Authorization in
-// internal/objectives (ActionKpiRead / ActionKpiUpdateActual on the KPI).
-
-// objCheckinNote trims a check-in note; blank → nil. Length (≤ 1000) and
-// control characters are checked here.
 func objCheckinNote(v *apperr.ValidationError, s *string) *string {
 	if s == nil {
 		return nil
@@ -49,7 +43,6 @@ func hasControlExceptNewline(s string) bool {
 	return false
 }
 
-// ListKpiCheckins lists a readable KPI's check-ins by period.
 func (h *ObjectiveHandlers) ListKpiCheckins(ctx context.Context, req gen.ListKpiCheckinsRequestObject) (gen.ListKpiCheckinsResponseObject, error) {
 	cs, err := h.objSvc(ctx).ListCheckins(ctx, req.KpiId)
 	if err != nil {
@@ -59,8 +52,6 @@ func (h *ObjectiveHandlers) ListKpiCheckins(ctx context.Context, req gen.ListKpi
 		Headers: gen.ListKpiCheckins200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpsertKpiCheckin records the value of a period (idempotent; 201 created,
-// 200 replaced).
 func (h *ObjectiveHandlers) UpsertKpiCheckin(ctx context.Context, req gen.UpsertKpiCheckinRequestObject) (gen.UpsertKpiCheckinResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -86,7 +77,6 @@ func (h *ObjectiveHandlers) UpsertKpiCheckin(ctx context.Context, req gen.Upsert
 		ETag: ETag(c.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateKpiCheckin changes the value or note of a check-in (If-Match).
 func (h *ObjectiveHandlers) UpdateKpiCheckin(ctx context.Context, req gen.UpdateKpiCheckinRequestObject) (gen.UpdateKpiCheckinResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -119,7 +109,6 @@ func (h *ObjectiveHandlers) UpdateKpiCheckin(ctx context.Context, req gen.Update
 		ETag: ETag(c.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteKpiCheckin deletes a check-in (If-Match).
 func (h *ObjectiveHandlers) DeleteKpiCheckin(ctx context.Context, req gen.DeleteKpiCheckinRequestObject) (gen.DeleteKpiCheckinResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -131,19 +120,10 @@ func (h *ObjectiveHandlers) DeleteKpiCheckin(ctx context.Context, req gen.Delete
 	return gen.DeleteKpiCheckin204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// operationRequiredMembers lists, per operation, the required members of a
-// JSON request body whose generated Go field is not a pointer (a missing
-// member would otherwise decode to its zero value, e.g. value 0).
 var operationRequiredMembers = map[string][]string{
 	"upsertKpiCheckin": {"period_start", "value"},
 }
 
-// RequiredMembers is a generated-route middleware (after routing and the
-// body limits, before body decoding) that answers 422 with field code
-// `required` when a JSON object body lacks a required member of
-// operationRequiredMembers or sends it as null. Bodies that are not a JSON
-// object are left to the generated decoder (400). basePath is the API base
-// path.
 func RequiredMembers(basePath string, logger *slog.Logger) func(http.Handler) http.Handler {
 	ix := authz.NewPolicyIndex(basePath)
 	return func(next http.Handler) http.Handler {
@@ -158,7 +138,7 @@ func RequiredMembers(basePath string, logger *slog.Logger) func(http.Handler) ht
 				next.ServeHTTP(w, r)
 				return
 			}
-			b, err := io.ReadAll(r.Body) // bounded by OperationBodyLimits
+			b, err := io.ReadAll(r.Body)
 			if err != nil {
 				httpx.WriteError(w, r, logger, err)
 				return

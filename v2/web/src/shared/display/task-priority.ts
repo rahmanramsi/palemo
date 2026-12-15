@@ -1,5 +1,3 @@
-// Task priority options and labels. Shared because priority is set in My work, task detail and
-// the project/objective task dialogs.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 

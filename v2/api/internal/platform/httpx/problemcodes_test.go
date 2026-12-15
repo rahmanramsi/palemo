@@ -14,8 +14,6 @@ import (
 	"testing"
 )
 
-// Packages whose Code* string constants are problem codes the server can
-// emit (relative to this package directory).
 var problemCodeDirs = []string{
 	".",
 	"../health",
@@ -25,15 +23,9 @@ var problemCodeDirs = []string{
 	"../../api/apicodec",
 }
 
-// pendingContract lists codes the server emits that openapi.yaml does not
-// document yet. Each entry needs an additive contract change (reported to the
-// contract owner); the test fails when an entry becomes documented so the
-// list cannot go stale.
 var pendingContract = map[string]string{}
 
-// TestProblemCodesDocumented fails when the server can emit a problem code
-// that the contract does not mention (clients translate messages from code).
-func TestProblemCodesDocumented(t *testing.T) {
+func TestEveryEmittedProblemCodeIsDocumentedInContract(t *testing.T) {
 	t.Parallel()
 	documented, patterns := contractCodes(t, filepath.Join("..", "..", "..", "openapi.yaml"))
 	if len(documented) < 10 {
@@ -73,9 +65,6 @@ func TestProblemCodesDocumented(t *testing.T) {
 
 var backticked = regexp.MustCompile("`([a-z][a-z0-9_<>]*)`")
 
-// contractCodes extracts backticked snake_case codes from the
-// components/responses section of openapi.yaml. A code containing a
-// placeholder such as `<entity>_has_tasks` becomes a pattern.
 func contractCodes(t *testing.T, path string) (map[string]bool, []*regexp.Regexp) {
 	t.Helper()
 	f, err := os.Open(path)
@@ -121,8 +110,6 @@ func contractCodes(t *testing.T, path string) (map[string]bool, []*regexp.Regexp
 	return codes, patterns
 }
 
-// serverCodes returns every string constant named Code* in problemCodeDirs
-// (non-test files), mapped to "pkg.Name".
 func serverCodes(t *testing.T) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -156,7 +143,7 @@ func serverCodes(t *testing.T) map[string]string {
 						}
 						lit, ok := vs.Values[i].(*ast.BasicLit)
 						if !ok || lit.Kind != token.STRING {
-							continue // alias of another Code constant
+							continue
 						}
 						v, err := strconv.Unquote(lit.Value)
 						if err != nil {

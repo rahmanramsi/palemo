@@ -1,13 +1,3 @@
-# oapi-codegen v2.9.0 (pinned in tools.mod). Run: make openapi-generate
-# Output: internal/api/gen (models + net/http std-http-server + strict-server).
-# Business handlers are implemented elsewhere (phase 1+) against
-# gen.StrictServerInterface; this package is generated only — do not edit.
-#
-# Request bodies are decoded by the generated strict handlers through
-# runtime.BindJSONBody, which uses the process-wide codec. main installs
-# apicodec (encoding/json/v2 + RejectUnknownMembers) via runtime.SetJSONCodec,
-# so unknown, case-mismatched, duplicate and trailing members are rejected
-# (phase-0 spike). See internal/api/apicodec.
 package: gen
 output: internal/api/gen/api.gen.go
 generate:
@@ -16,21 +6,14 @@ generate:
   strict-server: true
   embedded-spec: false
 output-options:
-  # Probes (/livez, /readyz) are hand-written in internal/platform/health and
-  # served at the root, outside /api/v1 (path-level servers in openapi.yaml).
-  # The route parity test (internal/server) checks they stay registered.
   exclude-operation-ids:
     - getLivez
     - getReadyz
-    # Ecopa root routes (outside /api/v1): hand-written in internal/api/handlers
-    # (EcopaRootHandlers) and registered by internal/server before the SPA fallback.
     - ecopaLoginRedirect
     - ecopaLoginCallback
     - ecopaWebhook
     - oidcBackchannelLogout
-  # Distinguish "absent" from "null" in PATCH bodies (docs/openapi-notes.md).
   nullable-type: true
-  # Go 1.27 stdlib uuid instead of openapi_types.UUID (google/uuid).
   type-mapping:
     string:
       formats:

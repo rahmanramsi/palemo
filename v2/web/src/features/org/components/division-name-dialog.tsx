@@ -1,6 +1,3 @@
-// Lazy chunk: "Rename division" (`?rename=division` on the division's sibling pages, F-r3-017).
-// One field, so a responsive dialog instead of a route (D-7, UX §8.2): saving returns to the page
-// and section it was opened from (D-8). PATCH /divisions/{id} {name} with If-Match.
 import { useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,7 +30,6 @@ export default function DivisionNameDialog({
 }: {
   open: boolean;
   onClose: Close;
-  /** The cached division. */
   division: Division;
 }) {
   const { t } = useLingui();
@@ -58,10 +54,10 @@ function NameForm({
   const queryClient = useQueryClient();
   const errors = useApiFormErrors();
   const update = useUpdateDivision();
-  // The version sent in If-Match: the one shown when the dialog opened (the form remounts per
-  // opening), so a background refetch never hides someone else's save; replaced only by
-  // "Load latest version".
-  const [pinned, setPinned] = useState(() => ({ id: division.id, version: division.version }));
+  const [versionSeenAtOpen, setVersionSeenAtOpen] = useState(() => ({
+    id: division.id,
+    version: division.version,
+  }));
   const form = useForm({
     ...apiFormOptions,
     defaultValues: { name: division.name },
@@ -72,7 +68,7 @@ function NameForm({
       const name = value.name.trim();
       try {
         if (name !== division.name) {
-          await update(pinned, { name } as DivisionUpdate);
+          await update(versionSeenAtOpen, { name } as DivisionUpdate);
           toast.add({ type: "success", title: t`Division saved` });
         }
         onClose({ force: true });
@@ -98,9 +94,8 @@ function NameForm({
           unmappedFieldErrors={errors.unmappedFieldErrors}
           onLoadLatest={() => {
             errors.clear();
-            // Keep the user's input; the refetched record supplies the version for the next save.
             void fetchLatestDivision(queryClient, division.id).then(
-              (latest) => setPinned({ id: latest.id, version: latest.version }),
+              (latest) => setVersionSeenAtOpen({ id: latest.id, version: latest.version }),
               () => undefined,
             );
           }}

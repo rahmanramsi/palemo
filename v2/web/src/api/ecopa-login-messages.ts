@@ -1,14 +1,8 @@
-// Ecopa callback codes for `/login?error=<code>`. Split from problem-messages.ts so the entry chunk
-// does not carry them; only the (lazy) login screen imports this, via features/ecopa/login-messages.ts.
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
 import type { EcopaLoginError } from "@/api/generated/model/ecopaLoginError";
 
-/**
- * `/login?error=<code>` after an Ecopa login (`EcopaLoginError`; not a problem+json body). Unknown
- * or missing values (hand-edited URL) get a generic message; never render the raw value.
- */
 const ecopaLoginErrors: Record<EcopaLoginError, MessageDescriptor> = {
   ecopa_disabled: msg`Sign-in with Ecopa is turned off for now. Try again later or contact an admin.`,
   ecopa_state_invalid: msg`Your sign-in expired or was started in another browser. Try again.`,

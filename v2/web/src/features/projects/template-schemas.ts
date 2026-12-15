@@ -1,7 +1,3 @@
-// Template builder form (full zod; loaded only with the builder chunk). Limits follow the contract
-// (v2/api/openapi.yaml ProjectTemplateCreate / ProjectTemplateTaskInput). Field names match the
-// request body, including indexes (`tasks[2].title`, `tasks[0].checklist[3]`), so 422 `errors[]`
-// land on the right row.
 import { msg } from "@lingui/core/macro";
 import { z } from "zod";
 
@@ -17,17 +13,13 @@ export const TEMPLATE_TASK_DESCRIPTION_MAX = 10000;
 export const OFFSET_MAX = 3650;
 
 export type TemplateTaskRow = {
-  /** Client-only React key (never sent). */
   key: string;
   title: string;
   description: string;
-  /** Typed text; converted to an integer on submit. */
   offset_start_days: string;
   offset_due_days: string;
   checklist: string[];
-  /** Linked knowledge (request `knowledge_ids`, ≤ 10, unique). */
   knowledge_ids: string[];
-  /** Client-only titles of the saved links (picker chips before any search; never sent). */
   knowledge_names: Record<string, string>;
 };
 
@@ -86,7 +78,6 @@ export const templateFormSchema = z.object({
 let rowSeq = 0;
 export function emptyTaskRow(previous?: TemplateTaskRow): TemplateTaskRow {
   rowSeq += 1;
-  // A new task starts where the previous one ends (a sensible sequence; the user can change it).
   const start =
     previous && /^\d+$/u.test(previous.offset_due_days) ? previous.offset_due_days : "0";
   return {
@@ -106,7 +97,6 @@ function textOrNull(value: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-/** Form values → request body (order of `tasks` = position; checklist omitted when empty). */
 export function toTemplateCreate(value: TemplateFormValues): ProjectTemplateCreate {
   return {
     name: value.name.trim(),
@@ -118,13 +108,11 @@ export function toTemplateCreate(value: TemplateFormValues): ProjectTemplateCrea
       offset_start_days: Number(task.offset_start_days.trim()),
       offset_due_days: Number(task.offset_due_days.trim()),
       ...(task.checklist.length > 0 ? { checklist: task.checklist.map((c) => c.trim()) } : {}),
-      // Always sent: an empty list removes the task's links on update.
       knowledge_ids: [...new Set(task.knowledge_ids)],
     })),
   };
 }
 
-/** Duration preview: the latest due offset (the server stores `duration_days`). */
 export function templateDuration(tasks: readonly TemplateTaskRow[]): number {
   let max = 0;
   for (const task of tasks) {
@@ -134,7 +122,6 @@ export function templateDuration(tasks: readonly TemplateTaskRow[]): number {
   return max;
 }
 
-/** A saved template → form values for the edit route (offsets as text, checklist copied). */
 export function templateToFormValues(template: ProjectTemplateDetail): TemplateFormValues {
   return {
     name: template.name,

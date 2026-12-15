@@ -1,14 +1,8 @@
--- Excel import/export of a division's missions, objectives, KPIs, tasks and check-ins
--- (package 5 R8/R9; internal/kpiimport). Every read is bounded (LIMIT = contract cap + 1 so
--- the service can report an overflow) and filtered by tenant first; RLS is the second layer.
-
 -- name: ImportGetDivision :one
 SELECT id, name, vision, version
 FROM divisions
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
--- Commit: serializes imports and mission-list edits of one division (UpdateDivision takes the
--- same row lock first).
 -- name: ImportLockDivision :one
 SELECT id, name, vision, version
 FROM divisions
@@ -22,8 +16,6 @@ WHERE tenant_id = @tenant_id AND division_id = @division_id AND archived_at IS N
 ORDER BY position, id
 LIMIT 101;
 
--- Objectives of a division and year (natural key division + year + name), creation order
--- (the export numbers them "1. ", "2. ", ... in this order).
 -- name: ImportListObjectives :many
 SELECT o.id, o.name, o.description, o.mission_id, o.version, (m.archived_at IS NOT NULL)::boolean AS mission_archived,
        m.position AS mission_position
@@ -33,8 +25,6 @@ WHERE o.tenant_id = @tenant_id AND o.division_id = @division_id AND o.year = @ye
 ORDER BY o.created_at, o.id
 LIMIT 501;
 
--- Commit: lock the objectives of the year (KPI create/weights hold the objective row lock, as
--- objectives.CreateKPI does). Lock order: division, then objectives by id.
 -- name: ImportLockObjectives :many
 SELECT id
 FROM objectives
@@ -43,8 +33,6 @@ ORDER BY id
 LIMIT 501
 FOR UPDATE;
 
--- KPIs of a set of objectives (≤ 50 per objective). baseline/target/actual stay numeric
--- (nullable since migration 000031).
 -- name: ImportListKpis :many
 SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, k.position, k.version, k.frequency, k.aggregation,
@@ -55,7 +43,6 @@ WHERE k.tenant_id = @tenant_id AND k.objective_id = ANY(@objective_ids::uuid[]) 
 ORDER BY k.objective_id, k.position, k.id
 LIMIT 25001;
 
--- Tasks (key activities) of a set of KPIs.
 -- name: ImportListTasks :many
 SELECT id, kpi_id, title, position
 FROM tasks
@@ -63,7 +50,6 @@ WHERE tenant_id = @tenant_id AND kpi_id = ANY(@kpi_ids::uuid[]) AND deleted_at I
 ORDER BY kpi_id, position, id
 LIMIT 50001;
 
--- Check-ins of a set of KPIs (≤ 12 per KPI by the period rule).
 -- name: ImportListCheckins :many
 SELECT id, kpi_id, period_start, value, note
 FROM kpi_checkins
@@ -71,7 +57,6 @@ WHERE tenant_id = @tenant_id AND kpi_id = ANY(@kpi_ids::uuid[])
 ORDER BY kpi_id, period_start
 LIMIT 300001;
 
--- Active members (team members) and supervisors of a division: PIC candidates.
 -- name: ImportListDivisionPeople :many
 SELECT u.id, u.email, u.display_name
 FROM users u
@@ -126,7 +111,6 @@ VALUES (@tenant_id, @division_id, @objective_id, @name, sqlc.narg(unit)::text, s
         sqlc.narg(definition)::text, @tracking_only)
 RETURNING id;
 
--- Full replacement of the importable fields (the service merged the file over the locked row).
 -- name: ImportUpdateKpi :execrows
 UPDATE kpis
 SET name = @name, unit = sqlc.narg(unit)::text, baseline = sqlc.narg(baseline)::float8,

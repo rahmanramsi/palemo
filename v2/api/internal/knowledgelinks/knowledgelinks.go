@@ -1,28 +1,9 @@
-// Package knowledgelinks links knowledge items to objectives, KPIs, projects
-// and tasks, and to project template tasks (owner decision 2026-12-13 #4;
-// migration 000030: knowledge_links, template_task_knowledge_links).
-//
-// Do not import internal/knowledge from this package (that package imports
-// this one): knowledge readability is evaluated in SQL (db/queries/
-// knowledge_links.sql, predicate "KR") with the same rule as GET /knowledge
-// (knowledge.ReadResource: owning division readable, author, shared with a
-// readable division or one of the caller's non-deleted teams; manager and
-// admin read all). Deleted items and targets are filtered on read; the
-// parity of KR with GET /knowledge/{id} is tested in internal/server
-// (TestKnowledgeLinkReadParity).
-//
-// Writes authorize the target with the same action and facts as the target's
-// own write path (objective: ActionObjectiveWrite with the past-year rule;
-// KPI: ActionKpiLinkKnowledge = ActionKpiWrite or the KPI's PIC; project:
-// ActionProjectWrite; task: ActionTaskLinkKnowledge, which also allows the
-// task's assignee), lock the target row (the per-target
-// cap is checked under the lock) and audit knowledge_link.create/delete on
-// the target entity with ids only.
 package knowledgelinks
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 	"uuid"
 
@@ -33,24 +14,20 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Bounds (openapi.yaml KnowledgeLinkItem / RelatedKnowledge / KnowledgeDetail).
 const (
-	MaxPerTarget     = 10 // direct links per objective/KPI/project/task/template task (422 knowledge_link_limit)
-	MaxRelated       = 10 // TaskDetail.related_knowledge
-	MaxLinkedTargets = 50 // KnowledgeDetail.linked_targets
+	MaxPerTarget     = 10
+	MaxRelated       = 10
+	MaxLinkedTargets = 50
 )
 
-// CodeLinkLimit is the 422 problem code when a target already has
-// MaxPerTarget direct links.
 const CodeLinkLimit = "knowledge_link_limit"
 
-// TargetType is the contract KnowledgeLinkTargetType.
 type TargetType string
 
-// Target types.
 const (
 	TargetObjective TargetType = "objective"
 	TargetKpi       TargetType = "kpi"
@@ -58,52 +35,44 @@ const (
 	TargetTask      TargetType = "task"
 )
 
-// InheritedFrom values (contract KnowledgeInheritedFrom).
 const (
 	FromTask    = "task"
 	FromKpi     = "kpi"
 	FromProject = "project"
 )
 
-// Target identifies one linkable record.
 type Target struct {
 	Type TargetType
 	ID   uuid.UUID
 }
 
-// Ref is a readable knowledge item (contract KnowledgeRef).
 type Ref struct {
 	ID         uuid.UUID
 	Title      string
 	Kind       string
 	DivisionID uuid.UUID
-	Format     string // markdown | docx (knowledge_items.content_format)
+	Format     string
 }
 
-// Link is a direct link on a target (contract KnowledgeLinkItem).
 type Link struct {
 	Ref
 	LinkedAt time.Time
 	LinkedBy uuid.UUID
 }
 
-// Related is one TaskDetail.related_knowledge entry.
 type Related struct {
 	Ref
-	InheritedFrom string // FromTask | FromKpi | FromProject
+	InheritedFrom string
 }
 
-// LinkedTarget is one KnowledgeDetail.linked_targets entry.
 type LinkedTarget struct {
 	Type       TargetType
 	ID         uuid.UUID
-	Name       string // objective/KPI/project name or task title
+	Name       string
 	DivisionID uuid.UUID
 	LinkedAt   time.Time
 }
 
-// AddResult is the outcome of Add (contract KnowledgeLink; Created false →
-// 200 already linked, true → 201).
 type AddResult struct {
 	Target  Target
 	Ref     Ref
@@ -112,26 +81,15 @@ type AddResult struct {
 	By      uuid.UUID
 }
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements the link mutations.
 type Service struct {
-	InTx TxRunner
-	// Today returns the calendar date in the organization time zone
-	// (handlers.Deps.TodayFor) for the past-year rule of objectives/KPIs;
-	// nil = today in the principal's time zone.
+	InTx  TxRunner
 	Today func() time.Time
 }
 
-// ---- shared helpers -----------------------------------------------------------
-
-// MaxTemplateTasks bounds the template task index (ProjectTemplateInput.tasks
-// maxItems 100; the column CHECK allows 0..999).
 const MaxTemplateTasks = 100
 
-// readFilter is the KR parameters for p: restricted=false for admin/manager,
-// otherwise the readable division set (authz.ReadableDivisions, never nil).
 func readFilter(p authz.Principal) (restricted bool, ids []uuid.UUID) {
 	vis := authz.ReadableDivisions(p)
 	if vis.All {
@@ -143,7 +101,6 @@ func readFilter(p authz.Principal) (restricted bool, ids []uuid.UUID) {
 	return true, vis.IDs
 }
 
-// cols returns the per-type FK columns of t (exactly one non-nil).
 func cols(t Target) (objective, kpi, project, task *uuid.UUID) {
 	id := t.ID
 	switch t.Type {
@@ -167,9 +124,7 @@ func notFoundIfNoRows(err error) error {
 	return err
 }
 
-// errKnowledgeNotFound: knowledge_id missing, deleted, other tenant or not
-// readable — one answer for all (existence is never revealed).
-func errKnowledgeNotFound(field string) error {
+func errKnowledgeNotFoundHidingExistence(field string) error {
 	v := &apperr.ValidationError{}
 	v.Add(field, "not_found", "Knowledge item not found.")
 	return v
@@ -178,11 +133,6 @@ func errKnowledgeNotFound(field string) error {
 var errLinkLimit = apperr.New(apperr.ErrValidation, CodeLinkLimit,
 	"A record holds at most 10 knowledge links.")
 
-// ---- reads inside an existing tenant transaction ---------------------------
-
-// ListForTarget returns the direct links of one target that p may read,
-// newest first, at most MaxPerTarget. The caller has already authorized
-// reading the target. Used by the objective/KPI/project detail builders.
 func ListForTarget(ctx context.Context, qq *q.Queries, p authz.Principal, t Target) ([]Link, error) {
 	restricted, ids := readFilter(p)
 	o, k, pr, tk := cols(t)
@@ -203,11 +153,6 @@ func ListForTarget(ctx context.Context, qq *q.Queries, p authz.Principal, t Targ
 	return out, nil
 }
 
-// ListForKnowledge returns the live records knowledgeID is linked to that p
-// may read (same visibility as reading each record), newest link first, at
-// most MaxLinkedTargets; truncated reports that more readable ones exist.
-// The caller has already authorized reading the knowledge item. Called by
-// the KnowledgeDetail builder (internal/knowledge).
 func ListForKnowledge(ctx context.Context, qq *q.Queries, p authz.Principal, knowledgeID uuid.UUID) (targets []LinkedTarget, truncated bool, err error) {
 	restricted, ids := readFilter(p)
 	rows, err := qq.KnowledgeLinkedTargets(ctx, q.KnowledgeLinkedTargetsParams{
@@ -228,11 +173,6 @@ func ListForKnowledge(ctx context.Context, qq *q.Queries, p authz.Principal, kno
 	return targets, truncated, nil
 }
 
-// RelatedForTask returns TaskDetail.related_knowledge: the task's direct
-// links plus those of its KPI (kpiID) and project (projectID), deduplicated
-// (task > kpi > project), direct first then newest link first, readable by p
-// and live only, at most MaxRelated — in one query. The caller has already
-// authorized reading the task.
 func RelatedForTask(ctx context.Context, qq *q.Queries, p authz.Principal, taskID uuid.UUID, kpiID, projectID *uuid.UUID) ([]Related, error) {
 	restricted, ids := readFilter(p)
 	rows, err := qq.KnowledgeLinksRelatedForTask(ctx, q.KnowledgeLinksRelatedForTaskParams{
@@ -252,8 +192,6 @@ func RelatedForTask(ctx context.Context, qq *q.Queries, p authz.Principal, taskI
 	return out, nil
 }
 
-// ---- mutations (own transaction, authz, audit) -------------------------------
-
 func (s *Service) today(p authz.Principal) time.Time {
 	if s.Today != nil {
 		return s.Today()
@@ -261,9 +199,6 @@ func (s *Service) today(p authz.Principal) time.Time {
 	return progress.DateOf(time.Now(), p.Loc())
 }
 
-// lockTarget locks the live target row and authorizes the link change with
-// the target's write rule (not readable → 404, readable without the right →
-// 403).
 func (s *Service) lockTarget(ctx context.Context, qq *q.Queries, p authz.Principal, t Target) error {
 	switch t.Type {
 	case TargetObjective:
@@ -279,7 +214,7 @@ func (s *Service) lockTarget(ctx context.Context, qq *q.Queries, p authz.Princip
 			return notFoundIfNoRows(err)
 		}
 		return authz.Require(ctx, authz.ActionKpiLinkKnowledge, authz.Resource{DivisionID: r.DivisionID,
-			IsPIC: r.PicID != nil && *r.PicID == p.UserID, PastYear: progress.IsPastYear(int(r.ObjectiveYear), s.today(p))})
+			IsPIC: slices.Contains(r.PicIds, p.UserID), PastYear: progress.IsPastYear(int(r.ObjectiveYear), s.today(p))})
 	case TargetProject:
 		r, err := qq.KnowledgeLinkLockProject(ctx, q.KnowledgeLinkLockProjectParams{TenantID: p.TenantID, ID: t.ID})
 		if err != nil {
@@ -293,12 +228,11 @@ func (s *Service) lockTarget(ctx context.Context, qq *q.Queries, p authz.Princip
 			return notFoundIfNoRows(err)
 		}
 		return authz.Require(ctx, authz.ActionTaskLinkKnowledge, authz.Resource{DivisionID: r.DivisionID,
-			IsCreator: r.CreatedBy == p.UserID, IsAssignee: r.AssigneeID != nil && *r.AssigneeID == p.UserID})
+			IsCreator: r.CreatedBy == p.UserID, IsAssignee: slices.Contains(r.PicIds, p.UserID)})
 	}
 	return apperr.ErrNotFound
 }
 
-// readableItem returns the live item if p may read it (pgx.ErrNoRows otherwise).
 func readableItem(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID) (Ref, error) {
 	restricted, ids := readFilter(p)
 	r, err := qq.KnowledgeLinkReadableItem(ctx, q.KnowledgeLinkReadableItemParams{TenantID: p.TenantID, ID: id,
@@ -309,12 +243,10 @@ func readableItem(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid
 	return Ref{ID: r.ID, Title: r.Title, Kind: r.Kind, DivisionID: r.DivisionID, Format: r.ContentFormat}, nil
 }
 
-// linkFields are the audited business fields (ids only).
 func linkFields(t Target, knowledgeID uuid.UUID) audit.Fields {
 	return audit.Fields{"knowledge_id": knowledgeID.String(), "target_type": string(t.Type), "target_id": t.ID.String()}
 }
 
-// auditLink records action on the target entity.
 func auditLink(ctx context.Context, tx pgx.Tx, action string, t Target, before, after audit.Fields) error {
 	switch t.Type {
 	case TargetObjective:
@@ -328,11 +260,6 @@ func auditLink(ctx context.Context, tx pgx.Tx, action string, t Target, before, 
 	}
 }
 
-// Add links knowledgeID to t: authorizes the target (unreadable → 404, no
-// right → 403), requires a live readable item (422 knowledge_id not_found),
-// enforces MaxPerTarget under a lock on the target row (422 CodeLinkLimit),
-// is a no-op returning Created=false when already linked, and audits
-// knowledge_link.create. Runs inside the idempotency transaction.
 func (s *Service) Add(ctx context.Context, t Target, knowledgeID uuid.UUID) (AddResult, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -346,7 +273,7 @@ func (s *Service) Add(ctx context.Context, t Target, knowledgeID uuid.UUID) (Add
 		}
 		ref, err := readableItem(ctx, qq, p, knowledgeID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errKnowledgeNotFound("knowledge_id")
+			return errKnowledgeNotFoundHidingExistence("knowledge_id")
 		}
 		if err != nil {
 			return err
@@ -380,8 +307,6 @@ func (s *Service) Add(ctx context.Context, t Target, knowledgeID uuid.UUID) (Add
 	return out, err
 }
 
-// Remove deletes the direct link (404 when the target or item is not
-// readable or the link does not exist) and audits knowledge_link.delete.
 func (s *Service) Remove(ctx context.Context, t Target, knowledgeID uuid.UUID) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -408,13 +333,6 @@ func (s *Service) Remove(ctx context.Context, t Target, knowledgeID uuid.UUID) e
 	})
 }
 
-// ---- project templates (inside the template/project transaction) ------------
-
-// SetTemplateTaskLinks replaces the links of templateID: byTask[i] are the
-// knowledge ids of template task i (≤ MaxPerTarget each, no duplicates).
-// Each id must be live and readable by p; otherwise it returns an
-// apperr validation error with field tasks[i].knowledge_ids[j] code
-// not_found. Called when a template is created or its tasks are replaced.
 func SetTemplateTaskLinks(ctx context.Context, qq *q.Queries, p authz.Principal, templateID uuid.UUID, byTask [][]uuid.UUID) error {
 	if err := qq.TemplateTaskKnowledgeLinksDelete(ctx, q.TemplateTaskKnowledgeLinksDeleteParams{
 		TenantID: p.TenantID, TemplateID: templateID}); err != nil {
@@ -424,10 +342,10 @@ func SetTemplateTaskLinks(ctx context.Context, qq *q.Queries, p authz.Principal,
 	var all []uuid.UUID
 	for i, ids := range byTask {
 		if i >= MaxTemplateTasks {
-			break // the template validator bounds tasks; defensive
+			break
 		}
 		for _, id := range ids {
-			idx = append(idx, int16(i)) //nolint:gosec // i < MaxTemplateTasks
+			idx = append(idx, intconv.SaturateInt16(i))
 			all = append(all, id)
 		}
 	}
@@ -459,8 +377,6 @@ func SetTemplateTaskLinks(ctx context.Context, qq *q.Queries, p authz.Principal,
 		TemplateID: templateID, CreatedBy: p.UserID, TaskIndexes: idx, KnowledgeIds: all})
 }
 
-// TemplateTaskLinks returns, per template task index (len taskCount), the
-// linked items p may read (live only) for ProjectTemplateTask.knowledge.
 func TemplateTaskLinks(ctx context.Context, qq *q.Queries, p authz.Principal, templateID uuid.UUID, taskCount int) ([][]Ref, error) {
 	out := make([][]Ref, taskCount)
 	for i := range out {
@@ -486,10 +402,6 @@ func TemplateTaskLinks(ctx context.Context, qq *q.Queries, p authz.Principal, te
 	return out, nil
 }
 
-// CopyTemplateLinks copies the template task links to the tasks created from
-// the template: taskIDs[i] is the new task for template task i. Items deleted
-// since are skipped; readability is not re-checked (links are filtered on
-// read). Called by project creation from a template, in its transaction.
 func CopyTemplateLinks(ctx context.Context, qq *q.Queries, p authz.Principal, templateID uuid.UUID, taskIDs []uuid.UUID) error {
 	if len(taskIDs) == 0 {
 		return nil

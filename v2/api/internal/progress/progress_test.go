@@ -7,12 +7,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 )
 
-// The one business-logic test allowed for wave 3 (PLAN §7 + wave brief):
-// the Q3 risk rule at its boundaries.
-func TestRiskRule(t *testing.T) {
+func TestRiskRuleAtItsBoundaries(t *testing.T) {
 	t.Parallel()
 	f := func(v float64) *float64 { return &v }
-	start, finish := Date(2026, time.January, 1), Date(2026, time.January, 11) // 10-day span
+	start, finish := Date(2026, time.January, 1), Date(2026, time.January, 11)
 	tests := []struct {
 		name string
 		got  Risk
@@ -53,9 +51,7 @@ func TestRiskRule(t *testing.T) {
 	}
 }
 
-// Owner decision 2026-12-13 #2: each KPI contributes at most 120 % to the
-// objective average; the KPI's own value stays raw; no lower bound.
-func TestObjectiveAchievementCapsEachKPI(t *testing.T) {
+func TestObjectiveAchievementCapsEachKPIAt120WithoutLowerBoundKeepingKPIRaw(t *testing.T) {
 	t.Parallel()
 	f := func(v float64) *float64 { return &v }
 	if got := CappedKPIAchievement(f(300)); *got != AchievementCapPercent {
@@ -77,17 +73,14 @@ func TestObjectiveAchievementCapsEachKPI(t *testing.T) {
 	}
 }
 
-// R2/R3 (coordinator 2026-12-13): the objective achievement is the weighted
-// average over the MEASURED SCORED KPIs only (weights renormalised);
-// monitoring KPIs never count, even with an achievement.
-func TestObjectiveAchievementMeasuredScoredOnly(t *testing.T) {
+func TestObjectiveAchievementRenormalisesOverMeasuredScoredKPIsIgnoringMonitoring(t *testing.T) {
 	t.Parallel()
 	f := func(v float64) *float64 { return &v }
 	got, cov := ObjectiveAchievementCoverage([]Weighted{
 		{Weight: 50, Achievement: f(80)},
-		{Weight: 30, Achievement: nil},                       // scored, not measured: ignored
-		{Weight: 20, Achievement: f(40)},                     // measured
-		{Weight: 100, Achievement: f(500), Monitoring: true}, // monitoring: never counts
+		{Weight: 30, Achievement: nil},
+		{Weight: 20, Achievement: f(40)},
+		{Weight: 100, Achievement: f(500), Monitoring: true},
 	})
 	want := (50*80.0 + 20*40.0) / 70
 	if got == nil || *got < want-1e-9 || *got > want+1e-9 {
@@ -101,13 +94,10 @@ func TestObjectiveAchievementMeasuredScoredOnly(t *testing.T) {
 	}
 }
 
-// R1: a check-in KPI with sum aggregation compares with the stepped
-// expected line (completed periods ÷ periods), average/latest with 100;
-// R3: monitoring KPIs are never late.
-func TestKPIRiskOfCheckins(t *testing.T) {
+func TestKPIRiskOfCheckinsFollowsSteppedExpectedLineAndMonitoringIsNeverLate(t *testing.T) {
 	t.Parallel()
 	f := func(v float64) *float64 { return &v }
-	today := Date(2027, time.July, 15) // 6 of 12 months completed → expected 50 %
+	today := Date(2027, time.July, 15)
 	if r := KPIRiskOf(f(45), 2027, today, false, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != OnTrack {
 		t.Errorf("sum 45 vs 50 = %s, want on_track", r)
 	}
@@ -117,8 +107,6 @@ func TestKPIRiskOfCheckins(t *testing.T) {
 	if r := KPIRiskOf(f(89), 2027, today, false, SourceCheckins, kpiperiod.Average, kpiperiod.Monthly); r != AtRisk {
 		t.Errorf("average 89 vs 100 = %s, want at_risk", r)
 	}
-	// Same 41 %: on track on the stepped line (50 − 10), at risk on the
-	// year-elapsed line of a manual KPI (~53.7 − 10).
 	if r := KPIRiskOf(f(41), 2027, today, false, SourceCheckins, kpiperiod.Sum, kpiperiod.Monthly); r != OnTrack {
 		t.Errorf("sum 41 vs 50 = %s, want on_track", r)
 	}

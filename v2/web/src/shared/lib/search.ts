@@ -1,19 +1,9 @@
-// Shared search-param schemas (W3: list state lives in the URL, validated with Zod; invalid values
-// fall back to defaults instead of throwing). UI page sizes per PLAN §3: 10/25/50; the API accepts
-// any `limit` in 1..100, so a hand-edited URL inside that range is kept, anything else → default.
-//
-// Route search schemas run in the main chunk (validateSearch is not code-split), so they use the
-// tree-shakable `zod/mini` build. Full `zod` (Orval schemas, forms) stays in lazily loaded chunks.
 import { stripSearchParams } from "@tanstack/react-router";
-import { z } from "zod/mini";
 
-/** Page sizes offered in the UI. */
 export const pageSizes = [10, 25, 50] as const;
-/** Contract bounds of the `limit` query parameter. */
 export const minPageSize = 1;
 export const maxPageSize = 100;
 
-/** True for an integer `limit` the API accepts (1..100). */
 export function isPageSize(value: unknown): value is PageSize {
   return (
     typeof value === "number" &&
@@ -23,59 +13,154 @@ export function isPageSize(value: unknown): value is PageSize {
   );
 }
 
+export interface SearchField<TInput, TOutput> {
+  readonly parse: (value: unknown) => TOutput;
+  readonly types?: { readonly input: TInput; readonly output: TOutput };
+}
+
+type AnyField = SearchField<unknown, unknown>;
+type SearchShape = Record<string, AnyField>;
+
+type OptionalKeys<T> = { [K in keyof T]-?: undefined extends T[K] ? K : never }[keyof T];
+type WithOptionalKeys<T> = {
+  [K in Exclude<keyof T, OptionalKeys<T>>]: T[K];
+} & { [K in OptionalKeys<T>]?: T[K] };
+type Flatten<T> = { [K in keyof T]: T[K] } & {};
+
+type FieldInput<F> = F extends SearchField<infer I, unknown> ? I : never;
+type FieldOutput<F> = F extends SearchField<unknown, infer O> ? O : never;
+
+export type SearchInput<S extends SearchShape> = Flatten<
+  WithOptionalKeys<{ [K in keyof S]: FieldInput<S[K]> }>
+>;
+export type SearchOutput<S extends SearchShape> = Flatten<
+  WithOptionalKeys<{ [K in keyof S]: FieldOutput<S[K]> }>
+>;
+
+export interface SearchSchema<S extends SearchShape> {
+  readonly shape: S;
+  readonly parse: (value: unknown) => SearchOutput<S>;
+  readonly "~standard": {
+    readonly version: 1;
+    readonly vendor: "palemo";
+    readonly validate: (value: unknown) => { readonly value: SearchOutput<S> };
+    readonly types?: { readonly input: SearchInput<S>; readonly output: SearchOutput<S> };
+  };
+}
+
+export type InferSearch<T> = T extends SearchSchema<infer S> ? SearchOutput<S> : never;
+
+const field = <TInput, TOutput>(parse: (value: unknown) => TOutput): SearchField<TInput, TOutput> => ({
+  parse,
+});
+
+export function searchObject<const S extends SearchShape>(shape: S): SearchSchema<S> {
+  const parse = (value: unknown) => {
+    const input =
+      typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    const output: Record<string, unknown> = {};
+    for (const [key, schema] of Object.entries(shape)) {
+      const parsed = schema.parse(input[key]);
+      if (parsed !== undefined || key in input) output[key] = parsed;
+    }
+    return output as SearchOutput<S>;
+  };
+  return {
+    shape,
+    parse,
+    "~standard": { version: 1, vendor: "palemo", validate: (value) => ({ value: parse(value) }) },
+  };
+}
+
+type Check<T> = (value: unknown) => value is T;
+
+function optionalOf<T>(check: Check<T>) {
+  return field<T | undefined, T | undefined>((value) => (check(value) ? value : undefined));
+}
+
+function withDefault<T>(check: Check<T>, fallback: T) {
+  return field<T | undefined, T>((value) => {
+    if (value === undefined) return fallback;
+    return check(value) ? value : fallback;
+  });
+}
+
+const isString = (value: unknown): value is string => typeof value === "string";
+
+const stringMax =
+  (max: number): Check<string> =>
+  (value): value is string =>
+    isString(value) && value.length <= max;
+
+const stringMatching =
+  (pattern: RegExp): Check<string> =>
+  (value): value is string =>
+    isString(value) && pattern.test(value);
+
+const intBetween =
+  (min: number, max: number): Check<number> =>
+  (value): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+
+const oneOf =
+  <const T extends string>(values: readonly T[]): Check<T> =>
+  (value): value is T =>
+    isString(value) && (values as readonly string[]).includes(value);
+
+const enumValues = <const T extends string>(values: readonly T[] | Readonly<Record<string, T>>) =>
+  Array.isArray(values) ? (values as readonly T[]) : Object.values(values);
+
+const uuidPattern =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+const isoDatePattern =
+  /^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$/;
+const isoWeekPattern = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
+
 export const cursorPagination = {
-  cursor: z.catch(z.optional(z.string().check(z.maxLength(512))), undefined),
-  limit: z.catch(z._default(z.int().check(z.gte(minPageSize), z.lte(maxPageSize)), 25), 25),
+  cursor: optionalOf(stringMax(512)),
+  limit: withDefault(intBetween(minPageSize, maxPageSize), 25),
 };
 
-/** Optional enum filter; unknown values are dropped. */
-export function optionalEnum<const T extends readonly [string, ...string[]]>(values: T) {
-  return z.catch(z.optional(z.enum(values)), undefined);
+export function optionalEnum<const T extends string>(
+  values: readonly T[] | Readonly<Record<string, T>>,
+) {
+  return optionalOf(oneOf(enumValues(values)));
 }
 
-/** Optional true/false filter (the router parses `?x=true` as a boolean); anything else is dropped. */
-export const optionalBoolean = z.catch(z.optional(z.boolean()), undefined);
+export function enumWithDefault<const T extends string>(values: readonly T[], fallback: T) {
+  return withDefault(oneOf(values), fallback);
+}
 
-/** Bounded, trimmed optional text (free-text search, filter codes). */
+export const optionalBoolean = optionalOf(
+  (value): value is boolean => typeof value === "boolean",
+);
+
+export function optionalString(max: number) {
+  return optionalOf(stringMax(max));
+}
+
 export function optionalText(max: number) {
-  return z.catch(z.optional(z.string().check(z.trim(), z.maxLength(max))), undefined);
+  return field<string | undefined, string | undefined>((value) => {
+    if (!isString(value)) return undefined;
+    const trimmed = value.trim();
+    return trimmed.length <= max ? trimmed : undefined;
+  });
 }
 
-/** Free-text search box (trimmed, bounded). */
 export const searchQuery = optionalText(200);
 
-export const isoDate = z.catch(z.optional(z.iso.date()), undefined);
-export const uuid = z.catch(z.optional(z.uuid()), undefined);
-/** Calendar year (contract range 2000–2100); default = current year in the org time zone. */
-export const yearParam = z.catch(
-  z.optional(z.int().check(z.minimum(2000), z.maximum(2100))),
-  undefined,
-);
-/** ISO 8601 week `YYYY-Www` (e.g. `2026-W50`); default = current week in the org time zone. */
-export const isoWeek = z.catch(
-  z.optional(z.string().check(z.regex(/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/))),
-  undefined,
-);
+export const isoDate = optionalOf(stringMatching(isoDatePattern));
+export const uuid = optionalOf(stringMatching(uuidPattern));
+export const yearParam = optionalOf(intBetween(2000, 2100));
+export const isoWeek = optionalOf(stringMatching(isoWeekPattern));
 
-/** Default page size (UX §9.2); stripped from the URL by `listSearchMiddlewares`. */
 export const defaultPageSize = 25;
-/** Any contract-valid page size (1..100); the UI offers `pageSizes`. */
 export type PageSize = number;
 
-/**
- * Search schema for a cursor-paginated list: `cursor`, `limit` + the screen's filters.
- *
- *   const searchSchema = listSearchSchema({ q: searchQuery, role: optionalEnum(roles) });
- *   export const Route = createFileRoute("/_app/users")({
- *     validateSearch: searchSchema,
- *     search: { middlewares: listSearchMiddlewares<z.infer<typeof searchSchema>>() },
- *   });
- */
-export function listSearchSchema<const T extends Record<string, z.core.SomeType>>(filters: T) {
-  return z.object({ ...cursorPagination, ...filters });
+export function listSearchSchema<const T extends SearchShape>(filters: T) {
+  return searchObject({ ...cursorPagination, ...filters });
 }
 
-/** Router search middlewares for list routes: drop the default `limit` from the URL. */
 export function listSearchMiddlewares<TSearch extends { limit?: PageSize }>() {
   return [stripSearchParams<TSearch>({ limit: defaultPageSize } as Partial<TSearch>)];
 }

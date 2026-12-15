@@ -10,8 +10,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/middleware"
 )
 
-// TestForwardedHeadersOnlyFromTrustedProxies: X-Forwarded-For and
-// X-Request-Id from an untrusted peer are ignored (spoofing guard).
 func TestForwardedHeadersOnlyFromTrustedProxies(t *testing.T) {
 	t.Parallel()
 	rs := clientip.New([]netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")})

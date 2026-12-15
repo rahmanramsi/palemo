@@ -1,8 +1,3 @@
-// Lazy chunk: confirmations for complete / reopen / cancel / reactivate / delete a project (UX §6.4).
-// Cancel asks for a required reason (project-cancel-dialog.tsx).
-// Complete (→ `completed`), reopen and reactivate (→ `active`) and cancel are PATCH `status` with
-// If-Match (409 `project_has_open_tasks` / `project_has_pending_reviews` while completing is blocked); delete is only offered while the project has no
-// tasks (the API answers 409 `project_has_tasks` otherwise).
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -27,7 +22,6 @@ const nextStatus = {
 } as const;
 
 type DialogProps = {
-  /** Live record from the query cache: after "Load latest version" it carries the new version. */
   project: ProjectDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -58,8 +52,8 @@ function StatusConfirmDialog({
 
   const run = async () => {
     setError(undefined);
-    // Built before `try`: the React Compiler skips conditionals inside try/catch.
-    const done = action === "complete" ? t`Project completed` : t`Project reactivated`;
+    const successTitleBuiltOutsideTryForReactCompiler =
+      action === "complete" ? t`Project completed` : t`Project reactivated`;
     try {
       if (action === "delete") {
         await del.remove(project);
@@ -70,7 +64,7 @@ function StatusConfirmDialog({
         return;
       }
       await update.save(project, { status: nextStatus[action] });
-      toast.add({ type: "success", title: done });
+      toast.add({ type: "success", title: successTitleBuiltOutsideTryForReactCompiler });
       onOpenChange(false);
     } catch (e) {
       if (isPreconditionRequiredError(e)) reportError(e);

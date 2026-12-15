@@ -1,6 +1,3 @@
--- Reverse of 000024: rewrite the frozen divisions.mission as the active list joined "N. text"
--- per line (archived missions are lost), then drop objectives.mission_id and division_missions.
--- Same NO FORCE window as the up migration for the cross-tenant backfill.
 ALTER TABLE divisions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE division_missions NO FORCE ROW LEVEL SECURITY;
 

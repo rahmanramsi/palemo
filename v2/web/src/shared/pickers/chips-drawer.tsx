@@ -1,9 +1,3 @@
-// Phone variant of a multi-select chip combobox (UX §8.6 F-14), the multiple-mode sibling of
-// ComboboxDrawer: the field shows the chips (each removable, Backspace removes the last) and a
-// read-only box (no keyboard on tap) that opens a bottom Drawer titled with the field's label. The
-// search box and the list sit inline in the Drawer; picking toggles an item and keeps the Drawer
-// open until "Done". Used by PeoplePicker (multiple), OptionMultiPicker and the knowledge share
-// picker.
 import { useLingui } from "@lingui/react/macro";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -24,25 +18,18 @@ export type ChipsDrawerProps<T> = {
   name?: string | undefined;
   value: readonly T[];
   onValueChange: (next: T[]) => void;
-  /** Options of the current search (or the whole short list with `clientFilter`). */
   items: readonly T[];
   itemToStringLabel: (item: T) => string;
   itemToStringValue: (item: T) => string;
   isItemEqualToValue: (a: T, b: T) => boolean;
-  /** Chip content (usually the truncated name). */
   renderChip: (item: T) => ReactNode;
-  /** Accessible name of a chip's remove button ("Remove Ana"). */
   removeLabel: (item: T) => string;
-  /** Search text in the Drawer (the parent runs a server query with it unless `clientFilter`). */
   search: string;
   onSearchChange: (text: string) => void;
-  /** Filter `items` by the search text here (short preloaded lists); default: server search. */
   clientFilter?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** `ComboboxEmpty` + `ComboboxList` (shared with the desktop popover). */
   list: ReactNode;
-  /** Drawer title when the field has no visible label. */
   fallbackTitle: string;
   placeholder?: string | undefined;
   searchPlaceholder?: string | undefined;
@@ -81,7 +68,6 @@ export function ChipsDrawer<T>(props: ChipsDrawerProps<T>) {
 
   return (
     <>
-      {/* The field: chips + an opener. Its own list never opens; opening means the Drawer. */}
       <Combobox
         {...shared}
         open={false}
@@ -107,7 +93,6 @@ export function ChipsDrawer<T>(props: ChipsDrawerProps<T>) {
             ref={inputRef}
             id={props.id}
             readOnly
-            // A tap opens the Drawer instead of raising the keyboard in place.
             inputMode="none"
             aria-haspopup="dialog"
             aria-expanded={open}

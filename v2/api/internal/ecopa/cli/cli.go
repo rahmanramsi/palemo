@@ -1,20 +1,3 @@
-// Package cli implements the server-side operator commands (ECOPA.md §4,
-// §5 case 1, §9, §16b), dispatched by cmd/api/main.go as
-//
-//	palemo-api ecopa register --ecopa-url https://… --name Palemo --slug palemo [--force-new --reason "…"]
-//	palemo-api ecopa status
-//	palemo-api ecopa set-status on|off
-//	palemo-api ecopa link-tenant --tenant-id … --organization-id …
-//	palemo-api ecopa dev-configure --ecopa-url … --client-id … (client secret from stdin; APP_ENV=development only)
-//	palemo-api ecopa rotate-secrets
-//
-// Commands use the owner DSN (config.OwnerDatabaseURL: PALEMO_DB_OWNER_URL,
-// else MIGRATE_DATABASE_URL) and record platform_audit_events with actor
-// "cli". Secrets (registration code, client secret) are read from stdin
-// without echo when stdin is a terminal (or piped) and are never printed or
-// logged; neither are the DSNs.
-//
-// Owner: ecopa-core. Main's signature is fixed by the foundation.
 package cli
 
 import (
@@ -45,7 +28,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/secretbox"
 )
 
-// IO bundles the process streams and environment.
 type IO struct {
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -66,7 +48,6 @@ commands:
   rotate-secrets
 `
 
-// Platform audit actions written by the CLI.
 const (
 	ActionRegistrationPrepared  = "ecopa.registration_prepared"
 	ActionRegistrationSubmitted = "ecopa.registration_submitted"
@@ -74,25 +55,21 @@ const (
 	ActionIntegrationStatusSet  = "ecopa.integration_status_set"
 	ActionTenantLinked          = "ecopa.tenant_linked"
 	ActionDevConfigured         = "ecopa.dev_configured"
-	ActionSecretsRotated        = "ecopa.secrets_rotated" //nolint:gosec // audit action name, not a credential
+	ActionSecretsRotated        = "ecopa.secrets_rotated" //nolint:gosec
 )
 
-// errUsage marks a command-line error (exit code 2).
 var errUsage = errors.New("usage")
 
-// App is one CLI invocation's dependencies (exported fields for tests).
 type App struct {
 	IO       IO
 	Cfg      *config.Config
-	Pool     *pgxpool.Pool // owner role
+	Pool     *pgxpool.Pool
 	Store    *ecopaconfig.Store
 	Register *registration.Client
 
 	in *bufio.Reader
 }
 
-// Main runs `ecopa <subcommand> [flags]` (args excludes "ecopa") and returns
-// the process exit code: 0 ok, 1 failure, 2 usage error.
 func Main(ctx context.Context, args []string, o IO) int {
 	if o.Getenv == nil {
 		o.Getenv = os.Getenv
@@ -103,7 +80,7 @@ func Main(ctx context.Context, args []string, o IO) int {
 	}
 	cfg, err := config.Load(o.Getenv)
 	if err != nil {
-		_, _ = fmt.Fprintln(o.Stderr, "palemo-api ecopa:", err) // never contains secret values
+		_, _ = fmt.Fprintln(o.Stderr, "palemo-api ecopa:", err)
 		return 1
 	}
 	dsn, err := config.OwnerDatabaseURL(o.Getenv)
@@ -135,7 +112,6 @@ func Main(ctx context.Context, args []string, o IO) int {
 	return a.Run(ctx, args)
 }
 
-// Run dispatches one command and returns the exit code.
 func (a *App) Run(ctx context.Context, args []string) int {
 	if a.in == nil && a.IO.Stdin != nil {
 		a.in = bufio.NewReader(a.IO.Stdin)
@@ -185,9 +161,6 @@ func parse(fs *flag.FlagSet, args []string) error {
 
 func (a *App) printf(format string, args ...any) { _, _ = fmt.Fprintf(a.IO.Stdout, format, args...) }
 
-// readSecret prompts on stderr and reads one line from stdin with echo off
-// when stdin is a terminal. It refuses a terminal whose echo cannot be
-// disabled. The value is trimmed and never echoed back.
 func (a *App) readSecret(prompt string) (secretbox.Secret, error) {
 	if a.in == nil {
 		return secretbox.Secret{}, errors.New("stdin is not available")
@@ -213,8 +186,6 @@ func (a *App) readSecret(prompt string) (secretbox.Secret, error) {
 	return secretbox.NewSecret([]byte(v)), nil
 }
 
-// ecopaOrigin validates an Ecopa URL: https origin only (http only in
-// development with PALEMO_ECOPA_ALLOW_INSECURE_HTTP=true, enforced by config).
 func (a *App) ecopaOrigin(s string) (string, error) {
 	o, ok := config.ValidOrigin(s, a.Cfg.EcopaAllowInsecureHTTP)
 	if !ok || len(o) > 255 {
@@ -236,8 +207,6 @@ func (a *App) baseURL() (string, error) {
 func cliEvent(action string, before, after audit.Fields) audit.PlatformEvent {
 	return audit.PlatformEvent{Action: action, ActorType: audit.PlatformActorCLI, Before: before, After: after}
 }
-
-// ---------------------------------------------------------------- register
 
 func (a *App) register(ctx context.Context, args []string) error {
 	fs := a.flags("register")
@@ -270,13 +239,10 @@ func (a *App) register(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	// An earlier attempt that is pending, active, on, or whose outcome is
-	// unknown (verification secret kept, no status) must not be replaced
-	// silently: a new submission rotates the code (409 risk, lost callback).
-	blocked := cur.RegistrationStatus == ecopaconfig.RegistrationPending ||
+	earlierAttemptMayStillComplete := cur.RegistrationStatus == ecopaconfig.RegistrationPending ||
 		cur.RegistrationStatus == ecopaconfig.RegistrationActive || cur.On() ||
 		(cur.RegistrationStatus == "" && cur.Has[ecopaconfig.KeyRegistrationVerification])
-	if blocked && !*force {
+	if earlierAttemptMayStillComplete && !*force {
 		return fmt.Errorf("a registration already exists (registration_status=%q, integration_status=%q); reconcile with the Ecopa admin, or use --force-new --reason \"…\"",
 			cur.RegistrationStatus, cur.IntegrationStatus)
 	}
@@ -299,8 +265,6 @@ func (a *App) register(ctx context.Context, args []string) error {
 		return errors.New("the registration code must be 16–128 letters or digits")
 	}
 
-	// Step 4: persist both secrets (encrypted) and the intended state in one
-	// transaction BEFORE sending the request.
 	err = db.InTx(ctx, a.Pool, func(tx pgx.Tx) error {
 		for _, kv := range []struct{ k, v string }{
 			{ecopaconfig.KeyAppName, *name}, {ecopaconfig.KeyAppSlug, *slug}, {ecopaconfig.KeyBaseURL, base},
@@ -333,7 +297,6 @@ func (a *App) register(ctx context.Context, args []string) error {
 		return fmt.Errorf("prepare registration: %w", err)
 	}
 
-	// Step 5: exactly one request, no automatic retry.
 	res, subErr := a.Register.Submit(ctx, origin, code, req)
 	if subErr != nil {
 		var re *registration.Error
@@ -345,9 +308,7 @@ func (a *App) register(ctx context.Context, args []string) error {
 			if err := a.Store.SetRegistrationMessage(ctx, tx, ecopaconfig.MsgRegistrationFailed, truncate(msg, 500)); err != nil {
 				return err
 			}
-			if re.Definitive() {
-				// Ecopa did not create a request: the code cannot sign a
-				// callback, so the operator may retry without --force-new.
+			if ecopaCreatedNoRequest := re.Definitive(); ecopaCreatedNoRequest {
 				if err := a.Store.ClearSecret(ctx, tx, ecopaconfig.KeyRegistrationVerification); err != nil {
 					return err
 				}
@@ -364,7 +325,6 @@ func (a *App) register(ctx context.Context, args []string) error {
 		return errors.New(msg)
 	}
 
-	// Step 6.
 	err = db.InTx(context.WithoutCancel(ctx), a.Pool, func(tx pgx.Tx) error {
 		for _, kv := range []struct{ k, v string }{
 			{ecopaconfig.KeyRegistrationRequestID, res.RequestID},
@@ -394,8 +354,6 @@ func truncate(s string, n int) string {
 	}
 	return s
 }
-
-// ------------------------------------------------------------------ status
 
 func (a *App) status(ctx context.Context, args []string) error {
 	if err := parse(a.flags("status"), args); err != nil {
@@ -428,13 +386,11 @@ func (a *App) status(ctx context.Context, args []string) error {
 	a.printf("%-26s %t\n", "reconcile_ready", v.ReconcileReady())
 	keysOK := "ok"
 	if err := a.Store.CheckKeys(ctx); err != nil {
-		keysOK = err.Error() // names keys/ids only
+		keysOK = err.Error()
 	}
 	a.printf("%-26s %s\n", "secret_keys", keysOK)
 	return nil
 }
-
-// -------------------------------------------------------------- set-status
 
 func (a *App) setStatus(ctx context.Context, args []string) error {
 	fs := a.flags("set-status")
@@ -471,8 +427,6 @@ func (a *App) setStatus(ctx context.Context, args []string) error {
 		return nil
 	})
 }
-
-// ------------------------------------------------------------- link-tenant
 
 func validOrgID(s string) bool {
 	if s == "" || len([]rune(s)) > 255 {
@@ -538,8 +492,6 @@ func (a *App) linkTenant(ctx context.Context, args []string) error {
 	})
 }
 
-// ----------------------------------------------------------- dev-configure
-
 func (a *App) devConfigure(ctx context.Context, args []string) error {
 	fs := a.flags("dev-configure")
 	ecopaURL := fs.String("ecopa-url", "", "")
@@ -554,8 +506,6 @@ func (a *App) devConfigure(ctx context.Context, args []string) error {
 	}
 	origin, err := a.ecopaOrigin(*ecopaURL)
 	if err != nil && a.Cfg.EcopaAllowInsecureHTTP {
-		// Development interop (local Keycloak realm): the issuer base may
-		// carry a path; discovery lives under it (deploy/idp, README).
 		if u, ok := config.ValidDevIssuerURL(*ecopaURL); ok && len(u) <= 255 {
 			origin, err = u, nil
 		}
@@ -612,8 +562,6 @@ func (a *App) devConfigure(ctx context.Context, args []string) error {
 		return nil
 	})
 }
-
-// ---------------------------------------------------------- rotate-secrets
 
 func (a *App) rotateSecrets(ctx context.Context, args []string) error {
 	if err := parse(a.flags("rotate-secrets"), args); err != nil {

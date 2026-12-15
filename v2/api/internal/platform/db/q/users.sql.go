@@ -41,8 +41,6 @@ type CreateUserRow struct {
 	PlatformAdmin bool
 }
 
-// Email must already be normalized (lower(btrim())); unique among local
-// accounts per tenant (users_local_email_uq -> 23505 -> 409).
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
 	row := q.db.QueryRow(ctx, createUser,
 		arg.TenantID,
@@ -91,8 +89,6 @@ type GetPrincipalRow struct {
 	DeactivatedAt pgtype.Timestamptz
 }
 
-// Principal for every authenticated request (PLAN §2c: role and status are
-// read from the DB per request). Run inside the tenant transaction.
 func (q *Queries) GetPrincipal(ctx context.Context, arg GetPrincipalParams) (GetPrincipalRow, error) {
 	row := q.db.QueryRow(ctx, getPrincipal, arg.TenantID, arg.ID)
 	var i GetPrincipalRow
@@ -166,11 +162,6 @@ type GlobalFindActiveUserByEmailForDevLoginRow struct {
 	Status   string
 }
 
-// Dev login only (APP_ENV=development, enforced by the app). Runs before the
-// tenant is known, through the reviewed SECURITY DEFINER function
-// auth_dev_login_lookup (migration 000006; EXECUTE revoked from palemo_app by
-// 000007 and re-granted only by `make seed-dev`): at most 2 rows; the caller must
-// reject 0 rows, 2 rows (email in several tenants) and status 'disabled'.
 func (q *Queries) GlobalFindActiveUserByEmailForDevLogin(ctx context.Context, email string) ([]GlobalFindActiveUserByEmailForDevLoginRow, error) {
 	rows, err := q.db.Query(ctx, globalFindActiveUserByEmailForDevLogin, email)
 	if err != nil {
@@ -206,8 +197,6 @@ type ListMemberDivisionIDsParams struct {
 	UserID   uuid.UUID
 }
 
-// Divisions the user belongs to through team membership (non-deleted teams
-// and divisions only).
 func (q *Queries) ListMemberDivisionIDs(ctx context.Context, arg ListMemberDivisionIDsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listMemberDivisionIDs, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -242,7 +231,6 @@ type ListSupervisedDivisionIDsParams struct {
 	UserID   uuid.UUID
 }
 
-// Divisions the user supervises (non-deleted divisions only).
 func (q *Queries) ListSupervisedDivisionIDs(ctx context.Context, arg ListSupervisedDivisionIDsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listSupervisedDivisionIDs, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -264,7 +252,6 @@ func (q *Queries) ListSupervisedDivisionIDs(ctx context.Context, arg ListSupervi
 }
 
 const listUsers = `-- name: ListUsers :many
-
 SELECT u.id, u.email, u.display_name, u.role, u.locale, u.theme, u.deactivated_at, u.created_at, u.updated_at, u.version, u.ecopa_sub, u.platform_admin
 FROM users u
 WHERE u.tenant_id = $1
@@ -315,19 +302,6 @@ type ListUsersRow struct {
 	PlatformAdmin bool
 }
 
-// users (RLS: tenant_id = app.tenant_id). Status is derived: deactivated_at
-// IS NULL = 'active', else 'disabled'. Optional filters use coalesce instead of
-// "x IS NULL OR ..." because OR is banned in tenant queries (sqlc.yaml).
-//
-// Keyset pagination for lists: ORDER BY (display_name, id), the order the
-// contract documents ("Ordered by name, then id"); index users_tenant_name_idx.
-// First page: after_name = ” and after_id = uuid.Nil (names are never empty).
-// *Before variants page backwards (prev_cursor) and return rows in DESCENDING
-// order; the caller reverses them. row_limit is bounded by the caller
-// (max page size + 1).
-// Search q: case-insensitive prefix; pass it already lower-cased and trimmed,
-// or NULL for no filter. division_id (optional): users who are team members
-// (non-deleted team) or supervisors of that division (User.division_ids rule).
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers,
 		arg.TenantID,
@@ -474,13 +448,6 @@ LIMIT 1000
 FOR NO KEY UPDATE
 `
 
-// "A tenant always keeps an active admin": every update that may demote or
-// deactivate a user first locks the tenant's active admin rows, in id order
-// (no lock-order deadlock between concurrent demotions), then re-reads the
-// target and checks another active admin remains. FOR NO KEY UPDATE
-// serializes concurrent demotions without blocking FK inserts that
-// reference the admins (FOR KEY SHARE, e.g. their audit events). Bounded:
-// the caller only needs to know whether another admin remains.
 func (q *Queries) LockActiveAdmins(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockActiveAdmins, tenantID)
 	if err != nil {
@@ -539,17 +506,6 @@ type UpdateUserRow struct {
 	PlatformAdmin bool
 }
 
-// Admin update with If-Match. NULL arguments leave the field unchanged;
-// active: true -> reactivate, false -> deactivate (keeps the first
-// deactivation time), NULL -> unchanged. Zero rows = not found or stale
-// version (caller checks GetUser to tell 404 from 412). Deactivation must
-// revoke the user's sessions in the same transaction (RevokeUserSessions).
-// ecopa_sub is NOT assigned here (UpdateUserEcopaLink): assigning a column of
-// the unique key users_tenant_id_ecopa_sub_key, even to itself, makes
-// Postgres take a key-strength row lock (FOR UPDATE) that blocks concurrent
-// inserts with an FK to this user (FOR KEY SHARE, e.g. audit_events actor)
-// and can deadlock two admins editing each other. Without it a plain
-// name/role/status update takes FOR NO KEY UPDATE.
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error) {
 	row := q.db.QueryRow(ctx, updateUser,
 		arg.DisplayName,
@@ -617,13 +573,6 @@ type UpdateUserEcopaLinkRow struct {
 	PlatformAdmin bool
 }
 
-// Explicit admin link/unlink (ecopa_sub sent in updateUser), run right after
-// UpdateUser in the same transaction (UpdateUser checked If-Match and bumped
-// the version; this statement does not bump it again). NULL unlinks; unique
-// per tenant users_tenant_id_ecopa_sub_key -> 409 ecopa_sub_taken.
-// Re-linking to another subject drops the previous subject's Ecopa state
-// (event clocks, statuses, platform_admin) so the new subject's events are
-// neither treated as stale nor inherit the old flags.
 func (q *Queries) UpdateUserEcopaLink(ctx context.Context, arg UpdateUserEcopaLinkParams) (UpdateUserEcopaLinkRow, error) {
 	row := q.db.QueryRow(ctx, updateUserEcopaLink, arg.EcopaSub, arg.TenantID, arg.ID)
 	var i UpdateUserEcopaLinkRow
@@ -667,10 +616,6 @@ type UpdateUserPreferencesRow struct {
 	Theme               string
 }
 
-// Own preferences (PATCH /me). Not versioned: preferences are not edited with
-// If-Match, and bumping version would make a concurrent admin edit fail 412.
-// follow_browser: true clears the explicit locale (Me.locale_preference null; users.locale
-// keeps the last choice); false with a locale sets an explicit choice; NULL = unchanged.
 func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPreferencesParams) (UpdateUserPreferencesRow, error) {
 	row := q.db.QueryRow(ctx, updateUserPreferences,
 		arg.Locale,

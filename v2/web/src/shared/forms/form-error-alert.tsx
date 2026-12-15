@@ -10,16 +10,6 @@ import { Button } from "@/components/ui/button";
 import { RequestIdCopy } from "@/shared/async/request-id";
 import { namedFieldErrorText } from "@/shared/forms/form-field";
 
-/**
- * Form-level error (UX §8.4), shown above the form fields. Renders nothing without an error.
- * - 412 (stale If-Match): "changed by someone else" + "Load latest version" (`onLoadLatest`). The
- *   user's input stays in the form; the caller refetches the entity so the next save uses the new
- *   version.
- * - 428 and every other problem: the central `problemMessage` (428 reads as a client bug and is
- *   reported by useApiFormErrors).
- * - 422 field errors that match no form field are listed, each naming its field (F-r7-003).
- * The request ID is shown (copyable) for support. Focus moves to the alert when it appears.
- */
 export function FormErrorAlert({
   error,
   unmappedFieldErrors = [],
@@ -27,7 +17,6 @@ export function FormErrorAlert({
   title,
 }: {
   error: unknown;
-  /** The action that failed, e.g. "Decision couldn’t be saved" (W-26); the reason follows. */
   title?: string | undefined;
   unmappedFieldErrors?: readonly ApiFieldError[];
   onLoadLatest?: () => void;

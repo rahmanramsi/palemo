@@ -11,15 +11,23 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
 
-// StopTaskTimers closes every running time entry on a task when tracking it
-// is no longer allowed (approved/rejected, reassigned, deleted), in the
-// caller's transaction, at the DB clock (capped at 12 h like auto-close),
-// audited as a system action with the reason.
 func StopTaskTimers(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID, taskID uuid.UUID, reason string) error {
 	rs, err := qq.TimeStopForTask(ctx, q.TimeStopForTaskParams{TenantID: tenantID, TaskID: taskID})
 	if err != nil {
 		return err
 	}
+	return auditStops(ctx, tx, reason, convRows(rs, func(r q.TimeStopForTaskRow) q.TimeStopForTaskExceptRow { return q.TimeStopForTaskExceptRow(r) }))
+}
+
+func StopRemovedAssigneeTimers(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID, taskID uuid.UUID, keep []uuid.UUID) error {
+	rs, err := qq.TimeStopForTaskExcept(ctx, q.TimeStopForTaskExceptParams{TenantID: tenantID, TaskID: taskID, KeepUserIds: keep})
+	if err != nil {
+		return err
+	}
+	return auditStops(ctx, tx, "task_reassigned", rs)
+}
+
+func auditStops(ctx context.Context, tx pgx.Tx, reason string, rs []q.TimeStopForTaskExceptRow) error {
 	for _, r := range rs {
 		after := audit.Fields{"ended_at": r.EndedAt.Time.UTC().Format(time.RFC3339Nano), "auto_closed": r.AutoClosed,
 			"duration_seconds": int64(r.EndedAt.Time.Sub(r.StartedAt.Time) / time.Second), "reason": reason}

@@ -26,7 +26,7 @@
  */
 
 /**
- * Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = reviewers designated on the task's objective (via its KPI) or project; otherwise by the assignee's role: staff → `division_supervisors` of the task's division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. The assignee and the submitter are always excluded; eligibility is re-checked when deciding.
+ * Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task's objective (via its KPI) or project; otherwise by the assignee's role: staff → `division_supervisors` of the task's division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.
  */
 export type ReviewerScope = typeof ReviewerScope[keyof typeof ReviewerScope];
 

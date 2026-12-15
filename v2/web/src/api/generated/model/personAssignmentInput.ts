@@ -30,4 +30,6 @@ export interface PersonAssignmentInput {
   /** @maxLength 36 */
   user_id: string;
   role: PeopleRole;
+  /** Project people only (`PUT /projects/{id}/people`): marks a `member` as a PIC of the project (422 `not_allowed` on a `reviewer` or on objective people). Omitted = false. */
+  is_pic?: boolean;
 }

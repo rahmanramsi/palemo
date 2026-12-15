@@ -20,10 +20,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
 
-// Wave-4 review gate security tests (PLAN §7, lean): self-review is
-// rejected, non-reviewers are rejected, history is append-only, plus the
-// one routing table test (PLAN Q4).
-
 func submitReq(task uuid.UUID, cookie string) *http.Request {
 	return withIdemKey(req(http.MethodPost, "/api/v1/tasks/"+task.String()+"/submit", cookie, `{"notes":"ready"}`))
 }
@@ -32,7 +28,6 @@ func decideReq(review, cookie, body string) *http.Request {
 	return withIdemKey(req(http.MethodPost, "/api/v1/reviews/"+review+"/decision", cookie, body))
 }
 
-// submitOK submits a task and returns the newest review id and its scope.
 func submitOK(t *testing.T, h http.Handler, task uuid.UUID, cookie string) (id, scope string) {
 	t.Helper()
 	w := do(h, submitReq(task, cookie))
@@ -52,8 +47,6 @@ func submitOK(t *testing.T, h http.Handler, task uuid.UUID, cookie string) (id, 
 	return body.Reviews[0].ID, body.Reviews[0].Scope
 }
 
-// The assignee and the submitter never decide their own work, even when
-// their role would otherwise make them eligible (403 self_review_forbidden).
 func TestReviewSelfReviewForbidden(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -70,7 +63,6 @@ func TestReviewSelfReviewForbidden(t *testing.T) {
 	staffC, sup1C, sup2C, mgr1C := f.login(t, staff), f.login(t, sup1), f.login(t, sup2), f.login(t, mgr1)
 	approve := `{"decision":"approve"}`
 
-	// Staff work submitted by the assignee → division supervisors; the assignee cannot decide.
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 	rv, scope := submitOK(t, h, s.task, staffC)
 	if scope != string(reviews.PoolDivisionSupervisors) {
@@ -78,7 +70,6 @@ func TestReviewSelfReviewForbidden(t *testing.T) {
 	}
 	problemOf(t, do(h, decideReq(rv, staffC, approve)), http.StatusForbidden, authz.CodeSelfReviewForbidden)
 
-	// A supervisor submitting on behalf of staff is eligible by role, but is the submitter.
 	s2 := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 	rv2, _ := submitOK(t, h, s2.task, sup1C)
 	problemOf(t, do(h, decideReq(rv2, sup1C, approve)), http.StatusForbidden, authz.CodeSelfReviewForbidden)
@@ -86,7 +77,6 @@ func TestReviewSelfReviewForbidden(t *testing.T) {
 		t.Fatalf("other supervisor approve = %d %s", w.Code, w.Body)
 	}
 
-	// Supervisor assignee → managers; a manager submitting it cannot decide it.
 	s3 := f.seedTaskWork(t, f.tenant, div, f.admin, &sup1)
 	rv3, scope3 := submitOK(t, h, s3.task, mgr1C)
 	if scope3 != string(reviews.PoolManagers) {
@@ -96,8 +86,6 @@ func TestReviewSelfReviewForbidden(t *testing.T) {
 	problemOf(t, do(h, decideReq(rv3, sup1C, approve)), http.StatusForbidden, authz.CodeSelfReviewForbidden)
 	_ = mgr2
 
-	// Manager assignee designated as a project reviewer: excluded from the snapshot, and
-	// still refused as the assignee (admins decide).
 	s4 := f.seedTaskWork(t, f.tenant, div, f.admin, &mgr1)
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO project_people (tenant_id, project_id, user_id, role) VALUES ($1, $2, $3, 'reviewer')`,
@@ -115,8 +103,6 @@ func TestReviewSelfReviewForbidden(t *testing.T) {
 	}
 }
 
-// Readers who are not in the review's pool get 403 not_a_reviewer;
-// non-readers get 404.
 func TestReviewNotAReviewer(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -139,14 +125,12 @@ func TestReviewNotAReviewer(t *testing.T) {
 	for _, u := range []uuid.UUID{peer, supBMember, mgr, f.admin} {
 		problemOf(t, do(h, decideReq(rv, f.login(t, u), approve)), http.StatusForbidden, authz.CodeNotAReviewer)
 	}
-	// Supervisor of another division without access to A: the review is not readable.
 	supBC := f.login(t, supB)
 	problemOf(t, do(h, decideReq(rv, supBC, approve)), http.StatusNotFound, "not_found")
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/reviews/"+rv, supBC, "")), http.StatusNotFound, "not_found")
 	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews", supBC, ""))); len(ids) != 0 {
 		t.Fatalf("supervisor of B queue = %v", ids)
 	}
-	// The division supervisor sees it in the queue; staff (assignee) does not.
 	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews", f.login(t, supA), ""))); !slices.Equal(got, []string{rv}) {
 		t.Fatalf("supervisor of A queue = %v, want [%s]", got, rv)
 	}
@@ -155,8 +139,6 @@ func TestReviewNotAReviewer(t *testing.T) {
 	}
 }
 
-// submit → request_revision → resubmit → approve: two rows, the first one
-// unchanged; a decided row cannot be updated, even directly in the DB.
 func TestReviewHistoryAppendOnly(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -182,7 +164,6 @@ func TestReviewHistoryAppendOnly(t *testing.T) {
 	}
 
 	rv2, _ := submitOK(t, h, s.task, staffC)
-	// The submitted work is frozen while in review (no reassign/edit/checklist).
 	etag := do(h, req(http.MethodGet, "/api/v1/tasks/"+s.task.String(), supC, "")).Header().Get("ETag")
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/tasks/"+s.task.String(), supC, `{"title":"Changed"}`,
 		strings.Trim(etag, `"`))), http.StatusConflict, tasks.CodeTaskInReview)
@@ -213,7 +194,6 @@ func TestReviewHistoryAppendOnly(t *testing.T) {
 		t.Fatalf("decided queue = %v", ids)
 	}
 
-	// Direct UPDATE of a decided row as the application role (RLS satisfied) fails.
 	ctx := context.Background()
 	err := pgx.BeginFunc(ctx, f.db.App, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, f.tenant.String()); err != nil {
@@ -230,9 +210,6 @@ func TestReviewHistoryAppendOnly(t *testing.T) {
 	}
 }
 
-// Wave-5 carry-over: approving a task under a KPI whose objective became a
-// past year (checked at decision time) → 403 objective_year_closed for a
-// non-admin reviewer, nothing changes; request_revision stays allowed.
 func TestReviewApprovePastYearKpi(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -255,7 +232,6 @@ func TestReviewApprovePastYearKpi(t *testing.T) {
 		_, err := tx.Exec(context.Background(), `UPDATE objectives SET year = year - 1 WHERE id = $1`, s.objective)
 		return err
 	})
-	// ReviewPermissions.can_approve reflects the same rule (can_decide stays true).
 	gw := do(h, req(http.MethodGet, "/api/v1/reviews/"+rv, supC, ""))
 	if gw.Code != http.StatusOK || !strings.Contains(gw.Body.String(), `"can_decide":true`) ||
 		!strings.Contains(gw.Body.String(), `"can_approve":false`) {
@@ -271,7 +247,6 @@ func TestReviewApprovePastYearKpi(t *testing.T) {
 	}
 }
 
-// The one routing table test (PLAN Q4, pure function).
 func TestReviewRouting(t *testing.T) {
 	t.Parallel()
 	a, sub := uuid.NewV7(), uuid.NewV7()
@@ -281,7 +256,7 @@ func TestReviewRouting(t *testing.T) {
 		name string
 		in   reviews.RoutingInput
 		pool reviews.Pool
-		want []uuid.UUID // nil + pool "" = no eligible reviewer
+		want []uuid.UUID
 	}{
 		{"staff → division supervisors", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, DivisionSupervisors: ids(s1, s2), Managers: ids(m1), Admins: ids(ad1)},
 			reviews.PoolDivisionSupervisors, ids(s1, s2)},

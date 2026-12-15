@@ -35,8 +35,6 @@ type CreateTaskParams struct {
 	CreatedBy   uuid.UUID
 }
 
-// The DB enforces num_nonnulls(kpi_id, project_id) <= 1 and that the parent belongs to the
-// same division (composite FKs). priority_rank is generated.
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createTask,
 		arg.TenantID,
@@ -58,7 +56,6 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UU
 }
 
 const getTask = `-- name: GetTask :one
-
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
        t.created_by, t.created_at, t.updated_at,
@@ -66,6 +63,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -113,27 +111,11 @@ type GetTaskRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
 
-// tasks queries (owner: tasks domain agent, wave 3). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-// Generated once from a shell template (shared column list); edit consistently.
-// Every task read joins its context (division, KPI + objective, project, assignee) and the
-// checklist counts as scalar subqueries in the same statement (no N+1; at most 100 rows a page).
-// kpi_live/kpi_division_id/kpi_pic_id/kpi_year: the parent KPI rule of deleteTask (TaskKpiParent:
-// live KPI and objective) for the can_delete flag, from the same joins.
-// Tasks of deleted divisions are hidden. Keyset pages: the *Before variants return DESC order.
-// Visibility (PLAN §2c G2): division_ids NULL = all divisions (admin/manager), otherwise the
-// readable set (possibly narrowed by ?division_id). NULL optional filters match every row.
-// Title search q (000014): word-prefix rule app_prefix_tsquery. Normally candidate ids come from
-// task_search_ids (owner-side GIN, capped) and the Search* queries below drive from them by
-// primary key (id = ANY, a plain qual usable under RLS in custom and generic plans). When the
-// cap is reached (dense term) the filtered keyset queries apply the by_text row filter instead;
-// by_text = false folds away (and short-circuits the InitPlan in generic plans).
-// Overdue (?overdue=true): the due-order filtered/search queries bound due_sort <= @due_to
-// (today − 1 in the organization time zone; 'infinity' = no bound, so NULL due dates stay in
-// unbounded lists) with statuses = the open statuses; a range condition on the due indexes.
 func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, error) {
 	row := q.db.QueryRow(ctx, getTask, arg.TenantID, arg.ID)
 	var i GetTaskRow
@@ -168,6 +150,7 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 		&i.KpiDivisionID,
 		&i.KpiPicID,
 		&i.KpiYear,
+		&i.KpiPicIds,
 		&i.ChecklistTotal,
 		&i.ChecklistDone,
 	)
@@ -182,6 +165,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -194,7 +178,7 @@ WHERE t.tenant_id = $1
   AND t.kpi_id = $2
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(coalesce($3::uuid[], ARRAY[t.division_id]))
-  AND t.assignee_id IS NOT DISTINCT FROM coalesce($4::uuid, t.assignee_id)
+  AND NOT ($4::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $4::uuid))
   AND t.status = coalesce($5::text, t.status)
   AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
   AND (t.position, t.id) > ($8::integer, $9::uuid)
@@ -246,11 +230,11 @@ type ListKpiTasksRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
 
-// listTasks?kpi_id=: position, id (index tasks_kpi_position_idx).
 func (q *Queries) ListKpiTasks(ctx context.Context, arg ListKpiTasksParams) ([]ListKpiTasksRow, error) {
 	rows, err := q.db.Query(ctx, listKpiTasks,
 		arg.TenantID,
@@ -302,6 +286,7 @@ func (q *Queries) ListKpiTasks(ctx context.Context, arg ListKpiTasksParams) ([]L
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -323,6 +308,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -335,7 +321,7 @@ WHERE t.tenant_id = $1
   AND t.kpi_id = $2
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(coalesce($3::uuid[], ARRAY[t.division_id]))
-  AND t.assignee_id IS NOT DISTINCT FROM coalesce($4::uuid, t.assignee_id)
+  AND NOT ($4::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $4::uuid))
   AND t.status = coalesce($5::text, t.status)
   AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
   AND (t.position, t.id) < ($8::integer, $9::uuid)
@@ -387,6 +373,7 @@ type ListKpiTasksBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -442,6 +429,289 @@ func (q *Queries) ListKpiTasksBefore(ctx context.Context, arg ListKpiTasksBefore
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.ChecklistTotal,
+			&i.ChecklistDone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyClosedTasks = `-- name: ListMyClosedTasks :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at,
+       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+FROM tasks t
+JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+WHERE t.tenant_id = $1
+  AND d.archived_at IS NULL
+  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
+  AND t.deleted_at IS NULL
+  AND t.status IN ('done', 'rejected')
+  AND NOT ($3::boolean AND NOT (t.id = ANY($4::uuid[])))
+  AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
+  AND (t.updated_at, t.id) < ($7::timestamptz, $8::uuid)
+ORDER BY t.updated_at DESC, t.id DESC
+LIMIT $9
+`
+
+type ListMyClosedTasksParams struct {
+	TenantID   uuid.UUID
+	AssigneeID uuid.UUID
+	ByIds      bool
+	MatchIds   []uuid.UUID
+	ByText     bool
+	Q          string
+	BoundAt    pgtype.Timestamptz
+	BoundID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListMyClosedTasksRow struct {
+	ID             uuid.UUID
+	DivisionID     uuid.UUID
+	KpiID          *uuid.UUID
+	ProjectID      *uuid.UUID
+	Title          string
+	Description    pgtype.Text
+	Status         string
+	Priority       string
+	PriorityRank   int16
+	AssigneeID     *uuid.UUID
+	StartDate      pgtype.Date
+	DueDate        pgtype.Date
+	Position       int32
+	CompletedAt    pgtype.Timestamptz
+	Version        int32
+	CreatedBy      uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DivisionName   string
+	KpiName        pgtype.Text
+	ObjectiveID    *uuid.UUID
+	ObjectiveName  pgtype.Text
+	ProjectName    pgtype.Text
+	ProjectStatus  pgtype.Text
+	AssigneeName   pgtype.Text
+	AssigneeRole   pgtype.Text
+	KpiLive        bool
+	KpiDivisionID  *uuid.UUID
+	KpiPicID       *uuid.UUID
+	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
+	ChecklistTotal int32
+	ChecklistDone  int32
+}
+
+func (q *Queries) ListMyClosedTasks(ctx context.Context, arg ListMyClosedTasksParams) ([]ListMyClosedTasksRow, error) {
+	rows, err := q.db.Query(ctx, listMyClosedTasks,
+		arg.TenantID,
+		arg.AssigneeID,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.BoundAt,
+		arg.BoundID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyClosedTasksRow{}
+	for rows.Next() {
+		var i ListMyClosedTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DivisionName,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.ChecklistTotal,
+			&i.ChecklistDone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMyClosedTasksAfter = `-- name: ListMyClosedTasksAfter :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at,
+       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+FROM tasks t
+JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+WHERE t.tenant_id = $1
+  AND d.archived_at IS NULL
+  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
+  AND t.deleted_at IS NULL
+  AND t.status IN ('done', 'rejected')
+  AND NOT ($3::boolean AND NOT (t.id = ANY($4::uuid[])))
+  AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
+  AND (t.updated_at, t.id) > ($7::timestamptz, $8::uuid)
+ORDER BY t.updated_at, t.id
+LIMIT $9
+`
+
+type ListMyClosedTasksAfterParams struct {
+	TenantID   uuid.UUID
+	AssigneeID uuid.UUID
+	ByIds      bool
+	MatchIds   []uuid.UUID
+	ByText     bool
+	Q          string
+	BoundAt    pgtype.Timestamptz
+	BoundID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListMyClosedTasksAfterRow struct {
+	ID             uuid.UUID
+	DivisionID     uuid.UUID
+	KpiID          *uuid.UUID
+	ProjectID      *uuid.UUID
+	Title          string
+	Description    pgtype.Text
+	Status         string
+	Priority       string
+	PriorityRank   int16
+	AssigneeID     *uuid.UUID
+	StartDate      pgtype.Date
+	DueDate        pgtype.Date
+	Position       int32
+	CompletedAt    pgtype.Timestamptz
+	Version        int32
+	CreatedBy      uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DivisionName   string
+	KpiName        pgtype.Text
+	ObjectiveID    *uuid.UUID
+	ObjectiveName  pgtype.Text
+	ProjectName    pgtype.Text
+	ProjectStatus  pgtype.Text
+	AssigneeName   pgtype.Text
+	AssigneeRole   pgtype.Text
+	KpiLive        bool
+	KpiDivisionID  *uuid.UUID
+	KpiPicID       *uuid.UUID
+	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
+	ChecklistTotal int32
+	ChecklistDone  int32
+}
+
+func (q *Queries) ListMyClosedTasksAfter(ctx context.Context, arg ListMyClosedTasksAfterParams) ([]ListMyClosedTasksAfterRow, error) {
+	rows, err := q.db.Query(ctx, listMyClosedTasksAfter,
+		arg.TenantID,
+		arg.AssigneeID,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.BoundAt,
+		arg.BoundID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyClosedTasksAfterRow{}
+	for rows.Next() {
+		var i ListMyClosedTasksAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DivisionName,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -463,6 +733,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -473,9 +744,10 @@ LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = $1
   AND d.archived_at IS NULL
-  AND t.assignee_id = $2
+  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
   AND t.due_sort BETWEEN $3::date AND $4::date
   AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
   AND (t.due_sort, t.priority_rank, t.id) > ($7::date, $8::smallint, $9::uuid)
@@ -485,7 +757,7 @@ LIMIT $10
 
 type ListMyTasksParams struct {
 	TenantID   uuid.UUID
-	AssigneeID *uuid.UUID
+	AssigneeID uuid.UUID
 	DueFrom    pgtype.Date
 	DueTo      pgtype.Date
 	ByText     bool
@@ -527,13 +799,11 @@ type ListMyTasksRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
 
-// J-S1 "my tasks": open tasks of one assignee, any division, ordered by due_date (NULLS LAST,
-// compared as 'infinity' via the generated column due_sort, 000009), priority_rank, id; index
-// tasks_assignee_open_idx. due_from/due_to bound due_sort (pass -infinity/infinity for no filter).
 func (q *Queries) ListMyTasks(ctx context.Context, arg ListMyTasksParams) ([]ListMyTasksRow, error) {
 	rows, err := q.db.Query(ctx, listMyTasks,
 		arg.TenantID,
@@ -585,6 +855,7 @@ func (q *Queries) ListMyTasks(ctx context.Context, arg ListMyTasksParams) ([]Lis
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -606,6 +877,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -616,9 +888,10 @@ LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = $1
   AND d.archived_at IS NULL
-  AND t.assignee_id = $2
+  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
   AND t.deleted_at IS NULL
   AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
   AND t.due_sort BETWEEN $3::date AND $4::date
   AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
   AND (t.due_sort, t.priority_rank, t.id) < ($7::date, $8::smallint, $9::uuid)
@@ -628,7 +901,7 @@ LIMIT $10
 
 type ListMyTasksBeforeParams struct {
 	TenantID   uuid.UUID
-	AssigneeID *uuid.UUID
+	AssigneeID uuid.UUID
 	DueFrom    pgtype.Date
 	DueTo      pgtype.Date
 	ByText     bool
@@ -670,6 +943,7 @@ type ListMyTasksBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -725,6 +999,7 @@ func (q *Queries) ListMyTasksBefore(ctx context.Context, arg ListMyTasksBeforePa
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -746,6 +1021,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -758,7 +1034,7 @@ WHERE t.tenant_id = $1
   AND t.project_id = $2
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(coalesce($3::uuid[], ARRAY[t.division_id]))
-  AND t.assignee_id IS NOT DISTINCT FROM coalesce($4::uuid, t.assignee_id)
+  AND NOT ($4::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $4::uuid))
   AND t.status = coalesce($5::text, t.status)
   AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
   AND (t.position, t.id) > ($8::integer, $9::uuid)
@@ -810,11 +1086,11 @@ type ListProjectTasksRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
 
-// listTasks?project_id=: position, id (index tasks_project_idx).
 func (q *Queries) ListProjectTasks(ctx context.Context, arg ListProjectTasksParams) ([]ListProjectTasksRow, error) {
 	rows, err := q.db.Query(ctx, listProjectTasks,
 		arg.TenantID,
@@ -866,6 +1142,7 @@ func (q *Queries) ListProjectTasks(ctx context.Context, arg ListProjectTasksPara
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -887,6 +1164,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
@@ -899,7 +1177,7 @@ WHERE t.tenant_id = $1
   AND t.project_id = $2
   AND t.deleted_at IS NULL
   AND t.division_id = ANY(coalesce($3::uuid[], ARRAY[t.division_id]))
-  AND t.assignee_id IS NOT DISTINCT FROM coalesce($4::uuid, t.assignee_id)
+  AND NOT ($4::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $4::uuid))
   AND t.status = coalesce($5::text, t.status)
   AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
   AND (t.position, t.id) < ($8::integer, $9::uuid)
@@ -951,6 +1229,7 @@ type ListProjectTasksBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -1006,6 +1285,7 @@ func (q *Queries) ListProjectTasksBefore(ctx context.Context, arg ListProjectTas
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1027,6 +1307,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1086,23 +1367,11 @@ type ListTasksByDueRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
 
-// listTasks without a KPI/project filter: due_sort = coalesce(due_date, 'infinity') (NULLS LAST), id.
-// Page first: the inner query selects at most row_limit tasks (+ the live-division join, so a
-// page is never short) in index order; only that page is joined with its context. No
-// COALESCE/catch-all predicates: under RLS a non-leakproof qual (COALESCE) cannot be an index
-// condition, and catch-alls wreck the row estimates (the planner then joins every task first).
-//
-//	ListTasksByDue[InDivisions]          no optional filter: all divisions (admin/manager) or the
-//	                                     readable set / ?division_id (division_ids);
-//	ListTasksByDueFiltered[InDivisions]  ?status/?assignee_id/?standalone: statuses = the wanted
-//	                                     statuses (all six when absent); by_assignee /
-//	                                     by_standalone switch the other two filters on.
-//
-// Indexes tasks_due_idx / tasks_division_due_idx on due_sort (migration 000009).
 func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) ([]ListTasksByDueRow, error) {
 	rows, err := q.db.Query(ctx, listTasksByDue,
 		arg.TenantID,
@@ -1149,6 +1418,7 @@ func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) 
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1170,6 +1440,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1229,6 +1500,7 @@ type ListTasksByDueBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -1279,6 +1551,7 @@ func (q *Queries) ListTasksByDueBefore(ctx context.Context, arg ListTasksByDueBe
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1300,6 +1573,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1310,13 +1584,14 @@ FROM (
       AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.status = ANY($3::text[])
-      AND t.due_sort <= $4::date
-      AND NOT ($5::boolean AND t.assignee_id IS DISTINCT FROM $6::uuid)
-      AND NOT ($7::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $8::boolean)
-      AND NOT ($9::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($10::text))))
-      AND (t.due_sort, t.id) > ($11::date, $12::uuid)
+      AND NOT ($4::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND t.due_sort <= $5::date
+      AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $7::uuid))
+      AND NOT ($8::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $9::boolean)
+      AND NOT ($10::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($11::text))))
+      AND (t.due_sort, t.id) > ($12::date, $13::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $13
+    LIMIT $14
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1329,6 +1604,7 @@ type ListTasksByDueFilteredParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
 	Statuses     []string
+	OpenWork     bool
 	DueTo        pgtype.Date
 	ByAssignee   bool
 	AssigneeID   *uuid.UUID
@@ -1372,6 +1648,7 @@ type ListTasksByDueFilteredRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -1381,6 +1658,7 @@ func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDue
 		arg.TenantID,
 		arg.HideArchived,
 		arg.Statuses,
+		arg.OpenWork,
 		arg.DueTo,
 		arg.ByAssignee,
 		arg.AssigneeID,
@@ -1430,6 +1708,7 @@ func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDue
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1451,6 +1730,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1461,13 +1741,14 @@ FROM (
       AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
       AND t.status = ANY($3::text[])
-      AND t.due_sort <= $4::date
-      AND NOT ($5::boolean AND t.assignee_id IS DISTINCT FROM $6::uuid)
-      AND NOT ($7::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $8::boolean)
-      AND NOT ($9::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($10::text))))
-      AND (t.due_sort, t.id) < ($11::date, $12::uuid)
+      AND NOT ($4::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND t.due_sort <= $5::date
+      AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $7::uuid))
+      AND NOT ($8::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $9::boolean)
+      AND NOT ($10::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($11::text))))
+      AND (t.due_sort, t.id) < ($12::date, $13::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $13
+    LIMIT $14
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1480,6 +1761,7 @@ type ListTasksByDueFilteredBeforeParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
 	Statuses     []string
+	OpenWork     bool
 	DueTo        pgtype.Date
 	ByAssignee   bool
 	AssigneeID   *uuid.UUID
@@ -1523,6 +1805,7 @@ type ListTasksByDueFilteredBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -1532,6 +1815,7 @@ func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTask
 		arg.TenantID,
 		arg.HideArchived,
 		arg.Statuses,
+		arg.OpenWork,
 		arg.DueTo,
 		arg.ByAssignee,
 		arg.AssigneeID,
@@ -1581,6 +1865,7 @@ func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTask
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1602,6 +1887,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1613,13 +1899,14 @@ FROM (
       AND t.deleted_at IS NULL
       AND t.division_id = ANY($3::uuid[])
       AND t.status = ANY($4::text[])
-      AND t.due_sort <= $5::date
-      AND NOT ($6::boolean AND t.assignee_id IS DISTINCT FROM $7::uuid)
-      AND NOT ($8::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $9::boolean)
-      AND NOT ($10::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($11::text))))
-      AND (t.due_sort, t.id) > ($12::date, $13::uuid)
+      AND NOT ($5::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND t.due_sort <= $6::date
+      AND NOT ($7::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $8::uuid))
+      AND NOT ($9::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $10::boolean)
+      AND NOT ($11::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($12::text))))
+      AND (t.due_sort, t.id) > ($13::date, $14::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $14
+    LIMIT $15
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1633,6 +1920,7 @@ type ListTasksByDueFilteredInDivisionsParams struct {
 	HideArchived bool
 	DivisionIds  []uuid.UUID
 	Statuses     []string
+	OpenWork     bool
 	DueTo        pgtype.Date
 	ByAssignee   bool
 	AssigneeID   *uuid.UUID
@@ -1676,6 +1964,7 @@ type ListTasksByDueFilteredInDivisionsRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -1686,6 +1975,7 @@ func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg Lis
 		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Statuses,
+		arg.OpenWork,
 		arg.DueTo,
 		arg.ByAssignee,
 		arg.AssigneeID,
@@ -1735,6 +2025,7 @@ func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg Lis
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1756,6 +2047,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1767,13 +2059,14 @@ FROM (
       AND t.deleted_at IS NULL
       AND t.division_id = ANY($3::uuid[])
       AND t.status = ANY($4::text[])
-      AND t.due_sort <= $5::date
-      AND NOT ($6::boolean AND t.assignee_id IS DISTINCT FROM $7::uuid)
-      AND NOT ($8::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $9::boolean)
-      AND NOT ($10::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($11::text))))
-      AND (t.due_sort, t.id) < ($12::date, $13::uuid)
+      AND NOT ($5::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND t.due_sort <= $6::date
+      AND NOT ($7::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $8::uuid))
+      AND NOT ($9::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $10::boolean)
+      AND NOT ($11::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($12::text))))
+      AND (t.due_sort, t.id) < ($13::date, $14::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $14
+    LIMIT $15
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -1787,6 +2080,7 @@ type ListTasksByDueFilteredInDivisionsBeforeParams struct {
 	HideArchived bool
 	DivisionIds  []uuid.UUID
 	Statuses     []string
+	OpenWork     bool
 	DueTo        pgtype.Date
 	ByAssignee   bool
 	AssigneeID   *uuid.UUID
@@ -1830,6 +2124,7 @@ type ListTasksByDueFilteredInDivisionsBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -1840,6 +2135,7 @@ func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, a
 		arg.HideArchived,
 		arg.DivisionIds,
 		arg.Statuses,
+		arg.OpenWork,
 		arg.DueTo,
 		arg.ByAssignee,
 		arg.AssigneeID,
@@ -1889,6 +2185,7 @@ func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, a
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -1910,6 +2207,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -1971,6 +2269,7 @@ type ListTasksByDueInDivisionsRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -2022,6 +2321,7 @@ func (q *Queries) ListTasksByDueInDivisions(ctx context.Context, arg ListTasksBy
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2043,6 +2343,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2104,6 +2405,7 @@ type ListTasksByDueInDivisionsBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -2155,6 +2457,7 @@ func (q *Queries) ListTasksByDueInDivisionsBefore(ctx context.Context, arg ListT
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2198,7 +2501,6 @@ type LockTaskRow struct {
 	CreatedBy   uuid.UUID
 }
 
-// Row lock for update/delete/checklist changes. Zero rows = not found.
 func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow, error) {
 	row := q.db.QueryRow(ctx, lockTask, arg.TenantID, arg.ID)
 	var i LockTaskRow
@@ -2229,6 +2531,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2239,8 +2542,9 @@ FROM (
       AND d.archived_at IS NULL
       AND t.id = ANY($2::uuid[])
       AND t.deleted_at IS NULL
-      AND t.assignee_id = $3
+      AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $3::uuid)
       AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
       AND t.due_sort BETWEEN $4::date AND $5::date
       AND (t.due_sort, t.priority_rank, t.id) > ($6::date, $7::smallint, $8::uuid)
     ORDER BY t.due_sort, t.priority_rank, t.id
@@ -2256,7 +2560,7 @@ ORDER BY t.due_sort, t.priority_rank, t.id
 type SearchMyTasksParams struct {
 	TenantID   uuid.UUID
 	MatchIds   []uuid.UUID
-	AssigneeID *uuid.UUID
+	AssigneeID uuid.UUID
 	DueFrom    pgtype.Date
 	DueTo      pgtype.Date
 	AfterDue   pgtype.Date
@@ -2296,13 +2600,11 @@ type SearchMyTasksRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
 
-// Title search driven by task_search_ids candidates (<= cap rows by primary key, filtered, sorted,
-// one page). Same filters and keysets as the list queries; the optional filters are catch-alls
-// here on purpose: the candidate set, not an ordered index walk, bounds the work.
 func (q *Queries) SearchMyTasks(ctx context.Context, arg SearchMyTasksParams) ([]SearchMyTasksRow, error) {
 	rows, err := q.db.Query(ctx, searchMyTasks,
 		arg.TenantID,
@@ -2353,6 +2655,7 @@ func (q *Queries) SearchMyTasks(ctx context.Context, arg SearchMyTasksParams) ([
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2374,6 +2677,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2384,8 +2688,9 @@ FROM (
       AND d.archived_at IS NULL
       AND t.id = ANY($2::uuid[])
       AND t.deleted_at IS NULL
-      AND t.assignee_id = $3
+      AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $3::uuid)
       AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
       AND t.due_sort BETWEEN $4::date AND $5::date
       AND (t.due_sort, t.priority_rank, t.id) < ($6::date, $7::smallint, $8::uuid)
     ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
@@ -2401,7 +2706,7 @@ ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
 type SearchMyTasksBeforeParams struct {
 	TenantID   uuid.UUID
 	MatchIds   []uuid.UUID
-	AssigneeID *uuid.UUID
+	AssigneeID uuid.UUID
 	DueFrom    pgtype.Date
 	DueTo      pgtype.Date
 	BeforeDue  pgtype.Date
@@ -2441,6 +2746,7 @@ type SearchMyTasksBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -2495,6 +2801,7 @@ func (q *Queries) SearchMyTasksBefore(ctx context.Context, arg SearchMyTasksBefo
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2516,6 +2823,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2528,12 +2836,13 @@ FROM (
       AND t.deleted_at IS NULL
       AND NOT ($4::boolean AND NOT t.division_id = ANY($5::uuid[]))
       AND t.status = ANY($6::text[])
-      AND t.due_sort <= $7::date
-      AND NOT ($8::boolean AND t.assignee_id IS DISTINCT FROM $9::uuid)
-      AND NOT ($10::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $11::boolean)
-      AND (t.due_sort, t.id) > ($12::date, $13::uuid)
+      AND NOT ($7::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND t.due_sort <= $8::date
+      AND NOT ($9::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $10::uuid))
+      AND NOT ($11::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $12::boolean)
+      AND (t.due_sort, t.id) > ($13::date, $14::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $14
+    LIMIT $15
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2549,6 +2858,7 @@ type SearchTasksByDueParams struct {
 	ByDivision   bool
 	DivisionIds  []uuid.UUID
 	Statuses     []string
+	OpenWork     bool
 	DueTo        pgtype.Date
 	ByAssignee   bool
 	AssigneeID   *uuid.UUID
@@ -2590,6 +2900,7 @@ type SearchTasksByDueRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -2602,6 +2913,7 @@ func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDuePara
 		arg.ByDivision,
 		arg.DivisionIds,
 		arg.Statuses,
+		arg.OpenWork,
 		arg.DueTo,
 		arg.ByAssignee,
 		arg.AssigneeID,
@@ -2649,6 +2961,7 @@ func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDuePara
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2670,6 +2983,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2682,12 +2996,13 @@ FROM (
       AND t.deleted_at IS NULL
       AND NOT ($4::boolean AND NOT t.division_id = ANY($5::uuid[]))
       AND t.status = ANY($6::text[])
-      AND t.due_sort <= $7::date
-      AND NOT ($8::boolean AND t.assignee_id IS DISTINCT FROM $9::uuid)
-      AND NOT ($10::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $11::boolean)
-      AND (t.due_sort, t.id) < ($12::date, $13::uuid)
+      AND NOT ($7::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND t.due_sort <= $8::date
+      AND NOT ($9::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $10::uuid))
+      AND NOT ($11::boolean AND (t.kpi_id IS NULL AND t.project_id IS NULL) <> $12::boolean)
+      AND (t.due_sort, t.id) < ($13::date, $14::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $14
+    LIMIT $15
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
@@ -2703,6 +3018,7 @@ type SearchTasksByDueBeforeParams struct {
 	ByDivision   bool
 	DivisionIds  []uuid.UUID
 	Statuses     []string
+	OpenWork     bool
 	DueTo        pgtype.Date
 	ByAssignee   bool
 	AssigneeID   *uuid.UUID
@@ -2744,6 +3060,7 @@ type SearchTasksByDueBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -2756,6 +3073,7 @@ func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByD
 		arg.ByDivision,
 		arg.DivisionIds,
 		arg.Statuses,
+		arg.OpenWork,
 		arg.DueTo,
 		arg.ByAssignee,
 		arg.AssigneeID,
@@ -2803,6 +3121,7 @@ func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByD
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2824,6 +3143,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2838,7 +3158,7 @@ FROM (
       AND NOT ($6::boolean AND t.kpi_id IS DISTINCT FROM $7::uuid)
       AND NOT ($8::boolean AND t.project_id IS DISTINCT FROM $9::uuid)
       AND t.status = ANY($10::text[])
-      AND NOT ($11::boolean AND t.assignee_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($11::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $12::uuid))
       AND (t.position, t.id) > ($13::integer, $14::uuid)
     ORDER BY t.position, t.id
     LIMIT $15
@@ -2899,6 +3219,7 @@ type SearchTasksByPositionRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -2959,6 +3280,7 @@ func (q *Queries) SearchTasksByPosition(ctx context.Context, arg SearchTasksByPo
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -2980,6 +3302,7 @@ SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.st
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
@@ -2994,7 +3317,7 @@ FROM (
       AND NOT ($6::boolean AND t.kpi_id IS DISTINCT FROM $7::uuid)
       AND NOT ($8::boolean AND t.project_id IS DISTINCT FROM $9::uuid)
       AND t.status = ANY($10::text[])
-      AND NOT ($11::boolean AND t.assignee_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($11::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $12::uuid))
       AND (t.position, t.id) < ($13::integer, $14::uuid)
     ORDER BY t.position DESC, t.id DESC
     LIMIT $15
@@ -3055,6 +3378,7 @@ type SearchTasksByPositionBeforeRow struct {
 	KpiDivisionID  *uuid.UUID
 	KpiPicID       *uuid.UUID
 	KpiYear        pgtype.Int2
+	KpiPicIds      []uuid.UUID
 	ChecklistTotal int32
 	ChecklistDone  int32
 }
@@ -3115,6 +3439,7 @@ func (q *Queries) SearchTasksByPositionBefore(ctx context.Context, arg SearchTas
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
+			&i.KpiPicIds,
 			&i.ChecklistTotal,
 			&i.ChecklistDone,
 		); err != nil {
@@ -3142,7 +3467,6 @@ type SoftDeleteTaskParams struct {
 	Version  int32
 }
 
-// Soft delete (the caller holds LockTask and checked If-Match). Zero rows = stale.
 func (q *Queries) SoftDeleteTask(ctx context.Context, arg SoftDeleteTaskParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, softDeleteTask, arg.TenantID, arg.ID, arg.Version)
 	var id uuid.UUID
@@ -3171,8 +3495,6 @@ type TaskAssigneeInDivisionParams struct {
 	DivisionID uuid.UUID
 }
 
-// An assignee must be an active member of the division: a member of one of its teams, or one
-// of its supervisors. FOR SHARE is not needed: a later removal does not unassign tasks.
 func (q *Queries) TaskAssigneeInDivision(ctx context.Context, arg TaskAssigneeInDivisionParams) (bool, error) {
 	row := q.db.QueryRow(ctx, taskAssigneeInDivision, arg.TenantID, arg.UserID, arg.DivisionID)
 	var ok bool
@@ -3181,7 +3503,8 @@ func (q *Queries) TaskAssigneeInDivision(ctx context.Context, arg TaskAssigneeIn
 }
 
 const taskKpiParent = `-- name: TaskKpiParent :one
-SELECT k.id, k.division_id, k.pic_id, o.year
+SELECT k.id, k.division_id, k.pic_id, o.year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL
@@ -3198,10 +3521,9 @@ type TaskKpiParentRow struct {
 	DivisionID uuid.UUID
 	PicID      *uuid.UUID
 	Year       int16
+	PicIds     []uuid.UUID
 }
 
-// Parent KPI of a task (create/update/delete): division, PIC and objective year (past-year rule).
-// FOR SHARE OF k: the KPI cannot be deleted concurrently with adding/moving/removing a task.
 func (q *Queries) TaskKpiParent(ctx context.Context, arg TaskKpiParentParams) (TaskKpiParentRow, error) {
 	row := q.db.QueryRow(ctx, taskKpiParent, arg.TenantID, arg.ID)
 	var i TaskKpiParentRow
@@ -3210,6 +3532,7 @@ func (q *Queries) TaskKpiParent(ctx context.Context, arg TaskKpiParentParams) (T
 		&i.DivisionID,
 		&i.PicID,
 		&i.Year,
+		&i.PicIds,
 	)
 	return i, err
 }
@@ -3225,7 +3548,6 @@ type TaskNextKpiPositionParams struct {
 	KpiID    *uuid.UUID
 }
 
-// Next position under a KPI / project (index-only max over the keyset index).
 func (q *Queries) TaskNextKpiPosition(ctx context.Context, arg TaskNextKpiPositionParams) (int32, error) {
 	row := q.db.QueryRow(ctx, taskNextKpiPosition, arg.TenantID, arg.KpiID)
 	var next_position int32
@@ -3269,8 +3591,6 @@ type TaskProjectParentRow struct {
 	Status     string
 }
 
-// Parent project of a task (create/update). FOR SHARE: the project cannot be completed or
-// deleted concurrently with adding the task.
 func (q *Queries) TaskProjectParent(ctx context.Context, arg TaskProjectParentParams) (TaskProjectParentRow, error) {
 	row := q.db.QueryRow(ctx, taskProjectParent, arg.TenantID, arg.ID)
 	var i TaskProjectParentRow
@@ -3290,8 +3610,6 @@ type TaskSearchIDsParams struct {
 	TenantID uuid.UUID
 }
 
-// Candidate ids of a title search (GIN via the owner-side function, 000014); tenant from the RLS
-// setting inside the function, and the tenants row scopes the call. At most @cap ids.
 func (q *Queries) TaskSearchIDs(ctx context.Context, arg TaskSearchIDsParams) ([]uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, taskSearchIDs, arg.Q, arg.Cap, arg.TenantID)
 	var ids []uuid.UUID
@@ -3332,7 +3650,6 @@ type UpdateTaskParams struct {
 	Version     int32
 }
 
-// If-Match update with the merged values (the caller holds LockTask). Zero rows = stale.
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, updateTask,
 		arg.KpiID,

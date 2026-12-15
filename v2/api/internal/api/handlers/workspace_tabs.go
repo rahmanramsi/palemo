@@ -21,12 +21,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/refnames"
 )
 
-// GET/PUT /me/workspace-tabs (WT-6): the caller's open pages, a singleton per
-// (tenant, user). The scope always comes from the session principal (path
-// /me, no ids in the request). Versioned with ETag/If-Match; version 0 = no
-// row yet. UI state: no audit event and no Idempotency-Key (PUT is idempotent).
-
-// storedTabs is the jsonb shape of user_workspace_tabs.state.
 type storedTabs struct {
 	Tabs        []storedTab `json:"tabs"`
 	ActiveTabID *uuid.UUID  `json:"active_tab_id"`
@@ -40,9 +34,6 @@ type storedTab struct {
 	Pinned  bool                 `json:"pinned"`
 }
 
-// GetWorkspaceTabs returns the caller's tabs; always 200 (empty, version 0,
-// before the first write). Stored entries the allowlist no longer accepts
-// are dropped so the response stays within the contract.
 func (h *MeHandlers) GetWorkspaceTabs(ctx context.Context, _ gen.GetWorkspaceTabsRequestObject) (gen.GetWorkspaceTabsResponseObject, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -75,8 +66,6 @@ func (h *MeHandlers) GetWorkspaceTabs(ctx context.Context, _ gen.GetWorkspaceTab
 		Headers: gen.GetWorkspaceTabs200ResponseHeaders{ETag: ETag(version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ReplaceWorkspaceTabs replaces the caller's tabs (If-Match required; "0"
-// before the first write). Invalid input is 422; nothing is truncated.
 func (h *MeHandlers) ReplaceWorkspaceTabs(ctx context.Context, req gen.ReplaceWorkspaceTabsRequestObject) (gen.ReplaceWorkspaceTabsResponseObject, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -123,8 +112,6 @@ func (h *MeHandlers) ReplaceWorkspaceTabs(ctx context.Context, req gen.ReplaceWo
 		Headers: gen.ReplaceWorkspaceTabs200ResponseHeaders{ETag: ETag(version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// parseIfMatchFrom0 is ParseIfMatch that also accepts "0" (the ETag of the
-// not-yet-written singleton).
 func parseIfMatchFrom0(v string) (int32, error) {
 	v = strings.TrimSpace(v)
 	if len(v) < 3 || v[0] != '"' || v[len(v)-1] != '"' {
@@ -137,9 +124,6 @@ func parseIfMatchFrom0(v string) (int32, error) {
 	return int32(n), nil
 }
 
-// validateWorkspaceTabs checks the request against the route allowlist and
-// returns the normalized state, or a 422 ValidationError listing every
-// offending field.
 func validateWorkspaceTabs(in gen.WorkspaceTabsUpdate) (storedTabs, error) {
 	v := &apperr.ValidationError{}
 	if in.Tabs == nil {
@@ -182,9 +166,6 @@ func validateWorkspaceTabs(in gen.WorkspaceTabsUpdate) (storedTabs, error) {
 	return out, nil
 }
 
-// checkTab validates one tab (route, params, search). With v == nil it only
-// reports whether the route and params are acceptable and silently drops
-// search keys that are not (sanitizing stored state on read).
 func checkTab(t gen.WorkspaceTab, f string, v *apperr.ValidationError) (storedTab, bool) {
 	add := func(field, code, msg string) {
 		if v != nil {
@@ -240,9 +221,6 @@ func checkTab(t gen.WorkspaceTab, f string, v *apperr.ValidationError) (storedTa
 	return storedTab{ID: t.Id, RouteID: string(t.RouteId), Params: params, Search: search, Pinned: t.Pinned}, valid
 }
 
-// sanitizeStoredTabs drops stored tabs the allowlist no longer accepts (and
-// their disallowed search keys), duplicates, and tabs beyond the limit; a
-// dropped active tab becomes null.
 func sanitizeStoredTabs(st storedTabs) storedTabs {
 	out := storedTabs{Tabs: make([]storedTab, 0, len(st.Tabs))}
 	seen := map[uuid.UUID]bool{}
@@ -265,20 +243,14 @@ func sanitizeStoredTabs(st storedTabs) storedTabs {
 	return out
 }
 
-// tabParamKinds maps a route path parameter to the record it names. A
-// tab's record is its route's last parameter (the KPI on the KPI edit page).
 var tabParamKinds = map[string]refnames.Kind{
 	"objectiveId": refnames.Objective, "kpiId": refnames.KPI, "projectId": refnames.Project,
 	"templateId": refnames.Template, "taskId": refnames.Task, "reviewId": refnames.Review,
 	"id": refnames.Knowledge, "divisionId": refnames.Division,
 }
 
-// tabSearchKinds maps a route's titleSearch key to the record it names.
 var tabSearchKinds = map[string]refnames.Kind{"division": refnames.Division}
 
-// tabRecord returns the record a (sanitized) tab points to: its route's last
-// path parameter, or for routes without one the titleSearch key (e.g.
-// ?division= → the division; no record without it).
 func tabRecord(t storedTab) (refnames.Kind, uuid.UUID, bool) {
 	rt := workspaceTabRoutes[gen.WorkspaceTabRouteId(t.RouteID)]
 	ps := rt.params
@@ -299,8 +271,6 @@ func tabRecord(t storedTab) (refnames.Kind, uuid.UUID, bool) {
 	return k, t.Params[name], ok
 }
 
-// tabRefs collects the tabs' records for one lookup per record type (WT-7:
-// titles are resolved per response, never stored).
 func tabRefs(st storedTabs) refnames.Set {
 	set := refnames.Set{}
 	for _, t := range st.Tabs {

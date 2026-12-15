@@ -1,6 +1,3 @@
-// Compact detail for sheets and dialogs (D-1: no page header, breadcrumb or second <h1> inside an
-// overlay; the overlay title names the record). Same order as DetailPage: status, banner, facts,
-// then the sections.
 import type { ReactNode } from "react";
 
 import { DetailFacts, type DetailFactEntry } from "@/shared/detail/detail-page";

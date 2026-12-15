@@ -1,11 +1,3 @@
-// Dashboard reads (W6). One aggregate request per screen; the API computes every number. Rate limit
-// class `expensive` (30/min per user), so results stay fresh for a minute and previous data stays
-// on screen (dimmed) while a new year/week/filter loads.
-//
-// Prefetch: route loaders would add ~0.1–0.15 kB gzip to the entry (measured: loaderDeps/loader
-// stubs stay in the main chunk even with `codeSplitGroupings`), over the bundle budget. Instead,
-// links inside the dashboard start the next screen's request on hover/focus (`prefetch*`, lazy
-// chunk only); a direct visit starts it when the page mounts. Keys match the hooks' params.
 import { keepPreviousData, type QueryClient } from "@tanstack/react-query";
 
 import {
@@ -22,18 +14,20 @@ import type { GetDashboardDurationsParams } from "@/api/generated/model/getDashb
 import { isoWeekOf } from "@/features/dashboard/calendar";
 import { todayInZone } from "@/shared/lib/org-date";
 
-const STALE_MS = 60_000;
-const queryOptions = { staleTime: STALE_MS, placeholderData: keepPreviousData } as const;
+const STALE_MS_WITHIN_EXPENSIVE_RATE_LIMIT = 60_000;
+const queryOptions = {
+  staleTime: STALE_MS_WITHIN_EXPENSIVE_RATE_LIMIT,
+  placeholderData: keepPreviousData,
+} as const;
 
 export function useDashboardOverview(year: number) {
   return useGetDashboardOverview({ year }, { query: queryOptions });
 }
 
-export function useDashboardDivision(divisionId: string, year: number) {
-  return useGetDashboardDivision(divisionId, { year }, { query: queryOptions });
+export function useDashboardDivision(divisionId: string, year: number, enabled = true) {
+  return useGetDashboardDivision(divisionId, { year }, { query: { ...queryOptions, enabled } });
 }
 
-/** `divisionId` undefined while the default division is still unknown (no request yet). */
 export function useDashboardWorkload(divisionId: string | undefined, week: string) {
   return useGetDashboardWorkload(
     { division_id: divisionId ?? "", week },
@@ -48,7 +42,6 @@ type DurationsSearch = {
   to?: string | undefined;
 };
 
-/** Query params from the URL search; absent filters are omitted (API defaults apply). */
 export function durationsParams(search: DurationsSearch): GetDashboardDurationsParams {
   return {
     ...(search.project_type ? { project_type: search.project_type } : {}),
@@ -64,8 +57,6 @@ export function useDashboardDurations(search: DurationsSearch, enabled: boolean)
   });
 }
 
-// ---- Link prefetch (hover/focus; never awaited, errors surface in the page) ----
-
 const thisYear = () => Number(todayInZone().slice(0, 4));
 
 export function prefetchOverview(
@@ -76,12 +67,12 @@ export function prefetchOverview(
   if (search.division)
     void queryClient.prefetchQuery({
       ...getGetDashboardDivisionQueryOptions(search.division, { year }),
-      staleTime: STALE_MS,
+      staleTime: STALE_MS_WITHIN_EXPENSIVE_RATE_LIMIT,
     });
   else
     void queryClient.prefetchQuery({
       ...getGetDashboardOverviewQueryOptions({ year }),
-      staleTime: STALE_MS,
+      staleTime: STALE_MS_WITHIN_EXPENSIVE_RATE_LIMIT,
     });
 }
 
@@ -92,6 +83,6 @@ export function prefetchWorkload(
   const week = search.week ?? isoWeekOf(todayInZone());
   void queryClient.prefetchQuery({
     ...getGetDashboardWorkloadQueryOptions({ division_id: search.division_id, week }),
-    staleTime: STALE_MS,
+    staleTime: STALE_MS_WITHIN_EXPENSIVE_RATE_LIMIT,
   });
 }

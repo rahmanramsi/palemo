@@ -1,5 +1,3 @@
-// One task of the template builder: title, day offsets, description, checklist and knowledge, plus move and
-// remove actions. Field names carry the row index (`tasks[2].title`), matching 422 `errors[].field`.
 import { useLingui } from "@lingui/react/macro";
 import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from "lucide-react";
 
@@ -40,7 +38,6 @@ export function TemplateTaskRow({
       {(field) => (
         <FormField field={field} label={label} required {...(description ? { description } : {})}>
           {(control) => (
-            // The one numeric field (right-aligned, one width, F-r8-044).
             <NumberInput
               {...control}
               integer
@@ -120,8 +117,7 @@ export function TemplateTaskRow({
         </form.Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {/* Same labels as the audit diff (W-15); the day-0 rule is once, in the section note. */}
-          {offsetField("offset_start_days", t`Start day`)}
+          {offsetField("offset_start_days", t`Start day`, t`Day 0 = project start date`)}
           {offsetField("offset_due_days", t`Due day`, t`On or after the start day`)}
         </div>
 

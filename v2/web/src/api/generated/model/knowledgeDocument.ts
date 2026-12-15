@@ -28,7 +28,7 @@ import type { KnowledgeDocumentMediaType } from './knowledgeDocumentMediaType.ts
 import type { KnowledgeExtractionStatus } from './knowledgeExtractionStatus.ts';
 
 /**
- * Metadata of the stored document (the bytes are at `GET /knowledge/{id}/document`).
+ * Metadata of the current document version (the bytes are at `GET /knowledge/{id}/document`; earlier versions at `listKnowledgeDocumentVersions`).
  */
 export interface KnowledgeDocument {
   media_type: KnowledgeDocumentMediaType;
@@ -45,11 +45,19 @@ export interface KnowledgeDocument {
      */
   sha256: string;
   /**
-     * When the document bytes were last replaced.
+     * When the current document version was saved (upload or restore).
      * @maxLength 35
      */
   updated_at: string;
-  /** User who uploaded the current document. */
+  /** User who saved (uploaded or restored) the current document version. */
   updated_by: string;
   extraction_status: KnowledgeExtractionStatus;
+  /** Id of the current document version (`KnowledgeDocumentVersion.id`, history at `listKnowledgeDocumentVersions`). */
+  version_id: string;
+  /**
+     * `KnowledgeDocumentVersion.number` of the current document version.
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  version_number: number;
 }

@@ -24,8 +24,6 @@ type BumpKpiVersionParams struct {
 	ID       uuid.UUID
 }
 
-// A check-in changes the KPI's derived actual: bump the KPI version (KPI ETag, objective
-// activity_version = objective version + Σ KPI versions).
 func (q *Queries) BumpKpiVersion(ctx context.Context, arg BumpKpiVersionParams) (int32, error) {
 	row := q.db.QueryRow(ctx, bumpKpiVersion, arg.TenantID, arg.ID)
 	var version int32
@@ -44,7 +42,6 @@ type BumpKpiVersionsParams struct {
 	Ids      []uuid.UUID
 }
 
-// Importer batch: one version bump per touched KPI.
 func (q *Queries) BumpKpiVersions(ctx context.Context, arg BumpKpiVersionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, bumpKpiVersions, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -98,7 +95,6 @@ type GetKpiCheckinRow struct {
 	Version     int32
 }
 
-// One check-in of a KPI by id, locked (PATCH / DELETE). Another KPI's id → no row (404).
 func (q *Queries) GetKpiCheckin(ctx context.Context, arg GetKpiCheckinParams) (GetKpiCheckinRow, error) {
 	row := q.db.QueryRow(ctx, getKpiCheckin, arg.TenantID, arg.ID, arg.KpiID)
 	var i GetKpiCheckinRow
@@ -144,7 +140,6 @@ type GetKpiCheckinForPeriodRow struct {
 	Version     int32
 }
 
-// The check-in of one period (upsert: replace or insert), locked.
 func (q *Queries) GetKpiCheckinForPeriod(ctx context.Context, arg GetKpiCheckinForPeriodParams) (GetKpiCheckinForPeriodRow, error) {
 	row := q.db.QueryRow(ctx, getKpiCheckinForPeriod, arg.TenantID, arg.KpiID, arg.PeriodStart)
 	var i GetKpiCheckinForPeriodRow
@@ -204,7 +199,6 @@ type KpiHasCheckinsParams struct {
 	KpiID    uuid.UUID
 }
 
-// 409 kpi_has_checkins: a KPI's frequency cannot change once it has check-ins.
 func (q *Queries) KpiHasCheckins(ctx context.Context, arg KpiHasCheckinsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, kpiHasCheckins, arg.TenantID, arg.KpiID)
 	var has_checkins bool
@@ -241,7 +235,6 @@ type ListKpiCheckinsRow struct {
 	Version       int32
 }
 
-// All check-ins of one KPI by period (listKpiCheckins, single-KPI periods).
 func (q *Queries) ListKpiCheckins(ctx context.Context, arg ListKpiCheckinsParams) ([]ListKpiCheckinsRow, error) {
 	rows, err := q.db.Query(ctx, listKpiCheckins, arg.TenantID, arg.KpiID)
 	if err != nil {
@@ -304,8 +297,6 @@ type ListKpiCheckinsForKpisRow struct {
 	Version       int32
 }
 
-// Check-ins of a page of KPIs in ONE query (GET /kpis?include_periods=true; no N+1). row_limit
-// = 12 × page size.
 func (q *Queries) ListKpiCheckinsForKpis(ctx context.Context, arg ListKpiCheckinsForKpisParams) ([]ListKpiCheckinsForKpisRow, error) {
 	rows, err := q.db.Query(ctx, listKpiCheckinsForKpis, arg.TenantID, arg.KpiIds, arg.RowLimit)
 	if err != nil {
@@ -339,7 +330,6 @@ func (q *Queries) ListKpiCheckinsForKpis(ctx context.Context, arg ListKpiCheckin
 }
 
 const lockKpiForCheckin = `-- name: LockKpiForCheckin :one
-
 SELECT id, objective_id, actual_source, frequency, version
 FROM kpis
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -359,14 +349,6 @@ type LockKpiForCheckinRow struct {
 	Version      int32
 }
 
-// kpi_checkins queries (package 5, worker A). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-//
-// One value per KPI per period (kpi_checkins_period_key (tenant_id, kpi_id, period_start)); at
-// most 12 per KPI (periods of the objective's year). Writes run after LockKpiForCheckin (the KPI
-// row FOR UPDATE), so concurrent upserts of the same KPI serialize and the insert-or-replace
-// decision cannot race. value is numeric(18,4), read as float8.
-// The KPI of a check-in write, locked (lock order: objective share lock first, then the KPI, as
-// updateKpi). Only live KPIs.
 func (q *Queries) LockKpiForCheckin(ctx context.Context, arg LockKpiForCheckinParams) (LockKpiForCheckinRow, error) {
 	row := q.db.QueryRow(ctx, lockKpiForCheckin, arg.TenantID, arg.ID)
 	var i LockKpiForCheckinRow
@@ -401,8 +383,6 @@ type LockKpisForCheckinRow struct {
 	Version      int32
 }
 
-// Importer batch (UpsertKpiCheckinsLockedTx): the KPIs of a batch of check-ins, locked in id
-// order (the caller already holds their objectives FOR UPDATE). Only live KPIs.
 func (q *Queries) LockKpisForCheckin(ctx context.Context, arg LockKpisForCheckinParams) ([]LockKpisForCheckinRow, error) {
 	rows, err := q.db.Query(ctx, lockKpisForCheckin, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -443,8 +423,6 @@ type ObjectiveHasCheckinsParams struct {
 	ObjectiveID uuid.UUID
 }
 
-// 409 kpi_has_checkins: an objective's year cannot change while any of its KPIs (deleted ones
-// included: their check-ins stay) has check-ins. kpis_objective_any_idx + period key.
 func (q *Queries) ObjectiveHasCheckins(ctx context.Context, arg ObjectiveHasCheckinsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, objectiveHasCheckins, arg.TenantID, arg.ObjectiveID)
 	var has_checkins bool
@@ -520,11 +498,6 @@ type UpsertKpiCheckinsBatchRow struct {
 	OldNote     pgtype.Text
 }
 
-// Importer batch: insert or replace many (kpi, period) values in ONE statement (the KPIs are
-// locked, so no other writer can insert the same period meanwhile). Returns per input row the
-// check-in id and, for a replaced row, its previous value and note (old is read from the
-// statement's snapshot, before the upsert). An empty note is stored as NULL. Input pairs must
-// be distinct.
 func (q *Queries) UpsertKpiCheckinsBatch(ctx context.Context, arg UpsertKpiCheckinsBatchParams) ([]UpsertKpiCheckinsBatchRow, error) {
 	rows, err := q.db.Query(ctx, upsertKpiCheckinsBatch,
 		arg.TenantID,

@@ -20,23 +20,12 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// KpiImportHandlers implements the Excel import/export operations
-// (package 5 R8/R9): getObjectiveImportTemplate, previewObjectiveImport,
-// commitObjectiveImport, exportObjectives. The struct is composed into API
-// (api.go).
 type KpiImportHandlers struct{ *Deps }
 
-// ImportUploadOperations are the operationIds with a raw .xlsx body: the
-// server exempts them from the JSON-only check and gives them
-// kpiimport.MaxFileBytes (global and per-operation body limits) and
-// ImportTimeout.
 var ImportUploadOperations = []string{"previewObjectiveImport", "commitObjectiveImport"}
 
-// ImportTimeout is the request deadline of the import, export and template
-// routes (parsing/writing a workbook and a few hundred statements).
 const ImportTimeout = 30 * time.Second
 
-// Contract bounds of the year parameters (ImportYear, exportObjectives year).
 const (
 	importMinYear = 2000
 	importMaxYear = 2100
@@ -46,7 +35,6 @@ func (h *KpiImportHandlers) importSvc(ctx context.Context) *kpiimport.Service {
 	return &kpiimport.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }}
 }
 
-// importMediaOK: the declared .xlsx media type or application/octet-stream.
 func importMediaOK(ct string) bool {
 	mt, _, err := mime.ParseMediaType(ct)
 	if err != nil {
@@ -56,8 +44,6 @@ func importMediaOK(ct string) bool {
 	return mt == strings.ToLower(kpiimport.MediaTypeXLSX) || mt == "application/octet-stream"
 }
 
-// readImportBody reads the raw upload (≤ kpiimport.MaxFileBytes; the route
-// limit already turns a larger body into *http.MaxBytesError → 413).
 func readImportBody(ctx context.Context, body io.Reader) ([]byte, error) {
 	r, ok := RequestFrom(ctx)
 	if !ok || body == nil {
@@ -97,7 +83,6 @@ func importOptions(divisionID uuid.UUID, year int32, monitoring *int32) (kpiimpo
 	return o, nil
 }
 
-// PreviewObjectiveImport is the dry run (no writes, no Idempotency-Key).
 func (h *KpiImportHandlers) PreviewObjectiveImport(ctx context.Context, req gen.PreviewObjectiveImportRequestObject) (gen.PreviewObjectiveImportResponseObject, error) {
 	opts, err := importOptions(req.DivisionId, req.Params.Year, req.Params.MonitoringObjectiveNo)
 	if err != nil {
@@ -115,7 +100,6 @@ func (h *KpiImportHandlers) PreviewObjectiveImport(ctx context.Context, req gen.
 		Headers: gen.PreviewObjectiveImport200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CommitObjectiveImport applies the file in the idempotency transaction.
 func (h *KpiImportHandlers) CommitObjectiveImport(ctx context.Context, req gen.CommitObjectiveImportRequestObject) (gen.CommitObjectiveImportResponseObject, error) {
 	opts, err := importOptions(req.DivisionId, req.Params.Year, req.Params.MonitoringObjectiveNo)
 	if err != nil {
@@ -133,7 +117,6 @@ func (h *KpiImportHandlers) CommitObjectiveImport(ctx context.Context, req gen.C
 		Headers: gen.CommitObjectiveImport200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetObjectiveImportTemplate downloads the empty workbook.
 func (h *KpiImportHandlers) GetObjectiveImportTemplate(ctx context.Context, req gen.GetObjectiveImportTemplateRequestObject) (gen.GetObjectiveImportTemplateResponseObject, error) {
 	f, err := h.importSvc(ctx).Template(ctx, req.DivisionId)
 	if err != nil {
@@ -148,7 +131,6 @@ func (h *KpiImportHandlers) GetObjectiveImportTemplate(ctx context.Context, req 
 	}, nil
 }
 
-// ExportObjectives downloads the division's year in the import format.
 func (h *KpiImportHandlers) ExportObjectives(ctx context.Context, req gen.ExportObjectivesRequestObject) (gen.ExportObjectivesResponseObject, error) {
 	if req.Params.Year < importMinYear || req.Params.Year > importMaxYear {
 		return nil, errParam("year", "year must be between 2000 and 2100.")
@@ -177,7 +159,7 @@ func issuesOut(in []kpiimport.Issue) []gen.ImportIssue {
 	out := make([]gen.ImportIssue, 0, len(in))
 	for _, i := range in {
 		g := gen.ImportIssue{Severity: gen.ImportIssueSeverity(i.Severity), Code: i.Code, Message: i.Message,
-			Sheet: nullStr(i.Sheet), Column: nullStr(i.Column), Field: nullStr(i.Field), Row: nullable.NewNullNullable[int32]()}
+			Sheet: nullStr(i.Sheet), Column: nullStr(i.Column), Field: nullStr(i.Field), Value: nullStr(i.Value), Row: nullable.NewNullNullable[int32]()}
 		if i.Row != nil {
 			g.Row = nullable.NewNullableWithValue(*i.Row)
 		}
@@ -219,13 +201,6 @@ func importOut(r kpiimport.Result) gen.ObjectiveImport {
 	return out
 }
 
-// ImportPreparse is a strict middleware placed outside the idempotency
-// middleware: for commitObjectiveImport it reads the upload and parses the
-// workbook (kpiimport.Preparse) before the idempotency transaction is
-// opened, so no pool connection or transaction is held while the file is
-// parsed (the body is replayed to the inner middlewares). Requests the
-// handler rejects anyway (bad parameters, key or media type) are passed
-// through unparsed.
 func ImportPreparse(f func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error), operation string) func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 	if operation != "CommitObjectiveImport" {
 		return f
@@ -239,7 +214,6 @@ func ImportPreparse(f func(ctx context.Context, w http.ResponseWriter, r *http.R
 		if _, err := importOptions(req.DivisionId, req.Params.Year, req.Params.MonitoringObjectiveNo); err != nil {
 			return f(ctx, w, r, request)
 		}
-		// Bounded by the route's body limit (*http.MaxBytesError → 413).
 		raw, err := io.ReadAll(io.LimitReader(req.Body, kpiimport.MaxFileBytes+1))
 		if err != nil {
 			return nil, err

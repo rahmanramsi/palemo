@@ -1,5 +1,3 @@
-// Routes `/objectives/$objectiveId/kpis/new` and `/objectives/$objectiveId/kpis/$kpiId/edit`
-// (UX §8.2): POST /objectives/{id}/kpis (Idempotency-Key) or PATCH /kpis/{id} (If-Match).
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -32,10 +30,6 @@ import { useDivisionArea } from "@/features/objectives/division-area";
 const newRoute = getRouteApi("/_app/objectives/$objectiveId/kpis/new");
 const editRoute = getRouteApi("/_app/objectives/$objectiveId/kpis/$kpiId/edit");
 
-/**
- * One parent link naming the objective (D-19, W-33, F-r3-033): "← <objective name>", no second
- * eyebrow with the same name. "Objective" while the name loads.
- */
 function Frame({
   title,
   objectiveId,
@@ -82,11 +76,6 @@ function NotAllowed() {
   );
 }
 
-/**
- * The shared "<Object> not available" page (D-26, F-r8-033) when the parent objective (or the KPI)
- * is missing, forbidden or malformed: the same page as /objectives/$objectiveId, not the form
- * header with an error block. The link goes to the area the objective belongs to.
- */
 function Unavailable({ kpi = false }: { kpi?: boolean }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -126,7 +115,6 @@ export function KpiCreatePage() {
         <NotAllowed />
       ) : (
         <>
-          {/* Label + value with the rule in "?" (W-1, W-5, F-r6-017), not a free statement. */}
           <div className="flex items-center gap-1">
             <LabelValue label={t`Weight`} value={t`Evenly split`} />
             <HelpPopover label={t`Weight`}>
@@ -140,7 +128,6 @@ export function KpiCreatePage() {
             divisionId={o.division_id}
             submitLabel={t`Add KPI`}
             onSave={async (body) => {
-              // Create mode (no `kpi` prop): KpiForm always sends the full KpiCreate body.
               const kpi = await create(body as KpiCreate);
               const name = kpi.name;
               toast.add({ type: "success", title: t`KPI ${name} added` });
@@ -167,7 +154,6 @@ export function KpiEditPage() {
   const error = query.error ?? objective.error;
   const kpi = query.data;
   const o = objective.data;
-  // A KPI id under another objective's URL is treated as not found.
   const mismatch = kpi !== undefined && kpi.objective_id !== objectiveId;
   if (!isRecordId(objectiveId) || isUnavailableError(objective.error)) return <Unavailable />;
   if (!isRecordId(kpiId) || isUnavailableError(query.error) || mismatch) return <Unavailable kpi />;
@@ -183,7 +169,6 @@ export function KpiEditPage() {
       ) : o.permissions?.can_manage_kpis !== true ? (
         <NotAllowed />
       ) : (
-        // Mounted once with the loaded values; a refetch after 412 only updates the version.
         <KpiForm
           kpi={kpi}
           objectiveId={objectiveId}

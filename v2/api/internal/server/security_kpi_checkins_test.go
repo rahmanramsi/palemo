@@ -18,20 +18,15 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// checkinClock is a fixed "now" for the check-in tests: 2027-07-28 in the
-// organization zone. July ends in 3 days (due window: last 7 days), and
-// January..June ended at least 7 days ago (overdue when missing).
 var checkinClock = time.Date(2027, time.July, 28, 10, 0, 0, 0, progress.Location)
 
-// seedCheckinKPI inserts a monthly check-in KPI (sum, target 120, no
-// baseline) with the given PIC.
 func (f *fixture) seedCheckinKPI(t *testing.T, tenant, division, objective, by uuid.UUID, pic *uuid.UUID) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO kpis (id, tenant_id, division_id, objective_id, name, baseline, target,
-			actual_source, frequency, aggregation, weight, pic_id, created_by)
-			VALUES ($1, $2, $3, $4, 'Sessions', NULL, 120, 'checkins', 'monthly', 'sum', 100, $5, $6)`, id, tenant, division, objective, pic, by)
+			actual_source, frequency, aggregation, weight, pic_id, created_by, created_at)
+			VALUES ($1, $2, $3, $4, 'Sessions', NULL, 120, 'checkins', 'monthly', 'sum', 100, $5, $6, '2026-01-01T00:00:00+07:00')`, id, tenant, division, objective, pic, by)
 		return err
 	})
 	return id
@@ -88,10 +83,6 @@ type kpiJSON struct {
 	} `json:"periods"`
 }
 
-// Package 5 R4: check-in endpoints — cross-tenant 404 (incl. KPI detail and a
-// check-in of another KPI), staff non-PIC 403, PIC 201 then 200 (replace,
-// audited before/after), idempotent replay, If-Match 428/412, period and
-// source validation, and the due/overdue flags + "Pekerjaan saya" query.
 func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -109,7 +100,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	manual := f.seedKPI(t, f.tenant, div, obj, f.admin, &pic)
 	base := "/api/v1/kpis/" + kpi.String()
 
-	// Another tenant's check-in KPI with one check-in.
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	oDiv := f.seedDivision(t, other, "Secret")
@@ -125,7 +115,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		idemReq(http.MethodPost, ob+"/checkins", f.cookie, `{"period_start":"2027-02-01","value":1}`),
 		withIfMatch(http.MethodPatch, ob+"/checkins/"+oCheckin.String(), f.cookie, `{"value":9}`, "1"),
 		withIfMatch(http.MethodDelete, ob+"/checkins/"+oCheckin.String(), f.cookie, "", "1"),
-		// Another KPI's check-in through an own KPI: not found either.
 		withIfMatch(http.MethodPatch, base+"/checkins/"+oCheckin.String(), f.cookie, `{"value":9}`, "1"),
 		withIfMatch(http.MethodDelete, base+"/checkins/"+oCheckin.String(), f.cookie, "", "1"),
 	} {
@@ -137,14 +126,12 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		t.Fatal("another tenant's check-in changed")
 	}
 
-	// Staff member of the division but not the PIC: may read, not write.
 	if w := do(h, req(http.MethodGet, base+"/checkins", staffCookie, "")); w.Code != http.StatusOK {
 		t.Fatalf("staff list = %d %s", w.Code, w.Body)
 	}
 	problemOf(t, do(h, idemReq(http.MethodPost, base+"/checkins", staffCookie, `{"period_start":"2027-01-01","value":1}`)),
 		http.StatusForbidden, httpx.CodeForbidden)
 
-	// Validation: not a period start, future period, manual KPI.
 	for _, c := range []struct{ path, body, code string }{
 		{base, `{"period_start":"2027-02-15","value":1}`, httpx.CodeValidation},
 		{base, `{"period_start":"2026-12-01","value":1}`, httpx.CodeValidation},
@@ -153,8 +140,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	} {
 		problemOf(t, do(h, idemReq(http.MethodPost, c.path+"/checkins", picCookie, c.body)), http.StatusUnprocessableEntity, c.code)
 	}
-	// Required members: a missing (or null) value / period_start is 422
-	// `required`, never stored as 0 / the zero date.
 	for body, field := range map[string]string{
 		`{"period_start":"2027-01-01"}`:              "value",
 		`{"period_start":"2027-01-01","value":null}`: "value",
@@ -166,7 +151,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		}
 	}
 
-	// Before any check-in: due (July ends in 3 days) and overdue (Jan..Jun).
 	w := do(h, req(http.MethodGet, base, picCookie, ""))
 	k := jsonOf[kpiJSON](t, w.Body.Bytes())
 	if !k.CheckinDue || !k.CheckinOverdue || !k.NeedsCheckin || k.MissingCheckinCount != 6 ||
@@ -183,7 +167,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		t.Fatalf("staff (not PIC) sees %v", ids)
 	}
 
-	// PIC: 201 + Location, then the same period again → 200 (replaced).
 	r := idemReq(http.MethodPost, base+"/checkins", picCookie, `{"period_start":"2027-01-01","value":10,"note":"first"}`)
 	key := r.Header.Get("Idempotency-Key")
 	w = do(h, r)
@@ -191,7 +174,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		t.Fatalf("create = %d %v %s", w.Code, w.Header(), w.Body)
 	}
 	c1 := jsonOf[kpiCheckinJSON](t, w.Body.Bytes())
-	// Replay with the same key: same response, nothing new written.
 	r = req(http.MethodPost, base+"/checkins", picCookie, `{"period_start":"2027-01-01","value":10,"note":"first"}`)
 	r.Header.Set("Idempotency-Key", key)
 	if w2 := do(h, r); w2.Code != http.StatusCreated || jsonOf[kpiCheckinJSON](t, w2.Body.Bytes()).ID != c1.ID {
@@ -218,7 +200,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		t.Fatal("replace audit lacks before/after (or stores the note text)")
 	}
 
-	// PATCH / DELETE: If-Match required (428) and checked (412).
 	cp := base + "/checkins/" + c1.ID
 	problemOf(t, do(h, req(http.MethodPatch, cp, picCookie, `{"value":13}`)), http.StatusPreconditionRequired, "precondition_required")
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, cp, picCookie, `{"value":13}`, "1")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
@@ -227,7 +208,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		t.Fatalf("patch = %d %s", w.Code, w.Body)
 	}
 
-	// Fill Feb..Jul: no longer due/overdue; the actual is the sum.
 	for _, m := range []string{"02", "03", "04", "05", "06", "07"} {
 		if w := do(h, idemReq(http.MethodPost, base+"/checkins", picCookie, `{"period_start":"2027-`+m+`-01","value":10}`)); w.Code != http.StatusCreated {
 			t.Fatalf("checkin %s = %d %s", m, w.Code, w.Body)
@@ -245,13 +225,11 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		t.Fatalf("needs_checkin=false misses the KPI: %v", ids)
 	}
 
-	// The frequency and the objective year are locked by check-ins (409).
 	etag := etagOf(t, do(h, req(http.MethodGet, base, f.cookie, "")))
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, base, f.cookie, `{"frequency":"quarterly"}`, etag)), http.StatusConflict, "kpi_has_checkins")
 	oe := etagOf(t, do(h, req(http.MethodGet, "/api/v1/objectives/"+obj.String(), f.cookie, "")))
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/objectives/"+obj.String(), f.cookie, `{"year":2028}`, oe)), http.StatusConflict, "kpi_has_checkins")
 
-	// DELETE with the right version.
 	if w := do(h, withIfMatch(http.MethodDelete, cp, picCookie, "", "3")); w.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", w.Code, w.Body)
 	}
@@ -261,7 +239,6 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	}
 }
 
-// kpiListIDs returns the KPI ids of a GET /kpis page (items are {kpi, objective}).
 func kpiListIDs(t *testing.T, w *httptest.ResponseRecorder) []string {
 	t.Helper()
 	if w.Code != http.StatusOK {

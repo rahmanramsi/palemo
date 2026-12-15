@@ -1,10 +1,3 @@
-// Route `/projects/$projectId` on the shared DetailPage (UX §18.9): header (status, division, Edit +
-// More: complete / reopen / cancel / make active / delete), state banner, key facts (dates,
-// progress, tasks; risk next to the status), main column: tasks (first 10 + "View all", F-r4-012)
-// then the description; aside (people, linked knowledge, details). "Edit project" opens its route (/projects/$id/edit);
-// overlays are URL-driven (`people=edit`, `new=task`) and lazy-loaded. Activity: the project's
-// audit trail for callers with `view_audit` only (no per-record history for other roles yet,
-// api-gaps F-r4-011).
 import { useLingui } from "@lingui/react/macro";
 import { Link, Navigate } from "@tanstack/react-router";
 import {
@@ -21,7 +14,7 @@ import { Suspense, useState } from "react";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { RecordActivitySlot } from "@/features/audit/record-activity-slot";
+import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { KnowledgeLinksSection } from "@/features/knowledge";
 import { useProjectAccess } from "@/features/projects/access";
 import {
@@ -30,18 +23,17 @@ import {
   ProjectStatusBadge,
   TaskCount,
 } from "@/features/projects/components/project-cells";
+import { ProjectInfoSection } from "@/features/projects/components/project-info-section";
 import {
   ProjectBanner,
+  ProjectCompletedOn,
   ProjectDescription,
-  ProjectDetailsCard,
 } from "@/features/projects/components/project-overview";
-import { ProjectPeopleSection } from "@/features/projects/components/project-people-section";
 import type { ProjectStatusAction } from "@/features/projects/components/project-status-dialog";
 import { ProjectTasksSection } from "@/features/projects/components/project-tasks-section";
 import { projectRoute, usePrefetchProjectTasks, useProject } from "@/features/projects/queries";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { isRecordId } from "@/shared/detail/detail-nav";
-import { DetailOwner } from "@/shared/detail/detail-owner-meta";
 import { DetailPage } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
@@ -53,6 +45,7 @@ import { useRecordDivisionLookup } from "@/shared/lookups/divisions";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 import { useLegacySearchParam } from "@/shared/lib/legacy-search";
 import { recallListSearch } from "@/shared/lib/list-memory";
+import { PicAvatars } from "@/shared/display/pic-avatars";
 
 const ProjectPeopleSheet = lazyWithRetry(
   () => import("@/features/projects/components/project-people-sheet"),
@@ -66,10 +59,8 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const { t } = useLingui();
   const search = projectRoute.useSearch();
   const access = useProjectAccess();
-  // Includes an archived division (not in the shared lookup), read by id.
   const divisions = useRecordDivisionLookup(project.division_id);
   const active = project.status === "active";
-  // Display only: the API decides (403 is shown in the dialogs). All from `project.permissions`.
   const canManage = access.canManage(project);
   const canEdit = canManage && active;
   const canEditPeople = access.canManagePeople(project) && active;
@@ -85,7 +76,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const taskOpen = canAddTask && newTask.value === "task";
   const taskMounted = useMountAfterFirstOpen(taskOpen);
 
-  // Confirmations are not URL-driven (UX §8.2); `seq` remounts the dialog per opening.
   const [action, setAction] = useState<{ kind: ProjectStatusAction; seq: number } | null>(null);
   const [actionOpen, setActionOpen] = useState(false);
   const confirm = (kind: ProjectStatusAction) => {
@@ -93,8 +83,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     setActionOpen(true);
   };
 
-  // "More" in priority order (D-1). Delete is listed only for a role that may delete; while the
-  // project has tasks it stays disabled with the reason (the API answers 409 project_has_tasks).
   const more: DetailAction[] = [];
   if (canComplete) {
     more.push({
@@ -158,18 +146,29 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       size="sm"
       onClick={() => people.open("edit")}
       className="pointer-coarse:h-11"
+      aria-label={t`Manage members and reviewers`}
     >
       <UsersIcon aria-hidden="true" data-icon="inline-start" />
-      {t`Manage members and reviewers`}
+      {t`Manage`}
     </Button>
   ) : null;
+
+  const board = search.view === "board";
+  const tasksSection = (
+    <ProjectTasksSection
+      projectId={project.id}
+      search={search}
+      addButton={addTaskButton}
+      assignable={active}
+      total={project.tasks_total}
+    />
+  );
 
   return (
     <DetailPage
       title={project.name}
       module={t`Projects`}
       recordId={project.id}
-      // Same two meta lines as the skeleton: the owner name may arrive later (F-r8-010).
       metaLinesOnPhone={2}
       crumbs={[
         {
@@ -177,7 +176,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           link: { to: "/projects", search: recallListSearch("/projects", {}) },
         },
       ]}
-      // Risk sits next to the status (visible at 360 px, F-after-059), not in the folded facts.
       status={
         <>
           <ProjectStatusBadge status={project.status} />
@@ -198,12 +196,16 @@ function ProjectView({ project }: { project: ProjectDetail }) {
               isPending={divisions.isPending}
             />
           </span>
-          <DetailOwner user={project.created_by_user} />
+          {project.pics.length > 0 ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5" data-project-pics="">
+              {t`PIC`}
+              <PicAvatars people={project.pics} withName className="text-foreground" />
+            </span>
+          ) : null}
         </>
       }
       primaryAction={
         canEdit ? (
-          // Own route (§8.2: five fields with a long description, F-r3-029).
           <Link
             to="/projects/$projectId/edit"
             params={{ projectId: project.id }}
@@ -221,35 +223,39 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           label: t`Dates`,
           value: <DateRange start={project.start_date} finish={project.finish_date} />,
         },
-        // No progress to draw without tasks: the Tasks fact says "No tasks" (W-11, F-r5-039).
-        ...(project.tasks_total > 0
-          ? [
-              {
-                label: t`Progress`,
-                value: <ProgressBar value={project.progress} label={t`Project progress`} />,
-              },
-            ]
-          : []),
         {
-          label: t`Tasks`,
-          value: <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />,
+          label: t`Progress`,
+          value:
+            project.tasks_total > 0 ? (
+              <span className="grid max-w-64 gap-1">
+                <ProgressBar value={project.progress} label={t`Project progress`} />
+                <span className="text-xs text-muted-foreground">
+                  <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
+                </span>
+              </span>
+            ) : (
+              <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
+            ),
+        },
+        project.status === "completed" && {
+          label: t`Completed`,
+          value: <ProjectCompletedOn project={project} />,
         },
       ]}
-      // Tasks open the main column, beside the aside (D-4, F-r4-012); then the description.
       main={<ProjectDescription project={project} />}
-      activity={<RecordActivitySlot type="project" id={project.id} version={project.version} />}
-      childList={
-        <ProjectTasksSection
-          projectId={project.id}
-          search={search}
-          addButton={addTaskButton}
-          assignable={active}
-          total={project.tasks_total}
+      activity={
+        <RecordActivityButton
+          type="project"
+          id={project.id}
+          version={project.version}
+          recordName={project.name}
         />
       }
+      sectionNav={board ? tasksSection : undefined}
+      childList={board ? undefined : tasksSection}
       aside={
         <>
-          <ProjectPeopleSection project={project} manageButton={managePeopleButton} />
+          <ProjectInfoSection project={project} manageButton={managePeopleButton} />
           <KnowledgeLinksSection
             targetType="project"
             targetId={project.id}
@@ -259,7 +265,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             card
             headingId="project-knowledge-heading"
           />
-          <ProjectDetailsCard project={project} />
         </>
       }
     >
@@ -302,27 +307,21 @@ export function ProjectDetailPage() {
   const { projectId } = projectRoute.useParams();
   const search = projectRoute.useSearch();
   const query = useProject(projectId);
-  // Header actions to reserve while loading (D-25, F-r6-007): a /me hint, display only.
   const perms = usePermissions();
-  // The task list does not depend on the project response: request both at once (no waterfall).
   usePrefetchProjectTasks(projectId, search);
-  // The old edit dialog (`?edit=project`) is now its own route.
   const legacyEdit = useLegacySearchParam("edit");
 
   if (legacyEdit === "project")
     return <Navigate to="/projects/$projectId/edit" params={{ projectId }} replace />;
   if (query.data) return <ProjectView project={query.data} />;
-  // 404/403 also cover ids of other tenants or divisions the caller cannot read (G2, D-26).
   return (
     <DetailFallback
       actions={perms?.create_projects === true ? "row" : false}
-      // Status, risk, division, owner and ID take two lines on phones.
       metaLinesOnPhone={2}
       query={query}
       validId={isRecordId(projectId)}
       objectName={t`Project`}
       errorTitle={t`Project couldn’t be loaded`}
-      // Same slots as the loaded page: dates, progress, tasks (F-r4-031).
       facts={3}
       unavailable={{
         title: t`Project not available`,

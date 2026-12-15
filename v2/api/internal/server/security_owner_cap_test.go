@@ -15,12 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Owner decision 2026-12-13 #2: every aggregate caps each KPI at 120 %
-// (progress.AchievementCapPercent) before weighting; the KPI's own
-// achievement stays raw. KPI 300 % + KPI 60 % (equal weights) → objective,
-// mission summary and dashboard report 90 (not 180), through the Go path
-// (GET /objectives/{id}) and every SQL aggregate (list ?risk=, mission
-// summary, dashboard overview and division).
 func TestAchievementCapInAggregates(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -77,7 +71,6 @@ func TestAchievementCapInAggregates(t *testing.T) {
 		t.Errorf("KPI achievements must stay raw, got %v", raw)
 	}
 
-	// SQL path of the list (?risk=): the objective has the same (capped) risk.
 	found := false
 	for _, id := range listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?risk="+d.RiskStatus+"&year="+strconv.Itoa(year), f.cookie, ""))) {
 		found = found || id == obj.String()

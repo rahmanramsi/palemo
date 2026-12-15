@@ -18,10 +18,7 @@ type jsonReq struct {
 	Body   *struct{ Name string }
 }
 
-// TestRawBodyFingerprint: a raw (non-JSON) body is buffered once, replayed to
-// the handler, and its bytes are part of the fingerprint (same key with
-// another file → different fingerprint); JSON bodies are unaffected.
-func TestRawBodyFingerprint(t *testing.T) {
+func TestRawBodyIsBufferedReplayedAndFingerprintedWhileJSONBodyIsUnchanged(t *testing.T) {
 	r := httptest.NewRequest("POST", "/api/v1/divisions/x/imports/objectives", nil)
 	fp := func(body string) ([]byte, any) {
 		t.Helper()

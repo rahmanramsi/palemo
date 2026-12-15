@@ -1,12 +1,8 @@
-// What the reviewer checks before deciding (J-V2): the submitter's note, the description (plain
-// text, never HTML) and the checklist. Assignee, due date and submission are the page's key facts.
 import { useLingui } from "@lingui/react/macro";
-import { Link } from "@tanstack/react-router";
-import { CheckSquareIcon, ExternalLinkIcon, SquareIcon } from "lucide-react";
+import { CheckSquareIcon, SquareIcon } from "lucide-react";
 
 import type { ReviewQueueItem } from "@/api/generated/model/reviewQueueItem";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { buttonVariants } from "@/components/ui/button";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 
@@ -46,15 +42,19 @@ function Checklist({ task }: { task: TaskDetail }) {
   );
 }
 
+export function submitterIsOnlyPic(review: ReviewQueueItem, task: TaskDetail | undefined) {
+  const submitterId = review.submitted_by.id;
+  if (task) return task.assignees.length === 1 && task.assignees[0]?.id === submitterId;
+  return review.task.assignee?.id === submitterId;
+}
+
 export function ReviewTaskSummary({
   review,
   task,
   taskLoading = false,
 }: {
   review: ReviewQueueItem;
-  /** Full task when readable; otherwise only the review's task summary is shown. */
   task: TaskDetail | undefined;
-  /** The task request is still in flight: hold the description and checklist space (no CLS). */
   taskLoading?: boolean;
 }) {
   const { t } = useLingui();
@@ -64,26 +64,14 @@ export function ReviewTaskSummary({
       aria-labelledby="review-task-heading"
       className="grid gap-4 rounded-xl border bg-card p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="review-task-heading" className={sectionTitle}>
-          {t`Submitted work`}
-        </h2>
-        <Link
-          to="/tasks/$taskId"
-          params={{ taskId: review.task_id }}
-          className={buttonVariants({
-            variant: "outline",
-            size: "sm",
-            className: "pointer-coarse:h-11",
-          })}
-        >
-          <ExternalLinkIcon aria-hidden="true" data-icon="inline-start" />
-          {t`Open task`}
-        </Link>
-      </div>
+      <h2 id="review-task-heading" className={sectionTitle}>
+        {t`Submitted work`}
+      </h2>
       {review.submit_notes ? (
         <div className="grid gap-1">
-          <h3 className="text-sm font-medium">{t`Note from ${submitter}`}</h3>
+          <h3 className="text-sm font-medium">
+            {submitterIsOnlyPic(review, task) ? t`Note` : t`Note from ${submitter}`}
+          </h3>
           <p className="rounded-lg bg-muted p-3 text-sm [overflow-wrap:anywhere] whitespace-pre-line">
             {review.submit_notes}
           </p>

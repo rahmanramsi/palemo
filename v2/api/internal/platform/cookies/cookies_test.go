@@ -20,8 +20,7 @@ func env(m map[string]string) func(string) string {
 	return func(k string) string { return base[k] }
 }
 
-// policyFor loads the configuration and builds the policy exactly as main does.
-func policyFor(t *testing.T, vars map[string]string) cookies.Policy {
+func policyBuiltLikeMain(t *testing.T, vars map[string]string) cookies.Policy {
 	t.Helper()
 	cfg, err := config.Load(env(vars))
 	if err != nil {
@@ -39,8 +38,7 @@ func parse(t *testing.T, setCookie string) *http.Cookie {
 	return c
 }
 
-// checkCommon: attributes that hold in every mode.
-func checkCommon(t *testing.T, raw string) {
+func checkAttributesHeldInEveryMode(t *testing.T, raw string) {
 	t.Helper()
 	c := parse(t, raw)
 	if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Domain != "" ||
@@ -49,9 +47,7 @@ func checkCommon(t *testing.T, raw string) {
 	}
 }
 
-// TestSecurePolicyOutsideLocalHTTP: production, test, and development over
-// https (or without a public origin) keep __Host- names and Secure.
-func TestSecurePolicyOutsideLocalHTTP(t *testing.T) {
+func TestSecurePolicyKeepsHostPrefixAndSecureOutsideLocalHTTP(t *testing.T) {
 	t.Parallel()
 	want := map[cookies.Kind]string{
 		cookies.Session: "__Host-palemo_session", cookies.OIDCBinding: "__Host-palemo_oidc",
@@ -59,11 +55,11 @@ func TestSecurePolicyOutsideLocalHTTP(t *testing.T) {
 	}
 	cases := map[string]cookies.Policy{
 		"zero value":            {},
-		"production https":      policyFor(t, map[string]string{"APP_ENV": "production", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example"}),
-		"test https":            policyFor(t, map[string]string{"APP_ENV": "test", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example"}),
-		"test no origin":        policyFor(t, map[string]string{"APP_ENV": "test"}),
-		"development https":     policyFor(t, map[string]string{"APP_ENV": "development", "PALEMO_PUBLIC_ORIGIN": "https://localhost:8443"}),
-		"development no origin": policyFor(t, map[string]string{"APP_ENV": "development"}),
+		"production https":      policyBuiltLikeMain(t, map[string]string{"APP_ENV": "production", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example"}),
+		"test https":            policyBuiltLikeMain(t, map[string]string{"APP_ENV": "test", "PALEMO_PUBLIC_ORIGIN": "https://palemo.example"}),
+		"test no origin":        policyBuiltLikeMain(t, map[string]string{"APP_ENV": "test"}),
+		"development https":     policyBuiltLikeMain(t, map[string]string{"APP_ENV": "development", "PALEMO_PUBLIC_ORIGIN": "https://localhost:8443"}),
+		"development no origin": policyBuiltLikeMain(t, map[string]string{"APP_ENV": "development"}),
 	}
 	for name, p := range cases {
 		if p.LocalInsecure() {
@@ -74,7 +70,7 @@ func TestSecurePolicyOutsideLocalHTTP(t *testing.T) {
 				t.Errorf("%s: Name(%d) = %q, want %q", name, k, got, want[k])
 			}
 			for _, raw := range []string{p.Set(k, strings.Repeat("A", 43), 60), p.Clear(k)} {
-				checkCommon(t, raw)
+				checkAttributesHeldInEveryMode(t, raw)
 				if c := parse(t, raw); !c.Secure || c.Name != want[k] {
 					t.Errorf("%s: %q must be Secure with name %q", name, raw, want[k])
 				}
@@ -83,11 +79,9 @@ func TestSecurePolicyOutsideLocalHTTP(t *testing.T) {
 	}
 }
 
-// TestLocalInsecurePolicyDevelopmentHTTP: APP_ENV=development with an http
-// public origin drops the __Host- prefix and Secure, nothing else.
-func TestLocalInsecurePolicyDevelopmentHTTP(t *testing.T) {
+func TestLocalInsecurePolicyDevelopmentHTTPDropsOnlyHostPrefixAndSecure(t *testing.T) {
 	t.Parallel()
-	p := policyFor(t, map[string]string{
+	p := policyBuiltLikeMain(t, map[string]string{
 		"APP_ENV": "development", "PALEMO_ECOPA_ALLOW_INSECURE_HTTP": "true",
 		"PALEMO_PUBLIC_ORIGIN": "http://localhost:8081",
 	})
@@ -103,7 +97,7 @@ func TestLocalInsecurePolicyDevelopmentHTTP(t *testing.T) {
 			t.Errorf("Name(%d) = %q, want %q", k, got, want[k])
 		}
 		for _, raw := range []string{p.Set(k, "v", 60), p.Clear(k)} {
-			checkCommon(t, raw)
+			checkAttributesHeldInEveryMode(t, raw)
 			if c := parse(t, raw); c.Secure || c.Name != want[k] || strings.Contains(raw, "Secure") {
 				t.Errorf("%q: want name %q without Secure", raw, want[k])
 			}
@@ -111,9 +105,7 @@ func TestLocalInsecurePolicyDevelopmentHTTP(t *testing.T) {
 	}
 }
 
-// TestHTTPOriginRejectedOutsideDevelopment: config stays fail-closed, so the
-// insecure mode cannot be reached in production or test.
-func TestHTTPOriginRejectedOutsideDevelopment(t *testing.T) {
+func TestHTTPOriginRejectedOutsideDevelopmentAndWithoutOptIn(t *testing.T) {
 	t.Parallel()
 	for _, e := range []string{"production", "test"} {
 		for _, allow := range []string{"", "true"} {
@@ -126,15 +118,12 @@ func TestHTTPOriginRejectedOutsideDevelopment(t *testing.T) {
 			}
 		}
 	}
-	// Development still needs the explicit insecure-http opt-in.
 	if _, err := config.Load(env(map[string]string{"APP_ENV": "development", "PALEMO_PUBLIC_ORIGIN": "http://localhost:8081"})); err == nil {
 		t.Error("development http origin without PALEMO_ECOPA_ALLOW_INSECURE_HTTP must be rejected")
 	}
 }
 
-// TestReadUsesPolicyName: each mode reads only its own cookie name, so a
-// dev-named cookie is ignored by the secure policy and vice versa.
-func TestReadUsesPolicyName(t *testing.T) {
+func TestReadIgnoresCookieNamedForTheOtherMode(t *testing.T) {
 	t.Parallel()
 	secure, dev := cookies.Policy{}, cookies.New(true)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)

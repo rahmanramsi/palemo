@@ -873,6 +873,18 @@ export const listDivisionActivityResponseItemsItemChangesItemBeforeNameMax = 200
 
 export const listDivisionActivityResponseItemsItemChangesItemAfterNameMax = 200;
 
+export const listDivisionActivityResponseItemsItemChangesItemBeforePeopleItemNameMax = 200;
+
+export const listDivisionActivityResponseItemsItemChangesItemBeforePeopleItemRoleMax = 32;
+
+export const listDivisionActivityResponseItemsItemChangesItemBeforePeopleMax = 200;
+
+export const listDivisionActivityResponseItemsItemChangesItemAfterPeopleItemNameMax = 200;
+
+export const listDivisionActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax = 32;
+
+export const listDivisionActivityResponseItemsItemChangesItemAfterPeopleMax = 200;
+
 export const listDivisionActivityResponseItemsItemChangesMax = 100;
 
 export const listDivisionActivityResponseItemsItemCheckinOnePeriodStartMax = 10;
@@ -930,8 +942,18 @@ export const ListDivisionActivityResponse = zod.object({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
   "before_name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
-  "after_name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listDivisionActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+  "after_name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
+  "before_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemBeforePeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listDivisionActivityResponseItemsItemChangesItemBeforePeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listDivisionActivityResponseItemsItemChangesItemBeforePeopleMax).nullish().describe('For the `people` field of projects and objectives (`project.set_people`, `objective.set_people`): the people before the change, each with user id, display name and role, in the order of `before`. Null for every other field. Compare with `after_people` to show who was added, removed or got another role.'),
+  "after_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listDivisionActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listDivisionActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listDivisionActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({

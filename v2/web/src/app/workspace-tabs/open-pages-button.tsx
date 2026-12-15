@@ -1,5 +1,3 @@
-// Tablets (md up to lg): the strip needs lg (WT-9, WT-12) and the More sheet is phone only, so the
-// top bar has an "Open pages" button with the count; it opens the same list as the More sheet.
 import { useLingui } from "@lingui/react/macro";
 import { PanelsTopLeftIcon } from "lucide-react";
 import { useState } from "react";
@@ -12,10 +10,6 @@ import { useTabsState } from "./store";
 const rowClass =
   "press flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium";
 
-/**
- * `hidden` set: the desktop strip's overflow control (research workspace-tabs.md "+{n}", Zendesk/
- * Fiori pattern): "+n" for the tabs scrolled out of view, opening the list of all open pages.
- */
 export function OpenPagesButton({ hidden }: { hidden?: number } = {}) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -29,7 +23,6 @@ export function OpenPagesButton({ hidden }: { hidden?: number } = {}) {
           onClick={() => setOpen(true)}
           className="press grid h-9 min-w-9 shrink-0 place-items-center rounded-lg px-2 text-sm font-medium text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground"
         >
-          {/* Name "+3 more open pages": starts with the visible text (SC 2.5.3). */}
           <span>+{hidden}</span>
           <span className="sr-only"> {t`more open pages`}</span>
         </button>
@@ -41,7 +34,6 @@ export function OpenPagesButton({ hidden }: { hidden?: number } = {}) {
           onClick={() => setOpen(true)}
           className="press relative grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          {/* Named by its content, not aria-label: the count badge is visible text (SC 2.5.3). */}
           <PanelsTopLeftIcon aria-hidden="true" className="size-5" />
           <span className="sr-only">{t`Open pages`}</span>
           {count > 0 ? (

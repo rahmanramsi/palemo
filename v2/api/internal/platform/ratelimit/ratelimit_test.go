@@ -21,9 +21,7 @@ type clock struct {
 func (c *clock) now() time.Time      { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
 func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
 
-// TestLoginRateLimit: the 11th login attempt per IP in a minute gets 429
-// rate_limited + Retry-After; other IPs and the next window are unaffected.
-func TestLoginRateLimit(t *testing.T) {
+func TestLoginEleventhAttemptPerIPGets429OtherIPsAndNextWindowUnaffected(t *testing.T) {
 	t.Parallel()
 	clk := &clock{t: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)}
 	lim := ratelimit.New(ratelimit.Options{Now: clk.now})
@@ -32,7 +30,8 @@ func TestLoginRateLimit(t *testing.T) {
 	do := func(ip string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/dev-login", nil)
 		r.RemoteAddr = ip + ":5000"
-		r.Header.Set("X-Forwarded-For", "192.0.2.99") // untrusted peer: ignored
+		untrustedPeerForwardedFor := "192.0.2.99"
+		r.Header.Set("X-Forwarded-For", untrustedPeerForwardedFor)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w
@@ -68,8 +67,7 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 }
 
-// TestBoundedMemory: a key flood cannot grow the limiter past MaxKeys.
-func TestBoundedMemory(t *testing.T) {
+func TestKeyFloodCannotGrowPastMaxKeys(t *testing.T) {
 	t.Parallel()
 	lim := ratelimit.New(ratelimit.Options{MaxKeys: 100})
 	for i := range 10_000 {
@@ -80,10 +78,7 @@ func TestBoundedMemory(t *testing.T) {
 	}
 }
 
-// TestAtCapExpiryAndEviction: expired windows are dropped per their own
-// policy window, and at the cap the soonest-expiring entry is evicted while
-// live, longer counters keep their state.
-func TestAtCapExpiryAndEviction(t *testing.T) {
+func TestExpiryPerPolicyWindowAndAtCapSoonestExpiringIsEvicted(t *testing.T) {
 	t.Parallel()
 	clk := &clock{t: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)}
 	lim := ratelimit.New(ratelimit.Options{MaxKeys: 3, Now: clk.now})
@@ -99,8 +94,6 @@ func TestAtCapExpiryAndEviction(t *testing.T) {
 	if lim.Len() != 3 {
 		t.Fatalf("Len = %d, want 3", lim.Len())
 	}
-	// At the cap: a new key evicts the soonest-expiring entry ("a"), not the
-	// long-lived exhausted counter.
 	lim.Allow(short, "c")
 	if lim.Len() != 3 {
 		t.Fatalf("Len = %d, want 3 at cap", lim.Len())
@@ -111,10 +104,10 @@ func TestAtCapExpiryAndEviction(t *testing.T) {
 	if _, exhausted := lim.Exhausted(short, "a"); exhausted {
 		t.Fatal("soonest-expiring entry was not evicted")
 	}
-	// Short windows expire on their own window, not a global bound.
 	clk.add(11 * time.Second)
 	lim.Allow(short, "d")
-	if lim.Len() != 2 { // victim + d
+	victimAndD := 2
+	if lim.Len() != victimAndD {
 		t.Fatalf("Len = %d after short windows expired, want 2", lim.Len())
 	}
 	if lim.Allow(long, "victim").Allowed {
@@ -122,9 +115,7 @@ func TestAtCapExpiryAndEviction(t *testing.T) {
 	}
 }
 
-// BenchmarkAllowAtCap: a full limiter fed new keys must stay O(log n), not
-// scan the map on every call (PERF-3).
-func BenchmarkAllowAtCap(b *testing.B) {
+func BenchmarkAllowAtCapStaysLogarithmic(b *testing.B) {
 	const capKeys = 100_000
 	lim := ratelimit.New(ratelimit.Options{MaxKeys: capKeys})
 	for i := range capKeys {

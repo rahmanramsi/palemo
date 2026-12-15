@@ -1,7 +1,3 @@
-// Platform admin: Ecopa integration › Configuration (W9, ECOPA.md §12). Only for
-// `/me.permissions.manage_platform` (platform admin, display gate; fail closed). Every call is
-// authorized by the API (403 `platform_admin_required`). Status and API token only (IA-6): the
-// account sync command and its runs are on /platform/ecopa/sync.
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Navigate } from "@tanstack/react-router";
@@ -26,9 +22,6 @@ const title = msg`Ecopa integration`;
 export function PlatformEcopaPage() {
   const { t } = useLingui();
   const allowed = useCanManagePlatform();
-  // Old links paged the sync runs here (`?cursor=&limit=`): the runs are on /platform/ecopa/sync.
-  // The cursor is tied to its page size, so the limit goes along (validated as the sync route's
-  // `limit`; out-of-range values fall back to the default).
   const legacyCursor = useLegacySearchParam("cursor");
   const legacyLimit = Number(useLegacySearchParam("limit"));
   const integration = useEcopaIntegration(allowed && !legacyCursor);
@@ -68,7 +61,6 @@ export function PlatformEcopaPage() {
             />
           )}
         </SettingsCard>
-        {/* Token section, then "Delete API token" as the last card (IA-25). */}
         {data ? <ApiTokenSection hasToken={data.has_api_token} /> : null}
       </SettingsSections>
     </SettingsPage>

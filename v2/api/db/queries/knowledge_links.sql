@@ -1,28 +1,10 @@
--- knowledge links (owner decision 2026-12-13 #4; migration 000030). Owner: internal/knowledgelinks.
--- Tenant rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
---
--- Knowledge read predicate (KR): the SQL form of authz.Decide(ActionKnowledgeRead) with the facts
--- internal/knowledge computes for GET /knowledge/{id} (knowledge.ReadResource) and the scoped list
--- branches of knowledge.sql (ListKnowledgeScoped): readable when
---   restricted = false (admin, manager: authz.ReadableDivisions(p).All), or
---   the owning division is in division_ids (authz.ReadableDivisions(p).IDs), or
---   author_id = the caller, or
---   a share to a non-deleted division in division_ids, or
---   a share to a non-deleted team the caller belongs to (knowledge.sql KnowledgeCallerTeams).
--- Written as NOT (restricted AND none-of-them) because OR is banned by the tenant rule. Deleted
--- items (deleted_at) are never returned. TestKnowledgeLinkReadParity (internal/server) checks the
--- predicate against GET /knowledge/{id} for every rule. Keep in sync with knowledge.ReadResource.
---
--- Target addressing: one nullable FK column per target type. Per-target lookups are UNION ALL
--- branches `<col> = sqlc.narg(<col>)`; exactly one narg is non-NULL, the other branches match
--- nothing (`= NULL`), and each branch can use its partial unique index (000030).
-
 -- name: KnowledgeLinkReadableItem :one
 SELECT k.id, k.title, k.kind, k.division_id, k.content_format
 FROM knowledge_items k
 WHERE k.tenant_id = @tenant_id
   AND k.id = @id
   AND k.deleted_at IS NULL
+  AND NOT (k.status = 'draft' AND k.author_id <> @user_id::uuid)
   AND NOT (@restricted::boolean
       AND k.division_id <> ALL(@division_ids::uuid[])
       AND k.author_id <> @user_id::uuid
@@ -36,13 +18,13 @@ WHERE k.tenant_id = @tenant_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
             AND tm.user_id = @user_id::uuid));
 
--- Live readable subset of @ids (project template task links; ≤ 1000 ids by the app).
 -- name: KnowledgeLinkReadableIDs :many
 SELECT k.id
 FROM knowledge_items k
 WHERE k.tenant_id = @tenant_id
   AND k.id = ANY(@ids::uuid[])
   AND k.deleted_at IS NULL
+  AND NOT (k.status = 'draft' AND k.author_id <> @user_id::uuid)
   AND NOT (@restricted::boolean
       AND k.division_id <> ALL(@division_ids::uuid[])
       AND k.author_id <> @user_id::uuid
@@ -55,9 +37,6 @@ WHERE k.tenant_id = @tenant_id
           JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
             AND tm.user_id = @user_id::uuid));
-
--- ---- targets: lock + authorization facts (the same facts the target's write path uses) ----------
--- FOR NO KEY UPDATE serializes link changes per target (cap check) without blocking FK inserts.
 
 -- name: KnowledgeLinkLockObjective :one
 SELECT o.division_id, o.year
@@ -66,7 +45,8 @@ WHERE o.tenant_id = @tenant_id AND o.id = @id AND o.deleted_at IS NULL
 FOR NO KEY UPDATE;
 
 -- name: KnowledgeLinkLockKpi :one
-SELECT k.division_id, k.pic_id, o.year AS objective_year
+SELECT k.division_id, k.pic_id, o.year AS objective_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id LIMIT 10)::uuid[] AS pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.deleted_at IS NULL
@@ -79,12 +59,11 @@ WHERE p.tenant_id = @tenant_id AND p.id = @id AND p.deleted_at IS NULL
 FOR NO KEY UPDATE;
 
 -- name: KnowledgeLinkLockTask :one
-SELECT t.division_id, t.created_by, t.assignee_id
+SELECT t.division_id, t.created_by, t.assignee_id,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id LIMIT 10)::uuid[] AS pic_ids
 FROM tasks t
 WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.deleted_at IS NULL
-FOR NO KEY UPDATE;
-
--- ---- links of one target -------------------------------------------------------------------------
+FOR NO KEY UPDATE OF t;
 
 -- name: KnowledgeLinkFind :one
 SELECT x.id, x.created_by, x.created_at
@@ -103,8 +82,6 @@ FROM (
 ) x
 LIMIT 1;
 
--- Direct links of the target to live items (links of deleted items are invisible and cannot be
--- removed, so they do not count against the cap; unreadable live items do).
 -- name: KnowledgeLinkCount :one
 SELECT count(*)::integer AS n
 FROM (
@@ -127,7 +104,6 @@ RETURNING id, created_at;
 DELETE FROM knowledge_links
 WHERE tenant_id = @tenant_id AND id = @id;
 
--- Direct links of one target whose item is live and readable (KR), newest first; at most @row_limit.
 -- name: KnowledgeLinksForTarget :many
 SELECT k.id, k.title, k.kind, k.division_id, k.content_format, x.created_at AS linked_at, x.created_by AS linked_by
 FROM (
@@ -145,6 +121,7 @@ FROM (
 ) x
 JOIN knowledge_items k ON k.tenant_id = @tenant_id AND k.id = x.knowledge_id AND k.deleted_at IS NULL
 WHERE k.tenant_id = @tenant_id
+  AND NOT (k.status = 'draft' AND k.author_id <> @user_id::uuid)
   AND NOT (@restricted::boolean
       AND k.division_id <> ALL(@division_ids::uuid[])
       AND k.author_id <> @user_id::uuid
@@ -160,10 +137,6 @@ WHERE k.tenant_id = @tenant_id
 ORDER BY x.created_at DESC, x.link_id DESC
 LIMIT @row_limit;
 
--- TaskDetail.related_knowledge in ONE statement: direct links of the task, of its KPI and of its
--- project (nargs NULL when the task has none), deduplicated per item (task 0 > kpi 1 > project 2,
--- then the newest link), live and readable (KR) only, ordered direct first then newest link
--- first, at most @row_limit. Each branch uses its partial unique index (≤ 10 rows per target).
 -- name: KnowledgeLinksRelatedForTask :many
 SELECT k.id, k.title, k.kind, k.division_id, k.content_format, r.src::text AS inherited_from
 FROM (
@@ -182,6 +155,7 @@ FROM (
 ) r
 JOIN knowledge_items k ON k.tenant_id = @tenant_id AND k.id = r.knowledge_id AND k.deleted_at IS NULL
 WHERE k.tenant_id = @tenant_id
+  AND NOT (k.status = 'draft' AND k.author_id <> @user_id::uuid)
   AND NOT (@restricted::boolean
       AND k.division_id <> ALL(@division_ids::uuid[])
       AND k.author_id <> @user_id::uuid
@@ -197,11 +171,6 @@ WHERE k.tenant_id = @tenant_id
 ORDER BY r.prio = 0 DESC, r.created_at DESC, r.link_id DESC
 LIMIT @row_limit;
 
--- KnowledgeDetail.linked_targets: live records the item is linked to that the caller may read,
--- with the same rule as reading each record (authz.Decide *Read with the GET handler's facts):
---   objective: division readable; KPI: division readable or caller is its PIC (objective live);
---   project: division readable; task: division readable or caller is its assignee.
--- Newest link first via knowledge_links_knowledge_idx; at most @row_limit (51: 50 + truncated).
 -- name: KnowledgeLinkedTargets :many
 SELECT l.id AS link_id, l.created_at AS linked_at,
        coalesce(o.id, kp.id, p.id, t.id)::uuid AS target_id,
@@ -233,8 +202,6 @@ WHERE l.tenant_id = @tenant_id
 ORDER BY l.created_at DESC, l.id DESC
 LIMIT @row_limit;
 
--- ---- project templates ---------------------------------------------------------------------------
-
 -- name: TemplateTaskKnowledgeLinksDelete :exec
 DELETE FROM template_task_knowledge_links
 WHERE tenant_id = @tenant_id AND template_id = @template_id;
@@ -245,14 +212,13 @@ SELECT @tenant_id, @template_id, i.task_index, x.knowledge_id, @created_by
 FROM unnest(@task_indexes::smallint[]) WITH ORDINALITY AS i(task_index, n)
 JOIN unnest(@knowledge_ids::uuid[]) WITH ORDINALITY AS x(knowledge_id, n) ON x.n = i.n;
 
--- Links of one template whose item is live and readable (KR), by task index then title; bounded
--- by the app caps (≤ 100 tasks × 10 links) with @row_limit as a backstop.
 -- name: TemplateTaskKnowledgeLinks :many
 SELECT tl.task_index, k.id, k.title, k.kind, k.division_id, k.content_format
 FROM template_task_knowledge_links tl
 JOIN knowledge_items k ON k.tenant_id = tl.tenant_id AND k.id = tl.knowledge_id AND k.deleted_at IS NULL
 WHERE tl.tenant_id = @tenant_id
   AND tl.template_id = @template_id
+  AND NOT (k.status = 'draft' AND k.author_id <> @user_id::uuid)
   AND NOT (@restricted::boolean
       AND k.division_id <> ALL(@division_ids::uuid[])
       AND k.author_id <> @user_id::uuid
@@ -268,9 +234,6 @@ WHERE tl.tenant_id = @tenant_id
 ORDER BY tl.task_index, k.title, k.id
 LIMIT @row_limit;
 
--- Copy a template's links to the tasks created from it (task_ids[i] = task of template task i, in
--- the project-create transaction). Items deleted since are skipped; the knowledge FK and the unique
--- index keep the rest consistent.
 -- name: TemplateTaskKnowledgeLinksCopy :exec
 INSERT INTO knowledge_links (tenant_id, knowledge_id, task_id, created_by)
 SELECT @tenant_id, tl.knowledge_id, m.task_id, @created_by

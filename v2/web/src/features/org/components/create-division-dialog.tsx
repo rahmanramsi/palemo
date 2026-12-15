@@ -1,5 +1,3 @@
-// Lazy chunk: "Create division" (`?new=division`, UX §8.2). POST /divisions with an Idempotency-Key.
-// Vision and mission are long text, so they are filled in on the edit route afterwards.
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 

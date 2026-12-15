@@ -1,9 +1,10 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
-import type { z } from "zod/mini";
 
+import { originSearchParam } from "@/app/navigation-origin";
 import { DivisionKpisPage } from "@/features/objectives/components/division-kpis-page";
 import {
+  type InferSearch,
   listSearchMiddlewares,
   listSearchSchema,
   optionalBoolean,
@@ -14,25 +15,23 @@ import {
 
 const title = msg`KPIs`;
 
-// Sibling page of /division (IA-36): the division's KPIs of one year (GET /kpis), filtered by risk
-// status (`risk`, incl. not_measured): the target of the KPI counts on the division overview.
-// `view=periods`: "By period" (KPI × periods, include_periods=true); absent = "List".
-// `needs_checkin=true`: "Needs check-in" filter (target of the dashboard count). contract-web.md §C.
-// The division frame's dialogs (`about`, `rename`, `supervisors`) work here too.
 const searchSchema = listSearchSchema({
+  activity: optionalEnum(["open"]),
   division: uuid,
   year: yearParam,
   risk: optionalEnum(["on_track", "at_risk", "late", "not_measured"]),
   view: optionalEnum(["periods"]),
   needs_checkin: optionalBoolean,
-  about: optionalEnum(["edit", "mission"]),
+  about: optionalEnum(["edit", "mission", "vision"]),
+  editMission: uuid,
   rename: optionalEnum(["division"]),
   supervisors: optionalEnum(["edit"]),
+  from: originSearchParam,
 });
 
 export const Route = createFileRoute("/_app/division/kpis")({
   validateSearch: searchSchema,
-  search: { middlewares: listSearchMiddlewares<z.infer<typeof searchSchema>>() },
+  search: { middlewares: listSearchMiddlewares<InferSearch<typeof searchSchema>>() },
   staticData: { title },
   component: DivisionKpisPage,
 });

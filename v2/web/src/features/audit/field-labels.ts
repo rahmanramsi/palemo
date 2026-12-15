@@ -1,5 +1,3 @@
-// Readable, translated names for the fields recorded in audit before/after snapshots (F-after-012,
-// W-15: "End date", not `finish_date`). A key without a label (newer server) is shown as recorded.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 
@@ -7,7 +5,8 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   active: msg`Active`,
   actual: msg`Actual`,
   actual_source: msg`Actual source`,
-  assignee_id: msg`Assignee`,
+  assignee_id: msg`Primary PIC`,
+  assignee_ids: msg`PIC`,
   audit_retention_days: msg`Audit log retention`,
   app_access_status: msg`App access`,
   archived_at: msg`Archived`,
@@ -55,6 +54,7 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   offset_due_days: msg`Due day`,
   offset_start_days: msg`Start day`,
   pic_id: msg`Person in charge`,
+  pic_ids: msg`Persons in charge`,
   pinned: msg`Pinned`,
   position: msg`Position`,
   priority: msg`Priority`,
@@ -105,7 +105,7 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   weights: msg`Weights`,
   year: msg`Year`,
   aggregation: msg`Aggregation`,
-  checkin: msg`Check-in`,
+  checkin: msg`Period actual`,
   counts: msg`Records`,
   definition: msg`Definition`,
   extraction_status: msg`Text extraction`,
@@ -123,29 +123,24 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   warning_count: msg`Warnings`,
 };
 
-/** Keys holding division ids: resolved to names through the cached division lookup. */
 export const divisionIdKeys = new Set(["division_id", "division_ids", "supervised_division_ids"]);
 
-/** Keys holding user ids: resolved to names (F-r4-021), never shown as raw ids when known. */
 export const userIdKeys = new Set([
   "assignee_id",
+  "assignee_ids",
   "decided_by",
   "done_by",
   "member_ids",
   "pic_id",
+  "pic_ids",
   "reviewer_ids",
   "supervisor_ids",
   "user_id",
   "user_ids",
 ]);
 
-/**
- * `people` (objective/project set_people) holds sorted `"<user id>:<role>"` entries: the ids are
- * resolved to names like the user-id keys above.
- */
 export const PEOPLE_KEY = "people";
 
-/** Keys holding one id of a record with a name: resolved through its cached detail (F-r8-011). */
 export const recordIdKeys = new Set([
   "knowledge_id",
   "kpi_id",
@@ -157,8 +152,4 @@ export const recordIdKeys = new Set([
   "template_id",
 ]);
 
-/**
- * Free text is audited as `<key>_bytes` + `<key>_sha256` (never the text itself). The pair is
- * shown as one row under `<key>`'s label with "Changed" / "Unchanged" (F-r4-021).
- */
 export const TEXT_DIGEST_SUFFIXES = ["_bytes", "_sha256"] as const;

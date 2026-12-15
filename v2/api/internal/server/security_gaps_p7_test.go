@@ -23,11 +23,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Package 7 (API gaps): ObjectiveDetail.division_name, DivisionPermissions.can_manage_teams,
-// GET /project-types for project creators + /me.permissions.suggest_project_types,
-// UserSummary.teams on GET /people?division_id=, User.is_platform_admin, AuditEvent.refs,
-// Me.locale_preference. Package 6: Ecopa registration_message_code and reconcile run codes.
-
 func decodeAny(t *testing.T, b []byte) map[string]any {
 	t.Helper()
 	var m map[string]any
@@ -98,7 +93,7 @@ func TestGapsProjectTypesForProjectCreators(t *testing.T) {
 	divA := f.seedDivision(t, f.tenant, "A")
 	divB := f.seedDivision(t, f.tenant, "B")
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
-	loner := f.addUser(t, f.tenant, "loner@example.test", "staff") // no division: cannot create projects
+	loner := f.addUser(t, f.tenant, "loner@example.test", "staff")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	f.seedTeam(t, f.tenant, divA, "Team A", staff)
@@ -157,7 +152,7 @@ func TestGapsProjectTypesForProjectCreators(t *testing.T) {
 		{"admin", f.cookie, []string{"Alpha", "Beta", "Gamma"}},
 		{"manager", f.login(t, mgr), []string{"Alpha", "Beta", "Gamma"}},
 		{"supervisor", f.login(t, sup), []string{"Alpha", "Gamma"}},
-		{"staff", f.login(t, staff), []string{"Alpha", "Gamma"}}, // division B's type is not readable
+		{"staff", f.login(t, staff), []string{"Alpha", "Gamma"}},
 	} {
 		t.Run(who.name, func(t *testing.T) {
 			if got := types(t, who.cookie); !slices.Equal(got, who.want) {
@@ -188,7 +183,7 @@ func TestGapsPeopleTeamsAndPlatformAdminFlag(t *testing.T) {
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	tz := f.seedTeam(t, f.tenant, divA, "Zeta", staff)
 	ta := f.seedTeam(t, f.tenant, divA, "Alpha", staff, sup)
-	f.seedTeam(t, f.tenant, divB, "Bravo", staff, otherStaff) // other division: not listed for A
+	f.seedTeam(t, f.tenant, divB, "Bravo", staff, otherStaff)
 	f.seedSupervisor(t, f.tenant, divA, sup, f.admin)
 	other := f.db.SeedTenant(t, "Other")
 	otherDiv := f.seedDivision(t, other, "X")
@@ -235,24 +230,20 @@ func TestGapsPeopleTeamsAndPlatformAdminFlag(t *testing.T) {
 			if !found {
 				t.Fatal("staff not listed in division A")
 			}
-			// Without division_id: no teams member.
 			for _, it := range people(t, who.cookie, "") {
 				if it.Teams != nil {
 					t.Fatalf("teams present without division_id: %+v", it)
 				}
 			}
-			// Another tenant's division: empty page.
 			if items := people(t, who.cookie, "?division_id="+otherDiv.String()); len(items) != 0 {
 				t.Fatalf("other tenant's division listed %d people", len(items))
 			}
 		})
 	}
-	// Staff of another division: division A is not readable → empty page.
 	if items := people(t, f.login(t, otherStaff), "?division_id="+divA.String()); len(items) != 0 {
 		t.Fatalf("other-division staff sees %d people of A", len(items))
 	}
 
-	// User.is_platform_admin: read-only flag on the admin user view.
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE users SET platform_admin = true WHERE id = $1`, staff)
 		return err
@@ -265,7 +256,6 @@ func TestGapsPeopleTeamsAndPlatformAdminFlag(t *testing.T) {
 	if decodeAny(t, w.Body.Bytes())["is_platform_admin"] != false {
 		t.Fatalf("manager is_platform_admin: %s", w.Body)
 	}
-	// Never settable: unknown member → 422, nothing changed.
 	w = do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+mgr.String(), f.cookie, `{"is_platform_admin":true}`, "1"))
 	if w.Code != http.StatusUnprocessableEntity && w.Code != http.StatusBadRequest {
 		t.Fatalf("PATCH is_platform_admin = %d %s", w.Code, w.Body)
@@ -273,7 +263,6 @@ func TestGapsPeopleTeamsAndPlatformAdminFlag(t *testing.T) {
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM users WHERE id = $1 AND platform_admin`, mgr); n != 0 {
 		t.Fatal("is_platform_admin was set through PATCH")
 	}
-	// Non-admins cannot read other users (existing rule).
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/users/"+staff.String(), f.login(t, mgr), "")), http.StatusForbidden, httpx.CodeForbidden)
 }
 
@@ -314,7 +303,6 @@ func TestGapsAuditRefs(t *testing.T) {
 	if r := refs[divA.String()]; r.Type != "division" || r.Name != "Finance" {
 		t.Fatalf("division ref = %+v", r)
 	}
-	// Another tenant's user and unknown ids are never resolved; no emails anywhere.
 	if _, ok := refs[otherUser.String()]; ok {
 		t.Fatal("another tenant's user resolved in refs")
 	}
@@ -324,12 +312,10 @@ func TestGapsAuditRefs(t *testing.T) {
 	if body := w.Body.String(); slices.ContainsFunc([]string{"staff@example.test", "secret@other.test"}, func(s string) bool { return strings.Contains(body, s) }) {
 		t.Fatal("email in audit response")
 	}
-	// The single-event read carries the same refs.
 	w = do(h, req(http.MethodGet, "/api/v1/audit/"+page.Items[0].ID.String(), f.cookie, ""))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"`+divA.String()+`":{"name":"Finance","type":"division"}`) {
 		t.Fatalf("audit event = %d %s", w.Code, w.Body)
 	}
-	// Non-admins: 403 (existing rule).
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/audit", f.login(t, staff), "")), http.StatusForbidden, httpx.CodeForbidden)
 }
 
@@ -352,7 +338,6 @@ func TestGapsMeLocalePreference(t *testing.T) {
 	if m := me(t, http.MethodGet, "", "id-ID,id;q=0.9"); m["locale"] != "en" || m["locale_preference"] != "en" {
 		t.Fatalf("default: locale %v preference %v", m["locale"], m["locale_preference"])
 	}
-	// null clears the choice: the language follows Accept-Language.
 	if m := me(t, http.MethodPatch, `{"locale":null}`, "id-ID,id;q=0.9,en;q=0.5"); m["locale"] != "id" || m["locale_preference"] != nil {
 		t.Fatalf("after null: locale %v preference %v", m["locale"], m["locale_preference"])
 	}
@@ -362,14 +347,12 @@ func TestGapsMeLocalePreference(t *testing.T) {
 	if m := me(t, http.MethodGet, "", ""); m["locale"] != "en" {
 		t.Fatalf("follow, no header: locale %v", m["locale"])
 	}
-	// An explicit choice wins over the header again.
 	if m := me(t, http.MethodPatch, `{"locale":"id"}`, "en"); m["locale"] != "id" || m["locale_preference"] != "id" {
 		t.Fatalf("explicit: locale %v preference %v", m["locale"], m["locale_preference"])
 	}
 	if w := do(h, req(http.MethodPatch, "/api/v1/me", f.cookie, `{"locale":"fr"}`)); w.Code != http.StatusUnprocessableEntity && w.Code != http.StatusBadRequest {
 		t.Fatalf("invalid locale = %d %s", w.Code, w.Body)
 	}
-	// Audited with the preference (null = follow the browser).
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND after ? 'locale' AND after->'locale' = 'null'::jsonb`, f.admin); n != 1 {
 		t.Fatalf("audit events with locale null = %d; want 1", n)
 	}
@@ -424,7 +407,6 @@ func TestGapsEcopaCodes(t *testing.T) {
 		t.Fatalf("cleared: %v", m)
 	}
 
-	// Reconcile run codes come from the recorded job output; counts stay null unless completed.
 	for k, v := range map[string]string{ecopaconfig.KeyIntegrationStatus: "on", ecopaconfig.KeyRegistrationStatus: "active",
 		ecopaconfig.KeyEcopaURL: "https://ecopa.example.test", ecopaconfig.KeyAppSlug: "palemo"} {
 		if err := store.Set(ctx, nil, k, v); err != nil {

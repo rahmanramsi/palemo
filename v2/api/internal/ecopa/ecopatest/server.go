@@ -14,27 +14,20 @@ import (
 	"time"
 )
 
-// Organization is the `organization` claim / webhook object.
 type Organization struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
 }
 
-// Identity is an Ecopa user as the fake presents it in ID tokens, webhooks
-// and the accesses API.
 type Identity struct {
-	Sub           string        // stable Ecopa user id ("" → token without sub)
-	Organization  *Organization // nil → `organization: null`
+	Sub           string
+	Organization  *Organization
 	Email         string
 	Name          string
 	PlatformAdmin bool
-	// AppRole is the compatibility claim: per Ecopa ADR-025 "admin" for
-	// Platform/Organization Owners, "user" for every other allowed user.
-	// "" defaults to "user".
-	AppRole string
-	// Role is the coarse Ecopa role claim ("user" by default).
-	Role string
+	AppRole       string
+	Role          string
 }
 
 func (id Identity) appRole() string {
@@ -51,34 +44,19 @@ func (id Identity) role() string {
 	return id.Role
 }
 
-// Options configures the fake. Every field may be changed later through
-// the setters (the Palemo httptest URL is often only known after the fake
-// exists).
 type Options struct {
-	ClientID     string // default "pct-test-client"
-	ClientSecret string // default random
-	// RedirectURI is the registered callback. The token endpoint requires
-	// it exactly (the authorize endpoint, like Ecopa's, does not compare
-	// it). "" → any redirect_uri accepted at the token endpoint and the
-	// audience is derived from the one used at authorize.
-	RedirectURI string
-	// Audience of ID/logout tokens. "" → origin of RedirectURI (Ecopa
-	// quirk: aud = origin, not client_id).
-	Audience string
-	Issuer   string // default "ecopa" (not a URL)
-	AppSlug  string // default "palemo"
-	// RegistrationCode is the Integration Code expected in
-	// X-Ecopa-Registration-Token ("" → any non-empty value).
+	ClientID         string
+	ClientSecret     string
+	RedirectURI      string
+	Audience         string
+	Issuer           string
+	AppSlug          string
 	RegistrationCode string
-	APIToken         string // company API bearer token for /api/apps/…
-	// AdvertisePKCE adds code_challenge_methods_supported ["S256"] (Ecopa
-	// does not; Keycloak does).
-	AdvertisePKCE bool
-	// Now is the token clock (time.Now when nil).
-	Now func() time.Time
+	APIToken         string
+	AdvertisePKCE    bool
+	Now              func() time.Time
 }
 
-// Server is the fake Ecopa. All methods are safe for concurrent use.
 type Server struct {
 	*httptest.Server
 
@@ -87,8 +65,8 @@ type Server struct {
 
 	mu      sync.Mutex
 	o       Options
-	keys    []*signingKey // published keys; keys[0] signs
-	foreign *signingKey   // never published
+	keys    []*signingKey
+	foreign *signingKey
 	ident   Identity
 
 	jwksFailing   bool
@@ -122,7 +100,6 @@ type authCode struct {
 	expires     time.Time
 }
 
-// New starts the fake and closes it with t.Cleanup.
 func New(t testing.TB, o Options) *Server {
 	t.Helper()
 	if o.ClientID == "" {
@@ -170,7 +147,6 @@ func New(t testing.TB, o Options) *Server {
 	return s
 }
 
-// Close releases hanging requests (timeout mode) and stops the server.
 func (s *Server) Close() {
 	s.once.Do(func() {
 		close(s.closing)
@@ -178,83 +154,59 @@ func (s *Server) Close() {
 	})
 }
 
-// EcopaURL is the origin to store as ecopa_url.
 func (s *Server) EcopaURL() string { return s.URL }
 
-// Options returns the current configuration (ClientSecret included: test
-// code passes it to the RP config).
 func (s *Server) Options() Options {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.o
 }
 
-// SetClient sets the registered client (approval callback values).
 func (s *Server) SetClient(clientID, clientSecret, redirectURI string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.o.ClientID, s.o.ClientSecret, s.o.RedirectURI = clientID, clientSecret, redirectURI
 }
 
-// SetAudience overrides the token audience ("" → origin of RedirectURI).
 func (s *Server) SetAudience(aud string) { s.mu.Lock(); s.o.Audience = aud; s.mu.Unlock() }
 
-// SetIdentity selects the user the next /oauth/authenticate admits.
 func (s *Server) SetIdentity(id Identity) { s.mu.Lock(); s.ident = id; s.mu.Unlock() }
 
-// SetAPIToken sets the company API token.
 func (s *Server) SetAPIToken(tok string) { s.mu.Lock(); s.o.APIToken = tok; s.mu.Unlock() }
 
-// SetAdvertisePKCE toggles code_challenge_methods_supported in discovery.
 func (s *Server) SetAdvertisePKCE(on bool) { s.mu.Lock(); s.o.AdvertisePKCE = on; s.mu.Unlock() }
 
-// EditDiscovery mutates every later discovery document (e.g. point
-// token_endpoint at another origin). nil removes the edit.
 func (s *Server) EditDiscovery(f func(doc map[string]any)) {
 	s.mu.Lock()
 	s.discoveryEdit = f
 	s.mu.Unlock()
 }
 
-// SetJWKSFailing makes /oauth/jwks.json answer 503.
 func (s *Server) SetJWKSFailing(on bool) { s.mu.Lock(); s.jwksFailing = on; s.mu.Unlock() }
 
-// SetAuthorizeDenied makes /oauth/authenticate answer an Ecopa-hosted 403
-// page (inactive app / no App Access) instead of redirecting.
 func (s *Server) SetAuthorizeDenied(on bool) { s.mu.Lock(); s.authorizeDeny = on; s.mu.Unlock() }
 
-// Counters.
-
-// DiscoveryFetches counts GET /.well-known/openid-configuration.
 func (s *Server) DiscoveryFetches() int { s.mu.Lock(); defer s.mu.Unlock(); return s.counts.discovery }
 
-// JWKSFetches counts GET /oauth/jwks.json (bounded-refresh tests).
 func (s *Server) JWKSFetches() int { s.mu.Lock(); defer s.mu.Unlock(); return s.counts.jwks }
 
-// AuthorizeCalls counts GET /oauth/authenticate.
 func (s *Server) AuthorizeCalls() int { s.mu.Lock(); defer s.mu.Unlock(); return s.counts.authorize }
 
-// TokenCalls counts POST /oauth/token (state tests: must stay 0).
 func (s *Server) TokenCalls() int { s.mu.Lock(); defer s.mu.Unlock(); return s.counts.token }
 
-// RegistrationCalls counts POST /api/app-registration-requests.
 func (s *Server) RegistrationCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.counts.registration
 }
 
-// AccessesCalls counts GET /api/apps/{slug}/accesses.
 func (s *Server) AccessesCalls() int { s.mu.Lock(); defer s.mu.Unlock(); return s.counts.accesses }
 
-// UserAccessesCalls counts GET /api/users/{id}/app-accesses.
 func (s *Server) UserAccessesCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.counts.userAccesses
 }
-
-// ---- discovery and JWKS ----
 
 func (s *Server) handleDiscovery(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
@@ -305,10 +257,8 @@ func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"keys": keys})
 }
 
-// CurrentKID is the kid that signs new tokens.
 func (s *Server) CurrentKID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.keys[0].kid }
 
-// PublishedKIDs lists the kids in the JWKS (signing key first).
 func (s *Server) PublishedKIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -319,9 +269,6 @@ func (s *Server) PublishedKIDs() []string {
 	return out
 }
 
-// RotateKey generates a new signing key and publishes it first. With
-// keepOld the previous keys stay in the JWKS (overlap window); without it
-// only the new key is published (tokens signed before become unverifiable).
 func (s *Server) RotateKey(keepOld bool) (string, error) {
 	k, err := newSigningKey("ecopa")
 	if err != nil {
@@ -337,7 +284,6 @@ func (s *Server) RotateKey(keepOld bool) (string, error) {
 	return k.kid, nil
 }
 
-// RetireKey removes a kid from the JWKS (the signing key cannot be retired).
 func (s *Server) RetireKey(kid string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -349,8 +295,6 @@ func (s *Server) RetireKey(kid string) {
 	}
 	s.keys = out
 }
-
-// ---- authorization and token ----
 
 func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -379,8 +323,7 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		v.Set("error", "Invalid Request")
 		v.Set("error_description", desc)
 		ru.RawQuery = v.Encode()
-		// Reproduces Ecopa: errors go back to the (unchecked) redirect_uri.
-		http.Redirect(w, r, ru.String(), http.StatusFound) //nolint:gosec // test fake imitating Ecopa's authorize quirk
+		http.Redirect(w, r, ru.String(), http.StatusFound) //nolint:gosec
 	}
 	switch {
 	case q.Get("response_type") != "code":
@@ -393,14 +336,12 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		fail("The state field is required.")
 		return
 	}
-	// Quirk reproduced: redirect_uri is not compared with the registered
-	// value here (only at the token endpoint).
 	code := s.issueCode(ident, redirect, q.Get("client_id"), q.Get("code_challenge"), q.Get("code_challenge_method"))
 	v := ru.Query()
 	v.Set("code", code)
 	v.Set("state", q.Get("state"))
 	ru.RawQuery = v.Encode()
-	http.Redirect(w, r, ru.String(), http.StatusFound) //nolint:gosec // test fake imitating Ecopa's authorize quirk
+	http.Redirect(w, r, ru.String(), http.StatusFound) //nolint:gosec
 }
 
 func (s *Server) issueCode(id Identity, redirectURI, clientID, challenge, method string) string {
@@ -412,14 +353,10 @@ func (s *Server) issueCode(id Identity, redirectURI, clientID, challenge, method
 	return code
 }
 
-// IssueCode creates an authorization code for id without a browser round
-// trip (single use, 5 minutes, like Ecopa).
 func (s *Server) IssueCode(id Identity, redirectURI string) string {
 	return s.issueCode(id, redirectURI, s.Options().ClientID, "", "")
 }
 
-// LastAuthorize returns the query of the last /oauth/authenticate request
-// (assert no nonce, PKCE presence, exact redirect_uri, …).
 func (s *Server) LastAuthorize() url.Values {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -430,9 +367,6 @@ func (s *Server) LastAuthorize() url.Values {
 	return out
 }
 
-// Authorize follows the RP's authorization URL as a browser would (one hop,
-// no redirects followed) and returns the Location the fake answers with:
-// normally the RP callback with code and state.
 func (s *Server) Authorize(authURL string) (string, error) {
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, authURL, nil)
@@ -450,16 +384,12 @@ func (s *Server) Authorize(authURL string) (string, error) {
 	return resp.Header.Get("Location"), nil
 }
 
-// StatusError is a non-redirect answer from Authorize.
 type StatusError struct{ Code int }
 
 func (e *StatusError) Error() string {
 	return "ecopatest: authorize answered " + http.StatusText(e.Code)
 }
 
-// OverrideNextIDToken makes the next successful token exchange return the
-// token produced by f instead of a valid ID token (malicious-token tests
-// through the real callback). aud is the audience the fake would use.
 func (s *Server) OverrideNextIDToken(f func(id Identity, aud string) string) {
 	s.mu.Lock()
 	s.nextIDToken = f
@@ -471,7 +401,6 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.counts.token++
 	s.mu.Unlock()
 	if _, _, ok := r.BasicAuth(); ok {
-		// Only client_secret_post is supported.
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client", "error_description": "Client authentication failed."})
 		return
 	}
@@ -483,7 +412,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	o := s.o
 	ac := s.codes[f.Get("code")]
-	delete(s.codes, f.Get("code")) // single use, even when the rest fails
+	delete(s.codes, f.Get("code"))
 	override := s.nextIDToken
 	s.mu.Unlock()
 
@@ -556,9 +485,6 @@ func (s *Server) handleUserinfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ---- helpers ----
-
-// Origin returns scheme://host[:port] of u ("" when unparsable).
 func Origin(u string) string {
 	p, err := url.Parse(u)
 	if err != nil || p.Scheme == "" || p.Host == "" {

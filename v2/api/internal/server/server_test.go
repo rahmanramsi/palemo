@@ -18,6 +18,9 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/auth"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
+	"github.com/palemo/palemo/v2/api/internal/knowledge"
+	"github.com/palemo/palemo/v2/api/internal/objectstore"
+	"github.com/palemo/palemo/v2/api/internal/objectstore/objectstoretest"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/health"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
@@ -25,8 +28,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// stubAPI implements only CreateDivision; any other operation panics (the
-// embedded interface is nil), which these tests never reach.
 type stubAPI struct {
 	gen.StrictServerInterface
 	called atomic.Bool
@@ -39,19 +40,28 @@ func (s *stubAPI) CreateDivision(context.Context, gen.CreateDivisionRequestObjec
 
 const maxBody = 4 << 10
 
-// fixture is a test database with one tenant and an admin with a live session.
 type fixture struct {
 	db     *testdb.DB
 	tenant uuid.UUID
 	admin  uuid.UUID
 	sess   *auth.Service
-	cookie string // "name=value" for the admin's session
+	cookie string
+	store  objectstore.Store
+	fake   *objectstoretest.Fake
+	owner  string
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	d := testdb.New(t)
-	f := &fixture{db: d, tenant: d.SeedTenant(t, "Acme"), admin: uuid.NewV7()}
+	f := &fixture{db: d, tenant: d.SeedTenant(t, "Acme"), admin: uuid.NewV7(), fake: objectstoretest.New(t)}
+	owner, err := knowledge.DeploymentOwner(context.Background(), d.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.owner = owner
+	f.fake.SetOwner(owner)
+	f.store = f.fake
 	d.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, role) VALUES ($1, $2, 'admin@example.test', 'Admin', 'admin')`, f.admin, f.tenant)
 		return err
@@ -61,7 +71,6 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-// login creates a session for user and returns the request Cookie value.
 func (f *fixture) login(t *testing.T, user uuid.UUID) string {
 	t.Helper()
 	setCookie, err := f.sess.Login(context.Background(), httptest.NewRequest(http.MethodPost, "/", nil), f.tenant, user)
@@ -105,7 +114,6 @@ func do(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-// problemOf asserts an RFC 9457 response whose request_id matches X-Request-Id.
 func problemOf(t *testing.T, w *httptest.ResponseRecorder, status int, code string) httpx.Problem {
 	t.Helper()
 	if w.Code != status {
@@ -155,7 +163,6 @@ func TestProbesAndProblemResponses(t *testing.T) {
 	}
 	problemOf(t, do(h, httptest.NewRequest(http.MethodGet, "/health", nil)), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Shutdown begun: readyz 503, livez still 200.
 	ready.SetShuttingDown()
 	problemOf(t, do(h, httptest.NewRequest(http.MethodGet, server.ReadyzPath, nil)), http.StatusServiceUnavailable, health.CodeShuttingDown)
 	if w := do(h, httptest.NewRequest(http.MethodGet, server.LivezPath, nil)); w.Code != http.StatusOK {
@@ -164,10 +171,8 @@ func TestProbesAndProblemResponses(t *testing.T) {
 
 	problemOf(t, do(h, httptest.NewRequest(http.MethodGet, "/nope", nil)), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Strict handler errors go through the single error mapping.
 	problemOf(t, do(h, createDivision(f, `{"name":"Ops"}`)), http.StatusForbidden, httpx.CodeForbidden)
 
-	// Missing required header → problem naming the parameter, no raw binder text.
 	r := createDivision(f, `{"name":"Ops"}`)
 	r.Header.Del("Idempotency-Key")
 	p := problemOf(t, do(h, r), http.StatusBadRequest, "invalid_parameter")
@@ -181,10 +186,8 @@ func TestOversizedBodyIs413(t *testing.T) {
 	h, api, _, f := newHandler(t)
 	big := `{"name":"` + strings.Repeat("a", maxBody) + `"}`
 
-	// Declared Content-Length over the cap: rejected before routing.
 	problemOf(t, do(h, createDivision(f, big)), http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge)
 
-	// Unknown length (chunked): MaxBytesReader trips while the generated handler decodes.
 	r := createDivision(f, "")
 	r.Body = io.NopCloser(strings.NewReader(big))
 	r.ContentLength = -1
@@ -195,9 +198,6 @@ func TestOversizedBodyIs413(t *testing.T) {
 	}
 }
 
-// TestGeneratedRouteDefaultBodyLimit: generated operations without an
-// explicit override are capped at httpx.DefaultMaxJSONBytes (64 KiB) even
-// when the global body limit is larger (BODY-1).
 func TestGeneratedRouteDefaultBodyLimit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -220,7 +220,6 @@ func TestGeneratedRouteDefaultBodyLimit(t *testing.T) {
 	if api.called.Load() {
 		t.Fatal("handler ran for a body over the 64 KiB default")
 	}
-	// Under the default: reaches the handler (stub answers 403).
 	problemOf(t, do(h, createDivision(f, `{"name":"Ops"}`)), http.StatusForbidden, httpx.CodeForbidden)
 }
 
@@ -241,7 +240,6 @@ func TestCrossOriginUnsafeRequestRejected(t *testing.T) {
 		t.Fatal("handler ran for a cross-origin request")
 	}
 
-	// Trusted dev origin passes CSRF protection and reaches the handler.
 	r = createDivision(f, `{"name":"Ops"}`)
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
 	r.Header.Set("Origin", "http://localhost:5173")
@@ -251,7 +249,6 @@ func TestCrossOriginUnsafeRequestRejected(t *testing.T) {
 	}
 }
 
-// Generated strict handlers reject mass-assignment and sloppy JSON (apicodec).
 func TestGeneratedHandlerRejectsUnknownFields(t *testing.T) {
 	t.Parallel()
 	h, api, _, f := newHandler(t)
@@ -270,8 +267,6 @@ func TestGeneratedHandlerRejectsUnknownFields(t *testing.T) {
 	}
 }
 
-// Every /api/v1 response is no-store (success too), and no CORS header is
-// ever sent, even to a preflight from a trusted origin (same-origin only).
 func TestAPINoStoreAndNoCORS(t *testing.T) {
 	t.Parallel()
 	h, _, _, f := newHandler(t)
@@ -295,8 +290,6 @@ func TestAPINoStoreAndNoCORS(t *testing.T) {
 	}
 }
 
-// A handler that outlives the request deadline gets a 503 timeout problem
-// with Retry-After (context.DeadlineExceeded mapping).
 func TestHandlerDeadline(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -313,6 +306,6 @@ func TestHandlerDeadline(t *testing.T) {
 type slowAPI struct{ gen.StrictServerInterface }
 
 func (slowAPI) ListDivisions(ctx context.Context, _ gen.ListDivisionsRequestObject) (gen.ListDivisionsResponseObject, error) {
-	<-ctx.Done() // a DB call would return the context error the same way
+	<-ctx.Done()
 	return nil, ctx.Err()
 }

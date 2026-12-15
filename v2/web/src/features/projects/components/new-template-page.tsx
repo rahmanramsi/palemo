@@ -1,6 +1,3 @@
-// Route `/projects/templates/new` (manager/admin; the API answers 403 otherwise): a long form on
-// its own route (UX §8.2). POST /project-templates with an Idempotency-Key. 422 errors land on the
-// indexed task fields; a duplicate name (409 `conflict`) lands on the name field.
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,7 +27,6 @@ function NewTemplateForm() {
     errors.clear();
     try {
       const template = await create(toTemplateCreate(value));
-      // No toast: the result is on screen (W-27, F-r4-069).
       skipNextDiscardGuard();
       void navigate({
         to: "/projects/templates/$templateId",

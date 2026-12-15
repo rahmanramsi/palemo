@@ -1,11 +1,3 @@
-// Package web serves the single-page web app (v2/web/dist) from the API's
-// origin (PLAN §2a, phase 1b): index.html revalidated on every load, hashed
-// assets cached for a year, SPA fallback for client-side routes, and strict
-// security headers on HTML. /api/* is never served from here.
-//
-// Files are read only through an os.Root opened on the dist directory, so
-// path traversal and symlinks pointing outside dist are rejected by the OS
-// layer, in addition to path cleaning and a dotfile ban.
 package web
 
 import (
@@ -30,43 +22,27 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// DefaultDir is the dist directory relative to the working directory (v2/api).
 const DefaultDir = "../web/dist"
 
-// EnvDir overrides the dist directory.
 const EnvDir = "WEB_DIST_DIR"
 
 const (
-	indexName    = "index.html"
-	assetsPrefix = "assets/"
-	// Hashed build output: immutable for a year.
-	cacheImmutable = "public, max-age=31536000, immutable"
-	// index.html and other unhashed files: always revalidate.
+	indexName       = "index.html"
+	assetsPrefix    = "assets/"
+	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheRevalidate = "no-cache"
 	hstsValue       = "max-age=31536000"
 	permissions     = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=()"
 )
 
-// Options configures Wrap.
 type Options struct {
-	// Dir is the dist directory; "" reads WEB_DIST_DIR, then DefaultDir.
-	Dir    string
-	Logger *slog.Logger
-	// ClientIP decides whether X-Forwarded-Proto can be trusted (HSTS).
-	ClientIP *clientip.Resolver
-	// APIPrefix is never served by the SPA (default "/api").
+	Dir       string
+	Logger    *slog.Logger
+	ClientIP  *clientip.Resolver
 	APIPrefix string
-	// Reserved are further server-owned paths or prefixes (e.g. "/auth",
-	// "/oidc", "/webhooks", "/livez") that are never answered with the SPA:
-	// unknown paths and wrong methods under them get the router's problem
-	// 404/405 instead of index.html.
-	Reserved []string
+	Reserved  []string
 }
 
-// Wrap returns a handler that sends every request matched by the router
-// (match returns its pattern) and every path under APIPrefix to next, and
-// serves the SPA for the rest. A missing dist directory does not fail: it is
-// logged once and non-API paths answer 404 as before.
 func Wrap(next http.Handler, match func(*http.Request) string, o Options) http.Handler {
 	s := New(o)
 	prefix := o.APIPrefix
@@ -84,7 +60,6 @@ func Wrap(next http.Handler, match func(*http.Request) string, o Options) http.H
 }
 
 func reservedPath(p string, prefixes []string) bool {
-	// Cleaned, so "/x/../auth/…" or "//auth" cannot reach the SPA either.
 	p = path.Clean("/" + p)
 	for _, prefix := range prefixes {
 		if under(p, prefix) {
@@ -99,11 +74,10 @@ func under(p, prefix string) bool {
 	return ok && (rest == "" || rest[0] == '/')
 }
 
-// SPA serves the dist directory.
 type SPA struct {
 	logger *slog.Logger
 	ips    *clientip.Resolver
-	fsys   fs.FS // nil when dist is missing
+	fsys   fs.FS
 
 	mu    sync.RWMutex
 	index *indexFile
@@ -116,7 +90,6 @@ type indexFile struct {
 	csp     string
 }
 
-// New opens the dist directory and loads index.html.
 func New(o Options) *SPA {
 	logger := o.Logger
 	if logger == nil {
@@ -178,9 +151,6 @@ func loadIndex(fsys fs.FS) (*indexFile, error) {
 	}, nil
 }
 
-// inlineScriptHashes returns 'sha256-…' sources for inline <script> blocks
-// (none in the current build: theme-init is an external file), so an
-// inline script never needs 'unsafe-inline'.
 func inlineScriptHashes(body []byte) []string {
 	var out []string
 	for _, m := range reInlineScript.FindAllSubmatch(body, -1) {
@@ -196,29 +166,27 @@ func inlineScriptHashes(body []byte) []string {
 	return out
 }
 
+var spaPolicyAfterScript = []string{
+	"style-src 'self'",
+	"img-src 'self'",
+	"font-src 'self'",
+	"connect-src 'self'",
+	"manifest-src 'self'",
+	"worker-src 'none'",
+	"object-src 'none'",
+	"base-uri 'none'",
+	"frame-ancestors 'none'",
+	"form-action 'self'",
+}
+
 func buildCSP(scriptHashes []string) string {
 	script := "script-src 'self'"
 	if len(scriptHashes) > 0 {
 		script += " " + strings.Join(scriptHashes, " ")
 	}
-	return strings.Join([]string{
-		"default-src 'self'",
-		script,
-		"style-src 'self'",
-		"img-src 'self' data: blob:",
-		"font-src 'self'",
-		"connect-src 'self'",
-		"manifest-src 'self'",
-		"worker-src 'self'",
-		"object-src 'none'",
-		"base-uri 'self'",
-		"frame-ancestors 'none'",
-		"form-action 'self'",
-	}, "; ")
+	return strings.Join(append([]string{"default-src 'self'", script}, spaPolicyAfterScript...), "; ")
 }
 
-// currentIndex returns index.html, reloading it when the file changed on
-// disk (a rebuilt dist must not keep serving stale asset references).
 func (s *SPA) currentIndex() *indexFile {
 	s.mu.RLock()
 	idx := s.index
@@ -266,10 +234,9 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.serveFile(w, r, name) {
 		return
 	}
-	// Unknown path: client-side route → index.html for HTML navigations only;
-	// never for missing assets (a stale chunk must fail, not get HTML).
 	w.Header().Add("Vary", "Accept")
-	if !strings.HasPrefix(name+"/", assetsPrefix) && acceptsHTML(r) {
+	missingAssetMustFailNotGetHTML := strings.HasPrefix(name+"/", assetsPrefix)
+	if !missingAssetMustFailNotGetHTML && acceptsHTML(r) {
 		s.serveIndex(w, r)
 		return
 	}
@@ -283,7 +250,7 @@ func (s *SPA) serveFile(w http.ResponseWriter, r *http.Request, name string) boo
 	}
 	defer f.Close()
 	st, err := f.Stat()
-	if err != nil || !st.Mode().IsRegular() { // directories: no listings
+	if err != nil || !st.Mode().IsRegular() {
 		return false
 	}
 	rs, ok := f.(io.ReadSeeker)
@@ -318,8 +285,6 @@ func (s *SPA) serveIndex(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, indexName, idx.modTime, bytes.NewReader(idx.body))
 }
 
-// transportHeaders sets HSTS only when the request reached us over TLS, or a
-// trusted proxy (TRUSTED_PROXY_CIDRS) says the client used https.
 func (s *SPA) transportHeaders(w http.ResponseWriter, r *http.Request) {
 	if r.TLS != nil || (s.ips.PeerTrusted(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
 		w.Header().Set("Strict-Transport-Security", hstsValue)

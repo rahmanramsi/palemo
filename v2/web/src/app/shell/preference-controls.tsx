@@ -1,5 +1,3 @@
-// Language and theme menus for the sign-in and onboarding screens (lazy chunk via lazy-menus.tsx).
-// Signed-in users change both on /settings (IA-34).
 import { useLingui } from "@lingui/react";
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { LanguagesIcon } from "lucide-react";
@@ -19,7 +17,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-/** Language menu (sign-in screens). */
 export function LanguageMenu() {
   const { t } = useLinguiMacro();
   const { locale, setLocale } = usePreferences();
@@ -53,7 +50,6 @@ export function LanguageMenu() {
   );
 }
 
-/** Theme menu (sign-in screens). */
 export function ThemeMenu() {
   const { i18n } = useLingui();
   const { t } = useLinguiMacro();

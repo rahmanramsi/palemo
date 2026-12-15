@@ -1,6 +1,3 @@
-// Inline error with retry for a failed division lookup (GET /divisions), next to a list's filters.
-// The list itself still loads; only the division choices and names are missing. One short line
-// that names what failed (W-26, D-14), not a second full error block under the list's own one.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon } from "lucide-react";
 

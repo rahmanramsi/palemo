@@ -1,9 +1,3 @@
-// Ecopa API token (PUT/DELETE /platform/ecopa/api-token) on the shared settings frame, like
-// /org/settings (IA-24, IA-26): a read-only summary ("Set" / "Not set") with "Edit" that opens the
-// form, and "Delete API token" alone in a last "Delete API token" card (IA-25). Write-only: the value is
-// typed here, sent once and cleared from state right after the request (success or failure); the
-// API never returns it, only `has_api_token`. The length rule is in the error message and the
-// "can't be shown again" note in the confirmation (W-5).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Trash2Icon } from "lucide-react";
@@ -30,12 +24,10 @@ const DeleteTokenDialog = lazyWithRetry(
   () => import("@/features/ecopa/components/delete-token-dialog"),
 );
 
-/** Contract: EcopaApiTokenPut.api_token 16–512. */
 const TOKEN_MIN = 16;
 const TOKEN_MAX = 512;
 const FIELD = "api_token";
 
-/** The token section and, when a token is set, the "Delete API token" card: render them last on the page. */
 export function ApiTokenSection({ hasToken }: { hasToken: boolean }) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
@@ -105,11 +97,12 @@ function ApiTokenForm({ hasToken, onDone }: { hasToken: boolean; onDone: () => v
       setShowInvalid(true);
       return;
     }
-    const value = token;
-    setToken(""); // never keep the secret around longer than the request
+    const tokenToSendOnce = token;
+    const clearSecretFromStateBeforeRequest = () => setToken("");
+    clearSecretFromStateBeforeRequest();
     setShowInvalid(false);
     save.mutate(
-      { data: { api_token: value } },
+      { data: { api_token: tokenToSendOnce } },
       {
         onSuccess: () => {
           onDone();

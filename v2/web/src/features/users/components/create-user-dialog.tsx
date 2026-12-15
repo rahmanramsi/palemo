@@ -1,4 +1,3 @@
-// Lazy chunk: "Add user" (UX §8.2, `?new=user`). POST /users with an Idempotency-Key.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -28,8 +27,6 @@ import { apiFormOptions, useApiFormErrors } from "@/shared/forms/use-api-form-er
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 
-// `locale` is left to the server default (en); the user picks their language after signing in.
-// The id lists are always arrays in the form and omitted from the request when empty.
 const createUserSchema = CreateUserBody.omit({ locale: true }).required({
   division_ids: true,
   team_ids: true,
@@ -66,7 +63,6 @@ export default function CreateUserDialog({
         name: value.name.trim(),
         email: value.email.trim(),
         role: value.role,
-        // Contract: division_ids only with role supervisor (otherwise 422 not_allowed).
         ...(value.role === "supervisor" && value.division_ids.length > 0
           ? { division_ids: value.division_ids }
           : {}),
@@ -131,7 +127,6 @@ export default function CreateUserDialog({
           <form.Field
             name="role"
             listeners={{
-              // Supervised divisions only apply to supervisors: clear them on any other role.
               onChange: ({ value }) => {
                 if (value !== "supervisor" && form.getFieldValue("division_ids").length > 0) {
                   form.setFieldValue("division_ids", []);

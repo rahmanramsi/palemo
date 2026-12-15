@@ -1,5 +1,3 @@
-// Waiting for me / Decided by me, kept in `?status=` (pending is the default and stays out of the
-// URL). A filter control, not tabs (IA-5): both narrow the same queue. Changing it drops the cursor.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react";

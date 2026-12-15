@@ -97,8 +97,6 @@ func TestIDTokenAndMaliciousVariantsAgainstGoOIDC(t *testing.T) {
 	if h, _ := ecopatest.DecodeHeader(f.IDToken(id)); h["kid"] != f.CurrentKID() || h["alg"] != "RS256" {
 		t.Fatalf("header %v", h)
 	}
-	// Variants go-oidc itself rejects. empty/missing kid, missing/empty sub
-	// and nonce pass go-oidc and are the RP's own checks (ECOPA §2).
 	goOIDCRejects := map[ecopatest.BadIDToken]bool{
 		ecopatest.IDAlgNone: true, ecopatest.IDHS256PublicKey: true, ecopatest.IDForeignKID: true,
 		ecopatest.IDWrongIssuer: true, ecopatest.IDWrongAudience: true, ecopatest.IDAudClientIDOnly: true,
@@ -145,8 +143,6 @@ func TestLogoutTokens(t *testing.T) {
 	if a["jti"] != b["jti"] {
 		t.Fatal("replayed jti")
 	}
-	// go-oidc v3.22 does not check iat and accepts an empty kid; the RP adds
-	// those checks (ECOPA §2). Assert here only what go-oidc already rejects.
 	notGoOIDC := map[ecopatest.BadLogoutToken]bool{
 		ecopatest.LogoutMissingIat: true, ecopatest.LogoutIatFuture: true, ecopatest.LogoutIatTooOld: true,
 		ecopatest.LogoutEmptyKID: true,
@@ -185,8 +181,6 @@ func TestKeyRotationAndJWKSCounter(t *testing.T) {
 	if len(f.PublishedKIDs()) != 1 {
 		t.Fatal("retire on rotate")
 	}
-	// Random unknown kids each force a fetch in plain go-oidc RemoteKeySet:
-	// the RP's bounded KeySet must cap this.
 	before := f.JWKSFetches()
 	for range 3 {
 		_, _ = v.Verify(ctx, f.ForeignKIDToken(f.IDTokenClaims(id)))
@@ -242,7 +236,6 @@ func TestAuthorizeAndTokenExchange(t *testing.T) {
 	if st, _ := exchange(form, true); st != http.StatusUnauthorized {
 		t.Fatalf("basic auth must be refused, got %d", st)
 	}
-	// Use a fresh code for the client_secret_post exchange.
 	form.Set("code", f.IssueCode(id, redirect))
 	form.Del("code_verifier")
 	st, m := exchange(form, false)

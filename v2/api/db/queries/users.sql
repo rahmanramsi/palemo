@@ -1,17 +1,3 @@
--- users (RLS: tenant_id = app.tenant_id). Status is derived: deactivated_at
--- IS NULL = 'active', else 'disabled'. Optional filters use coalesce instead of
--- "x IS NULL OR ..." because OR is banned in tenant queries (sqlc.yaml).
---
--- Keyset pagination for lists: ORDER BY (display_name, id), the order the
--- contract documents ("Ordered by name, then id"); index users_tenant_name_idx.
--- First page: after_name = '' and after_id = uuid.Nil (names are never empty).
--- *Before variants page backwards (prev_cursor) and return rows in DESCENDING
--- order; the caller reverses them. row_limit is bounded by the caller
--- (max page size + 1).
--- Search q: case-insensitive prefix; pass it already lower-cased and trimmed,
--- or NULL for no filter. division_id (optional): users who are team members
--- (non-deleted team) or supervisors of that division (User.division_ids rule).
-
 -- name: ListUsers :many
 SELECT u.id, u.email, u.display_name, u.role, u.locale, u.theme, u.deactivated_at, u.created_at, u.updated_at, u.version, u.ecopa_sub, u.platform_admin
 FROM users u
@@ -63,24 +49,11 @@ SELECT id, email, display_name, role, locale, theme, deactivated_at, created_at,
 FROM users
 WHERE tenant_id = @tenant_id AND id = @id;
 
--- Email must already be normalized (lower(btrim())); unique among local
--- accounts per tenant (users_local_email_uq -> 23505 -> 409).
 -- name: CreateUser :one
 INSERT INTO users (tenant_id, email, display_name, role, locale)
 VALUES (@tenant_id, @email, @display_name, @role, @locale)
 RETURNING id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin;
 
--- Admin update with If-Match. NULL arguments leave the field unchanged;
--- active: true -> reactivate, false -> deactivate (keeps the first
--- deactivation time), NULL -> unchanged. Zero rows = not found or stale
--- version (caller checks GetUser to tell 404 from 412). Deactivation must
--- revoke the user's sessions in the same transaction (RevokeUserSessions).
--- ecopa_sub is NOT assigned here (UpdateUserEcopaLink): assigning a column of
--- the unique key users_tenant_id_ecopa_sub_key, even to itself, makes
--- Postgres take a key-strength row lock (FOR UPDATE) that blocks concurrent
--- inserts with an FK to this user (FOR KEY SHARE, e.g. audit_events actor)
--- and can deadlock two admins editing each other. Without it a plain
--- name/role/status update takes FOR NO KEY UPDATE.
 -- name: UpdateUser :one
 UPDATE users
 SET display_name = coalesce(sqlc.narg(display_name)::text, display_name),
@@ -94,13 +67,6 @@ SET display_name = coalesce(sqlc.narg(display_name)::text, display_name),
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version
 RETURNING id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin;
 
--- Explicit admin link/unlink (ecopa_sub sent in updateUser), run right after
--- UpdateUser in the same transaction (UpdateUser checked If-Match and bumped
--- the version; this statement does not bump it again). NULL unlinks; unique
--- per tenant users_tenant_id_ecopa_sub_key -> 409 ecopa_sub_taken.
--- Re-linking to another subject drops the previous subject's Ecopa state
--- (event clocks, statuses, platform_admin) so the new subject's events are
--- neither treated as stale nor inherit the old flags.
 -- name: UpdateUserEcopaLink :one
 UPDATE users
 SET ecopa_sub = sqlc.narg(ecopa_sub)::text,
@@ -119,13 +85,6 @@ SET ecopa_sub = sqlc.narg(ecopa_sub)::text,
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin;
 
--- "A tenant always keeps an active admin": every update that may demote or
--- deactivate a user first locks the tenant's active admin rows, in id order
--- (no lock-order deadlock between concurrent demotions), then re-reads the
--- target and checks another active admin remains. FOR NO KEY UPDATE
--- serializes concurrent demotions without blocking FK inserts that
--- reference the admins (FOR KEY SHARE, e.g. their audit events). Bounded:
--- the caller only needs to know whether another admin remains.
 -- name: LockActiveAdmins :many
 SELECT id
 FROM users
@@ -134,10 +93,6 @@ ORDER BY id
 LIMIT 1000
 FOR NO KEY UPDATE;
 
--- Own preferences (PATCH /me). Not versioned: preferences are not edited with
--- If-Match, and bumping version would make a concurrent admin edit fail 412.
--- follow_browser: true clears the explicit locale (Me.locale_preference null; users.locale
--- keeps the last choice); false with a locale sets an explicit choice; NULL = unchanged.
 -- name: UpdateUserPreferences :one
 UPDATE users
 SET locale = coalesce(sqlc.narg(locale)::text, locale),
@@ -146,14 +101,11 @@ SET locale = coalesce(sqlc.narg(locale)::text, locale),
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING locale, locale_follow_browser, theme;
 
--- Principal for every authenticated request (PLAN §2c: role and status are
--- read from the DB per request). Run inside the tenant transaction.
 -- name: GetPrincipal :one
 SELECT id, tenant_id, email, display_name, role, locale, theme, deactivated_at
 FROM users
 WHERE tenant_id = @tenant_id AND id = @id;
 
--- Divisions the user supervises (non-deleted divisions only).
 -- name: ListSupervisedDivisionIDs :many
 SELECT ds.division_id
 FROM division_supervisors ds
@@ -162,8 +114,6 @@ WHERE ds.tenant_id = @tenant_id AND ds.user_id = @user_id
 ORDER BY ds.division_id
 LIMIT 1000;
 
--- Divisions the user belongs to through team membership (non-deleted teams
--- and divisions only).
 -- name: ListMemberDivisionIDs :many
 SELECT DISTINCT t.division_id
 FROM team_members tm
@@ -173,11 +123,6 @@ WHERE tm.tenant_id = @tenant_id AND tm.user_id = @user_id
 ORDER BY t.division_id
 LIMIT 1000;
 
--- Dev login only (APP_ENV=development, enforced by the app). Runs before the
--- tenant is known, through the reviewed SECURITY DEFINER function
--- auth_dev_login_lookup (migration 000006; EXECUTE revoked from palemo_app by
--- 000007 and re-granted only by `make seed-dev`): at most 2 rows; the caller must
--- reject 0 rows, 2 rows (email in several tenants) and status 'disabled'.
 -- name: GlobalFindActiveUserByEmailForDevLogin :many
 SELECT r.user_id::uuid AS user_id, r.tenant_id::uuid AS tenant_id, r.status::text AS status
 FROM auth_dev_login_lookup(@email::text) AS r;

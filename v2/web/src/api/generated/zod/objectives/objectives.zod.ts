@@ -42,7 +42,7 @@ export const GetObjectiveImportTemplateParams = zod.object({
 export const GetObjectiveImportTemplateResponse = zod.unknown()
 
 /**
- * Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived.
+ * Parses the file and compares it with the division's data for `year` without changing anything (safe to repeat; no `Idempotency-Key`). Returns every row with status `create` | `update` | `unchanged` | `error`, its natural key, changed fields and issues (sheet/row/column), plus a summary; `summary.can_commit` is false while any error exists. Right: may create objectives in the division for `year` (division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the division is not readable). Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Realisasi (also accepts Check-in)/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → period actuals (check-ins) in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived.
  * @summary Dry run of an Excel import of missions, objectives, KPIs, tasks and check-ins
  */
 export const previewObjectiveImportPathDivisionIdMax = 36;
@@ -126,6 +126,8 @@ export const previewObjectiveImportResponseRowsItemIssuesItemColumnMax = 3;
 
 export const previewObjectiveImportResponseRowsItemIssuesItemFieldMax = 64;
 
+export const previewObjectiveImportResponseRowsItemIssuesItemValueMax = 200;
+
 export const previewObjectiveImportResponseRowsItemIssuesItemMessageMax = 500;
 
 export const previewObjectiveImportResponseRowsItemIssuesMax = 50;
@@ -142,6 +144,8 @@ export const previewObjectiveImportResponseIssuesItemRowMax = 1048576;
 export const previewObjectiveImportResponseIssuesItemColumnMax = 3;
 
 export const previewObjectiveImportResponseIssuesItemFieldMax = 64;
+
+export const previewObjectiveImportResponseIssuesItemValueMax = 200;
 
 export const previewObjectiveImportResponseIssuesItemMessageMax = 500;
 
@@ -187,6 +191,7 @@ export const PreviewObjectiveImportResponse = zod.object({
   "row": zod.int().min(previewObjectiveImportResponseRowsItemIssuesItemRowMin).max(previewObjectiveImportResponseRowsItemIssuesItemRowMax).nullable().describe('Excel row number (1-based).'),
   "column": zod.string().max(previewObjectiveImportResponseRowsItemIssuesItemColumnMax).nullable().describe('Excel column letter (`A`…`XFD`).'),
   "field": zod.string().max(previewObjectiveImportResponseRowsItemIssuesItemFieldMax).nullable().describe('Contract field the cell maps to (e.g. `target`, `pic_id`, `frequency`, `monitoring_objective_no`).'),
+  "value": zod.string().max(previewObjectiveImportResponseRowsItemIssuesItemValueMax).nullable().describe('The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code.'),
   "message": zod.string().max(previewObjectiveImportResponseRowsItemIssuesItemMessageMax)
 }).describe('A problem found in the file. `code` is stable (web translates it); `message` is English for logs.')).max(previewObjectiveImportResponseRowsItemIssuesMax)
 }).describe('One record found in the file and what the import does with it.')).max(previewObjectiveImportResponseRowsMax).describe('In file order: sheet "Visi Misi Objective", then "KPI Detail" (each KPI followed by its task), then "KPI Utama" (each KPI followed by its check-ins).'),
@@ -197,12 +202,13 @@ export const PreviewObjectiveImportResponse = zod.object({
   "row": zod.int().min(previewObjectiveImportResponseIssuesItemRowMin).max(previewObjectiveImportResponseIssuesItemRowMax).nullable().describe('Excel row number (1-based).'),
   "column": zod.string().max(previewObjectiveImportResponseIssuesItemColumnMax).nullable().describe('Excel column letter (`A`…`XFD`).'),
   "field": zod.string().max(previewObjectiveImportResponseIssuesItemFieldMax).nullable().describe('Contract field the cell maps to (e.g. `target`, `pic_id`, `frequency`, `monitoring_objective_no`).'),
+  "value": zod.string().max(previewObjectiveImportResponseIssuesItemValueMax).nullable().describe('The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code.'),
   "message": zod.string().max(previewObjectiveImportResponseIssuesItemMessageMax)
 }).describe('A problem found in the file. `code` is stable (web translates it); `message` is English for logs.')).max(previewObjectiveImportResponseIssuesMax).describe('File-level issues not tied to one row (missing sheet or header, too many rows, year mismatch).')
 }).describe('Result of `previewObjectiveImport` / `commitObjectiveImport`.')
 
 /**
- * Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Check-in/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → check-ins in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived.
+ * Same file, parameters and right as `previewObjectiveImport`; applies the result in one transaction together with the `Idempotency-Key` (the key's fingerprint includes the file bytes). All or nothing: when any row has an error nothing is written and the answer is 422 `import_has_errors` (run the preview to see the rows). On success returns the same shape with `dry_run` false, `committed` true and `id` set on every created/updated/unchanged row. Every created or changed record is audited like the single-record endpoints (actor, request id, before/after), plus one `division.import_objectives` event with the summary. Users are never created. Format (owner file "KPI Business Development 2027" and the template): sheet "Visi Misi Objective" (vision row "Visi", mission rows "Misi n: title" + statement, objective table "Objective | Pernyataan | Misi"), sheet "KPI Detail" (No, Objective, KPI, Key Activities → tasks (one per line), Target (teks) → `definition`, Target Numerik, Arah Min/Maks → direction, Baseline, Aktual, PIC, Frekuensi Bulanan/Kuartal/Tahunan; optional Satuan, Agregasi, Hanya dipantau Ya/Tidak → `tracking_only`, Sumber aktual Manual/Realisasi (also accepts Check-in)/Task selesai/Task selesai (%) → `actual_source`, Bobot → `weight`), sheet "KPI Utama" (KPI, Satuan, Agregasi Total/Rata-rata/Terakhir, Target Numerik, Arah, Jan–Des → period actuals (check-ins) in the first month of each period; optional Objective and No KPI Detail). Columns are found by header name. Objective names may carry the file numbering "1. " (ignored). A blank cell keeps the current value (new record: the default), except Target Numerik: blank = no target (monitoring KPI). Aktual is used only for `manual` KPIs. Bobot is applied only when every scored KPI of the objective has one (total 100, else error `weights_not_100`); otherwise a new scored KPI or a scored⇄monitoring change resets the objective's scored KPIs to an equal split, as `createKpi` does. A "KPI Utama" row is matched to its KPI by No KPI Detail, then Objective + name, then the same name in "KPI Detail", then the same name among the division's KPIs of the year, then by its words (warning `kpi_matched_by_words`); a matched KPI with month values becomes `actual_source` `checkins`. Other sheets (Petunjuk, Ringkasan) are ignored; formulas are never evaluated (cached values are read). Percent values written as fractions are converted (0,8 → 80 with unit `%`; percent-formatted cells silently, plain fractions with warning `percent_scaled`). PIC: email, else exact name, of an active member/supervisor of the division; no match → warning `pic_not_found` and the PIC stays empty (new KPI) or unchanged (users are never created). Natural keys (R8): mission = text first (title or statement, compared with spaces collapsed and case ignored), then number ("Misi n"); a mission matched only by number whose text differs is `update` with `ImportRow.previous_name` = the stored text; objective = division + year + name; KPI = objective + name; task = KPI + title; check-in = KPI + period. Existing records are updated, never deleted (records missing from the file are left as they are). Limits: 10 MiB, 2000 rows per sheet, 50 KPIs per objective (errors otherwise). Rate limited (expensive class). 409 `division_archived` while the division is archived.
  * @summary Import missions, objectives, KPIs, tasks and check-ins from Excel (all or nothing)
  */
 export const commitObjectiveImportPathDivisionIdMax = 36;
@@ -297,6 +303,8 @@ export const commitObjectiveImportResponseRowsItemIssuesItemColumnMax = 3;
 
 export const commitObjectiveImportResponseRowsItemIssuesItemFieldMax = 64;
 
+export const commitObjectiveImportResponseRowsItemIssuesItemValueMax = 200;
+
 export const commitObjectiveImportResponseRowsItemIssuesItemMessageMax = 500;
 
 export const commitObjectiveImportResponseRowsItemIssuesMax = 50;
@@ -313,6 +321,8 @@ export const commitObjectiveImportResponseIssuesItemRowMax = 1048576;
 export const commitObjectiveImportResponseIssuesItemColumnMax = 3;
 
 export const commitObjectiveImportResponseIssuesItemFieldMax = 64;
+
+export const commitObjectiveImportResponseIssuesItemValueMax = 200;
 
 export const commitObjectiveImportResponseIssuesItemMessageMax = 500;
 
@@ -358,6 +368,7 @@ export const CommitObjectiveImportResponse = zod.object({
   "row": zod.int().min(commitObjectiveImportResponseRowsItemIssuesItemRowMin).max(commitObjectiveImportResponseRowsItemIssuesItemRowMax).nullable().describe('Excel row number (1-based).'),
   "column": zod.string().max(commitObjectiveImportResponseRowsItemIssuesItemColumnMax).nullable().describe('Excel column letter (`A`…`XFD`).'),
   "field": zod.string().max(commitObjectiveImportResponseRowsItemIssuesItemFieldMax).nullable().describe('Contract field the cell maps to (e.g. `target`, `pic_id`, `frequency`, `monitoring_objective_no`).'),
+  "value": zod.string().max(commitObjectiveImportResponseRowsItemIssuesItemValueMax).nullable().describe('The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code.'),
   "message": zod.string().max(commitObjectiveImportResponseRowsItemIssuesItemMessageMax)
 }).describe('A problem found in the file. `code` is stable (web translates it); `message` is English for logs.')).max(commitObjectiveImportResponseRowsItemIssuesMax)
 }).describe('One record found in the file and what the import does with it.')).max(commitObjectiveImportResponseRowsMax).describe('In file order: sheet "Visi Misi Objective", then "KPI Detail" (each KPI followed by its task), then "KPI Utama" (each KPI followed by its check-ins).'),
@@ -368,12 +379,13 @@ export const CommitObjectiveImportResponse = zod.object({
   "row": zod.int().min(commitObjectiveImportResponseIssuesItemRowMin).max(commitObjectiveImportResponseIssuesItemRowMax).nullable().describe('Excel row number (1-based).'),
   "column": zod.string().max(commitObjectiveImportResponseIssuesItemColumnMax).nullable().describe('Excel column letter (`A`…`XFD`).'),
   "field": zod.string().max(commitObjectiveImportResponseIssuesItemFieldMax).nullable().describe('Contract field the cell maps to (e.g. `target`, `pic_id`, `frequency`, `monitoring_objective_no`).'),
+  "value": zod.string().max(commitObjectiveImportResponseIssuesItemValueMax).nullable().describe('The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code.'),
   "message": zod.string().max(commitObjectiveImportResponseIssuesItemMessageMax)
 }).describe('A problem found in the file. `code` is stable (web translates it); `message` is English for logs.')).max(commitObjectiveImportResponseIssuesMax).describe('File-level issues not tied to one row (missing sheet or header, too many rows, year mismatch).')
 }).describe('Result of `previewObjectiveImport` / `commitObjectiveImport`.')
 
 /**
- * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and check-in values per period in "KPI Utama" for check-in KPIs; plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
+ * The same .xlsx format as the import (re-importable: importing the export unchanged gives only `unchanged` rows). Contains the vision, active missions, the objectives of `year` with their KPIs (definition, target, direction, baseline, actual, PIC name, frequency, unit, aggregation), tasks of each KPI as key activities, and period actual (check-in) values in "KPI Utama" for KPIs whose `actual_source_v2` is `checkins` ("Sumber aktual" "Realisasi"); plus a "Petunjuk" sheet. Same visibility as reading the division's objectives (not readable → 404). Bounded by the objective/KPI limits (≤ 50 KPIs per objective). Rate limited (expensive class).
  * @summary Export the division's missions, objectives, KPIs, tasks and check-ins of a year to Excel
  */
 export const exportObjectivesPathDivisionIdMax = 36;
@@ -458,6 +470,10 @@ export const listObjectivesResponseItemsItemKpisItemWeightMax = 100;
 
 export const listObjectivesResponseItemsItemKpisItemAchievementMin = -1000000000000;
 export const listObjectivesResponseItemsItemKpisItemAchievementMax = 1000000000000;
+
+export const listObjectivesResponseItemsItemKpisItemPicsItemNameMax = 200;
+
+export const listObjectivesResponseItemsItemKpisItemPicsMax = 10;
 
 export const listObjectivesResponseItemsItemKpisItemPicOneNameMax = 200;
 
@@ -574,6 +590,12 @@ export const ListObjectivesResponse = zod.object({
   "achievement": zod.number().min(listObjectivesResponseItemsItemKpisItemAchievementMin).max(listObjectivesResponseItemsItemKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicsItemNameMax),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listObjectivesResponseItemsItemKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
@@ -600,8 +622,8 @@ export const ListObjectivesResponse = zod.object({
   "target_value": zod.number().min(listObjectivesResponseItemsItemKpisItemTargetValueMin).max(listObjectivesResponseItemsItemKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(listObjectivesResponseItemsItemKpisItemBaselineValueMin).max(listObjectivesResponseItemsItemKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(listObjectivesResponseItemsItemKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
   "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
   "last_checkin_period": zod.union([zod.object({
   "start": zod.iso.date().max(listObjectivesResponseItemsItemKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -732,6 +754,10 @@ export const createObjectiveResponseKpisItemWeightMax = 100;
 export const createObjectiveResponseKpisItemAchievementMin = -1000000000000;
 export const createObjectiveResponseKpisItemAchievementMax = 1000000000000;
 
+export const createObjectiveResponseKpisItemPicsItemNameMax = 200;
+
+export const createObjectiveResponseKpisItemPicsMax = 10;
+
 export const createObjectiveResponseKpisItemPicOneNameMax = 200;
 
 export const createObjectiveResponseKpisItemPicOneDivisionIdsMax = 200;
@@ -858,6 +884,12 @@ export const CreateObjectiveResponse = zod.object({
   "achievement": zod.number().min(createObjectiveResponseKpisItemAchievementMin).max(createObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createObjectiveResponseKpisItemPicsItemNameMax),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(createObjectiveResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
@@ -884,8 +916,8 @@ export const CreateObjectiveResponse = zod.object({
   "target_value": zod.number().min(createObjectiveResponseKpisItemTargetValueMin).max(createObjectiveResponseKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(createObjectiveResponseKpisItemBaselineValueMin).max(createObjectiveResponseKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(createObjectiveResponseKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
   "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
   "last_checkin_period": zod.union([zod.object({
   "start": zod.iso.date().max(createObjectiveResponseKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -927,7 +959,8 @@ export const CreateObjectiveResponse = zod.object({
   "name": zod.string().max(createObjectiveResponsePeopleItemUserTeamsItemNameMax)
 })).max(createObjectiveResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(createObjectiveResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /objectives/{id}`.'),
@@ -1013,6 +1046,10 @@ export const getObjectiveResponseKpisItemWeightMax = 100;
 
 export const getObjectiveResponseKpisItemAchievementMin = -1000000000000;
 export const getObjectiveResponseKpisItemAchievementMax = 1000000000000;
+
+export const getObjectiveResponseKpisItemPicsItemNameMax = 200;
+
+export const getObjectiveResponseKpisItemPicsMax = 10;
 
 export const getObjectiveResponseKpisItemPicOneNameMax = 200;
 
@@ -1140,6 +1177,12 @@ export const GetObjectiveResponse = zod.object({
   "achievement": zod.number().min(getObjectiveResponseKpisItemAchievementMin).max(getObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getObjectiveResponseKpisItemPicsItemNameMax),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getObjectiveResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
@@ -1166,8 +1209,8 @@ export const GetObjectiveResponse = zod.object({
   "target_value": zod.number().min(getObjectiveResponseKpisItemTargetValueMin).max(getObjectiveResponseKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(getObjectiveResponseKpisItemBaselineValueMin).max(getObjectiveResponseKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(getObjectiveResponseKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
   "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
   "last_checkin_period": zod.union([zod.object({
   "start": zod.iso.date().max(getObjectiveResponseKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -1209,7 +1252,8 @@ export const GetObjectiveResponse = zod.object({
   "name": zod.string().max(getObjectiveResponsePeopleItemUserTeamsItemNameMax)
 })).max(getObjectiveResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(getObjectiveResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /objectives/{id}`.'),
@@ -1322,6 +1366,10 @@ export const updateObjectiveResponseKpisItemWeightMax = 100;
 
 export const updateObjectiveResponseKpisItemAchievementMin = -1000000000000;
 export const updateObjectiveResponseKpisItemAchievementMax = 1000000000000;
+
+export const updateObjectiveResponseKpisItemPicsItemNameMax = 200;
+
+export const updateObjectiveResponseKpisItemPicsMax = 10;
 
 export const updateObjectiveResponseKpisItemPicOneNameMax = 200;
 
@@ -1449,6 +1497,12 @@ export const UpdateObjectiveResponse = zod.object({
   "achievement": zod.number().min(updateObjectiveResponseKpisItemAchievementMin).max(updateObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateObjectiveResponseKpisItemPicsItemNameMax),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateObjectiveResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
@@ -1475,8 +1529,8 @@ export const UpdateObjectiveResponse = zod.object({
   "target_value": zod.number().min(updateObjectiveResponseKpisItemTargetValueMin).max(updateObjectiveResponseKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(updateObjectiveResponseKpisItemBaselineValueMin).max(updateObjectiveResponseKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(updateObjectiveResponseKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
   "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
   "last_checkin_period": zod.union([zod.object({
   "start": zod.iso.date().max(updateObjectiveResponseKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -1518,7 +1572,8 @@ export const UpdateObjectiveResponse = zod.object({
   "name": zod.string().max(updateObjectiveResponsePeopleItemUserTeamsItemNameMax)
 })).max(updateObjectiveResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(updateObjectiveResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /objectives/{id}`.'),
@@ -1623,6 +1678,18 @@ export const listObjectiveActivityResponseItemsItemChangesItemBeforeNameMax = 20
 
 export const listObjectiveActivityResponseItemsItemChangesItemAfterNameMax = 200;
 
+export const listObjectiveActivityResponseItemsItemChangesItemBeforePeopleItemNameMax = 200;
+
+export const listObjectiveActivityResponseItemsItemChangesItemBeforePeopleItemRoleMax = 32;
+
+export const listObjectiveActivityResponseItemsItemChangesItemBeforePeopleMax = 200;
+
+export const listObjectiveActivityResponseItemsItemChangesItemAfterPeopleItemNameMax = 200;
+
+export const listObjectiveActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax = 32;
+
+export const listObjectiveActivityResponseItemsItemChangesItemAfterPeopleMax = 200;
+
 export const listObjectiveActivityResponseItemsItemChangesMax = 100;
 
 export const listObjectiveActivityResponseItemsItemCheckinOnePeriodStartMax = 10;
@@ -1680,8 +1747,18 @@ export const ListObjectiveActivityResponse = zod.object({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
   "before_name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
-  "after_name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listObjectiveActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+  "after_name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
+  "before_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemBeforePeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemBeforePeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listObjectiveActivityResponseItemsItemChangesItemBeforePeopleMax).nullish().describe('For the `people` field of projects and objectives (`project.set_people`, `objective.set_people`): the people before the change, each with user id, display name and role, in the order of `before`. Null for every other field. Compare with `after_people` to show who was added, removed or got another role.'),
+  "after_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listObjectiveActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listObjectiveActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listObjectiveActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({
@@ -1727,7 +1804,8 @@ export const setObjectivePeopleBodyPeopleMax = 200;
 export const SetObjectivePeopleBody = zod.object({
   "people": zod.array(zod.object({
   "user_id": zod.uuid().max(setObjectivePeopleBodyPeopleItemUserIdMax),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only (`PUT /projects/{id}/people`): marks a `member` as a PIC of the project (422 `not_allowed` on a `reviewer` or on objective people). Omitted = false.')
 })).max(setObjectivePeopleBodyPeopleMax).describe('Complete set. A user may appear at most once. Users must be active and in the same tenant.')
 })
 
@@ -1771,6 +1849,10 @@ export const setObjectivePeopleResponseKpisItemWeightMax = 100;
 
 export const setObjectivePeopleResponseKpisItemAchievementMin = -1000000000000;
 export const setObjectivePeopleResponseKpisItemAchievementMax = 1000000000000;
+
+export const setObjectivePeopleResponseKpisItemPicsItemNameMax = 200;
+
+export const setObjectivePeopleResponseKpisItemPicsMax = 10;
 
 export const setObjectivePeopleResponseKpisItemPicOneNameMax = 200;
 
@@ -1898,6 +1980,12 @@ export const SetObjectivePeopleResponse = zod.object({
   "achievement": zod.number().min(setObjectivePeopleResponseKpisItemAchievementMin).max(setObjectivePeopleResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setObjectivePeopleResponseKpisItemPicsItemNameMax),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(setObjectivePeopleResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
@@ -1924,8 +2012,8 @@ export const SetObjectivePeopleResponse = zod.object({
   "target_value": zod.number().min(setObjectivePeopleResponseKpisItemTargetValueMin).max(setObjectivePeopleResponseKpisItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(setObjectivePeopleResponseKpisItemBaselineValueMin).max(setObjectivePeopleResponseKpisItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
   "last_checkin_at": zod.iso.datetime({"offset":true}).max(setObjectivePeopleResponseKpisItemLastCheckinAtMax).nullable().describe('When a check-in of this KPI was last created or changed (max `updated_at`); null without check-ins. For "KPIs updated this month".'),
-  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead.'),
-  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards).'),
+  "checkin_due": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, including monitoring KPIs whose PIC enters a value per period; always false for `manual`, `tasks_done` and `tasks_done_percent`): a period of the objective\'s year is in its check-in window and has no check-in. The window of a period runs from its end − 6 to its end + 6 (organization time zone): the last 7 days of the current period, or the first 6 days after the previous period ended. From end + 7 a missing period is `checkin_overdue` instead. A period that ended before the KPI was created (its `created_at` date in the organization time zone) is never due.'),
+  "checkin_overdue": zod.boolean().describe('Check-in KPIs only (`actual_source_v2` = `checkins`, monitoring KPIs included; always false otherwise): some period of the objective\'s year whose end is at least 7 days ago has no check-in. Evaluated until Dec 31 of the objective year + 31 days (false afterwards). Only periods from `max(Jan 1 of the objective year, KPI creation date in the organization time zone)` count: a period that ended before the KPI was created is never overdue (a value for it may still be entered).'),
   "needs_checkin": zod.boolean().describe('`checkin_due` or `checkin_overdue` (the `needs_checkin=true` filter of `GET /kpis`). Never true for KPIs whose actual is not from check-ins (`manual`/task-based KPIs need no check-in).'),
   "last_checkin_period": zod.union([zod.object({
   "start": zod.iso.date().max(setObjectivePeopleResponseKpisItemLastCheckinPeriodOneStartMax).describe('First day (the check-in `period_start`).'),
@@ -1967,7 +2055,8 @@ export const SetObjectivePeopleResponse = zod.object({
   "name": zod.string().max(setObjectivePeopleResponsePeopleItemUserTeamsItemNameMax)
 })).max(setObjectivePeopleResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(setObjectivePeopleResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /objectives/{id}`.'),

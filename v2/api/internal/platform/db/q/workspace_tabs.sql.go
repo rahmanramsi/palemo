@@ -12,7 +12,6 @@ import (
 )
 
 const getWorkspaceTabs = `-- name: GetWorkspaceTabs :one
-
 SELECT state, version
 FROM user_workspace_tabs
 WHERE tenant_id = $1 AND user_id = $2
@@ -28,8 +27,6 @@ type GetWorkspaceTabsRow struct {
 	Version int32
 }
 
-// Workspace tabs (GET/PUT /me/workspace-tabs, WT-6). Scope (tenant_id, user_id) always comes
-// from the session principal, never from the request.
 func (q *Queries) GetWorkspaceTabs(ctx context.Context, arg GetWorkspaceTabsParams) (GetWorkspaceTabsRow, error) {
 	row := q.db.QueryRow(ctx, getWorkspaceTabs, arg.TenantID, arg.UserID)
 	var i GetWorkspaceTabsRow
@@ -50,7 +47,6 @@ type InsertWorkspaceTabsParams struct {
 	State    []byte
 }
 
-// First write (If-Match "0"). No row returned = a concurrent first write won → 412.
 func (q *Queries) InsertWorkspaceTabs(ctx context.Context, arg InsertWorkspaceTabsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, insertWorkspaceTabs, arg.TenantID, arg.UserID, arg.State)
 	var version int32
@@ -72,7 +68,6 @@ type UpdateWorkspaceTabsParams struct {
 	Version  int32
 }
 
-// Later writes (If-Match "<n>", n >= 1). No row returned = stale version → 412.
 func (q *Queries) UpdateWorkspaceTabs(ctx context.Context, arg UpdateWorkspaceTabsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, updateWorkspaceTabs,
 		arg.State,

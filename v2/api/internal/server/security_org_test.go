@@ -21,12 +21,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Wave-2 core security tests (PLAN §6 row 1, §7) against the production
-// composition (handlers.New) for the organization and user operations:
-// cross-tenant 404, forbidden role 403, division read visibility (§2c G2),
-// role/status read from the DB on every request, idempotency with the real
-// createDivision handler, and audit atomicity with the mutation.
-
 func (f *fixture) seedDivision(t *testing.T, tenant uuid.UUID, name string) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -64,7 +58,6 @@ func (f *fixture) seedSupervisor(t *testing.T, tenant, division, user, by uuid.U
 	})
 }
 
-// countRows counts rows in tenant (owner role with app.tenant_id set).
 func (f *fixture) countRows(t *testing.T, tenant uuid.UUID, sql string, args ...any) (n int) {
 	t.Helper()
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
@@ -73,7 +66,6 @@ func (f *fixture) countRows(t *testing.T, tenant uuid.UUID, sql string, args ...
 	return n
 }
 
-// withIfMatch returns a same-origin request with If-Match "<v>".
 func withIfMatch(method, path, cookie, body, version string) *http.Request {
 	r := req(method, path, cookie, body)
 	r.Header.Set("If-Match", `"`+version+`"`)
@@ -110,8 +102,6 @@ func sortedStrings(ids ...uuid.UUID) []string {
 	return out
 }
 
-// Read, update and delete of another tenant's division, team and user → 404,
-// and the other tenant's rows are unchanged (PLAN §7 "Isolasi tenant").
 func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -129,10 +119,10 @@ func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 		req(http.MethodGet, d, f.cookie, ""),
 		withIfMatch(http.MethodPatch, d, f.cookie, `{"name":"pwned"}`, "1"),
 		withIfMatch(http.MethodPut, d+"/supervisors", f.cookie, `{"user_ids":["`+ownSup.String()+`"]}`, "1"),
-		withIfMatch(http.MethodPut, d+"/supervisors", f.cookie, `{"user_ids":[]}`, "1"), // delete-all of B's supervisors
+		withIfMatch(http.MethodPut, d+"/supervisors", f.cookie, `{"user_ids":[]}`, "1"),
 		req(http.MethodGet, tm, f.cookie, ""),
 		withIfMatch(http.MethodPatch, tm, f.cookie, `{"name":"pwned"}`, "1"),
-		withIfMatch(http.MethodPut, tm+"/members", f.cookie, `{"user_ids":[]}`, "1"), // remove B's members
+		withIfMatch(http.MethodPut, tm+"/members", f.cookie, `{"user_ids":[]}`, "1"),
 		req(http.MethodGet, u, f.cookie, ""),
 		withIfMatch(http.MethodPatch, u, f.cookie, `{"role":"staff"}`, "1"),
 		withIfMatch(http.MethodPatch, u, f.cookie, `{"status":"disabled"}`, "1"),
@@ -143,7 +133,6 @@ func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 		})
 	}
 
-	// Other tenant's ids never appear in our lists.
 	for _, path := range []string{"/api/v1/divisions", "/api/v1/teams", "/api/v1/users", "/api/v1/people"} {
 		for _, id := range listIDs(t, do(h, req(http.MethodGet, path, f.cookie, ""))) {
 			if id == div.String() || id == team.String() || id == otherAdmin.String() || id == otherSup.String() {
@@ -152,7 +141,6 @@ func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 		}
 	}
 
-	// Tenant B untouched.
 	if n := f.countRows(t, other, `SELECT count(*) FROM divisions WHERE name = 'Secret Division' AND version = 1`); n != 1 {
 		t.Errorf("other tenant's division changed")
 	}
@@ -167,7 +155,6 @@ func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 	}
 }
 
-// Roles not entitled to an action → 403, nothing written.
 func TestForbiddenRolesAre403(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -224,8 +211,6 @@ func TestForbiddenRolesAre403(t *testing.T) {
 	}
 }
 
-// Staff and supervisors read only their own divisions (404 otherwise, list
-// filtered in SQL); manager and admin read all (PLAN §2c G2).
 func TestDivisionVisibility(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -259,8 +244,6 @@ func TestDivisionVisibility(t *testing.T) {
 			}
 			problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+divB.String(), who.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 			problemOf(t, do(h, req(http.MethodGet, "/api/v1/teams/"+teamB.String(), who.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-			// Forged cursor (no sort value → resolved by id) naming a hidden
-			// division/team: 400 invalid_cursor, same as a missing row.
 			for _, c := range []struct {
 				path, sort string
 				id         uuid.UUID
@@ -273,10 +256,8 @@ func TestDivisionVisibility(t *testing.T) {
 				}
 				problemOf(t, do(h, req(http.MethodGet, c.path+"?cursor="+cur, who.cookie, "")), http.StatusBadRequest, httpx.CodeInvalidCursor)
 			}
-			// A cursor of one list is not accepted by another.
 			cur, _ := pagination.Encode(pagination.Cursor{Dir: pagination.Next, Values: []string{"A"}, ID: divA}, pagination.FilterHash("divisions:name_asc", nil))
 			problemOf(t, do(h, req(http.MethodGet, "/api/v1/teams?cursor="+cur, who.cookie, "")), http.StatusBadRequest, httpx.CodeInvalidCursor)
-			// Unreadable division: update is 404, not 403 (no existence leak).
 			problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/divisions/"+divB.String(), who.cookie, `{"vision":"x"}`, "1")),
 				http.StatusNotFound, httpx.CodeNotFound)
 		})
@@ -301,14 +282,12 @@ func TestDivisionVisibility(t *testing.T) {
 	}
 }
 
-// Session lifetime and per-request DB reads (PLAN §2c K4 revised).
 func TestSessionExpiryAndRoleChangeTakeEffectImmediately(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	ctx := context.Background()
 
-	// Absolute expiry (12 h) passed while the idle window would still be open.
 	abs := f.login(t, f.admin)
 	if _, err := f.db.Owner.Exec(ctx, `UPDATE sessions SET created_at = now() - interval '13 hours',
 		last_seen_at = now() - interval '1 minute', expires_at = now() - interval '1 second',
@@ -317,7 +296,6 @@ func TestSessionExpiryAndRoleChangeTakeEffectImmediately(t *testing.T) {
 	}
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me", abs, "")), http.StatusUnauthorized, httpx.CodeUnauthenticated)
 
-	// Idle expiry alone (absolute still in the future).
 	idle := f.login(t, f.admin)
 	if _, err := f.db.Owner.Exec(ctx, `UPDATE sessions SET last_seen_at = now() - interval '61 minutes',
 		idle_expires_at = now() - interval '1 minute' WHERE revoked_at IS NULL AND expires_at > now()`); err != nil {
@@ -325,8 +303,6 @@ func TestSessionExpiryAndRoleChangeTakeEffectImmediately(t *testing.T) {
 	}
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me", idle, "")), http.StatusUnauthorized, httpx.CodeUnauthenticated)
 
-	// Role change written directly in the DB (no session revocation) takes
-	// effect on the next request: the principal is re-read every time.
 	second := f.addUser(t, f.tenant, "admin2@example.test", "admin")
 	c := f.login(t, second)
 	if w := do(h, req(http.MethodGet, "/api/v1/users", c, "")); w.Code != http.StatusOK {
@@ -338,11 +314,9 @@ func TestSessionExpiryAndRoleChangeTakeEffectImmediately(t *testing.T) {
 	})
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/users", c, "")), http.StatusForbidden, authz.CodeForbidden)
 
-	// Deactivation through the API (admin) revokes the user's sessions in
-	// the same transaction: the next request is 401.
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	staffC := f.login(t, staff)
-	adminC := f.login(t, f.admin) // f.cookie was expired above
+	adminC := f.login(t, f.admin)
 	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+staff.String(), adminC, `{"status":"disabled"}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("deactivate = %d %s", w.Code, w.Body)
 	}
@@ -354,7 +328,6 @@ func TestSessionExpiryAndRoleChangeTakeEffectImmediately(t *testing.T) {
 
 func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
-// shortLockPool is a runtime-role pool with lock_timeout 300 ms.
 func shortLockPool(t *testing.T, f *fixture) *pgxpool.Pool {
 	t.Helper()
 	pc, err := pgxpool.ParseConfig(f.db.AppURL())
@@ -370,9 +343,6 @@ func shortLockPool(t *testing.T, f *fixture) *pgxpool.Pool {
 	return pool
 }
 
-// createDivision through the real handler: replay returns the stored
-// response with one division and one audit row; another payload → 422; a
-// key whose row is locked by another transaction → 409.
 func TestIdempotencyRealCreateDivision(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -380,8 +350,6 @@ func TestIdempotencyRealCreateDivision(t *testing.T) {
 	d := f.deps()
 	d.Pool = pool
 	d.Idempotency = &idempotency.Service{Pool: pool}
-	// f.handler wires the idempotency service on the default pool; this one
-	// uses a short lock_timeout so the held-lock case answers quickly.
 	h, err := server.NewHandler(server.Options{Logger: discard(), MaxBodyBytes: maxBody, DB: pool,
 		API: handlers.New(d), Sessions: f.sess, Idempotency: d.Idempotency})
 	if err != nil {
@@ -411,7 +379,6 @@ func TestIdempotencyRealCreateDivision(t *testing.T) {
 
 	problemOf(t, create("real-0001", `{"name":"Other"}`), http.StatusUnprocessableEntity, idempotency.CodeKeyReused)
 
-	// Hold the key's row lock in another transaction → 409, nothing created.
 	tx, err := f.db.App.Begin(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -434,9 +401,6 @@ func TestIdempotencyRealCreateDivision(t *testing.T) {
 	}
 }
 
-// The audit record is written in the mutation's transaction: a successful
-// update writes exactly one row with actor, tenant and request id; when the
-// audit insert fails (injected trigger) the mutation is rolled back too.
 func TestAuditAtomicWithMutation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -470,8 +434,6 @@ func TestAuditAtomicWithMutation(t *testing.T) {
 		t.Fatalf("audit before/after empty: %q / %q", before, after)
 	}
 
-	// Inject a failure in the audit insert. The trigger is created by the
-	// owner in this throwaway database only.
 	if _, err := f.db.Owner.Exec(ctx, `
 		CREATE FUNCTION test_fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'injected audit failure'; END $$;

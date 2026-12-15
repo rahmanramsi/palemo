@@ -44,12 +44,24 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ActivityList
+} from '../../model/activityList.ts';
+
+import type {
   BadRequestResponse
 } from '../../model/badRequestResponse.ts';
 
 import type {
+  CloseKnowledgeEditorHeaders
+} from '../../model/closeKnowledgeEditorHeaders.ts';
+
+import type {
   ConflictResponse
 } from '../../model/conflictResponse.ts';
+
+import type {
+  CreateKnowledgeDocumentVersionHeaders
+} from '../../model/createKnowledgeDocumentVersionHeaders.ts';
 
 import type {
   CreateKnowledgeHeaders
@@ -76,6 +88,14 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
+  KnowledgeCloseResult
+} from '../../model/knowledgeCloseResult.ts';
+
+import type {
+  KnowledgeCommentList
+} from '../../model/knowledgeCommentList.ts';
+
+import type {
   KnowledgeCreate
 } from '../../model/knowledgeCreate.ts';
 
@@ -84,12 +104,36 @@ import type {
 } from '../../model/knowledgeDetail.ts';
 
 import type {
+  KnowledgeDocumentVersionDetail
+} from '../../model/knowledgeDocumentVersionDetail.ts';
+
+import type {
+  KnowledgeDocumentVersionList
+} from '../../model/knowledgeDocumentVersionList.ts';
+
+import type {
   KnowledgeList
 } from '../../model/knowledgeList.ts';
 
 import type {
   KnowledgeUpdate
 } from '../../model/knowledgeUpdate.ts';
+
+import type {
+  KnowledgeVersionCreate
+} from '../../model/knowledgeVersionCreate.ts';
+
+import type {
+  ListKnowledgeActivityParams
+} from '../../model/listKnowledgeActivityParams.ts';
+
+import type {
+  ListKnowledgeCommentsParams
+} from '../../model/listKnowledgeCommentsParams.ts';
+
+import type {
+  ListKnowledgeDocumentVersionsParams
+} from '../../model/listKnowledgeDocumentVersionsParams.ts';
 
 import type {
   ListKnowledgeParams
@@ -122,6 +166,18 @@ import type {
 import type {
   PutKnowledgeDocumentHeaders
 } from '../../model/putKnowledgeDocumentHeaders.ts';
+
+import type {
+  PutKnowledgeDocumentParams
+} from '../../model/putKnowledgeDocumentParams.ts';
+
+import type {
+  RecentKnowledgeList
+} from '../../model/recentKnowledgeList.ts';
+
+import type {
+  RestoreKnowledgeDocumentVersionHeaders
+} from '../../model/restoreKnowledgeDocumentVersionHeaders.ts';
 
 import type {
   ShareTargetList
@@ -210,7 +266,7 @@ export const getListKnowledgeUrl = (params?: ListKnowledgeParams,) => {
 }
 
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
  * @summary Knowledge items I may read
  */
 export const listKnowledge = async (params?: ListKnowledgeParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeList> => {
@@ -258,7 +314,7 @@ export type ListKnowledgeQueryError = ErrorType<InvalidCursorResponse | Unauthor
 
 
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -272,7 +328,7 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -286,7 +342,7 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -294,7 +350,7 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
  * @summary Knowledge items I may read
  */
 export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -665,7 +721,7 @@ export const useDeleteKnowledge = <TError = ErrorType<BadRequestResponse | Unaut
 }
 
 /**
- * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`; if the document is replaced while it is being downloaded the connection is closed early (short body), so retry the download.
+ * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`. The download serves the version that was current when the request started (`KnowledgeDocument.version_id`); a new upload or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`.
  * @summary Download the knowledge item's .docx document
  */
 export const getKnowledgeDocument = async (knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
@@ -713,7 +769,7 @@ export type GetKnowledgeDocumentQueryError = ErrorType<InvalidCursorResponse | U
 
 
 /**
- * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`; if the document is replaced while it is being downloaded the connection is closed early (short body), so retry the download.
+ * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`. The download serves the version that was current when the request started (`KnowledgeDocument.version_id`); a new upload or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`.
  * @summary Download the knowledge item's .docx document
  */
 export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKnowledgeDocument>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -727,7 +783,7 @@ export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKno
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`; if the document is replaced while it is being downloaded the connection is closed early (short body), so retry the download.
+ * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`. The download serves the version that was current when the request started (`KnowledgeDocument.version_id`); a new upload or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`.
  * @summary Download the knowledge item's .docx document
  */
 export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKnowledgeDocument>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -741,7 +797,7 @@ export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKno
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`; if the document is replaced while it is being downloaded the connection is closed early (short body), so retry the download.
+ * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`. The download serves the version that was current when the request started (`KnowledgeDocument.version_id`); a new upload or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`.
  * @summary Download the knowledge item's .docx document
  */
 export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKnowledgeDocument>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -749,7 +805,7 @@ export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKno
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`; if the document is replaced while it is being downloaded the connection is closed early (short body), so retry the download.
+ * Same visibility as `getKnowledge` (not readable → 404). 404 `not_found` also when the item has no document yet (`KnowledgeDetail.document` is null; legacy Markdown items). The bytes are returned exactly as stored, with the stored media type (`KnowledgeDocument.media_type`), `Content-Disposition: attachment` (file name from the title, `.docx` or `.docm`), `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and the item's `ETag` (same version as `GET /knowledge/{id}`). The body is streamed with `Content-Length`. The download serves the version that was current when the request started (`KnowledgeDocument.version_id`); a new upload or restore during the download does not interrupt it. Earlier versions: `getKnowledgeDocumentVersionFile`.
  * @summary Download the knowledge item's .docx document
  */
 export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKnowledgeDocument>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -769,27 +825,36 @@ export function useGetKnowledgeDocument<TData = Awaited<ReturnType<typeof getKno
 
 
 
-export const getPutKnowledgeDocumentUrl = (knowledgeId: string,) => {
+export const getPutKnowledgeDocumentUrl = (knowledgeId: string,
+    params?: PutKnowledgeDocumentParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/knowledge/${knowledgeId}/document`
+  return stringifiedParams.length > 0 ? `/api/v1/knowledge/${knowledgeId}/document?${stringifiedParams}` : `/api/v1/knowledge/${knowledgeId}/document`
 }
 
 /**
- * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` (one version for metadata and document) and returns the new `ETag`. The first upload on an item still at version 1 without a document (create, then upload) also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: PUT is idempotent and `If-Match` rejects a duplicate retry with 412 (reload, compare `document.sha256`).
+ * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` (one version for metadata and document) and returns the new `ETag`. Every successful upload adds a new immutable document version (`KnowledgeDocument.version_id`/`version_number`, history at `listKnowledgeDocumentVersions`); earlier versions are kept and can be restored with `restoreKnowledgeDocumentVersion`. The first upload on an item still at version 1 without a document (create, then upload) also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: PUT is idempotent and `If-Match` rejects a duplicate retry with 412 (reload, compare `document.sha256`).
  * Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm, stored as is; macros are never run) and `application/octet-stream`. The stored media type follows the package's main part (`[Content_Types].xml`) when it declares one, so a macro-enabled package is stored and served as `.docm` whatever the declared type; otherwise the declared type is kept (`application/octet-stream` → `.docx`). Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
  * Limits (lenient validation, owner directive 2026-12-13): at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`. Large images, many entries, macros and unknown parts are accepted.
- * After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type and extraction status only, never the content. Rate limited (429).
+ * After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type, extraction status and the new document version id/number only, never the content. Rate limited (429).
  * 409 `division_archived` when the division of the target is archived.
  * @summary Upload or replace the knowledge item's .docx document
  */
 export const putKnowledgeDocument = async (knowledgeId: string,
     putKnowledgeDocumentBody: Blob,
-    headers: PutKnowledgeDocumentHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
+    headers: PutKnowledgeDocumentHeaders,
+    params?: PutKnowledgeDocumentParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
 
-  return apiFetch<KnowledgeDetail>(getPutKnowledgeDocumentUrl(knowledgeId),
+  return apiFetch<KnowledgeDetail>(getPutKnowledgeDocumentUrl(knowledgeId,params),
   {
     ...options,
     method: 'PUT',
@@ -819,9 +884,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof putKnowledgeDocument>>, PutKnowledgeDocumentMutationVariables> = (props) => {
-          const {knowledgeId,data,headers} = props ?? {};
+          const {knowledgeId,data,headers,params} = props ?? {};
 
-          return  putKnowledgeDocument(knowledgeId,data,headers,requestOptions)
+          return  putKnowledgeDocument(knowledgeId,data,headers,params,requestOptions)
         }
 
 
@@ -834,13 +899,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutKnowledgeDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof putKnowledgeDocument>>>
     export type PutKnowledgeDocumentMutationBody = BodyType<Blob>
     export type PutKnowledgeDocumentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type PutKnowledgeDocumentMutationVariables = {knowledgeId: string;data: BodyType<Blob>;headers: PutKnowledgeDocumentHeaders}
+    export type PutKnowledgeDocumentMutationVariables = {knowledgeId: string;data: BodyType<Blob>;headers: PutKnowledgeDocumentHeaders;params?: PutKnowledgeDocumentParams}
 
     /**
- * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` (one version for metadata and document) and returns the new `ETag`. The first upload on an item still at version 1 without a document (create, then upload) also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: PUT is idempotent and `If-Match` rejects a duplicate retry with 412 (reload, compare `document.sha256`).
+ * Same permission as `updateKnowledge` (`KnowledgePermissions.can_edit`; 403 otherwise, 404 when not readable). `If-Match` with the item ETag is required (428 `precondition_required`; stale → 412 `version_mismatch`); success increments the item `version` (one version for metadata and document) and returns the new `ETag`. Every successful upload adds a new immutable document version (`KnowledgeDocument.version_id`/`version_number`, history at `listKnowledgeDocumentVersions`); earlier versions are kept and can be restored with `restoreKnowledgeDocumentVersion`. The first upload on an item still at version 1 without a document (create, then upload) also increments `version` but leaves `KnowledgeDetail.display_version` at 1. No `Idempotency-Key`: PUT is idempotent and `If-Match` rejects a duplicate retry with 412 (reload, compare `document.sha256`).
  * Body: the raw file (not multipart). Accepted `Content-Type` values: `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (.docx; the one declared below), `application/vnd.ms-word.document.macroEnabled.12` (.docm, stored as is; macros are never run) and `application/octet-stream`. The stored media type follows the package's main part (`[Content_Types].xml`) when it declares one, so a macro-enabled package is stored and served as `.docm` whatever the declared type; otherwise the declared type is kept (`application/octet-stream` → `.docx`). Only one media type is declared in this contract because the Go generator (oapi-codegen 2.9) cannot represent several raw binary request types; the other two are accepted all the same. Anything else → 415.
  * Limits (lenient validation, owner directive 2026-12-13): at most 52428800 bytes (50 MiB) → 413 `payload_too_large`; the body must be a readable ZIP package → 422 `document_invalid`; the sum of uncompressed entry sizes at most 524288000 bytes (500 MiB), at most 100000 ZIP entries and no XML part with a DTD / entity declaration (external entities are never resolved) → 422 `document_unsafe`. Large images, many entries, macros and unknown parts are accepted.
- * After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type and extraction status only, never the content. Rate limited (429).
+ * After storing, the server extracts plain text (for `GET /knowledge?q=` search) and the reading structure (`KnowledgeDetail.reading`). Extraction never rejects a document: when it fails the document is still stored, `document.extraction_status` is `failed`, `reading` is null and search matches the title (and any legacy `body_markdown`) only; when bounds cut it short the status is `partial`. Sets `format` to `docx`; `body_markdown` is kept unchanged (legacy). Audited (`knowledge_item.put_document`) with size, SHA-256, media type, extraction status and the new document version id/number only, never the content. Rate limited (429).
  * 409 `division_archived` when the division of the target is archived.
  * @summary Upload or replace the knowledge item's .docx document
  */
@@ -990,7 +1055,1189 @@ export function useGetKnowledgeDocumentMedia<TData = Awaited<ReturnType<typeof g
 
 
 
-export const getListShareTargetsUrl = (params?: ListShareTargetsParams,) => {
+export const getListKnowledgeCommentsUrl = (knowledgeId: string,
+    params?: ListKnowledgeCommentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/knowledge/${knowledgeId}/comments?${stringifiedParams}` : `/api/v1/knowledge/${knowledgeId}/comments`
+}
+
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments come from the content shown (the working copy when there is one, else the current document version), extracted from `word/comments.xml` and `word/commentsExtended.xml` when the document is saved: at most 500 per document, `text` cut to 500 characters, `author` to 100, `anchor_text` to 160. Document order of `comments.xml`; replies are separate items with `parent_id`. A reply counts as resolved when its thread is. An item without a document, or a document without comments, returns an empty list. Cursor pagination in both directions; a cursor issued for another item, another `resolved` value, or content that has since been saved again → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Comments in the knowledge item's document
+ */
+export const listKnowledgeComments = async (knowledgeId: string,
+    params?: ListKnowledgeCommentsParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeCommentList> => {
+
+  return apiFetch<KnowledgeCommentList>(getListKnowledgeCommentsUrl(knowledgeId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListKnowledgeCommentsQueryKey = (knowledgeId: string,
+    params?: ListKnowledgeCommentsParams,) => {
+    return [
+    `/api/v1/knowledge/${knowledgeId}/comments`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListKnowledgeCommentsQueryOptions = <TData = Awaited<ReturnType<typeof listKnowledgeComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(knowledgeId: string,
+    params?: ListKnowledgeCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeComments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListKnowledgeCommentsQueryKey(knowledgeId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listKnowledgeComments>>> = ({ signal }) => listKnowledgeComments(knowledgeId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: knowledgeId !== null && knowledgeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeComments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListKnowledgeCommentsQueryResult = NonNullable<Awaited<ReturnType<typeof listKnowledgeComments>>>
+export type ListKnowledgeCommentsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments come from the content shown (the working copy when there is one, else the current document version), extracted from `word/comments.xml` and `word/commentsExtended.xml` when the document is saved: at most 500 per document, `text` cut to 500 characters, `author` to 100, `anchor_text` to 160. Document order of `comments.xml`; replies are separate items with `parent_id`. A reply counts as resolved when its thread is. An item without a document, or a document without comments, returns an empty list. Cursor pagination in both directions; a cursor issued for another item, another `resolved` value, or content that has since been saved again → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Comments in the knowledge item's document
+ */
+export function useListKnowledgeComments<TData = Awaited<ReturnType<typeof listKnowledgeComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params: undefined |  ListKnowledgeCommentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeComments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKnowledgeComments>>,
+          TError,
+          Awaited<ReturnType<typeof listKnowledgeComments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments come from the content shown (the working copy when there is one, else the current document version), extracted from `word/comments.xml` and `word/commentsExtended.xml` when the document is saved: at most 500 per document, `text` cut to 500 characters, `author` to 100, `anchor_text` to 160. Document order of `comments.xml`; replies are separate items with `parent_id`. A reply counts as resolved when its thread is. An item without a document, or a document without comments, returns an empty list. Cursor pagination in both directions; a cursor issued for another item, another `resolved` value, or content that has since been saved again → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Comments in the knowledge item's document
+ */
+export function useListKnowledgeComments<TData = Awaited<ReturnType<typeof listKnowledgeComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeComments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKnowledgeComments>>,
+          TError,
+          Awaited<ReturnType<typeof listKnowledgeComments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments come from the content shown (the working copy when there is one, else the current document version), extracted from `word/comments.xml` and `word/commentsExtended.xml` when the document is saved: at most 500 per document, `text` cut to 500 characters, `author` to 100, `anchor_text` to 160. Document order of `comments.xml`; replies are separate items with `parent_id`. A reply counts as resolved when its thread is. An item without a document, or a document without comments, returns an empty list. Cursor pagination in both directions; a cursor issued for another item, another `resolved` value, or content that has since been saved again → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Comments in the knowledge item's document
+ */
+export function useListKnowledgeComments<TData = Awaited<ReturnType<typeof listKnowledgeComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeComments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`); comments in a draft are visible only to who can read the draft. Comments come from the content shown (the working copy when there is one, else the current document version), extracted from `word/comments.xml` and `word/commentsExtended.xml` when the document is saved: at most 500 per document, `text` cut to 500 characters, `author` to 100, `anchor_text` to 160. Document order of `comments.xml`; replies are separate items with `parent_id`. A reply counts as resolved when its thread is. An item without a document, or a document without comments, returns an empty list. Cursor pagination in both directions; a cursor issued for another item, another `resolved` value, or content that has since been saved again → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Comments in the knowledge item's document
+ */
+export function useListKnowledgeComments<TData = Awaited<ReturnType<typeof listKnowledgeComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeComments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListKnowledgeCommentsQueryOptions(knowledgeId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListKnowledgeDocumentVersionsUrl = (knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/knowledge/${knowledgeId}/document/versions?${stringifiedParams}` : `/api/v1/knowledge/${knowledgeId}/document/versions`
+}
+
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version; versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Version history of the knowledge item's document
+ */
+export const listKnowledgeDocumentVersions = async (knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDocumentVersionList> => {
+
+  return apiFetch<KnowledgeDocumentVersionList>(getListKnowledgeDocumentVersionsUrl(knowledgeId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListKnowledgeDocumentVersionsQueryKey = (knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams,) => {
+    return [
+    `/api/v1/knowledge/${knowledgeId}/document/versions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListKnowledgeDocumentVersionsQueryOptions = <TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListKnowledgeDocumentVersionsQueryKey(knowledgeId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>> = ({ signal }) => listKnowledgeDocumentVersions(knowledgeId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: knowledgeId !== null && knowledgeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListKnowledgeDocumentVersionsQueryResult = NonNullable<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>>
+export type ListKnowledgeDocumentVersionsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version; versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Version history of the knowledge item's document
+ */
+export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params: undefined |  ListKnowledgeDocumentVersionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>,
+          TError,
+          Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version; versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Version history of the knowledge item's document
+ */
+export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>,
+          TError,
+          Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version; versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Version history of the knowledge item's document
+ */
+export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge` (not readable, deleted or another organization's item → 404 `not_found`). Every successful `putKnowledgeDocument` and `restoreKnowledgeDocumentVersion` adds one immutable version; versions are never edited or removed while the item exists. Newest first (`number` DESC). An item without a document (`KnowledgeDetail.document` null) returns an empty list. Exactly one item has `is_current: true` (the version `KnowledgeDetail.document` describes) when the list is not empty, unless `named=true` leaves it out. Cursor pagination in both directions (`next_cursor`/`prev_cursor`); a cursor issued for another item or another `named` value → 400 `invalid_cursor`. Not audited (read). Rate limited (default class).
+ * @summary Version history of the knowledge item's document
+ */
+export function useListKnowledgeDocumentVersions<TData = Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeDocumentVersionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeDocumentVersions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListKnowledgeDocumentVersionsQueryOptions(knowledgeId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateKnowledgeDocumentVersionUrl = (knowledgeId: string,) => {
+
+
+
+
+  return `/api/v1/knowledge/${knowledgeId}/document/versions`
+}
+
+/**
+ * Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key` and `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`).
+ * Moves the working copy (`KnowledgeDetail.working_copy`) into a new version with the optional `name`; the working copy is removed. Without a working copy, a `name` adds a named copy of the current version; without both → 409 `nothing_to_version`. Increments the item `version`. Audited (`knowledge_item.create_document_version`, no content).
+ * @summary Keep the working copy as a version, optionally named
+ */
+export const createKnowledgeDocumentVersion = async (knowledgeId: string,
+    headers: CreateKnowledgeDocumentVersionHeaders,
+    knowledgeVersionCreate?: KnowledgeVersionCreate, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
+
+  return apiFetch<KnowledgeDetail>(getCreateKnowledgeDocumentVersionUrl(knowledgeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(knowledgeVersionCreate)
+  }
+);}
+
+
+
+
+
+export const getCreateKnowledgeDocumentVersionMutationKey = () => ['createKnowledgeDocumentVersion'] as const;
+
+export const getCreateKnowledgeDocumentVersionMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKnowledgeDocumentVersion>>, TError,CreateKnowledgeDocumentVersionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createKnowledgeDocumentVersion>>, TError,CreateKnowledgeDocumentVersionMutationVariables, TContext> => {
+
+const mutationKey = getCreateKnowledgeDocumentVersionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createKnowledgeDocumentVersion>>, CreateKnowledgeDocumentVersionMutationVariables> = (props) => {
+          const {knowledgeId,headers,data} = props ?? {};
+
+          return  createKnowledgeDocumentVersion(knowledgeId,headers,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateKnowledgeDocumentVersionMutationResult = NonNullable<Awaited<ReturnType<typeof createKnowledgeDocumentVersion>>>
+    export type CreateKnowledgeDocumentVersionMutationBody = BodyType<KnowledgeVersionCreate> | undefined
+    export type CreateKnowledgeDocumentVersionMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateKnowledgeDocumentVersionMutationVariables = {knowledgeId: string;headers: CreateKnowledgeDocumentVersionHeaders;data?: BodyType<KnowledgeVersionCreate>}
+
+    /**
+ * Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key` and `If-Match` with the item `ETag` (missing → 428; stale → 412 `version_mismatch`).
+ * Moves the working copy (`KnowledgeDetail.working_copy`) into a new version with the optional `name`; the working copy is removed. Without a working copy, a `name` adds a named copy of the current version; without both → 409 `nothing_to_version`. Increments the item `version`. Audited (`knowledge_item.create_document_version`, no content).
+ * @summary Keep the working copy as a version, optionally named
+ */
+export const useCreateKnowledgeDocumentVersion = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKnowledgeDocumentVersion>>, TError,CreateKnowledgeDocumentVersionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createKnowledgeDocumentVersion>>,
+        TError,
+        CreateKnowledgeDocumentVersionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateKnowledgeDocumentVersionMutationOptions(options), queryClient);
+    }
+    export const getGetKnowledgeDocumentVersionUrl = (knowledgeId: string,
+    versionId: string,) => {
+
+
+
+
+  return `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}`
+}
+
+/**
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`, null when its extraction failed); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. The bytes are at `getKnowledgeDocumentVersionFile`. Not audited (read). Rate limited (default class).
+ * @summary One document version with its reading view
+ */
+export const getKnowledgeDocumentVersion = async (knowledgeId: string,
+    versionId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDocumentVersionDetail> => {
+
+  return apiFetch<KnowledgeDocumentVersionDetail>(getGetKnowledgeDocumentVersionUrl(knowledgeId,versionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetKnowledgeDocumentVersionQueryKey = (knowledgeId: string,
+    versionId: string,) => {
+    return [
+    `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}`
+    ] as const;
+    }
+
+
+export const getGetKnowledgeDocumentVersionQueryOptions = <TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetKnowledgeDocumentVersionQueryKey(knowledgeId,versionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>> = ({ signal }) => getKnowledgeDocumentVersion(knowledgeId,versionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: knowledgeId !== null && knowledgeId !== undefined && versionId !== null && versionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetKnowledgeDocumentVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>>
+export type GetKnowledgeDocumentVersionQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`, null when its extraction failed); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. The bytes are at `getKnowledgeDocumentVersionFile`. Not audited (read). Rate limited (default class).
+ * @summary One document version with its reading view
+ */
+export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`, null when its extraction failed); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. The bytes are at `getKnowledgeDocumentVersionFile`. Not audited (read). Rate limited (default class).
+ * @summary One document version with its reading view
+ */
+export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`, null when its extraction failed); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. The bytes are at `getKnowledgeDocumentVersionFile`. Not audited (read). Rate limited (default class).
+ * @summary One document version with its reading view
+ */
+export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKnowledge`. A version id of another item, of another organization's item, or unknown → 404 `not_found` (indistinguishable from an unreadable item). Returns the version metadata and the reading view extracted from that version (`reading`, null when its extraction failed); picture `src` URLs in `reading` point to `getKnowledgeDocumentVersionMedia` of this version. The bytes are at `getKnowledgeDocumentVersionFile`. Not audited (read). Rate limited (default class).
+ * @summary One document version with its reading view
+ */
+export function useGetKnowledgeDocumentVersion<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetKnowledgeDocumentVersionQueryOptions(knowledgeId,versionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetKnowledgeDocumentVersionFileUrl = (knowledgeId: string,
+    versionId: string,) => {
+
+
+
+
+  return `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}/file`
+}
+
+/**
+ * Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The bytes of that version exactly as stored, with its media type (`KnowledgeDocumentVersion.media_type`), `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`; a version never changes, so a new upload during the download does not affect it. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`.
+ * @summary Download one version of the knowledge item's document
+ */
+export const getKnowledgeDocumentVersionFile = async (knowledgeId: string,
+    versionId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGetKnowledgeDocumentVersionFileUrl(knowledgeId,versionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetKnowledgeDocumentVersionFileQueryKey = (knowledgeId: string,
+    versionId: string,) => {
+    return [
+    `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}/file`
+    ] as const;
+    }
+
+
+export const getGetKnowledgeDocumentVersionFileQueryOptions = <TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetKnowledgeDocumentVersionFileQueryKey(knowledgeId,versionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>> = ({ signal }) => getKnowledgeDocumentVersionFile(knowledgeId,versionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: knowledgeId !== null && knowledgeId !== undefined && versionId !== null && versionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetKnowledgeDocumentVersionFileQueryResult = NonNullable<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>>
+export type GetKnowledgeDocumentVersionFileQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The bytes of that version exactly as stored, with its media type (`KnowledgeDocumentVersion.media_type`), `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`; a version never changes, so a new upload during the download does not affect it. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`.
+ * @summary Download one version of the knowledge item's document
+ */
+export function useGetKnowledgeDocumentVersionFile<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The bytes of that version exactly as stored, with its media type (`KnowledgeDocumentVersion.media_type`), `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`; a version never changes, so a new upload during the download does not affect it. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`.
+ * @summary Download one version of the knowledge item's document
+ */
+export function useGetKnowledgeDocumentVersionFile<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The bytes of that version exactly as stored, with its media type (`KnowledgeDocumentVersion.media_type`), `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`; a version never changes, so a new upload during the download does not affect it. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`.
+ * @summary Download one version of the knowledge item's document
+ */
+export function useGetKnowledgeDocumentVersionFile<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility and 404 rules as `getKnowledgeDocumentVersion`. The bytes of that version exactly as stored, with its media type (`KnowledgeDocumentVersion.media_type`), `Content-Disposition: attachment` (file name from the item title plus ` v<number>`, `.docx` or `.docm`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Streamed with `Content-Length`; a version never changes, so a new upload during the download does not affect it. No `ETag` (versions are immutable; `If-Match` for `restoreKnowledgeDocumentVersion` uses the item `ETag` from `getKnowledge`). Not audited (read). Rate limited like `getKnowledgeDocument`.
+ * @summary Download one version of the knowledge item's document
+ */
+export function useGetKnowledgeDocumentVersionFile<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetKnowledgeDocumentVersionFileQueryOptions(knowledgeId,versionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetKnowledgeDocumentVersionMediaUrl = (knowledgeId: string,
+    versionId: string,
+    name: string,) => {
+
+
+
+
+  return `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}/media/${name}`
+}
+
+/**
+ * Returns one picture of that version for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not referenced as a PNG/JPEG/GIF/WebP picture by that version's reading view → 404 `not_found` (one indistinguishable answer). No `v` parameter: a version never changes. Otherwise identical to `getKnowledgeDocumentMedia`: `Content-Type` from signature sniffing, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, max-age=86400`, at most 20 MiB of the entry (larger → 404), the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version (reading view of that version)
+ */
+export const getKnowledgeDocumentVersionMedia = async (knowledgeId: string,
+    versionId: string,
+    name: string, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGetKnowledgeDocumentVersionMediaUrl(knowledgeId,versionId,name),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetKnowledgeDocumentVersionMediaQueryKey = (knowledgeId: string,
+    versionId: string,
+    name: string,) => {
+    return [
+    `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}/media/${name}`
+    ] as const;
+    }
+
+
+export const getGetKnowledgeDocumentVersionMediaQueryOptions = <TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(knowledgeId: string,
+    versionId: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetKnowledgeDocumentVersionMediaQueryKey(knowledgeId,versionId,name);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>> = ({ signal }) => getKnowledgeDocumentVersionMedia(knowledgeId,versionId,name, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: knowledgeId !== null && knowledgeId !== undefined && versionId !== null && versionId !== undefined && name !== null && name !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetKnowledgeDocumentVersionMediaQueryResult = NonNullable<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>>
+export type GetKnowledgeDocumentVersionMediaQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Returns one picture of that version for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not referenced as a PNG/JPEG/GIF/WebP picture by that version's reading view → 404 `not_found` (one indistinguishable answer). No `v` parameter: a version never changes. Otherwise identical to `getKnowledgeDocumentMedia`: `Content-Type` from signature sniffing, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, max-age=86400`, at most 20 MiB of the entry (larger → 404), the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version (reading view of that version)
+ */
+export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string,
+    name: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one picture of that version for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not referenced as a PNG/JPEG/GIF/WebP picture by that version's reading view → 404 `not_found` (one indistinguishable answer). No `v` parameter: a version never changes. Otherwise identical to `getKnowledgeDocumentMedia`: `Content-Type` from signature sniffing, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, max-age=86400`, at most 20 MiB of the entry (larger → 404), the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version (reading view of that version)
+ */
+export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>,
+          TError,
+          Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one picture of that version for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not referenced as a PNG/JPEG/GIF/WebP picture by that version's reading view → 404 `not_found` (one indistinguishable answer). No `v` parameter: a version never changes. Otherwise identical to `getKnowledgeDocumentMedia`: `Content-Type` from signature sniffing, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, max-age=86400`, at most 20 MiB of the entry (larger → 404), the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version (reading view of that version)
+ */
+export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one picture of that version for the `src` URLs in `getKnowledgeDocumentVersion`. Same visibility and 404 rules as `getKnowledgeDocumentVersion`, plus `name` not referenced as a PNG/JPEG/GIF/WebP picture by that version's reading view → 404 `not_found` (one indistinguishable answer). No `v` parameter: a version never changes. Otherwise identical to `getKnowledgeDocumentMedia`: `Content-Type` from signature sniffing, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private, max-age=86400`, at most 20 MiB of the entry (larger → 404), the same concurrency limit (503 `timeout` when the wait passes the request deadline). Not audited (read). Rate limited (default class).
+ * @summary Picture of one document version (reading view of that version)
+ */
+export function useGetKnowledgeDocumentVersionMedia<TData = Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    versionId: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKnowledgeDocumentVersionMedia>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetKnowledgeDocumentVersionMediaQueryOptions(knowledgeId,versionId,name,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getRestoreKnowledgeDocumentVersionUrl = (knowledgeId: string,
+    versionId: string,) => {
+
+
+
+
+  return `/api/v1/knowledge/${knowledgeId}/document/versions/${versionId}/restore`
+}
+
+/**
+ * Same permission as `putKnowledgeDocument` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
+ * Adds a new version whose bytes, media type, SHA-256, extraction status, reading view and search text are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. Earlier versions are kept unchanged. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like an upload and returns the updated item with its new `ETag`.
+ * Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
+ * @summary Restore an earlier document version as the new current version
+ */
+export const restoreKnowledgeDocumentVersion = async (knowledgeId: string,
+    versionId: string,
+    headers: RestoreKnowledgeDocumentVersionHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeDetail> => {
+
+  return apiFetch<KnowledgeDetail>(getRestoreKnowledgeDocumentVersionUrl(knowledgeId,versionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getRestoreKnowledgeDocumentVersionMutationKey = () => ['restoreKnowledgeDocumentVersion'] as const;
+
+export const getRestoreKnowledgeDocumentVersionMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreKnowledgeDocumentVersion>>, TError,RestoreKnowledgeDocumentVersionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreKnowledgeDocumentVersion>>, TError,RestoreKnowledgeDocumentVersionMutationVariables, TContext> => {
+
+const mutationKey = getRestoreKnowledgeDocumentVersionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreKnowledgeDocumentVersion>>, RestoreKnowledgeDocumentVersionMutationVariables> = (props) => {
+          const {knowledgeId,versionId,headers} = props ?? {};
+
+          return  restoreKnowledgeDocumentVersion(knowledgeId,versionId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreKnowledgeDocumentVersionMutationResult = NonNullable<Awaited<ReturnType<typeof restoreKnowledgeDocumentVersion>>>
+
+    export type RestoreKnowledgeDocumentVersionMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type RestoreKnowledgeDocumentVersionMutationVariables = {knowledgeId: string;versionId: string;headers: RestoreKnowledgeDocumentVersionHeaders}
+
+    /**
+ * Same permission as `putKnowledgeDocument` (`KnowledgePermissions.can_edit`; 403 `forbidden` otherwise, 404 when the item is not readable or the version belongs to another item or organization). Requires `Idempotency-Key` and `If-Match` with the item `ETag` from `getKnowledge` (missing → 428 `precondition_required`; stale → 412 `version_mismatch`). No request body.
+ * Adds a new version whose bytes, media type, SHA-256, extraction status, reading view and search text are copied from the chosen version (no new upload, no re-extraction); its `restored_from_number` is the chosen version's `number`, its author is the caller and it becomes current. Earlier versions are kept unchanged. Restoring the version that is already current is allowed and also adds a version. Increments the item `version` (and `display_version`) like an upload and returns the updated item with its new `ETag`.
+ * Audited (`knowledge_item.restore_document_version`: chosen and new version id/number, SHA-256 and item version; never the content). 409 `division_archived` when the owning division is archived. A retry with the same `Idempotency-Key` returns the stored response. Rate limited (default class).
+ * @summary Restore an earlier document version as the new current version
+ */
+export const useRestoreKnowledgeDocumentVersion = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreKnowledgeDocumentVersion>>, TError,RestoreKnowledgeDocumentVersionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof restoreKnowledgeDocumentVersion>>,
+        TError,
+        RestoreKnowledgeDocumentVersionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestoreKnowledgeDocumentVersionMutationOptions(options), queryClient);
+    }
+    export const getCloseKnowledgeEditorUrl = (knowledgeId: string,) => {
+
+
+
+
+  return `/api/v1/knowledge/${knowledgeId}/close`
+}
+
+/**
+ * Called when the editor closes. Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key`; no `If-Match` and no body.
+ * A draft of the caller without any content (no document, no working copy, no Markdown body, no links) is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
+ * @summary End an editing session
+ */
+export const closeKnowledgeEditor = async (knowledgeId: string,
+    headers: CloseKnowledgeEditorHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeCloseResult> => {
+
+  return apiFetch<KnowledgeCloseResult>(getCloseKnowledgeEditorUrl(knowledgeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getCloseKnowledgeEditorMutationKey = () => ['closeKnowledgeEditor'] as const;
+
+export const getCloseKnowledgeEditorMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeKnowledgeEditor>>, TError,CloseKnowledgeEditorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof closeKnowledgeEditor>>, TError,CloseKnowledgeEditorMutationVariables, TContext> => {
+
+const mutationKey = getCloseKnowledgeEditorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof closeKnowledgeEditor>>, CloseKnowledgeEditorMutationVariables> = (props) => {
+          const {knowledgeId,headers} = props ?? {};
+
+          return  closeKnowledgeEditor(knowledgeId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CloseKnowledgeEditorMutationResult = NonNullable<Awaited<ReturnType<typeof closeKnowledgeEditor>>>
+
+    export type CloseKnowledgeEditorMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CloseKnowledgeEditorMutationVariables = {knowledgeId: string;headers: CloseKnowledgeEditorHeaders}
+
+    /**
+ * Called when the editor closes. Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key`; no `If-Match` and no body.
+ * A draft of the caller without any content (no document, no working copy, no Markdown body, no links) is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
+ * @summary End an editing session
+ */
+export const useCloseKnowledgeEditor = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeKnowledgeEditor>>, TError,CloseKnowledgeEditorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof closeKnowledgeEditor>>,
+        TError,
+        CloseKnowledgeEditorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCloseKnowledgeEditorMutationOptions(options), queryClient);
+    }
+    export const getListKnowledgeActivityUrl = (knowledgeId: string,
+    params?: ListKnowledgeActivityParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/knowledge/${knowledgeId}/activity?${stringifiedParams}` : `/api/v1/knowledge/${knowledgeId}/activity`
+}
+
+/**
+ * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * @summary Activity of a knowledge item
+ */
+export const listKnowledgeActivity = async (knowledgeId: string,
+    params?: ListKnowledgeActivityParams, options?: Parameters<typeof apiFetch>[1]): Promise<ActivityList> => {
+
+  return apiFetch<ActivityList>(getListKnowledgeActivityUrl(knowledgeId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListKnowledgeActivityQueryKey = (knowledgeId: string,
+    params?: ListKnowledgeActivityParams,) => {
+    return [
+    `/api/v1/knowledge/${knowledgeId}/activity`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListKnowledgeActivityQueryOptions = <TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(knowledgeId: string,
+    params?: ListKnowledgeActivityParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListKnowledgeActivityQueryKey(knowledgeId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listKnowledgeActivity>>> = ({ signal }) => listKnowledgeActivity(knowledgeId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: knowledgeId !== null && knowledgeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeActivity>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListKnowledgeActivityQueryResult = NonNullable<Awaited<ReturnType<typeof listKnowledgeActivity>>>
+export type ListKnowledgeActivityQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * @summary Activity of a knowledge item
+ */
+export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params: undefined |  ListKnowledgeActivityParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeActivity>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKnowledgeActivity>>,
+          TError,
+          Awaited<ReturnType<typeof listKnowledgeActivity>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * @summary Activity of a knowledge item
+ */
+export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeActivityParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeActivity>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKnowledgeActivity>>,
+          TError,
+          Awaited<ReturnType<typeof listKnowledgeActivity>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * @summary Activity of a knowledge item
+ */
+export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeActivityParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * @summary Activity of a knowledge item
+ */
+export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ knowledgeId: string,
+    params?: ListKnowledgeActivityParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledgeActivity>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListKnowledgeActivityQueryOptions(knowledgeId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListRecentKnowledgeUrl = () => {
+
+
+
+
+  return `/api/v1/me/recent-knowledge`
+}
+
+/**
+ * At most 6 items the caller opened (`recordKnowledgeOpen`), most recent first, filtered by the current read rule (an item that is no longer readable or deleted is left out). Not paged.
+ * @summary Knowledge items I opened most recently
+ */
+export const listRecentKnowledge = async ( options?: Parameters<typeof apiFetch>[1]): Promise<RecentKnowledgeList> => {
+
+  return apiFetch<RecentKnowledgeList>(getListRecentKnowledgeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListRecentKnowledgeQueryKey = () => {
+    return [
+    `/api/v1/me/recent-knowledge`
+    ] as const;
+    }
+
+
+export const getListRecentKnowledgeQueryOptions = <TData = Awaited<ReturnType<typeof listRecentKnowledge>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecentKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListRecentKnowledgeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRecentKnowledge>>> = ({ signal }) => listRecentKnowledge({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listRecentKnowledge>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListRecentKnowledgeQueryResult = NonNullable<Awaited<ReturnType<typeof listRecentKnowledge>>>
+export type ListRecentKnowledgeQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * At most 6 items the caller opened (`recordKnowledgeOpen`), most recent first, filtered by the current read rule (an item that is no longer readable or deleted is left out). Not paged.
+ * @summary Knowledge items I opened most recently
+ */
+export function useListRecentKnowledge<TData = Awaited<ReturnType<typeof listRecentKnowledge>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecentKnowledge>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRecentKnowledge>>,
+          TError,
+          Awaited<ReturnType<typeof listRecentKnowledge>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * At most 6 items the caller opened (`recordKnowledgeOpen`), most recent first, filtered by the current read rule (an item that is no longer readable or deleted is left out). Not paged.
+ * @summary Knowledge items I opened most recently
+ */
+export function useListRecentKnowledge<TData = Awaited<ReturnType<typeof listRecentKnowledge>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecentKnowledge>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRecentKnowledge>>,
+          TError,
+          Awaited<ReturnType<typeof listRecentKnowledge>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * At most 6 items the caller opened (`recordKnowledgeOpen`), most recent first, filtered by the current read rule (an item that is no longer readable or deleted is left out). Not paged.
+ * @summary Knowledge items I opened most recently
+ */
+export function useListRecentKnowledge<TData = Awaited<ReturnType<typeof listRecentKnowledge>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecentKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * At most 6 items the caller opened (`recordKnowledgeOpen`), most recent first, filtered by the current read rule (an item that is no longer readable or deleted is left out). Not paged.
+ * @summary Knowledge items I opened most recently
+ */
+export function useListRecentKnowledge<TData = Awaited<ReturnType<typeof listRecentKnowledge>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecentKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListRecentKnowledgeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getRecordKnowledgeOpenUrl = (knowledgeId: string,) => {
+
+
+
+
+  return `/api/v1/me/recent-knowledge/${knowledgeId}`
+}
+
+/**
+ * Idempotent: sets the open time of this item for the caller to now. Same read rule as `getKnowledge` (not readable → 404). Keeps the 50 most recent items per user. Not audited (a personal reading trace, not a business change).
+ * @summary Remember that I opened a knowledge item
+ */
+export const recordKnowledgeOpen = async (knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getRecordKnowledgeOpenUrl(knowledgeId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getRecordKnowledgeOpenMutationKey = () => ['recordKnowledgeOpen'] as const;
+
+export const getRecordKnowledgeOpenMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordKnowledgeOpen>>, TError,RecordKnowledgeOpenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordKnowledgeOpen>>, TError,RecordKnowledgeOpenMutationVariables, TContext> => {
+
+const mutationKey = getRecordKnowledgeOpenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordKnowledgeOpen>>, RecordKnowledgeOpenMutationVariables> = (props) => {
+          const {knowledgeId} = props ?? {};
+
+          return  recordKnowledgeOpen(knowledgeId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordKnowledgeOpenMutationResult = NonNullable<Awaited<ReturnType<typeof recordKnowledgeOpen>>>
+
+    export type RecordKnowledgeOpenMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type RecordKnowledgeOpenMutationVariables = {knowledgeId: string}
+
+    /**
+ * Idempotent: sets the open time of this item for the caller to now. Same read rule as `getKnowledge` (not readable → 404). Keeps the 50 most recent items per user. Not audited (a personal reading trace, not a business change).
+ * @summary Remember that I opened a knowledge item
+ */
+export const useRecordKnowledgeOpen = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordKnowledgeOpen>>, TError,RecordKnowledgeOpenMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordKnowledgeOpen>>,
+        TError,
+        RecordKnowledgeOpenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordKnowledgeOpenMutationOptions(options), queryClient);
+    }
+    export const getListShareTargetsUrl = (params?: ListShareTargetsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {

@@ -17,22 +17,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/testdb"
 )
 
-// TestRLSOverhead measures what Row-Level Security costs on a representative
-// table (PLAN §6 row 1 "ukur overhead RLS"). It is not a pass/fail test: it
-// runs only with RLS_BENCH=1 (`make rls-bench`) and writes a Markdown report
-// to RLS_BENCH_OUT.
-//
-// Method. FORCE RLS applies to the table owner too and palemo_app cannot
-// use SET row_security = off (that only errors when a policy would apply),
-// so the baseline is built in the throwaway clone: the owner runs
-// ALTER TABLE tasks NO FORCE ROW LEVEL SECURITY, after which the owner (and
-// only the owner) bypasses RLS on tasks. The variants run the same SQL text in
-// the same transaction shape as production (BEGIN; set_config('app.tenant_id');
-// query; COMMIT):
-//
-//	app+RLS        palemo_app, RLS on, explicit tenant_id filter (what sqlc queries do)
-//	app+RLS only   palemo_app, RLS on, no tenant_id filter (RLS is the only filter)
-//	owner, no RLS  owner, RLS bypassed (NO FORCE), explicit tenant_id filter (baseline)
 func TestRLSOverhead(t *testing.T) {
 	if os.Getenv("RLS_BENCH") != "1" {
 		t.Skip("set RLS_BENCH=1 (make rls-bench)")
@@ -44,8 +28,8 @@ func TestRLSOverhead(t *testing.T) {
 
 	tenants := []uuid.UUID{d.SeedTenant(t, "Bench A"), d.SeedTenant(t, "Bench B")}
 	type tenantData struct {
-		divisions, users []uuid.UUID
-		tasks            []uuid.UUID // sample for point lookups
+		divisions, users      []uuid.UUID
+		pointLookupTaskSample []uuid.UUID
 	}
 	data := map[uuid.UUID]*tenantData{}
 	seedStart := time.Now()
@@ -68,7 +52,6 @@ func TestRLSOverhead(t *testing.T) {
 					return err
 				}
 			}
-			// 50k tasks: spread over 10 divisions and 50 assignees, mixed statuses.
 			_, err := tx.Exec(ctx, `
 				INSERT INTO tasks (tenant_id, division_id, title, assignee_id, status, due_date, completed_at, created_by)
 				SELECT $1, ($2::uuid[])[1 + g % 10], 'Task ' || g, ($3::uuid[])[1 + g % 50],
@@ -84,7 +67,7 @@ func TestRLSOverhead(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			td.tasks, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+			td.pointLookupTaskSample, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 			return err
 		})
 	}
@@ -92,7 +75,6 @@ func TestRLSOverhead(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedDur := time.Since(seedStart)
-	// Baseline only: the owner bypasses RLS on tasks from here on. palemo_app is unaffected.
 	if _, err := d.Owner.Exec(ctx, `ALTER TABLE tasks NO FORCE ROW LEVEL SECURITY`); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +116,9 @@ func TestRLSOverhead(t *testing.T) {
 		{"division task list (LIMIT 50, tasks_division_status_idx)", func(td *tenantData, i int) uuid.UUID { return td.divisions[i%len(td.divisions)] }, []variant{
 			{"app+RLS", appPool, divListSQL}, {"owner, no RLS", ownerPool, divListSQL},
 		}},
-		{"point lookup by id (PK)", func(td *tenantData, i int) uuid.UUID { return td.tasks[i%len(td.tasks)] }, []variant{
+		{"point lookup by id (PK)", func(td *tenantData, i int) uuid.UUID {
+			return td.pointLookupTaskSample[i%len(td.pointLookupTaskSample)]
+		}, []variant{
 			{"app+RLS", appPool, pointSQL}, {"app+RLS only", appPool, pointNoTenantSQL}, {"owner, no RLS", ownerPool, pointSQL},
 		}},
 	}
@@ -188,10 +172,10 @@ func TestRLSOverhead(t *testing.T) {
 		tt := make([][]time.Duration, len(qy.variants))
 		for i := range iters {
 			for j := range qy.variants {
-				k := (j + i) % len(qy.variants) // rotate order
-				a, b := run(qy.variants[k], i)
-				qt[k] = append(qt[k], a)
-				tt[k] = append(tt[k], b)
+				rotatedVariant := (j + i) % len(qy.variants)
+				a, b := run(qy.variants[rotatedVariant], i)
+				qt[rotatedVariant] = append(qt[rotatedVariant], a)
+				tt[rotatedVariant] = append(tt[rotatedVariant], b)
 			}
 		}
 		fmt.Fprintf(&report, "## %s\n\n", qy.name)

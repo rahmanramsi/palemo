@@ -1,6 +1,3 @@
-// Not-found and 403 pages. Kept out of the initial bundle (rarely shown): the router and the app
-// layout render them through lazyWithRetry
-// (src/shared/lib/lazy.ts, `error-pages.tsx`); feature pages import them directly.
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -16,11 +13,6 @@ import { PAGE_HEADING_ID } from "@/shared/components/page";
 
 const unavailableTitle = msg`Page not available`;
 
-/**
- * Unknown path, and (embedded) a page this account may not open: the same page with the same tab
- * title, so an admin URL is not revealed by a different message or title (IA-9, D-26).
- * `embedded`: inside the app shell's <main> (signed-in layout, D-26 / IA-28).
- */
 export function NotFound({ embedded = false }: { embedded?: boolean }) {
   usePageTitleOverride(unavailableTitle);
   return (
@@ -36,7 +28,6 @@ export function NotFound({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
-/** "Go to My work" / "Go to Overview": names the role's start page (W-33, F-r4-051). */
 function HomeLink() {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -52,12 +43,6 @@ function HomeLink() {
   );
 }
 
-/**
- * 403. Inside the app shell (`embedded`, a page this account may not open) it is the same
- * "Page not available" page as an unknown path (IA-9). Full page (the account may not use the app
- * at all, PLAN §3): offers signing in with another account. No request ID (D-26); `requestId` is
- * accepted for existing callers.
- */
 export function Forbidden({
   embedded = false,
 }: {

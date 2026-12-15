@@ -1,5 +1,3 @@
-// Small icon button that copies a value (IDs, request IDs) with a polite "Copied" announcement.
-// Generic sibling of RequestIdCopy (which also renders the "Code:" label).
 import { useLingui } from "@lingui/react/macro";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -13,7 +11,6 @@ export function CopyButton({
   className,
 }: {
   value: string;
-  /** Accessible name, e.g. "Copy request ID". */
   label: string;
   className?: string | undefined;
 }) {

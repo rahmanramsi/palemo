@@ -28,8 +28,6 @@ func TestReadingImages(t *testing.T) {
 			t.Fatalf("non-image block with image: %+v", b)
 		}
 	}
-	// paragraph "Before", its picture, table, paragraph "After". SVG, EMF,
-	// external, in-table and missing pictures are skipped.
 	want := []string{docx.BlockParagraph, docx.BlockImage, docx.BlockTable, docx.BlockParagraph}
 	if len(types) != len(want) {
 		t.Fatalf("blocks %v, want %v", types, want)
@@ -54,7 +52,7 @@ func TestReadMedia(t *testing.T) {
 		t.Fatalf("png: %v %q", err, ct)
 	}
 	for _, name := range []string{
-		"image2.svg", "image3.png", "image5.png", // svg, emf bytes, missing
+		"image2.svg", "image3.png", "image5.png",
 		"../document.xml", "..png", ".hidden", "a/b.png", `a\b.png`, "image1.png/", "", "document.xml%00",
 	} {
 		if _, _, err := docx.ReadMedia(ctx, rd, int64(len(pkg)), name); !errors.Is(err, docx.ErrMediaNotFound) {
@@ -64,7 +62,6 @@ func TestReadMedia(t *testing.T) {
 	if docx.ValidMediaName("../x.png") || docx.ValidMediaName("a..b") || !docx.ValidMediaName("image1.jpeg") {
 		t.Fatal("ValidMediaName")
 	}
-	// Oversized entry: declared size above the cap → not found.
 	big := docxtest.WithImage("x", docx.MaxMediaBytes+1)
 	if _, _, err := docx.ReadMedia(ctx, bytes.NewReader(big), int64(len(big)), "image1.png"); !errors.Is(err, docx.ErrMediaNotFound) {
 		t.Fatalf("oversized: %v", err)

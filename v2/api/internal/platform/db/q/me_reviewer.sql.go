@@ -13,12 +13,6 @@ import (
 
 const userHasReviewerRole = `-- name: UserHasReviewerRole :one
 WITH drive AS MATERIALIZED (
-    -- Pick the cheaper side for the pending-designation branch, as in
-    -- ListPendingReviews: the user's lifetime review_reviewers rows, else the
-    -- tenant's pending assigned_reviewers queue. Capped index-only counts (the
-    -- queue count stops one past the designation count) keep the cost at
-    -- O(min(designations, pending queue)); a user with thousands of decided
-    -- designations no longer probes each one on every /me.
     SELECT n.n < 10000 AND n.n < (SELECT count(*) FROM (SELECT 1 FROM reviews r
                                                          WHERE r.tenant_id = $1 AND r.reviewer_pool = 'assigned_reviewers'
                                                            AND r.status = 'pending'
@@ -41,7 +35,12 @@ SELECT EXISTS (
     WHERE op.tenant_id = $1 AND op.user_id = $2 AND op.role = 'reviewer'
       AND o.deleted_at IS NULL
     UNION ALL
-    -- Pending designation, driven by the user's review_reviewers rows ...
+    SELECT 1
+    FROM task_reviewers tr
+    JOIN tasks t ON t.tenant_id = tr.tenant_id AND t.id = tr.task_id
+    WHERE tr.tenant_id = $1 AND tr.user_id = $2
+      AND t.deleted_at IS NULL AND t.status NOT IN ('done', 'rejected', 'cancelled')
+    UNION ALL
     SELECT 1
     FROM review_reviewers rr
     CROSS JOIN LATERAL (
@@ -51,8 +50,6 @@ SELECT EXISTS (
     WHERE (SELECT by_user FROM drive)
       AND rr.tenant_id = $1 AND rr.user_id = $2
     UNION ALL
-    -- ... else by the pending designated queue (review_reviewers rows exist only
-    -- for reviewer_pool 'assigned_reviewers') with a review_reviewers PK probe.
     SELECT 1
     FROM reviews r
     WHERE NOT (SELECT by_user FROM drive)
@@ -68,12 +65,6 @@ type UserHasReviewerRoleParams struct {
 	UserID   uuid.UUID
 }
 
-// /me review_tasks (AUTHZ-3): the caller can have a review queue through a
-// designated-reviewer role (project_people / objective_people role 'reviewer'
-// on a live project/objective) or a pending review that lists them in
-// review_reviewers. One EXISTS, short-circuits on the first row; the role
-// branches are backed by the (tenant_id, user_id ...) index of their table. Only run by
-// the Me view when the role rule alone is false (not per request).
 func (q *Queries) UserHasReviewerRole(ctx context.Context, arg UserHasReviewerRoleParams) (bool, error) {
 	row := q.db.QueryRow(ctx, userHasReviewerRole, arg.TenantID, arg.UserID)
 	var has_reviewer_role bool

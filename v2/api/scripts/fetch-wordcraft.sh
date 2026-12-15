@@ -1,21 +1,8 @@
 #!/bin/sh
-# Downloads the pinned Wordcraft web release (storytold/wordcraft, MIT/Apache-2.0),
-# verifies its SHA-256 against BOTH the release's SHA256SUMS.txt and the hash
-# pinned below, extracts it into a gitignored directory and writes .br/.gz
-# siblings that the API serves at /editor/ (internal/web/editor.go).
-#
-# Usage (from v2/api):  ./scripts/fetch-wordcraft.sh [dest-dir]
-#   dest-dir default: .wordcraft/<version>  (= web.DefaultEditorDir; override
-#   at runtime with WORDCRAFT_DIR). Re-running replaces the directory.
-# Env: WORDCRAFT_BROTLI_QUALITY (default 11; lower is much faster on the
-#      ~127 MB wasm, e.g. 9), WORDCRAFT_KEEP_ZIP=1 keeps the download.
-# Needs: curl, unzip, gzip, brotli (optional: skipped with a warning),
-#        sha256sum or shasum.
 set -eu
 
 VERSION=0.21.0
 ZIP="wordcraft-web-${VERSION}.zip"
-# Pinned from SHA256SUMS.txt of the v0.21.0 release (2026-12-09).
 PINNED_SHA256=56bb1f196094694004d5439115df44375d40f852d810f1506e2b443fa4451b3f
 BASE="https://github.com/storytold/wordcraft/releases/download/v${VERSION}"
 
@@ -59,8 +46,6 @@ actual=$(sha256 "$work/$ZIP")
 [ "$actual" = "$PINNED_SHA256" ] || die "checksum mismatch: got $actual, want $PINNED_SHA256"
 echo "fetch-wordcraft: sha256 ok ($actual)"
 
-# Untrusted archive: extract into an empty directory; unzip refuses absolute
-# paths and strips "../" components. Reject symlinks afterwards.
 mkdir "$work/x"
 unzip -q "$work/$ZIP" -d "$work/x"
 if [ -n "$(find "$work/x" -type l -print -quit)" ]; then
@@ -69,8 +54,6 @@ fi
 root="$work/x/wordcraft-web-$VERSION"
 [ -f "$root/index.html" ] || die "index.html not found in $ZIP"
 
-# Precompress text and wasm assets (served with Content-Encoding by the API).
-# A sibling is kept only when it is smaller than the original.
 have_brotli=1
 command -v brotli >/dev/null 2>&1 || { have_brotli=0; echo "fetch-wordcraft: brotli not found, writing .gz only" >&2; }
 find "$root" -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' -o -name '*.css' \

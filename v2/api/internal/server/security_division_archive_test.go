@@ -23,12 +23,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Division archive (migration 000034): archive/unarchive are admin only,
-// If-Match + Idempotency-Key, audited with before/after; an archived division
-// keeps its data, is hidden from multi-division reads, stays readable when
-// opened directly, and every mutation inside it is 409 division_archived
-// until it is restored.
-
 type archDivisionJSON struct {
 	ID          string  `json:"id"`
 	Version     int     `json:"version"`
@@ -66,17 +60,14 @@ func TestDivisionArchiveActionSecurity(t *testing.T) {
 	foreign := f.seedDivision(t, other, "Foreign")
 	path := "/api/v1/divisions/" + div.String()
 
-	// Not admin → 403 (manager, supervisor of the division, member).
 	for _, u := range []uuid.UUID{manager, sup, staff} {
 		c := f.login(t, u)
 		problemOf(t, do(h, archiveReq(path+"/archive", c, "1", uuid.NewV7().String())), http.StatusForbidden, authz.CodeForbidden)
 		problemOf(t, do(h, archiveReq(path+"/unarchive", c, "1", uuid.NewV7().String())), http.StatusForbidden, authz.CodeForbidden)
 	}
-	// Another tenant's or an unknown division → 404.
 	for _, id := range []uuid.UUID{foreign, uuid.NewV7()} {
 		problemOf(t, do(h, archiveReq("/api/v1/divisions/"+id.String()+"/archive", f.cookie, "1", uuid.NewV7().String())), http.StatusNotFound, httpx.CodeNotFound)
 	}
-	// If-Match: missing → 428, stale → 412.
 	problemOf(t, do(h, archiveReq(path+"/archive", f.cookie, "", uuid.NewV7().String())), http.StatusPreconditionRequired, "precondition_required")
 	problemOf(t, do(h, archiveReq(path+"/archive", f.cookie, "7", uuid.NewV7().String())), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM divisions WHERE id = $1 AND (archived_at IS NOT NULL OR version <> 1)`, div); n != 0 {
@@ -86,7 +77,6 @@ func TestDivisionArchiveActionSecurity(t *testing.T) {
 		t.Fatal("cross-tenant archive changed the foreign division")
 	}
 
-	// Admin archives: 200, archived_at set, version + 1, mutation flags off.
 	key := uuid.NewV7().String()
 	w := do(h, archiveReq(path+"/archive", f.cookie, "1", key))
 	d := decodeJSON[archDivisionJSON](t, w, http.StatusOK)
@@ -94,12 +84,10 @@ func TestDivisionArchiveActionSecurity(t *testing.T) {
 		d.Permissions.CanEdit || d.Permissions.CanCreateTask || d.Permissions.CanCreateObjective || !d.Permissions.CanViewDashboard {
 		t.Fatalf("archived division = %+v", d)
 	}
-	// Replay with the same key: the stored response, nothing new.
 	w2 := do(h, archiveReq(path+"/archive", f.cookie, "1", key))
 	if w2.Code != http.StatusOK || w2.Body.String() != w.Body.String() {
 		t.Fatalf("replay = %d %s", w2.Code, w2.Body)
 	}
-	// Already archived → 409 division_archived; unarchive needs the new version.
 	problemOf(t, do(h, archiveReq(path+"/archive", f.cookie, "2", uuid.NewV7().String())), http.StatusConflict, authz.CodeDivisionArchived)
 	problemOf(t, do(h, archiveReq(path+"/unarchive", f.cookie, "1", uuid.NewV7().String())), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 
@@ -110,8 +98,6 @@ func TestDivisionArchiveActionSecurity(t *testing.T) {
 	}
 	problemOf(t, do(h, archiveReq(path+"/unarchive", f.cookie, "3", uuid.NewV7().String())), http.StatusConflict, "division_not_archived")
 
-	// One audit event per change (the replay wrote none), actor + request id,
-	// before/after archived_at and version.
 	type ev struct {
 		action, rid   string
 		actor         uuid.UUID
@@ -145,7 +131,7 @@ func TestDivisionArchiveActionSecurity(t *testing.T) {
 		t.Fatalf("audit events = %+v", evs)
 	}
 	for i, e := range evs {
-		wantBefore, wantAfter := i == 1, i == 0 // archived_at present before/after
+		wantBefore, wantAfter := i == 1, i == 0
 		if e.actor != f.admin || e.rid == "" || (e.before["archived_at"] != nil) != wantBefore || (e.after["archived_at"] != nil) != wantAfter ||
 			e.before["version"] != float64(i+1) || e.after["version"] != float64(i+2) {
 			t.Fatalf("audit %d = %+v", i, e)
@@ -177,7 +163,6 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		t.Fatalf("archive = %d %s", w.Code, w.Body)
 	}
 
-	// Hidden from multi-division reads.
 	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/divisions", f.cookie, ""))); !slices.Equal(got, []string{l}) {
 		t.Fatalf("GET /divisions = %v, want only live", got)
 	}
@@ -217,7 +202,6 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		t.Fatalf("staff /me member_division_ids = %v (%d)", me.MemberDivisionIds, w.Code)
 	}
 
-	// Opened directly: still readable (members included), with explicit scope.
 	for _, c := range []string{f.cookie, supC, staffC} {
 		d := decodeJSON[archDivisionJSON](t, do(h, req(http.MethodGet, "/api/v1/divisions/"+a, c, "")), http.StatusOK)
 		if d.ArchivedAt == nil || d.Permissions.CanEdit || d.Permissions.CanCreateTask {
@@ -234,7 +218,6 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		t.Fatalf("division dashboard = %d %s", w.Code, w.Body)
 	}
 
-	// Every mutation inside it → 409 division_archived; nothing is written.
 	period := time.Date(year, progress.DateOf(time.Now(), progress.Location).Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 	for _, c := range []struct {
 		name string
@@ -260,12 +243,10 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		+ (SELECT count(*) FROM users WHERE email = 'new@example.test') + (SELECT count(*) FROM division_supervisors WHERE division_id = $1)`, arch, kpiArch); n != 1+0+0+1+0+1 {
 		t.Fatalf("archived division rows = %d, want the seeded 3 only", n)
 	}
-	// Mutations elsewhere are unaffected.
 	if w := do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", f.cookie, `{"division_id":"`+l+`","title":"ok"}`))); w.Code != http.StatusCreated {
 		t.Fatalf("task in live division = %d %s", w.Code, w.Body)
 	}
 
-	// Unarchive restores lists and writes.
 	if w := do(h, archiveReq("/api/v1/divisions/"+a+"/unarchive", f.cookie, "2", uuid.NewV7().String())); w.Code != http.StatusOK {
 		t.Fatalf("unarchive = %d %s", w.Code, w.Body)
 	}
@@ -283,15 +264,11 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 	}
 }
 
-// The in-transaction re-check (handlers.Deps.InTx → org.RequireActiveDivisions)
-// refuses a write whose division was archived after the principal was loaded
-// (the race the early authz.Decide check cannot see) and rolls the write back.
 func TestArchiveGuardRecheckInTransaction(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	deps := f.deps()
 	div := f.seedDivision(t, f.tenant, "Raced")
-	// Archived in the database, but not in the (stale) principal.
 	f.exec(t, f.tenant, `UPDATE divisions SET archived_at = now() WHERE id = $1`, div)
 	p := authz.Principal{TenantID: f.tenant, UserID: f.admin, Role: authz.RoleAdmin}
 	ctx := authz.WithCheck(authz.WithPrincipal(t.Context(), p), &authz.Check{})
@@ -309,18 +286,12 @@ func TestArchiveGuardRecheckInTransaction(t *testing.T) {
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM divisions WHERE id = $1 AND vision = 'raced'`, div); n != 0 {
 		t.Fatal("the refused write was committed")
 	}
-	// Reads in the same request are not re-checked (no write recorded).
 	ctx2 := authz.WithCheck(authz.WithPrincipal(t.Context(), p), &authz.Check{})
 	if err := deps.InTx(ctx2, func(pgx.Tx) error { return nil }); err != nil {
 		t.Fatalf("read-only InTx = %v", err)
 	}
 }
 
-// User lifecycle wins over the archive (documented on updateUser and
-// archiveDivision): demoting a supervisor or disabling a user of an archived
-// division is not refused; the supervisor assignment / team membership is
-// removed (Q1: supervisors must have role supervisor, disabled users leave
-// every team), the versions change, and unarchive does not restore the rows.
 func TestUserLifecycleInArchivedDivision(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -353,7 +324,6 @@ func TestUserLifecycleInArchivedDivision(t *testing.T) {
 	if v := f.countRows(t, f.tenant, `SELECT version FROM teams WHERE id = $1`, team); v != teamV+1 {
 		t.Fatalf("team version = %d, want %d", v, teamV+1)
 	}
-	// The old ETag is stale; unarchive with the current one does not bring the rows back.
 	problemOf(t, do(h, archiveReq(path+"/unarchive", f.cookie, "2", uuid.NewV7().String())), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 	decodeJSON[archDivisionJSON](t, do(h, archiveReq(path+"/unarchive", f.cookie, "3", uuid.NewV7().String())), http.StatusOK)
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_supervisors WHERE division_id = $1`, div); n != 0 {

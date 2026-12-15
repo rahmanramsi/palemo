@@ -42,9 +42,6 @@ func adminCtx(tenant, user uuid.UUID) context.Context {
 	return reqctx.WithActorID(reqctx.WithTenantID(ctx, tenant), user)
 }
 
-// INTEG-5: two admins demoting each other concurrently must not leave the
-// tenant without an active admin. Exactly one demotion wins; the other is
-// refused (its actor is no longer an admin under the admin-row lock).
 func TestUpdateConcurrentAdminDemotionKeepsAnAdmin(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
@@ -58,7 +55,6 @@ func TestUpdateConcurrentAdminDemotionKeepsAnAdmin(t *testing.T) {
 	errs := make([]error, 2)
 	for i := range 2 {
 		wg.Go(func() {
-			// Version 1 = freshly inserted row.
 			_, errs[i] = svc.Update(adminCtx(tenant, ids[i]), ids[1-i], 1, users.Patch{Role: &staff})
 		})
 	}
@@ -88,9 +84,6 @@ func TestUpdateConcurrentAdminDemotionKeepsAnAdmin(t *testing.T) {
 	}
 }
 
-// INTEG-3: a plain role update must take FOR NO KEY UPDATE on the user row,
-// so a concurrent FK check (FOR KEY SHARE, e.g. an audit event naming the
-// user as actor) is not blocked.
 func TestUpdateUserDoesNotBlockFKReferences(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)

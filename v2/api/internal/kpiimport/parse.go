@@ -4,12 +4,12 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 )
 
-// ---- file model (what the sheets say, before comparing with the data) ----
-
 type fileVision struct {
-	row  int // Excel row
+	row  int
 	text string
 }
 
@@ -17,37 +17,34 @@ type fileMission struct {
 	row   int
 	no    int
 	title string
-	text  string // stored mission text: "title: statement" (or the title alone)
+	text  string
 }
 
 type fileObjective struct {
 	row        int
-	pos        int    // 1-based position in the objective table
-	name       string // numbering removed
-	rawName    string // as written (trimmed)
-	desc       string // "" = blank (keep)
-	missionRef string // "" = blank (keep)
+	pos        int
+	name       string
+	rawName    string
+	desc       string
+	missionRef string
 	cols       map[string]int
 }
 
-// fileKPI is one "KPI Detail" row. Cells are kept as cells so the planner
-// can apply the unit (percent) and report the column.
 type fileKPI struct {
 	row  int
 	no   *int
-	obj  string // objective name as written (numbering removed)
+	obj  string
 	name string
-	c    map[string]cell // by column key (present columns only)
-	cols map[string]int  // column key → 0-based index
+	c    map[string]cell
+	cols map[string]int
 }
 
-// fileMain is one "KPI Utama" row.
 type fileMain struct {
 	row      int
 	name     string
 	c        map[string]cell
 	cols     map[string]int
-	months   [13]cell // 1..12
+	months   [13]cell
 	monthCol [13]int
 }
 
@@ -58,7 +55,7 @@ type fileModel struct {
 	kpis       []fileKPI
 	mains      []fileMain
 	fileYear   *int32
-	division   string // division named in the "Visi Misi Objective" title ("" = none)
+	division   string
 	issues     []Issue
 	hasVM      bool
 	hasDetail  bool
@@ -72,7 +69,7 @@ func (m *fileModel) fileIssue(sev Severity, code, sheetName string, row int, col
 		is.Sheet = &s
 	}
 	if row > 0 {
-		r := int32(row) //nolint:gosec // ≤ 1048576
+		r := intconv.SaturateInt32(row)
 		is.Row = &r
 	}
 	if col != "" {
@@ -84,7 +81,6 @@ func (m *fileModel) fileIssue(sev Severity, code, sheetName string, row int, col
 	m.issues = append(m.issues, is)
 }
 
-// Column keys of "KPI Detail" and "KPI Utama".
 const (
 	colNo         = "no"
 	colObjective  = "objective"
@@ -157,10 +153,6 @@ func overflowIssue(m *fileModel, s *sheet) {
 	}
 }
 
-// parseVisionSheet reads the vision/mission table (header "Bagian |
-// Pernyataan") and the objective table (header "Objective | Pernyataan |
-// Misi"). A blank row or another header row ends a table; only the first
-// of each is read (the owner's "Versi singkat" table is ignored).
 func parseVisionSheet(m *fileModel, s *sheet) {
 	overflowIssue(m, s)
 	const (
@@ -200,7 +192,7 @@ func parseVisionSheet(m *fileModel, s *sheet) {
 			}
 			continue
 		case b == "pernyataan" || a == "versi singkat":
-			section = none // another table's header
+			section = none
 			continue
 		}
 		switch section {
@@ -241,8 +233,6 @@ func parseVisionSheet(m *fileModel, s *sheet) {
 	}
 }
 
-// headerRow finds the first row (within the first 20) whose cells contain
-// all of the required normalized headers.
 func headerRow(s *sheet, required ...string) int {
 	for i := 0; i < len(s.rows) && i < 20; i++ {
 		found := 0
@@ -298,7 +288,6 @@ func parseDetailSheet(m *fileModel, s *sheet) {
 
 func parseMainSheet(m *fileModel, s *sheet) {
 	overflowIssue(m, s)
-	// "Tahun:" row (owner file: A2/B2).
 	for i := 0; i < len(s.rows) && i < 20; i++ {
 		if strings.HasPrefix(norm(s.at(i, 0).raw), "tahun") {
 			if v, _, ok := parseNumber(s.at(i, 1)); ok && v == math.Trunc(v) && v >= 1900 && v <= 2200 {
@@ -318,7 +307,6 @@ func parseMainSheet(m *fileModel, s *sheet) {
 			cur = nil
 			continue
 		}
-		// Header row: has month columns (Jan..Des).
 		months, cols := [13]int{}, map[string]int{}
 		nMonths := 0
 		for j, c := range s.rows[i] {
@@ -326,7 +314,7 @@ func parseMainSheet(m *fileModel, s *sheet) {
 				continue
 			}
 			if mi := monthIndex(c.raw); mi > 0 && len(norm(c.raw)) <= 9 && months[mi] == 0 {
-				months[mi] = j + 1 // +1 so 0 = absent
+				months[mi] = j + 1
 				nMonths++
 				continue
 			}

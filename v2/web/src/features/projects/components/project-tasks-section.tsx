@@ -1,15 +1,17 @@
-// Tasks of one project (GET /tasks?project_id=). The detail shows the first 10 (limit=10, no pager)
-// and "View all (n)" (D-12); `tasks=all` opens the full list in place: title search `q`, cursor and
-// limit in the detail page URL. First in the main column (DetailPage `childList`, D-4); cards while
-// the column is narrower than the table.
 import { Plural, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { UserPlusIcon } from "lucide-react";
+import { EllipsisIcon, UserPlusIcon } from "lucide-react";
 import { Suspense, useRef, useState, type ReactNode } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { Task } from "@/api/generated/model/task";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { TaskStatusBadge } from "@/shared/display/task-status";
 import {
@@ -27,6 +29,8 @@ import type { PageSize } from "@/shared/lib/search";
 import { cn } from "@/shared/lib/utils";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ViewAllLabel, viewAllLinkClass } from "@/shared/detail/view-all-link";
+import { PicAvatars } from "@/shared/display/pic-avatars";
+import { RejectedToggle, TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
 
 const AssigneeEditor = lazyWithRetry(
   () => import("@/features/projects/components/project-task-assignee-editor"),
@@ -35,10 +39,6 @@ const preloadAssigneeEditor = () => void AssigneeEditor.preload();
 
 const CLOSED: readonly string[] = ["done", "rejected"];
 
-/**
- * Task title link. `dir="auto"` keeps a title in another script readable when truncated;
- * `stretched` makes the whole phone card one target (my-task-card pattern).
- */
 function TaskLink({ task, stretched = false }: { task: Task; stretched?: boolean }) {
   return (
     <Link
@@ -56,12 +56,10 @@ function TaskLink({ task, stretched = false }: { task: Task; stretched?: boolean
   );
 }
 
-/** Bare date under the "Due" column header; "Due Dec 11, 2026" on cards (W-1, W-12, F-r5-038). */
 function DueDate({ task, label = false }: { task: Task; label?: boolean }) {
   const { t } = useLingui();
   const format = useFormat();
   if (!task.due_date) {
-    // "None" under the "Due" header, "No due date" on cards (F-r8-037).
     return <span className="text-muted-foreground">{label ? t`No due date` : t`None`}</span>;
   }
   const date = format.date(task.due_date);
@@ -74,32 +72,20 @@ function DueDate({ task, label = false }: { task: Task; label?: boolean }) {
 
 function Assignee({ task }: { task: Task }) {
   const { t } = useLingui();
-  if (!task.assignee) return <span className="text-muted-foreground">{t`Unassigned`}</span>;
-  return (
-    // Wraps instead of truncating: the full name is never hover-only (UX §6.5).
-    <span className="block min-w-0 wrap-anywhere" dir="auto">
-      {task.assignee.name}
-    </span>
-  );
+  if (task.assignees.length === 0)
+    return <span className="text-muted-foreground">{t`No PIC`}</span>;
+  return <PicAvatars people={task.assignees} withName className="min-w-0" />;
 }
 
-/** The API's display hint for PATCH assignee (fail closed without `permissions`). */
 function canAssign(task: Task): boolean {
   return task.permissions?.can_edit === true && !CLOSED.includes(task.status);
 }
 
-/**
- * Assignee with an inline "Assign"/"Reassign" action (W-30, F-r8-016: never a bare "Edit" that
- * reads as editing the task; J-M2: template tasks start unassigned). The
- * editor (people picker + PATCH) is a lazy chunk, preloaded on hover/focus of the button.
- */
 function AssigneeCell({ task, assignable }: { task: Task; assignable: boolean }) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const title = task.title;
-  // Desktop: the picker opens in a popover anchored to the button, so it is never squeezed into
-  // the 10rem column (F-1, F-5); phones: inline in the full-width card.
+  const name = task.title;
   const mobile = useIsMobile();
   if (!assignable || !canAssign(task)) return <Assignee task={task} />;
   const editor = editing ? (
@@ -123,22 +109,36 @@ function AssigneeCell({ task, assignable }: { task: Task; assignable: boolean })
     <div className="flex min-w-0 items-center gap-1">
       {editor}
       <Assignee task={task} />
-      <Button
-        ref={buttonRef}
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="relative z-10 shrink-0 text-tone-text pointer-coarse:h-11"
-        aria-label={task.assignee ? t`Reassign ${title}` : t`Assign ${title}`}
-        onPointerEnter={preloadAssigneeEditor}
-        onFocus={preloadAssigneeEditor}
-        onClick={() => setEditing(true)}
-      >
-        {task.assignee ? null : <UserPlusIcon aria-hidden="true" data-icon="inline-start" />}
-        {task.assignee ? t`Reassign` : t`Assign`}
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              ref={buttonRef}
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="relative z-10 size-8 shrink-0 text-muted-foreground pointer-coarse:size-11"
+              aria-label={t`Actions for ${name}`}
+              onPointerEnter={preloadAssigneeEditor}
+              onFocus={preloadAssigneeEditor}
+            />
+          }
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onClick={() => setEditing(true)}>
+            <UserPlusIcon aria-hidden="true" />
+            {task.assignee ? t`Change PIC` : t`Assign`}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
+}
+
+function StatusUnlessTodo({ task }: { task: Task }) {
+  return task.status === "todo" ? null : <TaskStatusBadge status={task.status} />;
 }
 
 export function ProjectTasksSection({
@@ -149,24 +149,23 @@ export function ProjectTasksSection({
   total,
 }: {
   projectId: string;
-  /** `tasks_total` of the project, for "View all (n)". */
   total: number;
-  /** Offer inline assignment (active project); each row still needs `permissions.can_edit`. */
   assignable: boolean;
   search: {
     cursor?: string | undefined;
     limit: PageSize;
     q?: string | undefined;
     tasks?: "all" | undefined;
+    view?: "board" | undefined;
+    rejected?: "show" | undefined;
   };
-  /** "Add task" button (only when the caller may add tasks and the project is active). */
   addButton: ReactNode;
 }) {
   const { t } = useLingui();
-  const query = useProjectTasks(projectId, search);
+  const board = search.view === "board";
+  const query = useProjectTasks(projectId, search, !board);
   const list = useListSearch();
   const preview = isProjectTasksPreview(search);
-  // The preview has no pager: "View all (n)" is the way to the rest.
   const tableQuery = preview
     ? { ...query, data: query.data && { ...query.data, next_cursor: null, prev_cursor: null } }
     : query;
@@ -181,16 +180,26 @@ export function ProjectTasksSection({
           <h2 id="project-tasks-heading" className="font-heading text-lg font-semibold">
             {t`Tasks`}
           </h2>
-          {/* Count chip in the heading row (W-38), so the table below never moves. */}
           {unassigned > 0 ? (
             <StatusBadge tone="neutral" icon={UserPlusIcon}>
-              <Plural value={unassigned} one="# unassigned" other="# unassigned" />
+              <Plural value={unassigned} one="# without PIC" other="# without PIC" />
             </StatusBadge>
           ) : null}
         </div>
         {addButton}
       </div>
-      {preview ? null : (
+      <div className="flex flex-wrap items-end gap-3">
+        <TaskViewSwitch view={board ? "board" : "list"} />
+        {board ? <RejectedToggle shown={search.rejected === "show"} /> : null}
+      </div>
+      {board ? (
+        <TaskBoardView
+          scope={{ project_id: projectId }}
+          label={t`Tasks of this project`}
+          showRejected={search.rejected === "show"}
+        />
+      ) : null}
+      {preview || board ? null : (
         <ListSearchBox
           q={search.q}
           maxLength={200}
@@ -198,88 +207,90 @@ export function ProjectTasksSection({
           className="grid gap-1.5 sm:max-w-xs"
         />
       )}
-      <DataTable<Task>
-        cardsBelow="container"
-        caption={t`Tasks of this project`}
-        errorTitle={t`Tasks couldn’t be loaded`}
-        query={tableQuery}
-        getRowKey={(task) => task.id}
-        paginationLabel={t`Task pages`}
-        columns={[
-          {
-            id: "title",
-            header: t`Task`,
-            width: "20rem",
-            rowHeader: true,
-            cell: (task) => <TaskLink task={task} />,
-          },
-          {
-            id: "status",
-            header: t`Status`,
-            width: "10rem",
-            skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusBadge status={task.status} />,
-          },
-          {
-            id: "assignee",
-            header: t`Assignee`,
-            width: "10rem",
-            skeletonWidth: "6rem",
-            cell: (task) => <AssigneeCell task={task} assignable={assignable} />,
-          },
-          {
-            id: "due",
-            header: t`Due`,
-            width: "7.5rem",
-            skeletonWidth: "6rem",
-            cell: (task) => <DueDate task={task} />,
-          },
-          {
-            id: "checklist",
-            header: t`Checklist`,
-            width: "6rem",
-            align: "end",
-            skeletonWidth: "3rem",
-            cell: (task) =>
-              task.checklist_total > 0 ? (
-                <span className="font-numeric tabular-nums">
-                  {task.checklist_done}/{task.checklist_total}
-                </span>
-              ) : null,
-          },
-        ]}
-        renderCard={(task) => (
-          <div className="relative grid grid-cols-1 gap-1.5 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <TaskLink task={task} stretched />
+      {board ? null : (
+        <DataTable<Task>
+          cardsBelow="container"
+          caption={t`Tasks of this project`}
+          errorTitle={t`Tasks couldn’t be loaded`}
+          query={tableQuery}
+          getRowKey={(task) => task.id}
+          paginationLabel={t`Task pages`}
+          columns={[
+            {
+              id: "title",
+              header: t`Task`,
+              width: "20rem",
+              rowHeader: true,
+              cell: (task) => <TaskLink task={task} />,
+            },
+            {
+              id: "status",
+              header: t`Status`,
+              width: "10rem",
+              skeletonWidth: "5rem",
+              cell: (task) => <StatusUnlessTodo task={task} />,
+            },
+            {
+              id: "assignee",
+              header: t`PIC`,
+              width: "10rem",
+              skeletonWidth: "6rem",
+              cell: (task) => <AssigneeCell task={task} assignable={assignable} />,
+            },
+            {
+              id: "due",
+              header: t`Due`,
+              width: "7.5rem",
+              skeletonWidth: "6rem",
+              cell: (task) => <DueDate task={task} />,
+            },
+            {
+              id: "checklist",
+              header: t`Checklist`,
+              width: "6rem",
+              align: "end",
+              skeletonWidth: "3rem",
+              cell: (task) =>
+                task.checklist_total > 0 ? (
+                  <span className="font-numeric tabular-nums">
+                    {task.checklist_done}/{task.checklist_total}
+                  </span>
+                ) : null,
+            },
+          ]}
+          renderCard={(task) => (
+            <div className="relative grid grid-cols-1 gap-1.5 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <TaskLink task={task} stretched />
+                </div>
+                <StatusUnlessTodo task={task} />
               </div>
-              <TaskStatusBadge status={task.status} />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
+                <AssigneeCell task={task} assignable={assignable} />
+                <DueDate task={task} label />
+              </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
-              <AssigneeCell task={task} assignable={assignable} />
-              <DueDate task={task} label />
-            </div>
-          </div>
-        )}
-        cardSkeletonClassName="h-[5.25rem]"
-        empty={
-          search.q ? (
-            <EmptyState
-              kind="no-results"
-              title={t`No tasks match “${search.q}”`}
-              onClearFilters={() => list.clearFilters(["q"])}
-            />
-          ) : (
-            <EmptyState
-              kind="no-data"
-              title={t`No tasks yet`}
-              {...(addButton ? { action: addButton } : {})}
-            />
-          )
-        }
-      />
-      {preview && total > PROJECT_TASKS_PREVIEW ? (
+          )}
+          cardSkeletonClassName="h-[5.25rem]"
+          empty={
+            search.q ? (
+              <EmptyState
+                kind="no-results"
+                title={t`No tasks match “${search.q}”`}
+                onClearFilters={() => list.clearFilters(["q"])}
+              />
+            ) : (
+              <EmptyState
+                kind="no-data"
+                title={t`No tasks yet`}
+                {...(addButton ? { action: addButton } : {})}
+              />
+            )
+          }
+        />
+      )}
+      {!board && preview && total > PROJECT_TASKS_PREVIEW ? (
         <Link
           from="/projects/$projectId"
           to="."

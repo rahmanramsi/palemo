@@ -1,5 +1,3 @@
-// Lazy chunk: "Update actual" (`?actual=<kpi id>`, J-V0b, UX §7.5) for a manual KPI. PATCH
-// /kpis/{id} {actual} with If-Match (editors and the KPI's PIC; automatic sources are read-only).
 import { useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,7 +10,7 @@ import { KpiBaselineValue, KpiTargetValue } from "@/features/objectives/componen
 import { useOpening } from "@/shared/overlays/use-opening";
 import { useUpdateKpi } from "@/features/objectives/mutations";
 import { fetchLatestKpi } from "@/features/objectives/queries";
-import { decimalText } from "@/features/objectives/schemas";
+import { decimalText, kpiTakesNegativeValues } from "@/features/objectives/schemas";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormField } from "@/shared/forms/form-field";
@@ -39,7 +37,6 @@ function ActualForm({
   const queryClient = useQueryClient();
   const errors = useApiFormErrors();
   const update = useUpdateKpi();
-  // Latest record for If-Match: replaced after "Load latest version" (412), input is kept.
   const [kpi, setKpi] = useState(initial);
   const form = useForm({
     ...apiFormOptions,
@@ -50,7 +47,6 @@ function ActualForm({
       errors.clear();
       try {
         await update(kpi, { actual: parseDecimal(locale, value.actual) });
-        // No toast: the new actual shows in the KPI row as soon as the dialog closes (W-27).
         onClose({ force: true });
       } catch (e) {
         errors.handleError(form, e);
@@ -96,7 +92,7 @@ function ActualForm({
               {(control) => (
                 <NumberInput
                   {...control}
-                  allowNegative
+                  allowNegative={kpiTakesNegativeValues(kpi)}
                   enterKeyHint="done"
                   suffix={kpi.unit || undefined}
                   value={field.state.value}

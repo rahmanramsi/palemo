@@ -8,9 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// idTokenJSON is the explicit claim struct (json/v2: case-sensitive names,
-// duplicate names rejected, unknown members ignored). A claim of the wrong
-// JSON type fails the whole token.
 type idTokenJSON struct {
 	Sub           string         `json:"sub"`
 	Email         string         `json:"email"`
@@ -29,20 +26,12 @@ type organizationJSON struct {
 
 func present(v jsontext.Value) bool { return len(v) > 0 && string(v) != "null" }
 
-// verifyIDToken runs go-oidc Verify (signature with the bounded KeySet:
-// RS256 + kid; iss = discovery issuer; aud contains origin(redirect_uri);
-// exp; nbf with go-oidc's 5 min leeway) and the extra checks of §6 step 4.
-//
-// Nonce: Palemo never sends one (Ecopa does not support it), so a token
-// that carries a nonce claim was not issued for this request flow (e.g. an
-// ID token minted for another RP flow, or a logout token) → rejected.
 func (rp *RP) verifyIDToken(ctx context.Context, ps *providerState, raw string) (IDClaims, error) {
 	vs := &verifyStatus{}
 	tok, err := ps.verifier.Verify(withStatus(ctx, vs), raw)
 	if err != nil {
 		return IDClaims{}, rp.classify(ctx, "id token", vs, err)
 	}
-	// tok.Claims uses encoding/json v1; decode the raw payload with json/v2.
 	var c idTokenJSON
 	if err := rawClaims(tok.Claims, &c); err != nil {
 		return IDClaims{}, rp.reject(ctx, "id token", "claims shape")
@@ -50,18 +39,18 @@ func (rp *RP) verifyIDToken(ctx context.Context, ps *providerState, raw string) 
 	if present(c.Nonce) || tok.Nonce != "" {
 		return IDClaims{}, rp.reject(ctx, "id token", "unexpected nonce")
 	}
-	if c.Sub == "" || len(c.Sub) > 255 || tok.Subject != c.Sub {
+	if c.Sub == "" || len(c.Sub) > maxClaimLen || tok.Subject != c.Sub {
 		return IDClaims{}, rp.reject(ctx, "id token", "sub missing or too long")
 	}
-	if !validText(c.Sub) {
+	if !isUTF8WithoutControlChars(c.Sub) {
 		return IDClaims{}, rp.reject(ctx, "id token", "sub not printable")
 	}
 	out := IDClaims{
 		Issuer: tok.Issuer, Subject: c.Sub, Email: c.Email, Name: c.Name, SID: c.SID,
 		ExpiresAt: tok.Expiry,
 	}
-	if len(out.SID) > 255 {
-		out.SID = "" // not usable as a session key; Ecopa sends none
+	if len(out.SID) > maxClaimLen {
+		out.SID = ""
 	}
 	if c.PlatformAdmin != nil {
 		out.PlatformAdmin = *c.PlatformAdmin
@@ -78,7 +67,7 @@ func (rp *RP) verifyIDToken(ctx context.Context, ps *providerState, raw string) 
 			return IDClaims{}, rp.reject(ctx, "id token", "organization shape")
 		}
 		var id string
-		if err := json.Unmarshal(o.ID, &id); err != nil || id == "" || len(id) > 255 || !validText(id) {
+		if err := json.Unmarshal(o.ID, &id); err != nil || id == "" || len(id) > maxClaimLen || !isUTF8WithoutControlChars(id) {
 			return IDClaims{}, rp.reject(ctx, "id token", "organization.id not a string of 1..255")
 		}
 		out.Organization = &Organization{ID: id, Name: o.Name}
@@ -86,7 +75,6 @@ func (rp *RP) verifyIDToken(ctx context.Context, ps *providerState, raw string) 
 	return out, nil
 }
 
-// rawClaims hands the raw payload to json/v2 through the v1 Claims hook.
 func rawClaims(claims func(any) error, v *idTokenJSON) error {
 	var raw jsonRaw
 	if err := claims(&raw); err != nil {
@@ -95,7 +83,6 @@ func rawClaims(claims func(any) error, v *idTokenJSON) error {
 	return json.Unmarshal(raw, v)
 }
 
-// jsonRaw captures the raw payload from encoding/json v1 (Unmarshaler).
 type jsonRaw []byte
 
 func (r *jsonRaw) UnmarshalJSON(b []byte) error {
@@ -103,8 +90,7 @@ func (r *jsonRaw) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// validText: valid UTF-8 without control characters.
-func validText(s string) bool {
+func isUTF8WithoutControlChars(s string) bool {
 	if !utf8.ValidString(s) {
 		return false
 	}

@@ -1,9 +1,3 @@
-// Route `/projects/templates/$templateId/edit` (manager/admin; the API answers 403 otherwise): the
-// template builder pre-filled with the saved template. PATCH /project-templates/{id} with If-Match;
-// `tasks` replaces the whole list (projects already created keep their tasks). If-Match always uses
-// the version the form was filled from, so a background refetch never hides someone else's save.
-// 412 → "Load latest version" refetches the template and refills the form from it (the whole
-// template is sent on save, so keeping stale input would overwrite the other person's changes).
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
@@ -46,17 +40,15 @@ function EditTemplateForm({
   const errors = useApiFormErrors();
   const update = useUpdateTemplate();
   const templateId = template.id;
-  // The baseline the user sees: its version goes into If-Match (not a later background refetch).
-  const [baseline] = useState(template);
-  const [initialValues] = useState(() => templateToFormValues(baseline));
+  const [templateAsOpened] = useState(template);
+  const [initialValues] = useState(() => templateToFormValues(templateAsOpened));
 
   const form = useTemplateForm(
     errors,
     async (value, formApi) => {
       errors.clear();
       try {
-        // The full template (same shape as create): `tasks` replaces the list in one request.
-        const saved = await update(baseline, toTemplateCreate(value));
+        const saved = await update(templateAsOpened, toTemplateCreate(value));
         const name = saved.name;
         toast.add({ type: "success", title: t`Template “${name}” saved` });
         skipNextDiscardGuard();
@@ -95,11 +87,9 @@ export function EditTemplatePage() {
   const query = useTemplate(validId && access.canManageTemplates ? templateId : undefined);
   useRecordPageDocumentTitle(query.data?.name, t`Edit`, t`Project templates`);
   const unavailable = useTemplateUnavailable();
-  // Bumped after "Load latest version": remounts the form filled from the refetched template.
   const [formKey, setFormKey] = useState(0);
 
   if (!access.canManageTemplates) return <Forbidden embedded />;
-  // 404, 403 and malformed ids look the same as on the detail route (D-26).
   if (!validId || isUnavailableError(query.error)) return <DetailUnavailable {...unavailable} />;
 
   return (
@@ -109,7 +99,6 @@ export function EditTemplatePage() {
       </BackLink>
       <PageHeader title={title} />
       {query.data ? (
-        // Mounted once with the loaded values; background refetches don't touch the form.
         <EditTemplateForm
           key={formKey}
           template={query.data}

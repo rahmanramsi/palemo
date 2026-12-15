@@ -1,32 +1,25 @@
-// My work › "KPIs to update" (PLAN §4, contract-web.md §D; owner decision 2026-12-13): the caller's
-// KPIs whose check-in is due or late (`GET /kpis?pic_id=me&needs_checkin=true`), above the task
-// feed and only when the list is not empty. Late rows (`checkin_overdue`) come first with a
-// "Check-in late" badge (not "Late", the risk bucket). "Add check-in" opens the shared check-in dialog (`?kpi=<id>&checkin=new`); "Fill all (n)"
-// (`?checkin=all`) walks the list in order with the same dialog (snapshot taken when it starts).
 import { Plural, useLingui } from "@lingui/react/macro";
 import { ClockIcon, ListChecksIcon, PlusIcon } from "lucide-react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
 import type { KpiWithObjective } from "@/api/generated/model/kpiWithObjective";
 import { Button } from "@/components/ui/button";
+import { periodsToFillCount } from "@/features/my-work/fill-all";
 import { periodLabelOf, usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { ErrorState } from "@/shared/async/error-state";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { StatusBadge } from "@/shared/display/status-badge";
 
-/** Late first, then the API's order (stable). Ordering only; every flag is the API's. */
 export function orderKpisToUpdate(items: readonly KpiWithObjective[]): KpiWithObjective[] {
   return items.toSorted((a, b) => Number(b.kpi.checkin_overdue) - Number(a.kpi.checkin_overdue));
 }
 
-/** Rows the caller may check in (PIC: always; display hint only, the API decides). */
 export function canCheckin(kpi: Kpi) {
   return kpi.permissions?.can_checkin !== false;
 }
 
-/** "Period ‹due period›" (`due_period_start`, the API's); nothing when no period is due. */
-export function DuePeriod({ kpi, label }: { kpi: Kpi; /** Default "Period". */ label?: string }) {
+export function DuePeriod({ kpi, label }: { kpi: Kpi; label?: string }) {
   const { t } = useLingui();
   const periodText = usePeriodText();
   const start = kpi.due_period_start;
@@ -46,7 +39,6 @@ export function KpisToUpdate({
   onCheckin,
   onFillAll,
 }: {
-  /** Already ordered (`orderKpisToUpdate`). */
   items: readonly KpiWithObjective[];
   error: unknown;
   onRetry: () => void;
@@ -60,7 +52,9 @@ export function KpisToUpdate({
     );
   }
   if (items.length === 0) return null;
-  const fillable = items.filter((row) => canCheckin(row.kpi)).length;
+  const fillable = items
+    .filter((row) => canCheckin(row.kpi))
+    .reduce((sum, row) => sum + periodsToFillCount(row.kpi), 0);
   return (
     <section aria-labelledby="kpis-to-update-heading" className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -70,7 +64,7 @@ export function KpisToUpdate({
             <span className="font-numeric text-muted-foreground tabular-nums">{items.length}</span>
           </h2>
           <HelpPopover label={t`KPIs to update`}>
-            {t`From 6 days before a period ends. Late from day 7 after it ends.`}
+            {t`From 6 days before a period ends. Overdue from day 7 after it ends.`}
           </HelpPopover>
         </div>
         {fillable > 1 ? (
@@ -99,7 +93,7 @@ export function KpisToUpdate({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {kpi.checkin_overdue ? (
                     <StatusBadge tone="late" icon={ClockIcon}>
-                      {t`Check-in late`}
+                      {t`Actual overdue`}
                     </StatusBadge>
                   ) : null}
                   <DuePeriod kpi={kpi} />
@@ -107,8 +101,8 @@ export function KpisToUpdate({
                     <span className="font-numeric text-sm text-muted-foreground tabular-nums">
                       <Plural
                         value={missing}
-                        one="# period without check-in"
-                        other="# periods without check-in"
+                        one="# period without an actual"
+                        other="# periods without actuals"
                       />
                     </span>
                   ) : null}
@@ -119,11 +113,11 @@ export function KpisToUpdate({
                   variant="outline"
                   size="sm"
                   onClick={() => onCheckin(kpi.id)}
-                  aria-label={t`Add check-in for ${name}`}
+                  aria-label={t`Record actual for ${name}`}
                   className="pointer-coarse:h-11"
                 >
                   <PlusIcon aria-hidden="true" data-icon="inline-start" />
-                  {t`Add check-in`}
+                  {t`Record actual`}
                 </Button>
               ) : null}
             </li>

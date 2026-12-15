@@ -1,12 +1,17 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { KnowledgeDetailPage } from "@/features/knowledge/components/knowledge-detail-page";
+import { type InferSearch, searchObject, uuid } from "@/shared/lib/search";
 
 const title = msg`Knowledge`;
 
-// GET /knowledge/{knowledge_id}, rendered with SafeMarkdown. Not readable / other tenant → 404.
+const searchSchema = searchObject({ from: originSearchParam, version: uuid });
+
 export const Route = createFileRoute("/_app/knowledge/$id/")({
+  validateSearch: searchSchema,
+  search: { middlewares: [keepNavigationOrigin<InferSearch<typeof searchSchema>>()] },
   staticData: { title },
   component: KnowledgeDetailPage,
 });

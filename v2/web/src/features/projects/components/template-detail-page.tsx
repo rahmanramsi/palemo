@@ -1,6 +1,3 @@
-// Route `/projects/templates/$templateId`: one project template (J-M2) on the detail frame (D-29):
-// its details and task plan (day offsets), with "Use for a new project" (create_projects) as the
-// primary action and Edit/Delete (manage_templates) in "More" (display only, the API decides).
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { PencilIcon, Trash2Icon } from "lucide-react";
@@ -29,7 +26,6 @@ const DeleteTemplateDialog = lazyWithRetry(
 
 const routeApi = getRouteApi("/_app/projects/templates/$templateId/");
 
-/** Tasks shown before "View all tasks (n)", the same as on the project detail. */
 const TEMPLATE_TASKS_PREVIEW = PROJECT_TASKS_PREVIEW;
 
 function TemplateView({ template }: { template: ProjectTemplateDetail }) {
@@ -112,7 +108,6 @@ function TemplateView({ template }: { template: ProjectTemplateDetail }) {
           templateId={templateId}
           startDate=""
           startDateSource="elsewhere"
-          // First 10 tasks, the rest behind "View all tasks (n)" (D-12, like the project detail).
           limit={allTasks ? undefined : TEMPLATE_TASKS_PREVIEW}
           viewAll={(total) => (
             <Link
@@ -147,7 +142,6 @@ export function TemplateDetailPage() {
   const { templateId } = routeApi.useParams();
   const validId = isRecordId(templateId);
   const query = useTemplate(validId ? templateId : undefined);
-  // Header actions to reserve while loading (D-25, F-r6-007): a /me hint, display only.
   const perms = usePermissions();
   const unavailable = useTemplateUnavailable();
   if (query.data) return <TemplateView template={query.data} />;

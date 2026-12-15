@@ -1,5 +1,3 @@
-// List search box: debounced into `?q=` with replace (typing doesn't flood history). The URL value
-// is the source of truth; Clear filters / Back update the box. Generic version of the users search.
 import { useLingui } from "@lingui/react/macro";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
@@ -17,16 +15,9 @@ export function ListSearchBox({
   hint,
   className,
 }: {
-  /** Current `?q=` from the route's search. */
   q: string | undefined;
   placeholder?: string;
-  /** Contract limit of the operation's `q` parameter. */
   maxLength?: number;
-  /**
-   * Query-syntax help: behind a "?" popover next to the label (W-5; tap + keyboard, fixed size, no
-   * layout shift) and read by screen readers with the field (aria-describedby). One rule per
-   * entry, each on its own line (no stacked middle dots, W-22).
-   */
   hint?: readonly string[];
   className?: string;
 }) {
@@ -55,7 +46,6 @@ export function ListSearchBox({
   return (
     <div className={className ?? "grid gap-1.5"}>
       {hint ? (
-        // -my-1: the 24 px "?" button does not make this label row taller than its neighbours'.
         <div className="flex items-center gap-1">
           <Label htmlFor={id}>{t`Search`}</Label>
           <HelpPopover label={t`Search`} className="-my-1">

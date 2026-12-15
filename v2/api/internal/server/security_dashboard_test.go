@@ -13,12 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Phase-5 dashboard visibility (PLAN Q2, §7: the one dashboard test): a
-// supervisor of division A cannot see division B. B is absent from the
-// overview and its totals; getDashboardDivision, getDashboardWorkload and
-// getDashboardDurations?division_id=B answer 404 (B not readable) — or 403
-// when the supervisor reads B through team membership without supervising
-// it. Admin sees both divisions.
 func TestDashboardSupervisorSeesOnlySupervisedDivisions(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

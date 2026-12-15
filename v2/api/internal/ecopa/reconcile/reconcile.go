@@ -1,31 +1,3 @@
-// Package reconcile is the Ecopa access reconciliation worker (contract
-// #09, ECOPA.md §11): periodic every 6 h (unique per period) and manual
-// (POST /api/v1/platform/ecopa/reconcile), active only when
-// config.Values.ReconcileReady.
-//
-// A run is all-or-nothing on the Ecopa side: the complete list of active
-// accesses is fetched first (every page, bounded), and any HTTP, decoding
-// or pagination inconsistency fails the job before a single row changes.
-// Only then are the linked users of every linked tenant compared, per
-// tenant in RLS transactions of at most BatchSize users:
-//
-//   - linked, active locally, absent from the active list → revoked, live
-//     sessions revoked, audit user.access_revoked_by_reconcile;
-//   - linked, revoked locally, present in the active list → restored,
-//     audit user.access_restored_by_reconcile;
-//   - only rows whose ecopa_access_event_at is older than the run start
-//     (t0) change, and only changed rows get ecopa_access_event_at = t0 (a
-//     webhook applied during the run wins);
-//   - users are never created, and role, membership and divisions are
-//     never touched.
-//
-// When the revocations would exceed RecheckRatio of the locally active
-// linked users, every candidate is re-checked with GET
-// /api/users/{id}/app-accesses before anything changes (guard against a
-// partial list).
-//
-// Owner: ecopa-platform. Register is called by cmd/api/main.go (signature
-// fixed by the foundation).
 package reconcile
 
 import (
@@ -58,69 +30,48 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// Kind is the River job kind of a reconciliation run.
 const Kind = "ecopa_reconcile"
 
-// Trigger values (EcopaReconcileRun.trigger).
 const (
 	TriggerManual   = "manual"
 	TriggerPeriodic = "periodic"
 )
 
-// Limits (ECOPA.md §11).
 const (
 	Interval       = 6 * time.Hour
 	PerPage        = 200
-	MaxPages       = 500 // 100 000 accesses
+	MaxPages       = 500
 	RequestTimeout = 15 * time.Second
 	BatchSize      = 500
 	RecheckRatio   = 0.20
-	// MaxRechecks bounds the per-user re-checks of one run; above it the
-	// run fails without changes (an operator must look at Ecopa first).
-	MaxRechecks = 2000
-	// JobTimeout bounds one attempt (500 pages × 15 s worst case + DB work).
-	JobTimeout = 3 * time.Hour
-	// MaxAttempts: River retries a failed run with backoff, then discards it
-	// (the next periodic run starts fresh).
-	MaxAttempts = 3
-	// maxBody caps one Ecopa response.
-	maxBody = 8 << 20
+	MaxRechecks    = 2000
+	JobTimeout     = 3 * time.Hour
+	MaxAttempts    = 3
+	maxBody        = 8 << 20
 )
 
-// Audit actions.
 const (
 	ActionRevoked   = "user.access_revoked_by_reconcile"
 	ActionRestored  = "user.access_restored_by_reconcile"
 	ActionCompleted = "ecopa.reconcile_completed"
 )
 
-// Args are the job args (no secrets: the API token is read from
-// ecopa/config inside Work).
 type Args struct {
-	// Trigger is "manual" or "periodic" (EcopaReconcileRun.trigger).
 	Trigger string `json:"trigger"`
 }
 
-// Kind implements river.JobArgs.
 func (Args) Kind() string { return Kind }
 
-// Deps are the dependencies of the worker.
 type Deps struct {
 	Pool       *pgxpool.Pool
 	Logger     *slog.Logger
 	Config     *config.Store
-	HTTPClient *http.Client // nil → 15 s timeout, no redirects
-	// Now is the clock (time.Now when nil).
-	Now func() time.Time
+	HTTPClient *http.Client
+	Now        func() time.Time
 }
 
-// ErrUnavailable means the §11 prerequisites are not met (integration off,
-// registration not active, no API token, no ecopa_url/app_slug).
 var ErrUnavailable = errors.New("ecopa reconcile: prerequisites not met (integration on, registration active, api_token)")
 
-// unavailable is ErrUnavailable with the first unmet prerequisite (a
-// config.Blocker* value, EcopaReconcileRun.skip_reason). Its text is
-// ErrUnavailable's, so the job error stays what operators know.
 type unavailable struct{ reason string }
 
 func (u *unavailable) Error() string        { return ErrUnavailable.Error() }
@@ -134,9 +85,6 @@ func unavailableErr(v config.Values) error {
 	return &unavailable{reason: r}
 }
 
-// Error codes of a failed or skipped attempt (openapi EcopaReconcileErrorCode),
-// recorded in the job output at the end of the attempt (never upstream
-// bodies or secrets).
 const (
 	CodePrerequisitesNotMet  = "prerequisites_not_met"
 	CodeRunInProgress        = "run_in_progress"
@@ -149,11 +97,8 @@ const (
 	CodeInternal             = "internal"
 )
 
-// SkipRunInProgress is the skip reason of a run cancelled because another
-// run held the lock (the other values are config.Blocker*).
 const SkipRunInProgress = "run_in_progress"
 
-// codedError tags an error with its error code.
 type codedError struct {
 	code string
 	err  error
@@ -164,8 +109,6 @@ func (e *codedError) Unwrap() error { return e.err }
 
 func coded(code string, err error) error { return &codedError{code: code, err: err} }
 
-// Classify returns the error code and skip reason ("" unless skipped) of
-// a failed or skipped attempt; nil → "", "".
 func Classify(err error) (code, skip string) {
 	if err == nil {
 		return "", ""
@@ -194,24 +137,17 @@ func Classify(err error) (code, skip string) {
 	return CodeInternal, ""
 }
 
-// Result is the run summary, recorded as the River job output and in
-// platform_audit_events (ecopa.reconcile_completed). No personal data.
-// A failed or skipped attempt records ErrorCode (and SkipReason) instead
-// (River merges the output into the job metadata for every final state).
 type Result struct {
-	Checked  int `json:"checked"`  // linked users compared
-	Revoked  int `json:"revoked"`  // access revoked
-	Restored int `json:"restored"` // access restored
-	Active   int `json:"active"`   // active accesses listed by Ecopa
-	Pages    int `json:"pages"`    // pages fetched
-	Rechecks int `json:"rechecks"` // per-user re-checks performed
-	// ErrorCode / SkipReason: set only for a failed or skipped attempt
-	// (Classify), empty for a completed run.
+	Checked    int    `json:"checked"`
+	Revoked    int    `json:"revoked"`
+	Restored   int    `json:"restored"`
+	Active     int    `json:"active"`
+	Pages      int    `json:"pages"`
+	Rechecks   int    `json:"rechecks"`
 	ErrorCode  string `json:"error_code,omitempty"`
 	SkipReason string `json:"skip_reason,omitempty"`
 }
 
-// Register adds the reconcile worker and its periodic job to reg.
 func Register(reg *jobs.Registry, d Deps) {
 	jobs.AddWorker(reg, &Worker{d: d})
 	reg.AddPeriodic(river.NewPeriodicJob(river.PeriodicInterval(Interval),
@@ -219,48 +155,32 @@ func Register(reg *jobs.Registry, d Deps) {
 		&river.PeriodicJobOpts{ID: Kind}))
 }
 
-// PeriodicInsertOpts is unique per 6 h period and trigger (a manual run in
-// the same period is not blocked by, and does not block, the periodic one).
 func PeriodicInsertOpts() *river.InsertOpts {
 	return &river.InsertOpts{MaxAttempts: MaxAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true, ByPeriod: Interval}}
 }
 
-// ManualInsertOpts are the options of a manual run: unique while a manual
-// run is queued or running (a second "run now" returns the existing job;
-// res.UniqueSkippedAsDuplicate), not blocked by finished runs.
 func ManualInsertOpts() *river.InsertOpts {
 	return &river.InsertOpts{MaxAttempts: MaxAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true,
 		ByState: []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
 			rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
 }
 
-// runLockKey is the session advisory lock that keeps manual and periodic
-// runs from overlapping (River uniqueness is per trigger).
-const runLockKey int64 = 0x7061_6c65_6d6f_7263 // "palemorc"
+const runLockKey int64 = 0x7061_6c65_6d6f_7263
 
-// errBusy: another reconciliation holds runLockKey.
 var errBusy = errors.New("ecopa reconcile: another run is in progress")
 
-// Worker is the River worker of Kind.
 type Worker struct {
 	river.WorkerDefaults[Args]
 	d Deps
 }
 
-// Timeout implements river.Worker (the default 1 min is too short).
 func (w *Worker) Timeout(*river.Job[Args]) time.Duration { return JobTimeout }
 
-// Work runs one reconciliation. Not ready → the job is cancelled (no
-// retry); any other error fails the attempt without changes.
 func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	res, err := w.work(ctx, job)
 	if err == nil {
 		return river.RecordOutput(ctx, res)
 	}
-	// Record the stable code with the failed/skipped attempt. River
-	// merges the recorded output into the job metadata for cancelled,
-	// retryable and discarded jobs too; a later successful attempt
-	// replaces it.
 	code, skip := Classify(err)
 	if rerr := river.RecordOutput(ctx, Result{ErrorCode: code, SkipReason: skip}); rerr != nil {
 		w.d.logger().ErrorContext(ctx, "ecopa reconcile: recording the error code failed", "job_id", job.ID, "err", rerr)
@@ -271,8 +191,6 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[Args]) error {
 	return err
 }
 
-// work runs one attempt; a skip is returned as an error that Classify maps
-// to a skip reason (the caller cancels the job: no retry).
 func (w *Worker) work(ctx context.Context, job *river.Job[Args]) (Result, error) {
 	if w.d.Pool == nil {
 		return Result{}, &unavailable{reason: config.BlockerConfigurationIncomplete}
@@ -287,7 +205,6 @@ func (w *Worker) work(ctx context.Context, job *river.Job[Args]) (Result, error)
 		return Result{}, err
 	}
 	if !locked {
-		// The running reconciliation covers this request.
 		return Result{}, errBusy
 	}
 	defer func() {
@@ -318,14 +235,11 @@ func (d Deps) client() *http.Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-// ref is one linked user of one tenant.
 type ref struct {
 	tenant, user uuid.UUID
 	sub          string
 }
 
-// Run performs one reconciliation (exported for tests and the CLI). jobID
-// is used only as the audit request id ("reconcile-<id>").
 func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 	log := d.logger()
 	var res Result
@@ -351,7 +265,6 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 		return res, coded(CodeInvalidConfiguration, err)
 	}
 
-	// 1. Complete active list (any failure → no changes).
 	t0 := d.now().UTC()
 	active, pages, err := api.activeSubs(ctx)
 	res.Pages, res.Active = pages, len(active)
@@ -360,7 +273,6 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 		return res, upstream(err)
 	}
 
-	// 2. Plan: compare every linked user (read-only RLS transactions).
 	var revoke, restore []ref
 	localActive := 0
 	err = forEachLinkedUser(ctx, d.Pool, func(r ref, status string) {
@@ -380,7 +292,6 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 		return res, err
 	}
 
-	// 3. Guard against a partial list: re-check every candidate per user.
 	if len(revoke) > 0 && float64(len(revoke)) > RecheckRatio*float64(localActive) {
 		subs := map[string]bool{}
 		for _, r := range revoke {
@@ -403,7 +314,6 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 		revoke = slices.DeleteFunc(revoke, func(r ref) bool { return subs[r.sub] })
 	}
 
-	// 4. Apply per tenant in batches.
 	actx := reqctx.WithRequestID(ctx, "reconcile-"+strconv.FormatInt(jobID, 10))
 	rv, rs, err := apply(actx, d.Pool, t0, revoke, restore)
 	res.Revoked, res.Restored = rv, rs
@@ -413,7 +323,6 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 		return res, err
 	}
 
-	// 5. Summary.
 	if err := audit.RecordPlatform(actx, d.Pool, audit.PlatformEvent{Action: ActionCompleted, ActorType: audit.PlatformActorSystem,
 		After: audit.Fields{"job_id": jobID, "checked": res.Checked, "revoked": res.Revoked, "restored": res.Restored,
 			"active": res.Active, "pages": res.Pages, "rechecks": res.Rechecks}}); err != nil {
@@ -424,9 +333,6 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 	return res, nil
 }
 
-// forEachLinkedUser visits the Ecopa-linked users of every linked tenant
-// (tenants via the maint_list_tenants definer, users in RLS transactions of
-// BatchSize rows, keyset by id).
 func forEachLinkedUser(ctx context.Context, pool *pgxpool.Pool, visit func(r ref, status string)) error {
 	var after *uuid.UUID
 	for {
@@ -463,8 +369,6 @@ func forEachLinkedUser(ctx context.Context, pool *pgxpool.Pool, visit func(r ref
 	}
 }
 
-// apply revokes/restores per tenant in batches of BatchSize, each batch in
-// one RLS transaction with its audit events.
 func apply(ctx context.Context, pool *pgxpool.Pool, t0 time.Time, revoke, restore []ref) (revoked, restored int, err error) {
 	type batch struct{ revoke, restore []uuid.UUID }
 	byTenant := map[uuid.UUID]*batch{}
@@ -538,11 +442,6 @@ func apply(ctx context.Context, pool *pgxpool.Pool, t0 time.Time, revoke, restor
 	return revoked, restored, nil
 }
 
-// ---------------------------------------------------------------------------
-// Ecopa Company API client (contract #09). Never logs or returns the token
-// or response bodies.
-// ---------------------------------------------------------------------------
-
 type ecopaAPI struct {
 	http  *http.Client
 	base  string
@@ -561,8 +460,6 @@ func (a *ecopaAPI) validate() error {
 	return nil
 }
 
-// upstream classifies an error of a call to Ecopa: already coded (transport,
-// HTTP status) or a malformed/inconsistent answer (ecopa_invalid_response).
 func upstream(err error) error {
 	var ce *codedError
 	var he *errHTTP
@@ -572,7 +469,6 @@ func upstream(err error) error {
 	return coded(CodeEcopaInvalidResponse, err)
 }
 
-// errHTTP describes a failed call without the body or token.
 type errHTTP struct {
 	what   string
 	status int
@@ -583,7 +479,7 @@ func (e *errHTTP) Error() string {
 }
 
 func (a *ecopaAPI) get(ctx context.Context, what, path string, query url.Values, out any) error {
-	u, err := url.JoinPath(a.base, path) //nolint:gosec // path segments are url.PathEscape'd; "." and ".." subjects are rejected
+	u, err := url.JoinPath(a.base, path) //nolint:gosec
 	if err != nil {
 		return coded(CodeInvalidConfiguration, fmt.Errorf("ecopa reconcile: %s: bad URL", what))
 	}
@@ -600,7 +496,6 @@ func (a *ecopaAPI) get(ctx context.Context, what, path string, query url.Values,
 	req.Header.Set("Accept", "application/json")
 	resp, err := a.http.Do(req)
 	if err != nil {
-		// *url.Error carries the URL (no secrets in it) and the cause.
 		if errors.Is(err, context.DeadlineExceeded) {
 			return coded(CodeEcopaUnreachable, fmt.Errorf("ecopa reconcile: %s: timeout after %s", what, RequestTimeout))
 		}
@@ -650,8 +545,6 @@ type accessPage struct {
 	Meta *pageMeta `json:"meta"`
 }
 
-// subOf normalizes an Ecopa user id (JSON integer or string) to the string
-// stored in users.ecopa_sub.
 func subOf(v jsontext.Value) (string, bool) {
 	switch v.Kind() {
 	case '0':
@@ -672,7 +565,6 @@ func subOf(v jsontext.Value) (string, bool) {
 
 func isNull(v jsontext.Value) bool { return len(v) == 0 || v.Kind() == 'n' }
 
-// activeSubs fetches every page of the application's active accesses.
 func (a *ecopaAPI) activeSubs(ctx context.Context) (map[string]struct{}, int, error) {
 	subs := map[string]struct{}{}
 	path := "/api/apps/" + url.PathEscape(a.slug) + "/accesses"
@@ -714,7 +606,7 @@ func (a *ecopaAPI) activeSubs(ctx context.Context) (map[string]struct{}, int, er
 				return subs, pages, errors.New("ecopa reconcile: list accesses: access of another application")
 			}
 			if !isNull(it.RevokedAt) {
-				continue // include_revoked=false: defensive
+				continue
 			}
 			subs[sub] = struct{}{}
 		}
@@ -728,8 +620,6 @@ func (a *ecopaAPI) activeSubs(ctx context.Context) (map[string]struct{}, int, er
 	return subs, pages, nil
 }
 
-// userHasAccess re-checks one user: active when an access of this app with
-// revoked_at null is listed.
 func (a *ecopaAPI) userHasAccess(ctx context.Context, sub string) (bool, error) {
 	if sub == "" || sub == "." || sub == ".." {
 		return false, errors.New("ecopa reconcile: user app-accesses: invalid subject")

@@ -11,25 +11,16 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/docx"
+	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
 
-// Pictures of the reading view (getKnowledgeDocumentMedia).
 const (
-	// MediaVersionLen is the length of the `v` fingerprint (hex digits of
-	// the document sha256) in KnowledgeReadingImage.src.
 	MediaVersionLen = 16
-	// mediaSlots bounds pictures read at once (each holds ≤ 20 MiB plus one
-	// page); others wait within their request deadline.
-	mediaSlots = 4
-	// mediaUserSlots bounds one user's pictures in flight, so a single
-	// user cannot hold every mediaSlots slot (other users' pictures would
-	// wait until their deadline).
-	mediaUserSlots = 2
-	// mediaPage is the slice of the stored package fetched per query while
-	// the ZIP is read (directory, local header, picture bytes).
-	mediaPage = 1 << 20
+	mediaSlots      = 4
+	mediaUserSlots  = 2
+	mediaPage       = 1 << 20
 )
 
 var (
@@ -37,7 +28,6 @@ var (
 	mediaUsers = &userLocks{m: map[userKey]*userLock{}, slots: mediaUserSlots}
 )
 
-// MediaVersion is the `v` of a picture URL for a document digest (hex).
 func MediaVersion(sha256Hex string) string {
 	if len(sha256Hex) < MediaVersionLen {
 		return sha256Hex
@@ -45,27 +35,58 @@ func MediaVersion(sha256Hex string) string {
 	return sha256Hex[:MediaVersionLen]
 }
 
-// Media is one picture of a stored document.
 type Media struct {
-	MediaType string // image/png | image/jpeg | image/gif | image/webp (sniffed)
+	MediaType string
 	Bytes     []byte
 }
 
-// GetDocumentMedia returns picture name of the item's document. 404
-// (apperr.ErrNotFound) when the caller may not read the item (same rule
-// as GetKnowledge), the item is deleted or of another tenant, it has no
-// document, v is not the current document's fingerprint, or name is not a
-// picture referenced by the reading view that is a PNG/JPEG/GIF/WebP of
-// at most docx.MaxMediaBytes. Only the ZIP directory and the picture's
-// entry are read from the database, in mediaPage slices pinned to the
-// digest, inside one short transaction.
 func (s *Service) GetDocumentMedia(ctx context.Context, id uuid.UUID, name, v string) (Media, error) {
+	if !docx.ValidMediaName(name) || len(v) != MediaVersionLen {
+		return Media{}, apperr.ErrNotFound
+	}
+	return s.media(ctx, name, func(ctx context.Context, tx pgx.Tx, p authz.Principal) (mediaHead, error) {
+		h, err := q.New(tx).GetKnowledgeDocumentMediaHead(ctx, q.GetKnowledgeDocumentMediaHeadParams{
+			Name: name, TenantID: p.TenantID, ItemID: id})
+		if err != nil {
+			return mediaHead{}, notFoundIfNoRows(err)
+		}
+		if !h.Referenced || MediaVersion(hex.EncodeToString(h.Sha256)) != v {
+			return mediaHead{}, apperr.ErrNotFound
+		}
+		return mediaHead{key: h.ObjectKey, size: h.SizeBytes}, nil
+	}, id)
+}
+
+func (s *Service) GetDocumentVersionMedia(ctx context.Context, id, versionID uuid.UUID, name string) (Media, error) {
+	if !docx.ValidMediaName(name) {
+		return Media{}, apperr.ErrNotFound
+	}
+	return s.media(ctx, name, func(ctx context.Context, tx pgx.Tx, p authz.Principal) (mediaHead, error) {
+		h, err := q.New(tx).GetKnowledgeDocumentVersionMediaHead(ctx, q.GetKnowledgeDocumentVersionMediaHeadParams{
+			Name: name, TenantID: p.TenantID, ItemID: id, ID: versionID})
+		if err != nil {
+			return mediaHead{}, notFoundIfNoRows(err)
+		}
+		if !h.Referenced {
+			return mediaHead{}, apperr.ErrNotFound
+		}
+		return mediaHead{key: h.ObjectKey, size: h.SizeBytes}, nil
+	}, id)
+}
+
+type mediaHead struct {
+	key  string
+	size int64
+}
+
+func (s *Service) media(ctx context.Context, name string, head func(context.Context, pgx.Tx, authz.Principal) (mediaHead, error), id uuid.UUID) (Media, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Media{}, err
 	}
-	if !docx.ValidMediaName(name) || len(v) != MediaVersionLen {
-		return Media{}, apperr.ErrNotFound
+	store, err := s.store()
+	if err != nil {
+		return Media{}, err
 	}
 	releaseUser, err := mediaUsers.acquire(ctx, userKey{p.TenantID, p.UserID})
 	if err != nil {
@@ -77,68 +98,42 @@ func (s *Service) GetDocumentMedia(ctx context.Context, id uuid.UUID, name, v st
 		return Media{}, err
 	}
 	defer release()
-	var out Media
+	var h mediaHead
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		qq := q.New(tx)
-		a, err := qq.GetKnowledgeAccess(ctx, q.GetKnowledgeAccessParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
-		shares, err := loadShares(ctx, qq, p.TenantID, id)
-		if err != nil {
+		if err := s.requireRead(ctx, q.New(tx), p, id); err != nil {
 			return err
 		}
-		res, err := resourceFor(ctx, qq, p, a.DivisionID, a.AuthorID, shares)
-		if err != nil {
-			return err
-		}
-		if err := authz.Require(ctx, authz.ActionKnowledgeRead, res); err != nil {
-			return err
-		}
-		h, err := qq.GetKnowledgeDocumentMediaHead(ctx, q.GetKnowledgeDocumentMediaHeadParams{
-			Name: name, TenantID: p.TenantID, ItemID: id})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
-		if !h.Referenced || MediaVersion(hex.EncodeToString(h.Sha256)) != v {
-			return apperr.ErrNotFound
-		}
-		ra := &dbReaderAt{size: h.SizeBytes, fetch: func(start, length int32) ([]byte, error) {
-			return q.New(tx).GetKnowledgeDocumentChunk(ctx, q.GetKnowledgeDocumentChunkParams{
-				Start: start, Length: length, TenantID: p.TenantID, ItemID: id, Sha256: h.Sha256})
-		}}
-		b, ct, err := docx.ReadMedia(ctx, ra, h.SizeBytes, name)
-		switch {
-		case ra.err != nil: // database error (or the document changed: 404)
-			return ra.err
-		case errors.Is(err, docx.ErrMediaNotFound), errors.Is(err, docx.ErrInvalid):
-			return apperr.ErrNotFound
-		case err != nil:
-			return err
-		}
-		out = Media{MediaType: ct, Bytes: b}
-		return nil
+		h, err = head(ctx, tx, p)
+		return err
 	})
-	return out, err
+	if err != nil {
+		return Media{}, err
+	}
+	ra := &rangeReaderAt{size: h.size, fetch: func(off, length int64) ([]byte, error) {
+		return store.ReadRange(ctx, h.key, off, length)
+	}}
+	b, ct, err := docx.ReadMedia(ctx, ra, h.size, name)
+	switch {
+	case ra.err != nil:
+		return Media{}, ra.err
+	case errors.Is(err, docx.ErrMediaNotFound), errors.Is(err, docx.ErrInvalid):
+		return Media{}, apperr.ErrNotFound
+	case err != nil:
+		return Media{}, err
+	}
+	return Media{MediaType: ct, Bytes: b}, nil
 }
 
-// dbReaderAt reads the stored package of one item in mediaPage slices
-// (fetch = GetKnowledgeDocumentChunk, pinned to the digest), caching the
-// last page. It holds a closure over the transaction, never a *q.Queries
-// (neither as a field nor captured): a heap-allocated q.Queries or one
-// reachable from an interface value puts the type's method table (incl.
-// the dev-login query name) into production builds
-// (TestProductionBinaryHasNoDevLogin).
-type dbReaderAt struct {
+type rangeReaderAt struct {
 	size  int64
-	fetch func(start, length int32) ([]byte, error) // 1-based start
+	fetch func(off, length int64) ([]byte, error)
 
 	pageOff int64
 	page    []byte
-	err     error // first database error (sticky)
+	err     error
 }
 
-func (r *dbReaderAt) ReadAt(b []byte, off int64) (int, error) {
+func (r *rangeReaderAt) ReadAt(b []byte, off int64) (int, error) {
 	if r.err != nil {
 		return 0, r.err
 	}
@@ -154,14 +149,17 @@ func (r *dbReaderAt) ReadAt(b []byte, off int64) (int, error) {
 		if r.page == nil || pos < r.pageOff || pos >= r.pageOff+int64(len(r.page)) {
 			start := pos - pos%mediaPage
 			length := min(int64(mediaPage), r.size-start)
-			chunk, err := r.fetch(int32(start+1), int32(length)) //nolint:gosec // ≤ docx.MaxDocumentBytes
+			chunk, err := r.fetch(start, length)
 			switch {
-			case errors.Is(err, pgx.ErrNoRows) || (err == nil && int64(len(chunk)) != length):
-				r.err = apperr.ErrNotFound // replaced or deleted meanwhile
+			case errors.Is(err, objectstore.ErrNotFound):
+				r.err = errObjectMissing
 				return n, r.err
 			case err != nil:
 				r.err = err
 				return n, err
+			case int64(len(chunk)) != length:
+				r.err = errObjectMissing
+				return n, r.err
 			}
 			r.pageOff, r.page = start, chunk
 		}

@@ -1,6 +1,3 @@
-// Tenant tone (K-UX3, admin) on /org/settings: summary with "Edit" (IA-24), then PATCH /tenant {tone}
-// with If-Match from its version. After saving, /me is invalidated so the shell re-themes for everyone
-// in this browser (other users on next /me).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
@@ -26,7 +23,6 @@ import { DiscardChangesGuard, useDiscardOnCancel } from "@/shared/overlays/disca
 import { cn } from "@/shared/lib/utils";
 
 function ToneSwatch({ tone }: { tone: Tone }) {
-  // The swatch adopts the preset's own tokens through data-tone (no raw colors here).
   return (
     <span
       data-tone={tone}
@@ -72,7 +68,6 @@ function AppearanceForm({ onDone }: { onDone: () => void }) {
   const { i18n } = useLinguiRuntime();
   const tenantQuery = useTenant();
   const update = useUpdateTenantTone();
-  // Local choice; undefined = follow the saved tone.
   const [choice, setChoice] = useState<Tone | undefined>(undefined);
 
   const saved = tenantQuery.data?.tone;
@@ -86,7 +81,6 @@ function AppearanceForm({ onDone }: { onDone: () => void }) {
 
   const save = () => {
     if (update.isPending || !tenantQuery.data) return;
-    // Save is never disabled (IA-23); an unchanged tone just closes the form (no no-op PATCH).
     if (!dirty || !choice) {
       onDone();
       return;
@@ -138,7 +132,6 @@ function AppearanceForm({ onDone }: { onDone: () => void }) {
           void tenantQuery.refetch();
         }}
       />
-      {/* A visible legend names the swatch group in edit mode, like the other sections (F-r8-026). */}
       <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="mb-2 text-sm font-medium">{t`Color theme`}</legend>
         {toneOptions.map((tone) => (

@@ -11,24 +11,14 @@ import { SidebarAccountMenu } from "@/app/shell/lazy-menus";
 import { SidebarNavLists } from "@/app/shell/sidebar-link";
 import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
 
-// Tooltips only matter on the md–lg icon rail; loaded after first paint, and never below md.
 const SidebarTooltipNav = lazyWithRetry(() => import("@/app/shell/sidebar-tooltip-nav"));
 
-/**
- * Desktop sidebar (UX §4.1): icon rail from md, full 248px (15.5rem) from lg. The account menu
- * sits at its bottom (owner decision 2026-12-13, PLAN §4 "Shell aplikasi"); phones keep it in the
- * top bar and the More sheet.
- */
 export function Sidebar() {
-  // Re-rendered only with the shell (session, breakpoint, language): compiler memoization would
-  // only add entry chunk bytes (bundle budget), like SidebarNavLists.
   "use no memo";
   const { t } = useLinguiMacro();
   const { role, me } = useSession();
   const nav = navigationFor(role, me?.permissions);
   const isDesktop = useMediaQuery(MD_QUERY);
-  // The boot skeleton's nav rows and page shape on the next load (index.html, theme-init.js,
-  // D-25, F-r8-010): "<role>:<primary>,<secondary>,<installation>". Counts only, no tenant data.
   const bootNav = role
     ? `${role}:${nav.primary.length},${nav.secondary.length},${nav.installation.length}`
     : "";
@@ -45,7 +35,6 @@ export function Sidebar() {
   const plain = <SidebarNavLists {...lists} />;
   return (
     <aside
-      // Named landmark: a page's own <aside> (detail side panel) must not read the same (F: landmark-unique).
       aria-label={t`Sidebar`}
       data-sidebar-surface
       className="sticky top-0 hidden h-dvh flex-col bg-sidebar bg-(image:--sidebar-gradient) px-3 pt-6 pb-4 text-sidebar-foreground md:flex lg:px-5 lg:pt-[26px]"

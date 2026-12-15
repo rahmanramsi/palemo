@@ -13,10 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Permission flags (W3 gap 1) are display hints computed from the same
-// authz.Decide as the mutation: a staff member sees can_edit=false exactly
-// where the write is 403, /me never offers admin-only navigation, and the
-// flags never widen what a list returns (rows of other divisions stay hidden).
 func TestPermissionFlagsMatchAuthorization(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -66,7 +62,6 @@ func TestPermissionFlagsMatchAuthorization(t *testing.T) {
 			t.Errorf("detail flags = %+v, want can_edit=can_manage_people=%v", *detail.Permissions, c.edit)
 		}
 	}
-	// The flag agrees with the server's answer.
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/projects/"+pa.String(), staffC, `{"name":"x"}`, "1")),
 		http.StatusForbidden, httpx.CodeForbidden)
 
@@ -91,12 +86,9 @@ func TestPermissionFlagsMatchAuthorization(t *testing.T) {
 			t.Errorf("staff /me offers manager/admin navigation: %v", m.Permissions)
 		}
 	}
-	// view_audit=false matches listAuditEvents.
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/audit", mgrC, "")), http.StatusForbidden, httpx.CodeForbidden)
 }
 
-// AUTHZ-3: /me review_tasks is true for a staff user who is a designated
-// reviewer (they can have a review queue), and false before.
 func TestMeReviewTasksForDesignatedReviewer(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

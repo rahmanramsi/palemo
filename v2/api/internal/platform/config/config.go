@@ -1,9 +1,3 @@
-// Package config loads and validates process configuration from the
-// environment. It is parsed exactly once in main and passed explicitly;
-// there are no package-level globals. Loading fails fast on any invalid value.
-//
-// The runtime API deliberately does not read MIGRATE_DATABASE_URL: migrations
-// run as the schema owner role through a separate tool, never from the API.
 package config
 
 import (
@@ -18,11 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/logx"
 	"github.com/palemo/palemo/v2/api/internal/platform/secretbox"
 )
 
-// Env is the deployment environment.
 type Env string
 
 const (
@@ -31,70 +25,38 @@ const (
 	EnvProduction  Env = "production"
 )
 
-// Config is the validated process configuration.
 type Config struct {
 	Env      Env
 	HTTPAddr string
 	LogLevel slog.Level
 
-	// DatabaseURL is the runtime connection (non-owner role without BYPASSRLS).
-	// Secret: never log it; use RedactedDatabaseURL.
-	DatabaseURL     string
-	DBMaxConns      int32
-	DBStatementTO   time.Duration // statement_timeout (second layer to ALTER ROLE … SET)
-	DBLockTO        time.Duration // lock_timeout
-	DBTransactionTO time.Duration // transaction_timeout (PostgreSQL 17+)
-	DBIdleInTxTO    time.Duration // idle_in_transaction_session_timeout
-	DBConnectTO     time.Duration
-	TrustedOrigins  []string // extra origins allowed by CrossOriginProtection
-	// TrustedProxyCIDRs lists reverse proxies whose X-Forwarded-For and
-	// X-Request-Id are honoured (TRUSTED_PROXY_CIDRS, comma-separated; default
-	// empty = trust no proxy, use the TCP peer address).
-	TrustedProxyCIDRs []netip.Prefix
-	MaxBodyBytes      int64 // global request body cap (per-route limits may be lower)
-	ReadHeaderTO      time.Duration
-	ReadTO            time.Duration
-	WriteTO           time.Duration
-	IdleTO            time.Duration
-	// HandlerTimeout is the default per-request context deadline (below WriteTO).
-	HandlerTimeout time.Duration
-	// ShutdownDrainDelay is how long /readyz reports 503 before Server.Shutdown
-	// starts, so load balancers stop routing new requests first.
+	DatabaseURL        string
+	DBMaxConns         int32
+	DBStatementTO      time.Duration
+	DBLockTO           time.Duration
+	DBTransactionTO    time.Duration
+	DBIdleInTxTO       time.Duration
+	DBConnectTO        time.Duration
+	TrustedOrigins     []string
+	TrustedProxyCIDRs  []netip.Prefix
+	MaxBodyBytes       int64
+	ReadHeaderTO       time.Duration
+	ReadTO             time.Duration
+	WriteTO            time.Duration
+	IdleTO             time.Duration
+	HandlerTimeout     time.Duration
 	ShutdownDrainDelay time.Duration
 	ShutdownTimeout    time.Duration
 
-	// --- Phase 8 (Ecopa) and background jobs (wave 5) ---
-
-	// PublicOrigin is the public origin of this instance (PALEMO_PUBLIC_ORIGIN,
-	// "https://host[:port]", no path). It is the Ecopa base_url, the OIDC
-	// redirect URI origin and the expected ID/logout token audience. Empty:
-	// Ecopa SSO cannot be started (auth config reports ecopa_enabled=false).
-	PublicOrigin string
-	// SecretKeys is the master keyring for encrypted instance secrets
-	// (PALEMO_SECRET_KEYS="<key_id>:<base64 32 bytes>[,…]"; first key
-	// encrypts). nil when unset. Never logged (only key ids).
-	SecretKeys *secretbox.Keyring
-	// EcopaAllowInsecureHTTP allows http:// Ecopa/base URLs (fake Ecopa,
-	// local Keycloak). Only accepted with APP_ENV=development
-	// (PALEMO_ECOPA_ALLOW_INSECURE_HTTP=true).
+	PublicOrigin           string
+	SecretKeys             *secretbox.Keyring
 	EcopaAllowInsecureHTTP bool
-	// OIDCPKCE is PALEMO_OIDC_PKCE: "auto" (default; PKCE S256 only when the
-	// discovery document advertises it, ECOPA.md P1) or "off" (imitate Ecopa
-	// against an IdP that supports PKCE, e.g. local Keycloak).
-	OIDCPKCE PKCEMode
-	// JobsEnabled runs the River client (periodic cleanup, audit retention,
-	// Ecopa reconciliation) in this process (PALEMO_JOBS=on|off, default on).
-	JobsEnabled bool
-	// LocalInsecureCookies drops the "__Host-" prefix and the Secure
-	// attribute from the session, OIDC binding and onboarding cookies
-	// (internal/platform/cookies) because Safari/WebKit does not store
-	// Secure cookies on http://localhost. Derived, never set directly: true
-	// only with APP_ENV=development and an http PALEMO_PUBLIC_ORIGIN (which
-	// itself requires PALEMO_ECOPA_ALLOW_INSECURE_HTTP, development only).
-	LocalInsecureCookies bool
+	OIDCPKCE               PKCEMode
+	JobsEnabled            bool
+	LocalInsecureCookies   bool
+	ObjectStore            ObjectStore
 }
 
-// PKCEMode is the PALEMO_OIDC_PKCE setting.
 type PKCEMode string
 
 const (
@@ -102,9 +64,6 @@ const (
 	PKCEOff  PKCEMode = "off"
 )
 
-// OwnerDatabaseURL returns the schema-owner DSN for CLI subcommands
-// (`palemo-api ecopa …`): PALEMO_DB_OWNER_URL, falling back to
-// MIGRATE_DATABASE_URL. The HTTP server never calls it. Secret: never log.
 func OwnerDatabaseURL(getenv func(string) string) (string, error) {
 	if getenv == nil {
 		getenv = os.Getenv
@@ -122,9 +81,6 @@ func OwnerDatabaseURL(getenv func(string) string) (string, error) {
 	return v, nil
 }
 
-// ValidOrigin reports whether s is a bare origin "scheme://host[:port]"
-// (no path except "/", query, fragment or userinfo) with an allowed scheme:
-// https, or http when allowHTTP. It returns the normalized origin.
 func ValidOrigin(s string, allowHTTP bool) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(s))
 	if err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
@@ -143,11 +99,6 @@ func ValidOrigin(s string, allowHTTP bool) (string, bool) {
 	return u.Scheme + "://" + strings.ToLower(u.Host), true
 }
 
-// ValidDevIssuerURL accepts an absolute http(s) URL with an optional path
-// (e.g. a Keycloak realm http://localhost:8180/realms/palemo-dev) and
-// returns it without a trailing slash. Only for development interop: callers
-// use it only when PALEMO_ECOPA_ALLOW_INSECURE_HTTP is on (development only);
-// Ecopa itself is always a plain origin (ValidOrigin).
 func ValidDevIssuerURL(s string) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(s))
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
@@ -157,7 +108,6 @@ func ValidDevIssuerURL(s string) (string, bool) {
 	return u.Scheme + "://" + strings.ToLower(u.Host) + strings.TrimSuffix(u.EscapedPath(), "/"), true
 }
 
-// Load reads configuration using getenv (os.Getenv when nil).
 func Load(getenv func(string) string) (*Config, error) {
 	if getenv == nil {
 		getenv = os.Getenv
@@ -168,7 +118,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Env:             Env(strings.TrimSpace(getenv("APP_ENV"))),
 		HTTPAddr:        p.str("HTTP_ADDR", "127.0.0.1:8081"),
 		DatabaseURL:     strings.TrimSpace(getenv("DATABASE_URL")),
-		DBMaxConns:      int32(p.intRange("DB_MAX_CONNS", 10, 1, 200)), //nolint:gosec // bounded to [1, 200] by intRange
+		DBMaxConns:      intconv.SaturateInt32(p.intRange("DB_MAX_CONNS", 10, 1, 200)),
 		DBStatementTO:   p.dur("DB_STATEMENT_TIMEOUT", 5*time.Second),
 		DBLockTO:        p.dur("DB_LOCK_TIMEOUT", 2*time.Second),
 		DBTransactionTO: p.dur("DB_TRANSACTION_TIMEOUT", 15*time.Second),
@@ -184,8 +134,6 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	c.ShutdownDrainDelay = p.durAllowZero("SHUTDOWN_DRAIN_DELAY", 5*time.Second)
 
-	// Inner limits must be shorter than outer ones so a controlled error
-	// (problem+json) is produced before the connection is cut.
 	if c.HandlerTimeout >= c.WriteTO {
 		p.fail("HTTP_HANDLER_TIMEOUT must be shorter than HTTP_WRITE_TIMEOUT")
 	}
@@ -217,8 +165,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	if c.DatabaseURL == "" {
 		p.fail("DATABASE_URL is required")
 	} else if u, err := url.Parse(c.DatabaseURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
-		// Do not include the value or the parse error: both may contain the password.
-		p.fail("DATABASE_URL must be a postgres:// URL")
+		p.fail(invalidDatabaseURLWithoutEchoingValueOrParseError)
 	}
 
 	for _, o := range strings.Split(getenv("TRUSTED_ORIGINS"), ",") {
@@ -246,9 +193,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		}
 		pfx, err := netip.ParsePrefix(cidr)
 		if err != nil {
-			// A bare address means a single host.
-			if a, aerr := netip.ParseAddr(cidr); aerr == nil {
-				pfx, err = a.Unmap().Prefix(a.Unmap().BitLen())
+			if singleHost, aerr := netip.ParseAddr(cidr); aerr == nil {
+				pfx, err = singleHost.Unmap().Prefix(singleHost.Unmap().BitLen())
 			}
 		}
 		if err != nil {
@@ -258,7 +204,6 @@ func Load(getenv func(string) string) (*Config, error) {
 		c.TrustedProxyCIDRs = append(c.TrustedProxyCIDRs, pfx.Masked())
 	}
 
-	// Phase 8 (Ecopa) / jobs.
 	switch v := strings.ToLower(p.str("PALEMO_ECOPA_ALLOW_INSECURE_HTTP", "false")); v {
 	case "true", "1":
 		c.EcopaAllowInsecureHTTP = true
@@ -279,7 +224,7 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.LocalInsecureCookies = localInsecureCookies(c.Env, c.PublicOrigin)
 	kr, err := secretbox.ParseKeyring(getenv("PALEMO_SECRET_KEYS"))
 	if err != nil {
-		p.fail("PALEMO_SECRET_KEYS: " + err.Error()) // never contains key material
+		p.fail("PALEMO_SECRET_KEYS: " + err.Error())
 	}
 	c.SecretKeys = kr
 	switch m := PKCEMode(strings.ToLower(p.str("PALEMO_OIDC_PKCE", string(PKCEAuto)))); m {
@@ -302,26 +247,18 @@ func Load(getenv func(string) string) (*Config, error) {
 	return c, nil
 }
 
-// localInsecureCookies is the only place that decides the local insecure
-// cookie mode: development and an http public origin, nothing else.
 func localInsecureCookies(env Env, publicOrigin string) bool {
 	return env == EnvDevelopment && strings.HasPrefix(publicOrigin, "http://")
 }
 
-// RedactedDatabaseURL returns DATABASE_URL with every password masked.
 func (c *Config) RedactedDatabaseURL() string { return RedactDatabaseURL(c.DatabaseURL) }
 
-// secretQueryParams are libpq/pgx connection parameters that carry secrets.
 var secretQueryParams = map[string]bool{
 	"password":    true,
 	"sslpassword": true,
-	"sslkey":      true, // a path, but may be an inline key in some drivers
+	"sslkey":      true,
 }
 
-// RedactDatabaseURL masks the password in a postgres URL, both in the
-// userinfo (postgres://user:pw@host) and in query parameters
-// (?password=pw, ?sslpassword=pw). Anything that does not parse as a URL is
-// replaced entirely, so a malformed value can never leak.
 func RedactDatabaseURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -349,8 +286,6 @@ func RedactDatabaseURL(raw string) string {
 	return u.String()
 }
 
-// LogValue implements slog.LogValuer so a *Config can be logged without
-// leaking secrets.
 func (c *Config) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("env", string(c.Env)),
@@ -370,8 +305,11 @@ func (c *Config) LogValue() slog.Value {
 		slog.Bool("ecopa_allow_insecure_http", c.EcopaAllowInsecureHTTP),
 		slog.String("oidc_pkce", string(c.OIDCPKCE)),
 		slog.Bool("jobs_enabled", c.JobsEnabled),
+		slog.Any("object_store", c.ObjectStore),
 	)
 }
+
+const invalidDatabaseURLWithoutEchoingValueOrParseError = "DATABASE_URL must be a postgres:// URL"
 
 type parser struct {
 	getenv func(string) string
@@ -400,7 +338,6 @@ func (p *parser) dur(key string, def time.Duration) time.Duration {
 	return d
 }
 
-// durAllowZero is dur but also accepts 0 (feature off).
 func (p *parser) durAllowZero(key string, def time.Duration) time.Duration {
 	v := strings.TrimSpace(p.getenv(key))
 	if v == "" {

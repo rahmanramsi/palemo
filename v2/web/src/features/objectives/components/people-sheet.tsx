@@ -1,6 +1,3 @@
-// Lazy chunk: members and reviewers of an objective (`?people=edit`, J-V5). PUT
-// /objectives/{id}/people with the complete set and If-Match from the objective version. A person
-// holds one role per objective (contract: a user appears at most once), max 200 people.
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -22,7 +19,6 @@ import { SideSheet } from "@/shared/overlays/side-sheet";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { sameIds } from "@/shared/pickers/same-ids";
 
-/** Contract: PeoplePut.people maxItems 200. */
 const MAX_PEOPLE = 200;
 
 const byRole = (objective: ObjectiveDetail, role: "member" | "reviewer") =>
@@ -36,7 +32,6 @@ export default function PeopleSheet({
 }: {
   open: boolean;
   onClose: (options?: { force?: boolean }) => void;
-  /** The cached objective (its version updates after "Load latest version"). */
   objective: ObjectiveDetail;
   canEdit: boolean;
 }) {
@@ -71,7 +66,6 @@ export default function PeopleSheet({
   const save = async () => {
     setShowProblems(true);
     if (blocked || people.isPending) return;
-    // Save is never disabled (IA-23): with nothing changed it just closes the sheet.
     if (!dirty) {
       onClose();
       return;
@@ -90,7 +84,6 @@ export default function PeopleSheet({
     }
   };
   const bothNames = both.map((p) => p.name).join(", ");
-  // 422 `people[i].user_id` → the i-th person sent (members first, then reviewers).
   const serverErrors = indexedFieldErrors(error, "people");
   const sent = [...memberValue, ...reviewerValue];
   const personErrors = [...serverErrors.byIndex].map(([i, code]) => ({

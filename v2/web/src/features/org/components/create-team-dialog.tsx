@@ -1,4 +1,3 @@
-// Lazy chunk: "Create team" (`?new=team`). POST /teams {division_id, name} with an Idempotency-Key.
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 

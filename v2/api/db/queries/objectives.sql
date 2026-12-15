@@ -1,43 +1,14 @@
--- objectives queries (owner: objectives domain agent, wave 3). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
---
--- RLS (tenant_id = app.tenant_id) is the second layer; every query still filters tenant_id.
--- Soft delete: deleted_at. Writes bump version (If-Match / ETag).
---
--- List order (contract): year DESC, name, id. Keyset predicate without OR: the row value
--- (-year, name, id) sorts in list order, and `year <= @after_year` lets the index range start
--- at the boundary year (objectives_list_idx / objectives_division_list_idx). First page:
--- after_year = 2101 (above the CHECK range), after_name = '', after_id = uuid nil.
---
--- Visibility (PLAN §2c G2): restricted = false for admin/manager (all divisions); otherwise
--- division_ids is the complete readable set (or the ?division_id= intersection). Written as
--- NOT (restricted AND division_id <> ALL(ids)) because OR is banned by the tenant rule.
---
--- Risk filter (?risk=): the objective achievement is recomputed in SQL with the mirror
--- functions of internal/progress (migration 000008), so pages stay full and cursors exact:
--- KPI actual = progress_kpi_value: stored (manual) | done tasks (tasks_done) | done/total*100
--- (tasks_done_percent, NULL without tasks) | aggregate of the check-ins (checkins, migration
--- 000031); objective achievement (R2, package 5) = sum(weight * capped) / sum(weight) over the
--- MEASURED SCORED KPIs only (capped NULL for monitoring KPIs and KPIs without an achievement),
--- NULL when none is measured; capped = min(achievement, @achievement_cap)
--- (progress.AchievementCapPercent, owner decision 2026-12-13; written as a CASE because least()
--- ignores NULL). Mirror: progress.ObjectiveAchievementCoverage. risk NULL = no filter. today is
--- a parameter (organization time zone), never now().
-
 -- name: GetObjective :one
 SELECT id, division_id, year, name, description, mission_id, created_by, created_at, updated_at, version
 FROM objectives
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
--- Row lock for every change that touches the objective's KPI set or weights (create/delete
--- KPI, PUT kpi-weights), people and delete: serializes them per objective (PLAN §2c G3).
 -- name: LockObjective :one
 SELECT id, division_id, year, name, description, mission_id, created_by, created_at, updated_at, version
 FROM objectives
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 FOR UPDATE;
 
--- Shared lock for a KPI update: the objective's year (past-year rule) cannot change until the
--- KPI write commits. Lock order: objective, then KPI (as LockObjective).
 -- name: ShareObjectiveYear :one
 SELECT year
 FROM objectives
@@ -90,7 +61,6 @@ WHERE x.risk = coalesce(sqlc.narg(risk)::text, x.risk)
 ORDER BY x.year DESC, x.name, x.id
 LIMIT @row_limit;
 
--- Backward page: rows before the boundary, returned in REVERSED list order (caller reverses).
 -- name: ListObjectivesBefore :many
 SELECT x.id, x.division_id, x.year, x.name, x.description, x.mission_id, x.created_by, x.created_at, x.updated_at, x.version
 FROM (
@@ -137,9 +107,6 @@ WHERE x.risk = coalesce(sqlc.narg(risk)::text, x.risk)
 ORDER BY x.year, x.name DESC, x.id DESC
 LIMIT @row_limit;
 
--- Without ?risk=: plain keyset over objectives (no achievement aggregate before the LIMIT;
--- the page's achievement and risk come from one KPI query in Go). ListObjectives/Before are
--- used only when ?risk= is set.
 -- name: ListObjectivesPage :many
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
@@ -168,8 +135,6 @@ WHERE o.tenant_id = @tenant_id
 ORDER BY o.year, o.name DESC, o.id DESC
 LIMIT @row_limit;
 
--- Cursor boundary re-read that still finds a soft-deleted row (its year/name stay a valid
--- keyset boundary); the caller applies the list's visibility predicate.
 -- name: GetObjectiveBoundary :one
 SELECT id, division_id, year, name
 FROM objectives
@@ -180,9 +145,6 @@ INSERT INTO objectives (tenant_id, division_id, year, name, description, mission
 VALUES (@tenant_id, @division_id, @year, @name, sqlc.narg(description)::text, @mission_id, @created_by)
 RETURNING id, division_id, year, name, description, mission_id, created_by, created_at, updated_at, version;
 
--- If-Match update. name/year NULL = unchanged; set_description = false leaves description
--- unchanged, true writes it (NULL clears); mission_id NULL = unchanged (the service checked the
--- new mission is active and in the objective's division; the composite FK re-checks the division). Zero rows = stale version (caller loaded the row).
 -- name: UpdateObjective :one
 UPDATE objectives
 SET name = coalesce(sqlc.narg(name)::text, name),
@@ -193,7 +155,6 @@ SET name = coalesce(sqlc.narg(name)::text, name),
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
 RETURNING id, division_id, year, name, description, mission_id, created_by, created_at, updated_at, version;
 
--- Version bump after a change of the KPI set, weights or people (objective ETag).
 -- name: BumpObjectiveVersion :one
 UPDATE objectives
 SET version = version + 1
@@ -205,7 +166,6 @@ UPDATE objectives
 SET deleted_at = now(), version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
--- People of a page of objectives (ObjectiveDetail.people, max 200 per objective by contract).
 -- name: ListObjectivePeople :many
 SELECT op.objective_id, op.role AS people_role, u.id AS user_id, u.display_name, u.role AS user_role
 FROM objective_people op
@@ -214,9 +174,6 @@ WHERE op.tenant_id = @tenant_id AND op.objective_id = ANY(@objective_ids::uuid[]
 ORDER BY op.objective_id, op.role, u.display_name, u.id
 LIMIT 20000;
 
--- Whole-set replacement (PUT /objectives/{id}/people) after LockObjective: delete, then
--- insert. Only active users of this tenant are inserted; the caller compares the count with
--- the request and rolls back (422 not_found on people[i].user_id) when any is missing.
 -- name: DeleteObjectivePeople :many
 DELETE FROM objective_people
 WHERE tenant_id = @tenant_id AND objective_id = @objective_id
@@ -232,8 +189,6 @@ WHERE u.tenant_id = @tenant_id AND u.deactivated_at IS NULL
 FOR SHARE OF u
 RETURNING user_id;
 
--- ObjectiveDetail.division_name (D-25): the name of the objective's division, including a
--- soft-deleted one (the objective still points at it). PK lookup.
 -- name: ObjectiveDivisionName :one
 SELECT name
 FROM divisions

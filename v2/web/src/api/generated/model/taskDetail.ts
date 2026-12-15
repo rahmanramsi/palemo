@@ -27,9 +27,11 @@
 import type { ChecklistItem } from './checklistItem.ts';
 import type { RelatedKnowledge } from './relatedKnowledge.ts';
 import type { Review } from './review.ts';
+import type { TaskAssignee } from './taskAssignee.ts';
 import type { TaskContext } from './taskContext.ts';
 import type { TaskPermissions } from './taskPermissions.ts';
 import type { TaskPriority } from './taskPriority.ts';
+import type { TaskReviewerSource } from './taskReviewerSource.ts';
 import type { TaskStatus } from './taskStatus.ts';
 import type { UserSummary } from './userSummary.ts';
 
@@ -52,7 +54,13 @@ export interface TaskDetail {
   priority: TaskPriority;
   /** @nullable */
   assignee_id: string | null;
+  /** Deprecated. The primary PIC; use `assignees`. */
   assignee: UserSummary | null;
+  /**
+     * All PICs of the task, primary first.
+     * @maxItems 10
+     */
+  assignees: TaskAssignee[];
   /**
      * @maxLength 10
      * @nullable
@@ -101,6 +109,12 @@ export interface TaskDetail {
      * @maxItems 100
      */
   reviews: Review[];
+  /**
+     * Effective reviewers of the next or pending submission: the task's own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.
+     * @maxItems 50
+     */
+  reviewers: UserSummary[];
+  reviewer_source: TaskReviewerSource | null;
   /** Display hints for the caller. */
   permissions?: TaskPermissions;
   /**

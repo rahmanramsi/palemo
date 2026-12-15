@@ -1,5 +1,3 @@
-// Translated labels for project enums used by the projects screens. Task status and priority
-// labels are shared: src/shared/display/task-status.tsx and task-priority.ts.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { BanIcon, CheckCheckIcon, CircleDotIcon, type LucideIcon } from "lucide-react";

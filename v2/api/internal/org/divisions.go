@@ -17,19 +17,13 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// CodeSupervisorRoleRequired is the 422 code when a supervisor id is not an
-// active user with role supervisor in this tenant (422, documented in DivisionSupervisorsPut).
 const CodeSupervisorRoleRequired = "supervisor_role_required"
 
 var errDivisionNameTaken = apperr.New(apperr.ErrConflict, httpx.CodeConflict,
 	"A division with this name already exists.")
 
-// divisionRow is the common shape of every division query row.
 type divisionRow = q.GetDivisionRow
 
-// divisionExtras holds the per-division child data loaded for one page
-// (supervisors, team/member/objective counts, active missions), one query
-// each, never per row.
 type divisionExtras struct {
 	sups       map[uuid.UUID][]Person
 	counts     map[uuid.UUID]int32
@@ -54,9 +48,6 @@ func divisionFrom(r divisionRow, x divisionExtras) Division {
 	}
 }
 
-// supervisorsOf loads the supervisors, team/member/objective counts and
-// active missions of ids (five queries for the whole page). year: the
-// current year in the organization time zone (Division.objective_count).
 func supervisorsOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid.UUID, year int16) (divisionExtras, error) {
 	out := divisionExtras{sups: make(map[uuid.UUID][]Person, len(ids)), counts: make(map[uuid.UUID]int32, len(ids)),
 		members: make(map[uuid.UUID]int32, len(ids)), objectives: make(map[uuid.UUID]int32, len(ids))}
@@ -109,10 +100,6 @@ func loadDivision(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID, ye
 	return divisionFrom(r, sups), nil
 }
 
-// ListDivisions lists the divisions the caller may read (PLAN §2c: staff
-// and supervisors only their own), filtered by f.Q and ordered by f.Sort
-// (name or created_at, then id). archived false (default) lists only active
-// divisions; true only archived ones and is admin only (403 forbidden).
 func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, archived bool) (Page[Division], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -134,13 +121,11 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
 		if !vis.All && len(vis.IDs) == 0 {
-			_, err := pagination.Decode(lq.Cursor, fh) // still reject a bad cursor
+			_, err := pagination.Decode(lq.Cursor, fh)
 			out = Page[Division]{Items: []Division{}}
 			return err
 		}
-		// Cursors are unsigned: the boundary row must pass the list's
-		// visibility predicate, or a forged id would reveal a hidden row.
-		resolve := func(id uuid.UUID) ([]string, error) {
+		resolveBoundaryWithListVisibility := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: id})
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -158,7 +143,7 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 		}
 		page, err := pagination.Keyset(lq.Cursor, lq.Limit, fh, nameOrCreatedKey(f.Sort, func(r divisionRow) (string, pgtype.Timestamptz, uuid.UUID) {
 			return r.Name, r.CreatedAt, r.ID
-		}), resolve, fetch)
+		}), resolveBoundaryWithListVisibility, fetch)
 		if err != nil {
 			return err
 		}
@@ -176,8 +161,6 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 	return out, err
 }
 
-// fetchDivisions runs the list query for the sort key and shape (one
-// index-ordered query per shape, see divisions.sql).
 func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, archived bool, after []string, id uuid.UUID, limit int32, backward bool) ([]divisionRow, error) {
 	shape := f.Sort.ShapeOf(after == nil, backward)
 	if f.Sort.Key == SortCreatedAt {
@@ -226,7 +209,6 @@ func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis 
 	}
 }
 
-// GetDivision returns a readable division (unreadable or missing → 404).
 func (s *Service) GetDivision(ctx context.Context, id uuid.UUID) (Division, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -243,15 +225,12 @@ func (s *Service) GetDivision(ctx context.Context, id uuid.UUID) (Division, erro
 	return d, err
 }
 
-// DivisionInput is a validated create body. Missions: initial active list
-// (items without ids; the deprecated mission text is split by the handler).
 type DivisionInput struct {
 	Name     string
 	Vision   *string
 	Missions []MissionItem
 }
 
-// CreateDivision creates a division (admin; audited).
 func (s *Service) CreateDivision(ctx context.Context, in DivisionInput) (Division, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -291,16 +270,11 @@ func (s *Service) CreateDivision(ctx context.Context, in DivisionInput) (Divisio
 	return d, err
 }
 
-// profileFields adds vision as length + digest (no free text in audit).
 func profileFields(f audit.Fields, vision *string) audit.Fields {
 	audit.PutText(f, "vision", vision)
 	return f
 }
 
-// DivisionPatch is a validated PATCH body. Name nil = unchanged; SetVision
-// false = vision unchanged, true = write Vision (nil clears it). Missions
-// nil = list unchanged; otherwise the new active list (see replaceMissions);
-// MatchText: the list came from the deprecated mission text.
 type DivisionPatch struct {
 	Name      *string
 	SetVision bool
@@ -309,9 +283,6 @@ type DivisionPatch struct {
 	MatchText bool
 }
 
-// UpdateDivision changes name (admin) and/or vision and the mission list
-// (admin, manager, supervisor of the division) with If-Match, in one
-// transaction with one audit event; the division version always increments.
 func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int32, in DivisionPatch) (Division, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -329,12 +300,11 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 	var d Division
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		// Row lock first: serializes mission list replacements per division.
-		lock, err := qq.LockDivision(ctx, q.LockDivisionParams{TenantID: p.TenantID, ID: id})
+		missionReplacementLock, err := qq.LockDivision(ctx, q.LockDivisionParams{TenantID: p.TenantID, ID: id})
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		if err := CheckVersion(version, lock.Version); err != nil {
+		if err := CheckVersion(version, missionReplacementLock.Version); err != nil {
 			return err
 		}
 		cur, err := qq.GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: id})
@@ -378,8 +348,6 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 	return d, err
 }
 
-// SetDivisionSupervisors replaces the supervisor set (admin; If-Match on
-// the division; bumps the division version; audited).
 func (s *Service) SetDivisionSupervisors(ctx context.Context, id uuid.UUID, version int32, userIDs []uuid.UUID) (Division, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {

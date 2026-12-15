@@ -1,6 +1,3 @@
--- Reverts 000005. Rows using values that 000003/000004 did not allow are mapped back
--- (revision -> in_progress, rejected -> cancelled, assigned_reviewers -> designated).
-
 ALTER TABLE reviews DROP CONSTRAINT reviews_reviewer_pool_check;
 ALTER TABLE reviews DISABLE TRIGGER USER;
 UPDATE reviews SET reviewer_pool = 'designated' WHERE reviewer_pool = 'assigned_reviewers';

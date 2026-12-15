@@ -1,7 +1,3 @@
-// Audit log retention (Tenant.audit_retention_days, 30–3650 days) on /org/settings (admin, shown with
-// `manage_tenant`; the API decides): summary with "Edit" (IA-24), then PATCH /tenant
-// {audit_retention_days} with If-Match from its version, sending only this field. A shorter period
-// asks first because older entries are deleted (IA-11). 412 → FormErrorAlert "load latest".
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Suspense, useId, useState } from "react";
@@ -35,7 +31,6 @@ const MIN_DAYS = 30;
 const MAX_DAYS = 3650;
 const FIELD = "audit_retention_days";
 
-/** Whole days in range, or null (the message explains the rule). */
 function parseDays(text: string): number | null {
   const trimmed = text.trim();
   if (!/^\d{1,4}$/u.test(trimmed)) return null;
@@ -78,13 +73,11 @@ function AuditRetentionForm({ onDone }: { onDone: () => void }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const format = useFormat();
-  // Locale-grouped limits (W-11): "30 to 3,650 days" / "30 sampai 3.650 hari".
   const minDays = format.number(MIN_DAYS);
   const maxDays = format.number(MAX_DAYS);
   const id = useId();
   const tenantQuery = useTenant();
   const update = useUpdateTenantAuditRetention();
-  // Local text; undefined = follow the saved value (only a changed value is ever sent).
   const [text, setText] = useState<string | undefined>(undefined);
   const [showInvalid, setShowInvalid] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -131,8 +124,6 @@ function AuditRetentionForm({ onDone }: { onDone: () => void }) {
       },
     );
   };
-  // Save is never disabled (IA-23): invalid input shows the error, an unchanged value closes the
-  // form, a shorter period asks first (entries older than it are deleted for good).
   const submit = () => {
     if (update.isPending || !tenantQuery.data) return;
     if (days === null) {

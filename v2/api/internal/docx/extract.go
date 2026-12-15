@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 )
 
-// Namespaces matched by URI (prefixes are arbitrary).
 const (
 	nsMarkupCompat = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 )
@@ -24,23 +23,14 @@ var (
 	errTooDeep       = errors.New("docx: nesting limit reached")
 )
 
-// maxDepth bounds element nesting: encoding/xml keeps one stack entry per
-// open element, so unbounded nesting would grow memory with the input.
-// Real documents nest a few dozen levels (tables in tables, text boxes).
 const maxDepth = 256
 
-// newDecoder returns a strict decoder: no entity map (only the five
-// predefined entities and character references), no charset conversion
-// (OOXML parts are UTF-8; others fail extraction), no DTD processing.
 func newDecoder(r io.Reader) *xml.Decoder {
 	d := xml.NewDecoder(r)
 	d.Strict = true
 	return d
 }
 
-// tokenReader wraps a strict decoder and bounds element nesting
-// (errTooDeep). All reads go through it, including skips and element
-// decoding, so the depth is tracked exactly.
 type tokenReader struct {
 	d     *xml.Decoder
 	depth int
@@ -67,7 +57,6 @@ func (t *tokenReader) Token() (xml.Token, error) {
 	return tok, nil
 }
 
-// Skip consumes the rest of the element whose start was just read.
 func (t *tokenReader) Skip() error {
 	for depth := 1; depth > 0; {
 		tok, err := t.Token()
@@ -84,16 +73,11 @@ func (t *tokenReader) Skip() error {
 	return nil
 }
 
-// DecodeElement decodes the element whose start was just read into v (a
-// struct of pointer fields only, so repeated children never accumulate);
-// encoding/xml itself bounds the nesting below it (maxUnmarshalDepth).
 func (t *tokenReader) DecodeElement(v any, se *xml.StartElement) error {
 	err := t.d.DecodeElement(v, se)
-	t.depth-- // the matching end element was consumed
+	t.depth--
 	return err
 }
-
-// ---- package structure -------------------------------------------------
 
 type relationship struct {
 	ID         string
@@ -102,19 +86,12 @@ type relationship struct {
 	TargetMode string
 }
 
-// Bounds of the structural parts (relationships, [Content_Types].xml,
-// styles, numbering). They are streamed token by token, never decoded into
-// unbounded slices; a part larger than maxStructuralPart (uncompressed) is
-// ignored (defaults apply), so a small upload cannot make the decoder
-// allocate millions of objects.
 const (
 	maxStructuralPart = 8 << 20
 	maxRels           = 10_000
 	maxOverrides      = 10_000
 )
 
-// openStructural opens a small structural part; ok=false when it is missing
-// or larger than maxStructuralPart.
 func (p *pkgFiles) openStructural(name string) (*tokenReader, func(), bool) {
 	f, ok := p.files[strings.ToLower(name)]
 	if !ok || f.UncompressedSize64 > maxStructuralPart {
@@ -127,7 +104,6 @@ func (p *pkgFiles) openStructural(name string) (*tokenReader, func(), bool) {
 	return newTokenReader(io.LimitReader(rc, maxStructuralPart)), func() { rc.Close() }, true
 }
 
-// readRels streams the relationships of a .rels part (at most maxRels).
 func (p *pkgFiles) readRels(ctx context.Context, name string) []relationship {
 	t, done, ok := p.openStructural(name)
 	if !ok {
@@ -162,8 +138,6 @@ func relsName(part string) string {
 	return dir + "_rels/" + base + ".rels"
 }
 
-// resolveTarget resolves an internal relationship target against the
-// directory of the source part.
 func resolveTarget(sourceDir, target string) string {
 	if strings.HasPrefix(target, "/") {
 		return path.Clean(strings.TrimPrefix(target, "/"))
@@ -173,7 +147,6 @@ func resolveTarget(sourceDir, target string) string {
 
 func relTypeIs(t, suffix string) bool { return strings.HasSuffix(t, "/"+suffix) }
 
-// mainPart returns the main document part name and its detected media type.
 func (p *pkgFiles) mainPart(ctx context.Context) (string, string) {
 	main := "word/document.xml"
 	for _, r := range p.readRels(ctx, "_rels/.rels") {
@@ -185,7 +158,6 @@ func (p *pkgFiles) mainPart(ctx context.Context) (string, string) {
 	return main, p.mainMediaType(ctx, main)
 }
 
-// mainMediaType streams [Content_Types].xml for the Override of main.
 func (p *pkgFiles) mainMediaType(ctx context.Context, main string) string {
 	t, done, ok := p.openStructural("[Content_Types].xml")
 	if !ok {
@@ -221,8 +193,6 @@ func (p *pkgFiles) mainMediaType(ctx context.Context, main string) string {
 	return ""
 }
 
-// ---- styles and numbering ---------------------------------------------
-
 type valAttr struct {
 	Val string `xml:"val,attr"`
 }
@@ -247,7 +217,7 @@ type styleXML struct {
 }
 
 type styleInfo struct {
-	heading int // 1..9, 0 = none
+	heading int
 	numID   string
 	ilvl    string
 	basedOn string
@@ -274,12 +244,11 @@ func outlineLevel(v *valAttr) int {
 	}
 	n, err := strconv.Atoi(v.Val)
 	if err != nil || n < 0 || n > 8 {
-		return 0 // 9 = body text
+		return 0
 	}
 	return n + 1
 }
 
-// loadStyles reads paragraph styles (heading level, list numbering, basedOn).
 func (p *pkgFiles) loadStyles(ctx context.Context, name string) map[string]styleInfo {
 	out := map[string]styleInfo{}
 	d, done, ok := p.openStructural(name)
@@ -334,7 +303,6 @@ func (p *pkgFiles) loadStyles(ctx context.Context, name string) map[string]style
 	return out
 }
 
-// splitCamel turns a style id like "Heading2" into "Heading 2".
 func splitCamel(id string) string {
 	i := strings.IndexFunc(id, unicode.IsDigit)
 	if i <= 0 {
@@ -343,13 +311,12 @@ func splitCamel(id string) string {
 	return id[:i] + " " + id[i:]
 }
 
-// resolveStyle follows basedOn (bounded) for the heading level and numbering.
 func resolveStyle(styles map[string]styleInfo, id string) styleInfo {
 	var out styleInfo
 	for depth := 0; id != "" && depth < 16; depth++ {
 		s, ok := styles[id]
 		if !ok {
-			if out.heading == 0 { // undefined built-in id such as "Heading2" (no styles.xml entry)
+			if out.heading == 0 {
 				out.heading = headingFromName(splitCamel(id))
 			}
 			break
@@ -369,8 +336,8 @@ func resolveStyle(styles map[string]styleInfo, id string) styleInfo {
 }
 
 type numbering struct {
-	abstract map[string]map[string]string // abstractNumId → ilvl → numFmt
-	nums     map[string]string            // numId → abstractNumId
+	abstract map[string]map[string]string
+	nums     map[string]string
 }
 
 type numXML struct {
@@ -420,11 +387,8 @@ func (p *pkgFiles) loadNumbering(ctx context.Context, name string) numbering {
 	return out
 }
 
-// maxLevels is the number of list levels per abstract numbering (w:ilvl 0–8).
 const maxLevels = 9
 
-// readAbstractNum streams one w:abstractNum (start already read): the
-// numFmt of at most maxLevels w:lvl children (ilvl → numFmt).
 func readAbstractNum(d *tokenReader) (map[string]string, error) {
 	lv := map[string]string{}
 	ilvl := ""
@@ -456,13 +420,10 @@ func (n numbering) ordered(numID, ilvl string) bool {
 	return f != "" && f != "bullet" && f != "none"
 }
 
-// ---- extraction ------------------------------------------------------------
-
-// extract builds the search text and reading view from the main part.
-func (p *pkgFiles) extract(ctx context.Context) Result {
-	p.budget = maxExtractBytes // the scan's reads are not charged twice
+func (p *pkgFiles) extract(ctx context.Context) (res Result) {
+	p.budget = maxExtractBytes
 	main, media := p.mainPart(ctx)
-	res := Result{MediaType: media}
+	res = Result{MediaType: media}
 	f, ok := p.files[strings.ToLower(main)]
 	if !ok {
 		res.Status, res.Err = StatusFailed, fmt.Errorf("docx: main part %q missing", main)
@@ -474,9 +435,14 @@ func (p *pkgFiles) extract(ctx context.Context) Result {
 	}
 	hyperlinks := map[string]string{}
 	stylesName, numberingName := path.Join(dir, "styles.xml"), path.Join(dir, "numbering.xml")
+	commentsName, commentsExName := "", ""
 	mainRels := p.readRels(ctx, relsName(main))
 	for _, r := range mainRels {
 		switch {
+		case relTypeIs(r.Type, "comments") && !strings.EqualFold(r.TargetMode, "External"):
+			commentsName = resolveTarget(dir, r.Target)
+		case relTypeIs(r.Type, "commentsExtended") && !strings.EqualFold(r.TargetMode, "External"):
+			commentsExName = resolveTarget(dir, r.Target)
 		case relTypeIs(r.Type, "hyperlink") && strings.EqualFold(r.TargetMode, "External"):
 			if h, ok := safeHref(r.Target); ok {
 				hyperlinks[r.ID] = h
@@ -492,6 +458,18 @@ func (p *pkgFiles) extract(ctx context.Context) Result {
 		styles: p.loadStyles(ctx, stylesName), num: p.loadNumbering(ctx, numberingName),
 		reading: &Reading{Blocks: []Block{}},
 	}
+	var rawComments []rawComment
+	if commentsName != "" {
+		rawComments = p.parseComments(ctx, commentsName)
+		if len(rawComments) > 0 {
+			x.anchors = newAnchorSet()
+		}
+	}
+	defer func() {
+		if len(rawComments) > 0 {
+			res.Comments = resolveComments(rawComments, p.parseCommentsExtended(ctx, commentsExName), x.anchors.result())
+		}
+	}()
 	rc, err := p.open(f)
 	if err != nil {
 		res.Status, res.Err = StatusFailed, err
@@ -515,7 +493,6 @@ func (p *pkgFiles) extract(ctx context.Context) Result {
 	return res
 }
 
-// safeHref keeps absolute http/https URLs only (≤ MaxHrefBytes).
 func safeHref(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > MaxHrefBytes || strings.ContainsFunc(raw, unicode.IsControl) {
@@ -555,49 +532,42 @@ type extractor struct {
 
 	reading      *Reading
 	readingBytes int
-	readingFull  bool // block or byte budget exhausted: no more blocks
+	readingFull  bool
 
 	tokens int
 
-	// paragraph state (outermost paragraph outside tables)
 	pDepth  int
 	pPr     *pPrXML
 	inlines []Inline
-	pRunes  int // runes of the current inline being merged
+	pRunes  int
 
-	// table state (outermost table)
 	tblDepth int
 	rows     [][]string
 	row      []string
 	cell     strings.Builder
 	cellLen  int
 
-	// pictures: image relationships of the main part (id → file name),
-	// the checked file names (pictureOK) and the drawing being read.
 	pkg      *pkgFiles
 	imgRels  map[string]string
 	imgOK    map[string]bool
-	drawing  int // open w:drawing elements
+	drawing  int
 	img      pendingImage
-	pending  []Image // pictures of the current outermost paragraph
+	pending  []Image
 	imgCount int
 
-	linkStack []string // "" = no link; bounded by maxDepth + maxFields
-	fields    []*field
-	// fieldOverflow counts unclosed field begins beyond maxFields (ignored).
+	linkStack     []string
+	fields        []*field
 	fieldOverflow int
+
+	anchors *anchorSet
 }
 
-// pendingImage is the picture data of the w:drawing being read.
 type pendingImage struct {
 	rid, descr, title, cx, cy string
 }
 
-// maxParagraphImages bounds the pictures kept for one paragraph.
 const maxParagraphImages = 100
 
-// maxFields bounds the stack of open complex fields (fldChar begin … end);
-// begins without an end are otherwise unbounded.
 const maxFields = 64
 
 func (x *extractor) run(d *tokenReader) error {
@@ -649,7 +619,6 @@ func relAttr(se xml.StartElement, local string) (string, bool) {
 	return "", false
 }
 
-// charData reads the character data of the current element up to its end.
 func charData(d *tokenReader) (string, error) {
 	var b strings.Builder
 	depth := 0
@@ -680,7 +649,7 @@ func (x *extractor) start(d *tokenReader, se xml.StartElement) error {
 	switch se.Name.Local {
 	case "Fallback":
 		if se.Name.Space == nsMarkupCompat {
-			return d.Skip() // mc:Choice already holds the same content
+			return d.Skip()
 		}
 	case "tbl":
 		x.tblDepth++
@@ -728,7 +697,7 @@ func (x *extractor) start(d *tokenReader, se xml.StartElement) error {
 		}
 	case "blip":
 		if x.drawing > 0 && x.img.rid == "" {
-			x.img.rid, _ = relAttr(se, "embed") // r:link (external) is never served
+			x.img.rid, _ = relAttr(se, "embed")
 		}
 	case "rPr", "sectPr", "tblPr", "trPr", "tcPr", "tblGrid", "delText", "del", "moveFrom":
 		return d.Skip()
@@ -768,6 +737,12 @@ func (x *extractor) start(d *tokenReader, se xml.StartElement) error {
 		}
 	case "noBreakHyphen":
 		x.add("-")
+	case "commentRangeStart":
+		id, _ := attr(se, "id")
+		x.anchors.start(id)
+	case "commentRangeEnd":
+		id, _ := attr(se, "id")
+		x.anchors.end(id)
 	}
 	return nil
 }
@@ -804,8 +779,6 @@ func (x *extractor) fieldChar(typ string) {
 	}
 }
 
-// fieldHref parses a HYPERLINK field instruction (`HYPERLINK "url" \o "tip"`);
-// local anchors (\l) and other schemes give "".
 func fieldHref(instr string) string {
 	fs := strings.Fields(instr)
 	if len(fs) < 2 || !strings.EqualFold(fs[0], "HYPERLINK") {
@@ -829,8 +802,6 @@ func fieldHref(instr string) string {
 	return h
 }
 
-// drawingDone keeps the picture of a finished outermost w:drawing when it is
-// in a paragraph outside tables and is a servable picture.
 func (x *extractor) drawingDone() {
 	img := x.img
 	x.img = pendingImage{}
@@ -876,7 +847,7 @@ func (x *extractor) end(ee xml.EndElement) {
 		}
 		x.pDepth--
 		if x.pDepth > 0 {
-			x.add(" ") // nested paragraph (text box): keep words apart
+			x.add(" ")
 			return
 		}
 		x.addSearch("\n")
@@ -939,12 +910,12 @@ func (x *extractor) currentHref() string {
 	return ""
 }
 
-// add routes text to the search text and to the current block.
 func (x *extractor) add(s string) {
 	if s == "" {
 		return
 	}
 	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "")
+	x.anchors.add(s)
 	x.addSearch(s)
 	if x.tblDepth > 0 {
 		x.cellAppend(s)
@@ -984,7 +955,6 @@ func hrefEq(a *string, b string) bool {
 	return *a == b
 }
 
-// splitRunes returns the first n runes of s and the rest.
 func splitRunes(s string, n int) (string, string) {
 	i := 0
 	for j := range s {
@@ -1044,7 +1014,6 @@ func (x *extractor) paragraphDone() {
 	}
 }
 
-// textBlock emits the text block of the finished outermost paragraph.
 func (x *extractor) textBlock() {
 	inl := x.inlines
 	x.inlines = nil

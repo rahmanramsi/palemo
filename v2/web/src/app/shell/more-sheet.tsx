@@ -1,4 +1,3 @@
-// Phone "More" sheet (lazy chunk: loaded on first open from bottom-nav.tsx).
 import { useLingui } from "@lingui/react";
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
@@ -8,7 +7,11 @@ import { Suspense, useRef, useState, type ReactNode, type RefObject } from "reac
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { NavItem } from "@/app/navigation";
-import { ownedLinkProps } from "@/app/shell/sidebar-link";
+import { usePreferences } from "@/app/preferences";
+import { themeModes } from "@/app/preferences-storage";
+import { ChoiceGroup } from "@/app/shell/choice-group";
+import { themeLabels } from "@/app/shell/preference-labels";
+import { navLinkActiveOptions, ownedLinkProps } from "@/app/shell/sidebar-link";
 import { useCurrentNavHref } from "@/app/shell/use-page-title";
 import { useSignOut } from "@/app/sign-out";
 import { OpenPagesList } from "@/app/workspace-tabs/open-pages-list";
@@ -19,7 +22,6 @@ import { cn } from "@/shared/lib/utils";
 
 const SignOutAllDialog = lazyWithRetry(() => import("@/app/shell/sign-out-all-dialog"));
 
-// Removed from production builds (import.meta.env.DEV is statically false there).
 const DevPreviewControls = import.meta.env.DEV
   ? lazyWithRetry(() =>
       import("@/app/shell/dev-preview").then((m) => ({ default: m.DevPreviewControls })),
@@ -28,7 +30,20 @@ const DevPreviewControls = import.meta.env.DEV
 
 const settingsLabel = msg`My settings`;
 
-/** One row look for links and buttons in the sheet: same indent, icon size and height (F-r8-035). */
+function ThemeChoices() {
+  const { i18n } = useLingui();
+  const { t } = useLinguiMacro();
+  const { themeMode, setThemeMode } = usePreferences();
+  return (
+    <ChoiceGroup
+      label={t`Theme`}
+      value={themeMode}
+      options={themeModes.map((mode) => ({ value: mode, label: i18n._(themeLabels[mode]) }))}
+      onChange={setThemeMode}
+    />
+  );
+}
+
 const rowClass =
   "press flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium";
 
@@ -39,7 +54,6 @@ function NavList({
 }: {
   items: NavItem[];
   onNavigate: () => void;
-  /** Extra `<li>` rows (account actions) after the links, in the same list. */
   children?: ReactNode;
 }) {
   const { i18n } = useLingui();
@@ -54,7 +68,7 @@ function NavList({
               {...ownedLinkProps(current === item.to)}
               to={item.to}
               onClick={onNavigate}
-              activeOptions={{ exact: item.exact ?? false }}
+              activeOptions={navLinkActiveOptions(item, current === item.to)}
               className={cn(
                 rowClass,
                 "data-[status=active]:bg-accent data-[status=active]:font-semibold data-[status=active]:text-accent-foreground",
@@ -71,10 +85,6 @@ function NavList({
   );
 }
 
-/**
- * Order: the role's other areas, the installation group, the open pages, then the account
- * (settings, sign-out).
- */
 export default function MoreSheet({
   open,
   onOpenChange,
@@ -92,15 +102,10 @@ export default function MoreSheet({
   const user = useUserSummary();
   const signOut = useSignOut();
   const [confirmAll, setConfirmAll] = useState(false);
-  // Ghost-click guard: a fast second tap on "More" lands inside the sheet. The content ignores pointer
-  // input until the enter transition has finished (keyboard and screen readers are unaffected), and
-  // the sheet keeps a control-free footer as tall as the bottom nav, so nothing sits under the trigger.
-  const [settled, setSettled] = useState(false);
-  // Closed by choosing a page: focus goes to the page's <h1> (the shell moves it to the new page's
-  // heading once the route resolves, UX §5.2), not back to "More" (JR5-08).
-  const navigated = useRef(false);
+  const [ghostClickGuardSettled, setGhostClickGuardSettled] = useState(false);
+  const closedByChoosingPage = useRef(false);
   const navigate = () => {
-    navigated.current = true;
+    closedByChoosingPage.current = true;
     onOpenChange(false);
   };
   return (
@@ -108,18 +113,17 @@ export default function MoreSheet({
       <Sheet
         open={open}
         onOpenChange={(next) => {
-          if (!next) setSettled(false);
+          if (!next) setGhostClickGuardSettled(false);
           onOpenChange(next);
         }}
-        onOpenChangeComplete={setSettled}
+        onOpenChangeComplete={setGhostClickGuardSettled}
       >
         <SheetContent
           side="bottom"
           finalFocus={() => {
-            // Read once per close: the sheet is opened by the bottom nav, not through onOpenChange.
-            const toHeading = navigated.current;
-            navigated.current = false;
-            return toHeading
+            const focusPageHeading = closedByChoosingPage.current;
+            closedByChoosingPage.current = false;
+            return focusPageHeading
               ? (document.getElementById(PAGE_HEADING_ID) ?? true)
               : returnFocusTo.current;
           }}
@@ -129,9 +133,8 @@ export default function MoreSheet({
             <SheetTitle>{t`More`}</SheetTitle>
           </SheetHeader>
           <div
-            // pt-1: room for the first link's focus ring inside the scroll box (not clipped).
             className="grid gap-6 overflow-y-auto overscroll-contain px-4 pt-1 pb-2 data-[settled=false]:pointer-events-none"
-            data-settled={settled}
+            data-settled={ghostClickGuardSettled}
           >
             {secondary.length > 0 ? (
               <nav aria-label={t`More pages`}>
@@ -139,7 +142,6 @@ export default function MoreSheet({
               </nav>
             ) : null}
             {installation.length > 0 ? (
-              // Set apart like the sidebar groups: a divider and a screen-reader name (F-r3-023).
               <nav aria-labelledby="more-installation" className="grid gap-1.5 border-t pt-6">
                 <p id="more-installation" className="sr-only">
                   {t`Installation`}
@@ -147,7 +149,6 @@ export default function MoreSheet({
                 <NavList items={installation} onNavigate={navigate} />
               </nav>
             ) : null}
-            {/* Open pages (workspace tabs, WT-9): the phone counterpart of the lg strip. */}
             <OpenPagesList onNavigate={navigate} rowClass={rowClass} />
             <section aria-label={t`Account`} className="grid gap-2 border-t pt-6">
               <div className="flex min-w-0 items-start gap-3 px-3 pb-2">
@@ -164,6 +165,7 @@ export default function MoreSheet({
                   ) : null}
                 </div>
               </div>
+              <ThemeChoices />
               <NavList
                 items={[
                   { id: "settings", to: "/settings", label: settingsLabel, icon: SettingsIcon },
@@ -189,7 +191,6 @@ export default function MoreSheet({
                         className={cn(rowClass, "hover:bg-muted disabled:opacity-50")}
                         disabled={signOut.isPending}
                         onClick={() => {
-                          // Close the sheet first: the confirmation never stacks on top of it.
                           onOpenChange(false);
                           setConfirmAll(true);
                         }}

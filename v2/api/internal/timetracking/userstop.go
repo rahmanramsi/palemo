@@ -11,17 +11,8 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
 
-// ReasonUserDeactivated is the audited reason of a timer stopped because its
-// owner was deactivated (admin updateUser) or lost access through Ecopa
-// (access revoked, identity disabled or deleted).
 const ReasonUserDeactivated = "user_deactivated"
 
-// StopUserTimer closes the user's running time entry, if any, in the
-// caller's tenant transaction at the DB clock (capped at 12 h like
-// auto-close), audited as a system action (time_entry.system_stop) with the
-// reason. A disabled user can no longer stop it, and the lazy auto-close only
-// runs for its owner, so without this the entry would stay open. ctx must
-// carry the tenant (audit). Returns the number of entries stopped (0 or 1).
 func StopUserTimer(ctx context.Context, tx pgx.Tx, tenantID, userID uuid.UUID, reason string) (int, error) {
 	rs, err := q.New(tx).TimeStopForUser(ctx, q.TimeStopForUserParams{TenantID: tenantID, UserID: userID})
 	if err != nil {

@@ -1,5 +1,3 @@
-// The one state banner of a detail (D-27): closed / cancelled / read-only, with who and when when
-// known. Never repeats the status badge alone; never stacked.
 import { LockIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 

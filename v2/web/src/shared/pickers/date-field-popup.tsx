@@ -1,6 +1,3 @@
-// Lazy part of DateField (default export, loaded on hover/focus/open): Popover on desktop, bottom
-// Drawer on phones (UX §8.6 F-14), with the calendar in its own lazy chunk behind a skeleton of the
-// calendar's exact size (F-15) and an error boundary that points back to typing the date.
 import { useLingui } from "@lingui/react/macro";
 import { Component, Suspense, type ReactNode, type RefObject } from "react";
 
@@ -19,19 +16,15 @@ export function preloadCalendar() {
 export type DateFieldPopupProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The field's label (popover/drawer title). */
   title: string;
   value: string;
   min?: string | undefined;
   max?: string | undefined;
   onSelect: (value: string) => void;
-  /** Field box the popover aligns to. */
   anchorRef: RefObject<HTMLElement | null>;
-  /** Calendar button: focus returns here on close. */
   triggerRef: RefObject<HTMLElement | null>;
 };
 
-/** Same box as the Calendar: 7 cells wide, caption + weekday row + 6 fixed weeks high. */
 function CalendarSkeleton() {
   return (
     <div
@@ -91,8 +84,6 @@ export default function DateFieldPopup(props: DateFieldPopupProps) {
   if (mobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        {/* No DrawerTrigger (opened from state): return focus to the calendar button explicitly,
-            or iOS Safari (taps don't focus buttons) leaves it on <body>. */}
         <DrawerContent
           finalFocus={triggerRef}
           className="items-center pb-[max(1rem,env(safe-area-inset-bottom))]"
@@ -112,10 +103,10 @@ export default function DateFieldPopup(props: DateFieldPopupProps) {
     <Popover
       open={open}
       onOpenChange={(next, details) => {
-        // The calendar button toggles itself; ignore the outside press it causes, or the popover
-        // would close on pointerdown and reopen on click.
         const target = details.event?.target;
-        if (!next && target instanceof Node && triggerRef.current?.contains(target)) return;
+        const isOutsidePressOfSelfTogglingTrigger =
+          target instanceof Node && triggerRef.current?.contains(target);
+        if (!next && isOutsidePressOfSelfTogglingTrigger) return;
         onOpenChange(next);
       }}
     >

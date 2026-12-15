@@ -6,11 +6,6 @@ import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
 
 export { PAGE_HEADING_ID };
 
-/**
- * Page heading: the <h1> that receives focus after navigation (tabIndex -1). `actions`: the page's
- * primary action (e.g. "Create division"), at the end of the heading row and under it when it wraps on
- * a phone; one slot for every list page (IA-26, IA-28, F-r4-035).
- */
 export function PageHeader({
   title,
   eyebrow,
@@ -20,15 +15,12 @@ export function PageHeader({
 }: {
   title: MessageDescriptor;
   eyebrow?: ReactNode;
-  /** Level-2 pages (IA-26, D-19, F-r4-036): the shared `DetailBreadcrumb` above the h1. */
   breadcrumb?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
 }) {
   const { i18n } = useLingui();
   return (
-    // min-w-0 + overflow-wrap:anywhere: a long record name in the eyebrow or description wraps
-    // instead of widening the page (break-ui: 2 027 px / 1 618 px at 1440).
     <header className="mb-6 flex min-w-0 flex-wrap items-start justify-between gap-3 md:mb-8">
       <div className="grid min-w-0 flex-1 basis-60 gap-2">
         {breadcrumb}

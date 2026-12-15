@@ -1,5 +1,3 @@
-// "Due" filter of My work (Today / Overdue / This week / All open), kept in `?due=` (UX §7.1, §9.3).
-// A filter control, not tabs (IA-5): it narrows the same list. The title search stays when it changes.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react";
@@ -13,9 +11,10 @@ export const dueLabels: Record<DueFilter, MessageDescriptor> = {
   overdue: msg`Overdue`,
   week: msg`This week`,
   all: msg`All open`,
+  closed: msg`Done or rejected`,
 };
 
-const dueOptions: DueFilter[] = ["today", "overdue", "week", "all"];
+const dueOptions: DueFilter[] = ["today", "overdue", "week", "all", "closed"];
 
 export function DueSelect({ current }: { current: DueFilter }) {
   const { i18n } = useLingui();

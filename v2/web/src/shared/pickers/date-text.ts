@@ -1,8 +1,3 @@
-// Typed date text <-> `YYYY-MM-DD` for DateField (light: no date library, so it stays out of the
-// calendar chunk). Numeric order follows the app language: `id` day/month/year, `en`
-// month/day/year (UX §8.6 F-9). Date-only values never go through `Date`/`toISOString`, so the day
-// never shifts with a time zone (F-11).
-
 export type DateOrder = "dmy" | "mdy";
 
 export function dateOrder(locale: string): DateOrder {
@@ -21,7 +16,6 @@ export function toIsoDate(y: number, m: number, d: number): string | null {
   return isRealDate(y, m, d) ? `${pad(y, 4)}-${pad(m)}-${pad(d)}` : null;
 }
 
-/** `YYYY-MM-DD` → [year, month, day] or null. */
 export function isoDateParts(value: string): [number, number, number] | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
   if (!m) return null;
@@ -29,24 +23,50 @@ export function isoDateParts(value: string): [number, number, number] | null {
   return isRealDate(...parts) ? parts : null;
 }
 
-/** `YYYY-MM-DD` → "31/12/2026" (dmy) or "12/31/2026" (mdy); "" when empty or malformed. */
-export function formatDateText(value: string, order: DateOrder): string {
-  const parts = isoDateParts(value);
-  if (!parts) return "";
-  const [y, m, d] = parts;
-  return order === "dmy" ? `${pad(d)}/${pad(m)}/${y}` : `${pad(m)}/${pad(d)}/${y}`;
+const monthNumbersByLocale = new Map<string, Map<string, number>>();
+
+const normalizeMonthName = (name: string) => name.toLocaleLowerCase().replace(/\./gu, "");
+
+function monthNumbers(locale: string): Map<string, number> {
+  let numbers = monthNumbersByLocale.get(locale);
+  if (numbers) return numbers;
+  numbers = new Map();
+  for (const tag of [locale, "en"]) {
+    for (const month of ["short", "long"] as const) {
+      const names = new Intl.DateTimeFormat(tag, { month, timeZone: "UTC" });
+      for (let index = 0; index < 12; index++) {
+        const name = normalizeMonthName(names.format(Date.UTC(2000, index, 1)));
+        if (!numbers.has(name)) numbers.set(name, index + 1);
+      }
+    }
+  }
+  monthNumbersByLocale.set(locale, numbers);
+  return numbers;
 }
 
-/**
- * Typed text → `YYYY-MM-DD`; "" for empty text; null when it is not a real date. Accepts `/`, `.`,
- * `-` or spaces between 1–2 digit day/month and a 4-digit year in the locale order, and ISO
- * `YYYY-MM-DD` (pasted values).
- */
-export function parseDateText(text: string, order: DateOrder): string | null {
+function parseNamedMonth(text: string, locale: string): string | null | undefined {
+  const dayFirst = /^(\d{1,2})\s*([\p{L}.]+)\s*,?\s*(\d{4})$/u.exec(text);
+  const monthFirst = /^([\p{L}.]+)\s*(\d{1,2})\s*,?\s*(\d{4})$/u.exec(text);
+  const parts = dayFirst
+    ? { day: dayFirst[1], month: dayFirst[2], year: dayFirst[3] }
+    : monthFirst
+      ? { day: monthFirst[2], month: monthFirst[1], year: monthFirst[3] }
+      : null;
+  if (!parts) return undefined;
+  const typed = normalizeMonthName(parts.month!);
+  const numbers = monthNumbers(locale);
+  const month =
+    numbers.get(typed) ?? (typed.length >= 3 ? numbers.get(typed.slice(0, 3)) : undefined);
+  return month ? toIsoDate(Number(parts.year), month, Number(parts.day)) : null;
+}
+
+export function parseDateText(text: string, order: DateOrder, locale = "en"): string | null {
   const trimmed = text.trim();
   if (trimmed === "") return "";
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/u.exec(trimmed);
   if (iso) return toIsoDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+  const named = parseNamedMonth(trimmed, locale);
+  if (named !== undefined) return named;
   const m = /^(\d{1,2})[/.\-\s]+(\d{1,2})[/.\-\s]+(\d{4})$/u.exec(trimmed);
   if (!m) return null;
   const a = Number(m[1]);

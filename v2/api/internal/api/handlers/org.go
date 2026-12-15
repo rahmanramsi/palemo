@@ -12,31 +12,23 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/tz"
 )
 
-// OrgHandlers implements tenant, divisions, supervisors, teams, users and
-// people (PLAN phase 1, J-A1/J-A2). Handlers decode/validate and map;
-// internal/org and internal/users hold authorization, transactions, rules
-// and audit. Users and people are in org_users.go.
 type OrgHandlers struct {
 	*Deps
 }
 
 func (h *OrgHandlers) orgSvc() *org.Service { return &org.Service{InTx: h.InTx, TodayFor: h.TodayFor} }
 
-// Contract limits (openapi.yaml).
 const (
-	maxNameLen      = 200
-	maxVisionLen    = 2000
-	maxMissionLen   = 4000
-	maxSupervisors  = 50
-	maxTeamMembers  = 500
-	apiBase         = "/api/v1"
-	maxSummaryItems = 50
-	// Audit retention (Ecopa standard; tenants.audit_retention_days CHECK).
+	maxNameLen            = 200
+	maxVisionLen          = 2000
+	maxMissionLen         = 4000
+	maxSupervisors        = 50
+	maxTeamMembers        = 500
+	apiBase               = "/api/v1"
+	maxSummaryItems       = 50
 	minAuditRetentionDays = 30
 	maxAuditRetentionDays = 3650
 )
-
-// ---- mapping ----------------------------------------------------------
 
 func personOut(p org.Person) gen.UserSummary {
 	s := gen.UserSummary{Id: p.ID, Name: p.Name}
@@ -74,14 +66,9 @@ func tenantOut(t org.Tenant) gen.Tenant {
 		AuditRetentionDays: t.AuditRetentionDays, Version: t.Version}
 }
 
-// divisionOut maps a division; permissions are display hints computed with
-// authz.Decide from the caller's principal (already loaded: supervision and
-// membership sets), so a page needs no extra query.
 func divisionOut(ctx context.Context) func(org.Division) gen.Division {
 	p, _ := authz.PrincipalFrom(ctx)
 	return func(d org.Division) gen.Division {
-		// The flags follow the division's own archive state (the principal
-		// set is loaded before an archive/unarchive in this request).
 		f := authz.DivisionFlags(p.WithDivisionArchived(d.ID, d.ArchivedAt != nil), d.ID)
 		return gen.Division{
 			Id: d.ID, Name: d.Name, Vision: nullableStr(d.Vision), Mission: legacyMissionOut(d.Missions), Missions: missionsOut(d.Missions),
@@ -115,7 +102,6 @@ func mapItems[A, B any](in []A, f func(A) B) []B {
 	return out
 }
 
-// uniqueIDs validates a whole-set id list: at most maxN, no duplicates.
 func uniqueIDs(field string, ids []uuid.UUID, maxN int) error {
 	v := &apperr.ValidationError{}
 	if ids == nil {
@@ -136,9 +122,6 @@ func uniqueIDs(field string, ids []uuid.UUID, maxN int) error {
 	return v.OrNil()
 }
 
-// ---- tenant -----------------------------------------------------------
-
-// GetTenant returns the caller's tenant with its ETag.
 func (h *OrgHandlers) GetTenant(ctx context.Context, _ gen.GetTenantRequestObject) (gen.GetTenantResponseObject, error) {
 	t, err := h.orgSvc().GetTenant(ctx)
 	if err != nil {
@@ -148,7 +131,6 @@ func (h *OrgHandlers) GetTenant(ctx context.Context, _ gen.GetTenantRequestObjec
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateTenant changes the organization name/tone/time zone (admin, If-Match).
 func (h *OrgHandlers) UpdateTenant(ctx context.Context, req gen.UpdateTenantRequestObject) (gen.UpdateTenantResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -198,9 +180,6 @@ func (h *OrgHandlers) UpdateTenant(ctx context.Context, req gen.UpdateTenantRequ
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ---- divisions --------------------------------------------------------
-
-// ListDivisions lists readable divisions.
 func (h *OrgHandlers) ListDivisions(ctx context.Context, req gen.ListDivisionsRequestObject) (gen.ListDivisionsResponseObject, error) {
 	nl, err := nameList(req.Params.Q, req.Params.Sort)
 	if err != nil {
@@ -219,7 +198,6 @@ func (h *OrgHandlers) ListDivisions(ctx context.Context, req gen.ListDivisionsRe
 	}, Headers: gen.ListDivisions200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateDivision creates a division (admin, idempotent).
 func (h *OrgHandlers) CreateDivision(ctx context.Context, req gen.CreateDivisionRequestObject) (gen.CreateDivisionResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -239,7 +217,6 @@ func (h *OrgHandlers) CreateDivision(ctx context.Context, req gen.CreateDivision
 		ETag: ETag(d.Version), Location: apiBase + "/divisions/" + d.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetDivision returns a readable division.
 func (h *OrgHandlers) GetDivision(ctx context.Context, req gen.GetDivisionRequestObject) (gen.GetDivisionResponseObject, error) {
 	d, err := h.orgSvc().GetDivision(ctx, req.DivisionId)
 	if err != nil {
@@ -249,7 +226,6 @@ func (h *OrgHandlers) GetDivision(ctx context.Context, req gen.GetDivisionReques
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateDivision changes name (admin) and/or vision and the mission list.
 func (h *OrgHandlers) UpdateDivision(ctx context.Context, req gen.UpdateDivisionRequestObject) (gen.UpdateDivisionResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -281,7 +257,6 @@ func (h *OrgHandlers) UpdateDivision(ctx context.Context, req gen.UpdateDivision
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// SetDivisionSupervisors replaces the division's supervisors (admin).
 func (h *OrgHandlers) SetDivisionSupervisors(ctx context.Context, req gen.SetDivisionSupervisorsRequestObject) (gen.SetDivisionSupervisorsResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -301,7 +276,6 @@ func (h *OrgHandlers) SetDivisionSupervisors(ctx context.Context, req gen.SetDiv
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ArchiveDivision archives a division (admin, idempotent, If-Match).
 func (h *OrgHandlers) ArchiveDivision(ctx context.Context, req gen.ArchiveDivisionRequestObject) (gen.ArchiveDivisionResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -315,7 +289,6 @@ func (h *OrgHandlers) ArchiveDivision(ctx context.Context, req gen.ArchiveDivisi
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UnarchiveDivision restores an archived division (admin, idempotent, If-Match).
 func (h *OrgHandlers) UnarchiveDivision(ctx context.Context, req gen.UnarchiveDivisionRequestObject) (gen.UnarchiveDivisionResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -329,9 +302,6 @@ func (h *OrgHandlers) UnarchiveDivision(ctx context.Context, req gen.UnarchiveDi
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ---- teams ------------------------------------------------------------
-
-// ListTeams lists readable teams, optionally filtered by division.
 func (h *OrgHandlers) ListTeams(ctx context.Context, req gen.ListTeamsRequestObject) (gen.ListTeamsResponseObject, error) {
 	nl, err := nameList(req.Params.Q, req.Params.Sort)
 	if err != nil {
@@ -350,7 +320,6 @@ func (h *OrgHandlers) ListTeams(ctx context.Context, req gen.ListTeamsRequestObj
 	}, Headers: gen.ListTeams200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateTeam creates a team (admin, idempotent).
 func (h *OrgHandlers) CreateTeam(ctx context.Context, req gen.CreateTeamRequestObject) (gen.CreateTeamResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -371,7 +340,6 @@ func (h *OrgHandlers) CreateTeam(ctx context.Context, req gen.CreateTeamRequestO
 		ETag: ETag(t.Version), Location: apiBase + "/teams/" + t.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetTeam returns a team with members.
 func (h *OrgHandlers) GetTeam(ctx context.Context, req gen.GetTeamRequestObject) (gen.GetTeamResponseObject, error) {
 	t, err := h.orgSvc().GetTeam(ctx, req.TeamId)
 	if err != nil {
@@ -381,7 +349,6 @@ func (h *OrgHandlers) GetTeam(ctx context.Context, req gen.GetTeamRequestObject)
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateTeam renames a team (admin).
 func (h *OrgHandlers) UpdateTeam(ctx context.Context, req gen.UpdateTeamRequestObject) (gen.UpdateTeamResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -406,7 +373,6 @@ func (h *OrgHandlers) UpdateTeam(ctx context.Context, req gen.UpdateTeamRequestO
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// SetTeamMembers replaces the team's members (admin).
 func (h *OrgHandlers) SetTeamMembers(ctx context.Context, req gen.SetTeamMembersRequestObject) (gen.SetTeamMembersResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {

@@ -1,10 +1,3 @@
--- Wave 5 queries owned by the 'ecopa-core' agent (internal/platform/db/q/ecopa_registration.sql.go after make sqlc-generate).
--- Tenant rules: sqlc.yaml (tenant_id = $n first predicate; Global* only for reviewed instance/pre-tenant queries).
--- Used by the `palemo-api ecopa link-tenant` CLI (owner DSN; ECOPA.md §5 case 1). The owner role
--- reads tenants through the owner_definer_lookup policy and updates through tenant_isolation
--- (app.tenant_id is set to the target tenant by the CLI transaction).
-
--- Reviewed instance lookup: is this Ecopa organization already linked to any tenant?
 -- name: GlobalTenantIDByEcopaOrganization :one
 SELECT id
 FROM tenants

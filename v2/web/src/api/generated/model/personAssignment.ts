@@ -30,4 +30,6 @@ import type { UserSummary } from './userSummary.ts';
 export interface PersonAssignment {
   user: UserSummary;
   role: PeopleRole;
+  /** Project people only: this member is a PIC of the project. Absent for objective people. */
+  is_pic?: boolean;
 }

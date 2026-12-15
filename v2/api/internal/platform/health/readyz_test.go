@@ -9,15 +9,13 @@ import (
 	"time"
 )
 
-// fakePool: Ping blocks until ctx is done while saturated (as an acquire
-// would); otherwise it returns err.
-type fakePool struct {
+type fakePoolPingBlocksWhileSaturated struct {
 	saturated atomic.Bool
 	acquires  atomic.Int64
 	down      atomic.Bool
 }
 
-func (f *fakePool) Ping(ctx context.Context) error {
+func (f *fakePoolPingBlocksWhileSaturated) Ping(ctx context.Context) error {
 	if f.saturated.Load() {
 		<-ctx.Done()
 		return ctx.Err()
@@ -29,19 +27,24 @@ func (f *fakePool) Ping(ctx context.Context) error {
 	return nil
 }
 
-func (f *fakePool) Saturated() (bool, int64) { return f.saturated.Load(), f.acquires.Load() }
+func (f *fakePoolPingBlocksWhileSaturated) Saturated() (bool, int64) {
+	return f.saturated.Load(), f.acquires.Load()
+}
 
-// TestReadyzSaturatedPoolIsReady: a busy (saturated) pool with recent
-// evidence of a working database is ready; a down or stuck database is not.
-func TestReadyzSaturatedPoolIsReady(t *testing.T) {
+const (
+	testPingTimeout            = 50 * time.Millisecond
+	requestsCompletedMeanwhile = 5
+)
+
+func TestReadyzBusySaturatedPoolWithRecentEvidenceIsReadyButStuckOrDownIsNot(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
-	db := &fakePool{}
+	db := &fakePoolPingBlocksWhileSaturated{}
 	h := readyz(db, &Readiness{}, nil, clock)
 	probe := func() int {
 		r := httptest.NewRequest(http.MethodGet, "/readyz", nil)
-		ctx, cancel := context.WithTimeout(r.Context(), 50*time.Millisecond) // stands in for PingTimeout
+		ctx, cancel := context.WithTimeout(r.Context(), testPingTimeout)
 		defer cancel()
 		w := httptest.NewRecorder()
 		h(w, r.WithContext(ctx))
@@ -57,11 +60,11 @@ func TestReadyzSaturatedPoolIsReady(t *testing.T) {
 		t.Fatalf("saturated with recent ping: %d, want 200", c)
 	}
 	now = now.Add(RecentPingWindow)
-	db.acquires.Add(5) // requests keep completing
+	db.acquires.Add(requestsCompletedMeanwhile)
 	if c := probe(); c != http.StatusOK {
 		t.Fatalf("saturated with acquire progress: %d, want 200", c)
 	}
-	if c := probe(); c != http.StatusServiceUnavailable { // stale ping, no progress, ping cannot acquire
+	if c := probe(); c != http.StatusServiceUnavailable {
 		t.Fatalf("saturated and stuck: %d, want 503", c)
 	}
 	db.saturated.Store(false)

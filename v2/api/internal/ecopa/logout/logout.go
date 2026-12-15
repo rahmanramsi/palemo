@@ -1,12 +1,3 @@
-// Package logout handles POST /oidc/backchannel-logout (contract #08,
-// ECOPA.md §8): the logout token is verified with oidcrp.LogoutVerifier,
-// then in ONE transaction the (issuer, jti) pair is inserted for replay
-// protection (ON CONFLICT DO NOTHING → replay answers 200 without effect),
-// every session of `sub` is revoked in every tenant
-// (auth_ecopa_user_refs_by_sub), sessions with the IdP `sid` are revoked
-// too, and `session.revoked_by_idp` is audited per affected user in its
-// tenant; open case-2 onboardings of `sub` are invalidated (AUTHN-1).
-// Commit, then 200 {"status":"logged_out"}. Owner: ecopa-events.
 package logout
 
 import (
@@ -28,34 +19,33 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// Response bodies (OidcLogoutResult / OidcLogoutError).
 const (
 	StatusLoggedOut    = "logged_out"
 	ErrInvalidRequest  = "invalid_request"
 	ErrInvalidTokenMsg = "invalid_token"
 )
 
-// AuditAction is recorded per affected user (entity user, foundation decision 4).
 const AuditAction = "session.revoked_by_idp"
 
-// jtiRetention: the replay row is kept until exp + 1 day (ECOPA E9).
-const jtiRetention = 24 * time.Hour
+const jtiRetentionAfterExpiry = 24 * time.Hour
 
-// ErrTransient marks failures the IdP should retry (answer 503).
+const (
+	maxLogoutJTILen    = 255
+	maxLogoutIssuerLen = 2048
+)
+
 var ErrTransient = errors.New("logout: temporarily unavailable")
 
-// Result is the HTTP outcome of a valid-or-invalid token.
 type Result struct {
 	HTTPStatus int
-	Status     string // "logged_out" on 200
-	Error      string // invalid_token on 400
+	Status     string
+	Error      string
 	Replay     bool
-	Revoked    int64 // sessions revoked (logs only)
+	Revoked    int64
 }
 
-// Service processes logout tokens. Safe for concurrent use.
 type Service struct {
-	DB       db.Beginner // runtime pool (palemo_app)
+	DB       db.Beginner
 	Verifier oidcrp.LogoutVerifier
 	Now      func() time.Time
 }
@@ -67,8 +57,6 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// Logout verifies raw and applies it. A returned error wraps ErrTransient
-// (answer 503); otherwise Result is final.
 func (s *Service) Logout(ctx context.Context, raw string) (Result, error) {
 	if s.Verifier == nil {
 		return Result{}, fmt.Errorf("%w: no verifier", ErrTransient)
@@ -78,11 +66,9 @@ func (s *Service) Logout(ctx context.Context, raw string) (Result, error) {
 	case errors.Is(err, oidcrp.ErrInvalidToken):
 		return Result{HTTPStatus: http.StatusBadRequest, Error: ErrInvalidTokenMsg}, nil
 	case err != nil:
-		// JWKS/discovery unavailable, integration not configured, stub, DB read: retry.
 		return Result{}, fmt.Errorf("%w: verify: %w", ErrTransient, err)
 	}
-	// Defence in depth on top of the verifier: jti and sub|sid are required.
-	if c.JTI == "" || len(c.JTI) > 255 || c.Issuer == "" || len(c.Issuer) > 2048 || (c.Subject == "" && c.SID == "") {
+	if c.JTI == "" || len(c.JTI) > maxLogoutJTILen || c.Issuer == "" || len(c.Issuer) > maxLogoutIssuerLen || (c.Subject == "" && c.SID == "") {
 		return Result{HTTPStatus: http.StatusBadRequest, Error: ErrInvalidTokenMsg}, nil
 	}
 	exp := c.ExpiresAt
@@ -93,33 +79,24 @@ func (s *Service) Logout(ctx context.Context, raw string) (Result, error) {
 	err = db.InTx(ctx, s.DB, func(tx pgx.Tx) error {
 		qq := q.New(tx)
 		_, err := qq.GlobalEcopaInsertLogoutToken(ctx, q.GlobalEcopaInsertLogoutTokenParams{
-			Issuer: c.Issuer, Jti: c.JTI, ExpiresAt: pgtype.Timestamptz{Time: exp.Add(jtiRetention), Valid: true}})
+			Issuer: c.Issuer, Jti: c.JTI, ExpiresAt: pgtype.Timestamptz{Time: exp.Add(jtiRetentionAfterExpiry), Valid: true}})
 		if errors.Is(err, pgx.ErrNoRows) {
-			res.Replay = true // already applied: idempotent 200
+			res.Replay = true
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		// per (tenant, user): sessions revoked
-		type key struct{ tenant, user uuid.UUID }
-		counts := map[key]int64{}
-		var order []key
-		add := func(k key, n int64) {
-			if _, ok := counts[k]; !ok {
+		type tenantUser struct{ tenant, user uuid.UUID }
+		revokedPerTenantUser := map[tenantUser]int64{}
+		var order []tenantUser
+		add := func(k tenantUser, n int64) {
+			if _, ok := revokedPerTenantUser[k]; !ok {
 				order = append(order, k)
 			}
-			counts[k] += n
+			revokedPerTenantUser[k] += n
 		}
 		if c.Subject != "" {
-			// Open case-2 onboardings of the subject can no longer create a
-			// workspace (AUTHN-1); the subject may have no users row yet.
-			// Intentional fail-safe (ECOPA.md E20, §17 no. 29): every open
-			// onboarding of the subject is closed, including a wizard in
-			// progress on another device or app — an Ecopa logout can mean a
-			// stolen session or a locked account, and a pending onboarding is
-			// a credential to create a workspace. The user signs in again. A
-			// sid-only token (no sub) closes none.
 			n, err := qq.GlobalInvalidatePendingOnboardingsBySub(ctx, q.GlobalInvalidatePendingOnboardingsBySubParams{
 				EcopaSub: c.Subject})
 			if err != nil {
@@ -142,7 +119,7 @@ func (s *Service) Logout(ctx context.Context, raw string) (Result, error) {
 				if err != nil {
 					return err
 				}
-				add(key{r.TenantID, r.UserID}, n)
+				add(tenantUser{r.TenantID, r.UserID}, n)
 			}
 		}
 		if c.SID != "" {
@@ -151,11 +128,11 @@ func (s *Service) Logout(ctx context.Context, raw string) (Result, error) {
 				return err
 			}
 			for _, r := range refs {
-				add(key{r.TenantID, r.UserID}, 1)
+				add(tenantUser{r.TenantID, r.UserID}, 1)
 			}
 		}
 		for _, k := range order {
-			n := counts[k]
+			n := revokedPerTenantUser[k]
 			res.Revoked += n
 			if n == 0 {
 				continue

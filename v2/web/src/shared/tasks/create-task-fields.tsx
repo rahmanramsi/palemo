@@ -1,4 +1,3 @@
-// Parts of the shared "New task" dialog (lazy chunk only).
 import { useLingui } from "@lingui/react/macro";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { FolderKanbanIcon, GaugeIcon, InboxIcon } from "lucide-react";
@@ -9,7 +8,6 @@ import type { DivisionOption } from "@/shared/lookups/divisions";
 import { DivisionSelectControl } from "@/shared/pickers/division-select";
 import type { TaskParent } from "@/shared/tasks/task-parent";
 
-/** Read-only line saying where the task goes (KPI / project / standalone). */
 export function ParentSummary({
   target,
   divisionName,
@@ -35,11 +33,6 @@ export function ParentSummary({
   );
 }
 
-/**
- * Division of a standalone task: a select when the user has several, text when only one. The form
- * value is "" until the user picks one; `fallback` (the URL's or the only division) is shown and
- * sent meanwhile.
- */
 export function DivisionField({
   field,
   options,
@@ -70,7 +63,6 @@ export function DivisionField({
   return (
     <FormField choice field={field} label={t`Division`} required>
       {(control) => (
-        // Server search like every other division picker (F-6); the API re-checks the flag.
         <DivisionSelectControl
           {...control}
           permission="can_create_task"

@@ -13,7 +13,6 @@ import (
 )
 
 const claimIdempotencyKey = `-- name: ClaimIdempotencyKey :execrows
-
 INSERT INTO idempotency_keys (tenant_id, actor_id, key, method, route, request_fingerprint, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (tenant_id, actor_id, key) DO UPDATE
@@ -40,19 +39,6 @@ type ClaimIdempotencyKeyParams struct {
 	ExpiresAt          pgtype.Timestamptz
 }
 
-// idempotency_keys (RLS), scope (tenant_id, actor_id, key) — PLAN §2a/§2c.
-// Protocol, all in the business transaction (key, mutation, audit and stored
-// response commit together, so a key can never stay "processing"):
-//  1. ClaimIdempotencyKey: 1 row affected = new (or expired, reclaimed) key ->
-//     run the handler. 0 = a live key exists. A concurrent claim of the same
-//     key waits on the other transaction, bounded by lock_timeout (55P03 ->
-//     409 idempotency_in_progress).
-//  2. On 0: LockIdempotencyKey (FOR UPDATE). Fingerprint/method/route differ
-//     -> 422; status completed -> replay the stored response; processing
-//     (only visible inside the same transaction) -> 409.
-//  3. CompleteIdempotencyKey with the response before commit.
-//
-// request_fingerprint = SHA-256 of method + route pattern + canonical body.
 func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, claimIdempotencyKey,
 		arg.TenantID,
@@ -118,7 +104,6 @@ type DeleteExpiredIdempotencyKeysParams struct {
 	BatchSize int32
 }
 
-// Per-tenant cleanup (inside a tenant transaction).
 func (q *Queries) DeleteExpiredIdempotencyKeys(ctx context.Context, arg DeleteExpiredIdempotencyKeysParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredIdempotencyKeys, arg.TenantID, arg.BatchSize)
 	if err != nil {
@@ -131,9 +116,6 @@ const globalPurgeExpiredIdempotencyKeys = `-- name: GlobalPurgeExpiredIdempotenc
 SELECT maint_purge_expired_idempotency_keys($1::integer)::bigint AS deleted
 `
 
-// Cross-tenant cleanup job (no tenant set): reviewed SECURITY DEFINER function
-// maint_purge_expired_idempotency_keys (migration 000006) deletes at most
-// batch_size expired keys (capped at 10000); call repeatedly until 0.
 func (q *Queries) GlobalPurgeExpiredIdempotencyKeys(ctx context.Context, batchSize int32) (int64, error) {
 	row := q.db.QueryRow(ctx, globalPurgeExpiredIdempotencyKeys, batchSize)
 	var deleted int64

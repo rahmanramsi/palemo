@@ -21,12 +21,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Problem codes (documented in openapi.yaml on the operations/schemas that
-// raise them).
 const (
 	CodeObjectiveHasKpis        = "objective_has_kpis"
 	CodeKpiHasTasks             = "kpi_has_tasks"
@@ -35,106 +34,74 @@ const (
 	CodeKpiWeightsIncomplete    = "kpi_weights_incomplete"
 	CodeKpiActualReadOnly       = "kpi_actual_read_only"
 	CodeKpiTargetEqualsBaseline = "kpi_target_equals_baseline"
-	// CodeKpiSumBaselineNotZero: a scored check-in KPI with aggregation sum
-	// has a non-zero baseline (its actual is the year-to-date total, which
-	// starts at 0, so achievement and the expected line use baseline 0).
-	CodeKpiSumBaselineNotZero = "kpi_sum_baseline_not_zero"
-	CodePicNotInDivision      = "pic_not_in_division"
-	// CodeDivisionHasNoMissions is the 422 field code on mission_id when the
-	// division has no active mission yet (the web offers "add a mission").
-	CodeDivisionHasNoMissions = "division_has_no_missions"
+	CodeKpiSumBaselineNotZero   = "kpi_sum_baseline_not_zero"
+	CodePicNotInDivision        = "pic_not_in_division"
+	CodeDivisionHasNoMissions   = "division_has_no_missions"
 )
 
-// Bounds (contract + migration 000005).
 const (
 	MaxKPIsPerObjective = 50
 	MaxPeople           = 200
 )
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx:
-// reuses the idempotency transaction when there is one).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements objectives, KPIs, weights and objective people.
 type Service struct {
-	InTx TxRunner
-	// Today is the organization calendar date (handlers.Deps.Today).
+	InTx  TxRunner
 	Today func() time.Time
 }
 
-// Person is a compact user reference (UserSummary).
 type Person struct {
 	ID   uuid.UUID
 	Name string
 	Role string
 }
 
-// Assignment is one objective person (PersonAssignment).
 type Assignment struct {
 	User Person
-	Role string // member | reviewer
+	Role string
 }
 
-// KPI with computed actual, achievement and risk.
 type KPI struct {
-	ID          uuid.UUID
-	ObjectiveID uuid.UUID
-	DivisionID  uuid.UUID
-	Name        string
-	Unit        string // "" when not set
-	// Baseline / Target: nil = none (package 5). A nil baseline counts as 0
-	// in the achievement; a nil target makes the KPI a monitoring KPI.
-	Baseline  *float64
-	Target    *float64
-	Direction progress.Direction
-	Weight    int32
-	PicID     *uuid.UUID
-	PicName   string
-	// PastYear: the objective's year is before the tenant's current year
-	// (read-only except admin); authz.Resource.PastYear for the flags.
-	PastYear    bool
-	Source      progress.Source
-	Actual      *float64
-	Achievement *float64
-	Risk        progress.Risk
-	TasksDone   int32
-	TasksTotal  int32
-	Position    int32
-	Version     int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	// KnowledgeLinks: single-KPI responses only (getKpi, updateKpi,
-	// createKpi); nil in lists and in ObjectiveDetail.kpis.
+	ID             uuid.UUID
+	ObjectiveID    uuid.UUID
+	DivisionID     uuid.UUID
+	Name           string
+	Unit           string
+	Baseline       *float64
+	Target         *float64
+	Direction      progress.Direction
+	Weight         int32
+	PicID          *uuid.UUID
+	PicName        string
+	PICs           []KpiPic
+	PastYear       bool
+	Source         progress.Source
+	Actual         *float64
+	Achievement    *float64
+	Risk           progress.Risk
+	TasksDone      int32
+	TasksTotal     int32
+	Position       int32
+	Version        int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 	KnowledgeLinks *[]knowledgelinks.Link
 
-	// Package 5 (check-ins, monitoring KPIs).
-	Year         int // objective year
-	Frequency    kpiperiod.Frequency
-	Aggregation  kpiperiod.Aggregation
-	Definition   *string
-	TrackingOnly bool
-	// Monitoring: TrackingOnly or no target (R3, progress.Monitoring).
-	Monitoring bool
-	// LastCheckinAt: latest check-in change (nil without check-ins or for
-	// a KPI whose source is not check-ins).
-	LastCheckinAt *time.Time
-	// Checkin: the check-in state; only Current is set for KPIs whose
-	// source is not check-ins (kpiperiod.CheckinStatus).
-	Checkin kpiperiod.Status
-	// Values are the check-in values of the year (source check-ins only).
-	Values []kpiperiod.Value
-	// Trend: latest check-in vs the one before it (TrendOf); nil without
-	// check-ins or for a KPI whose source is not check-ins.
-	Trend *Trend
-	// LastCheckinPeriod: the period of the latest check-in (Trend.Last);
-	// nil when Trend is nil.
+	Year              int
+	Frequency         kpiperiod.Frequency
+	Aggregation       kpiperiod.Aggregation
+	Definition        *string
+	TrackingOnly      bool
+	Monitoring        bool
+	LastCheckinAt     *time.Time
+	Checkin           kpiperiod.Status
+	Values            []kpiperiod.Value
+	Trend             *Trend
 	LastCheckinPeriod *kpiperiod.Period
-	// Periods: single-KPI responses and GET /kpis?include_periods=true
-	// (nil elsewhere).
-	Periods []PeriodValue
+	Periods           []PeriodValue
 }
 
-// PeriodValue is one period of a KPI's year (contract KpiPeriodValue).
 type PeriodValue struct {
 	Period       kpiperiod.Period
 	Completed    bool
@@ -143,41 +110,28 @@ type PeriodValue struct {
 	ActualToDate *float64
 }
 
-// Objective with its KPIs (all, by position) and, for the detail, people.
 type Objective struct {
-	ID          uuid.UUID
-	DivisionID  uuid.UUID
-	Year        int32
-	Name        string
-	Description *string
-	Mission     org.Mission // always set (may be archived)
-	Achievement *float64
-	// Coverage of the achievement (R2): scored / measured KPIs, measured weight.
-	Coverage  progress.Coverage
-	Risk      progress.Risk
-	KPIs      []KPI
-	People    []Assignment // nil in list items
-	Version   int32
-	CreatedBy uuid.UUID
-	// CreatedByName is the creator's display name, resolved for a whole page
-	// in one statement (creatorNames); nil when the user no longer resolves.
-	CreatedByName *string
-	// DivisionName is the division's name (detail responses only: loadDetail
-	// and CreateObjective fill it; lists leave it "").
-	DivisionName string
-	// ActivityVersion is the objective version plus the versions of all its
-	// KPIs, deleted ones included (detail responses only): it changes with
-	// every event of the objective's activity view, also when only a KPI
-	// changed and Version stays the same.
+	ID              uuid.UUID
+	DivisionID      uuid.UUID
+	Year            int32
+	Name            string
+	Description     *string
+	Mission         org.Mission
+	Achievement     *float64
+	Coverage        progress.Coverage
+	Risk            progress.Risk
+	KPIs            []KPI
+	People          []Assignment
+	Version         int32
+	CreatedBy       uuid.UUID
+	CreatedByName   *string
+	DivisionName    string
 	ActivityVersion int64
-	// KnowledgeLinks are the direct knowledge links the caller may read
-	// (detail responses only; nil elsewhere).
-	KnowledgeLinks []knowledgelinks.Link
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	KnowledgeLinks  []knowledgelinks.Link
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
-// ErrVersionMismatch is 412 version_mismatch (stale If-Match).
 var ErrVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
 	"The resource was changed by someone else. Reload and retry.")
 
@@ -203,6 +157,13 @@ func fieldErr(field, code, msg string) error {
 
 func (s *Service) today() time.Time { return s.Today() }
 
+func principalLocation(ctx context.Context) *time.Location {
+	if p, ok := authz.PrincipalFrom(ctx); ok {
+		return p.Loc()
+	}
+	return progress.Location
+}
+
 func textPtr(t pgtype.Text) *string {
 	if !t.Valid {
 		return nil
@@ -225,16 +186,10 @@ func strOrNil(s *string) any {
 	return *s
 }
 
-// Round4 rounds to the 4 decimals of numeric(18,4), so equality checks
-// (target ≠ baseline) see what the database stores.
 func Round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
 
-// ---- rows → domain ------------------------------------------------------
-
-// objRow is the common shape of every objective query row.
 type objRow = q.GetObjectiveRow
 
-// kpiRow is the common shape of the KPI list rows.
 type kpiRow = q.ListKpisForObjectivesRow
 
 func numPtr(n pgtype.Numeric) *float64 {
@@ -249,7 +204,7 @@ func numPtr(n pgtype.Numeric) *float64 {
 	return &v
 }
 
-func kpiFrom(r kpiRow, year int, today time.Time) KPI {
+func kpiFrom(r kpiRow, year int, today time.Time, loc *time.Location) KPI {
 	src := progress.Source(r.ActualSource)
 	freq, agg := kpiperiod.Frequency(r.Frequency), kpiperiod.Aggregation(r.Aggregation)
 	baseline, target := numPtr(r.Baseline), numPtr(r.Target)
@@ -270,7 +225,8 @@ func kpiFrom(r kpiRow, year int, today time.Time) KPI {
 		for _, v := range vals {
 			starts = append(starts, v.Start)
 		}
-		k.Checkin = kpiperiod.CheckinStatus(freq, year, today, starts)
+		trackedFrom := kpiperiod.TrackedFrom(freq, year, kpiperiod.Today(r.CreatedAt.Time, loc))
+		k.Checkin = kpiperiod.CheckinStatus(freq, year, today, trackedFrom, starts)
 		k.Values = vals
 		if k.Trend = TrendOf(freq, k.Direction, vals); k.Trend != nil {
 			lp := k.Trend.Last
@@ -295,8 +251,6 @@ func kpiFrom(r kpiRow, year int, today time.Time) KPI {
 	return k
 }
 
-// checkinValues pairs the check-in period starts and values of a KPI row
-// (same order, from one array_agg each).
 func checkinValues(starts []pgtype.Date, vals []float64) []kpiperiod.Value {
 	n := min(len(starts), len(vals))
 	out := make([]kpiperiod.Value, 0, n)
@@ -324,8 +278,6 @@ func objectiveFrom(r objRow, kpis []KPI, today time.Time) Objective {
 	}
 }
 
-// kpisOf loads the KPIs (with task counts) of a page of objectives in ONE
-// query; years maps objective id → year (for KPI risk).
 func kpisOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, years map[uuid.UUID]int, today time.Time) (map[uuid.UUID][]KPI, error) {
 	out := make(map[uuid.UUID][]KPI, len(years))
 	if len(years) == 0 {
@@ -340,12 +292,17 @@ func kpisOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, years map[uu
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.ObjectiveID] = append(out[r.ObjectiveID], kpiFrom(r, years[r.ObjectiveID], today))
+		out[r.ObjectiveID] = append(out[r.ObjectiveID], kpiFrom(r, years[r.ObjectiveID], today, principalLocation(ctx)))
 	}
-	return out, nil
+	ptrs := make([]*KPI, 0, len(rows))
+	for id := range out {
+		for i := range out[id] {
+			ptrs = append(ptrs, &out[id][i])
+		}
+	}
+	return out, attachKpiPics(ctx, qq, tenantID, ptrs)
 }
 
-// peopleOf loads the people of the given objectives (one query).
 func peopleOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]Assignment, error) {
 	out := make(map[uuid.UUID][]Assignment, len(ids))
 	rows, err := qq.ListObjectivePeople(ctx, q.ListObjectivePeopleParams{TenantID: tenantID, ObjectiveIds: ids})
@@ -363,8 +320,6 @@ func peopleOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid
 	return out, nil
 }
 
-// missionsOf loads the missions (active or archived) of a page of
-// objectives in ONE query, keyed by mission id.
 func missionsOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, rows []objRow) (map[uuid.UUID]org.Mission, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
@@ -386,8 +341,6 @@ func missionsOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, rows []o
 	return out, nil
 }
 
-// creatorNames resolves the display names of the creators of rows (ONE
-// statement for the whole page, no N+1). Missing users are absent.
 func creatorNames(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, rows []objRow) (map[uuid.UUID]string, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
@@ -416,8 +369,6 @@ func nameOf(m map[uuid.UUID]string, id uuid.UUID) *string {
 	return nil
 }
 
-// loadDetail builds the ObjectiveDetail of r (KPIs, people, mission, creator name, division
-// name: five small queries).
 func loadDetail(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r objRow, today time.Time) (Objective, error) {
 	divName, err := qq.ObjectiveDivisionName(ctx, q.ObjectiveDivisionNameParams{TenantID: tenantID, ID: r.DivisionID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -458,8 +409,6 @@ func loadDetail(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r objRow
 	return o, nil
 }
 
-// linksOf lists the direct knowledge links of a target readable by the
-// caller (one bounded query; empty without a principal).
 func linksOf(ctx context.Context, qq *q.Queries, typ knowledgelinks.TargetType, id uuid.UUID) ([]knowledgelinks.Link, error) {
 	p, ok := authz.PrincipalFrom(ctx)
 	if !ok {
@@ -476,9 +425,6 @@ func objectiveRes(r objRow, today time.Time, extraYears ...int32) authz.Resource
 	return authz.Resource{DivisionID: r.DivisionID, PastYear: past}
 }
 
-// ---- list ---------------------------------------------------------------
-
-// ListParams are the validated listObjectives parameters.
 type ListParams struct {
 	DivisionID *uuid.UUID
 	MissionID  *uuid.UUID
@@ -488,12 +434,8 @@ type ListParams struct {
 	Limit      int
 }
 
-// sentinelYear sorts before every stored year in (-year, name, id) order.
-const sentinelYear = 2101
+const sentinelYearSortsFirst = 2101
 
-// ListObjectives lists readable objectives (PLAN §2c: staff/supervisor only
-// their divisions) by year desc, name, id, with KPI summaries, achievement
-// and risk (one KPI aggregate query per page).
 func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination.Page[Objective], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -520,13 +462,11 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	}
 	filters["visible"] = visibilityKey(vis)
 	fh := pagination.FilterHash("objectives:year_desc,name,id", filters)
-	// Archived divisions (000034) are hidden unless the list is scoped to one
-	// division or mission (opened directly).
-	hide := lp.DivisionID == nil && lp.MissionID == nil
+	hideArchivedUnlessScopedToDivisionOrMission := lp.DivisionID == nil && lp.MissionID == nil
 
 	var year pgtype.Int2
 	if lp.Year != nil {
-		year = pgtype.Int2{Int16: int16(*lp.Year), Valid: true} //nolint:gosec // validated 2000..2100
+		year = pgtype.Int2{Int16: intconv.SaturateInt16(int(*lp.Year)), Valid: true}
 	}
 	var risk pgtype.Text
 	if lp.Risk != nil {
@@ -538,15 +478,11 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
 		if !vis.All && len(vis.IDs) == 0 {
-			_, err := pagination.Decode(lp.Cursor, fh) // still reject a bad cursor
+			_, badCursorErr := pagination.Decode(lp.Cursor, fh)
 			out = pagination.Page[Objective]{Items: []Objective{}}
-			return err
+			return badCursorErr
 		}
-		// Cursors are unsigned: a boundary re-read by id must pass the list's
-		// visibility predicate, or a forged id would reveal a hidden row.
-		resolve := func(id uuid.UUID) ([]string, error) {
-			// Includes soft-deleted rows: a boundary deleted between page loads
-			// still has a valid (year, name) position.
+		resolveBoundaryOnlyIfVisible := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetObjectiveBoundary(ctx, q.GetObjectiveBoundaryParams{TenantID: p.TenantID, ID: id})
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -560,47 +496,46 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 			return []string{strconv.Itoa(int(r.Year)), r.Name}, nil
 		}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]objRow, error) {
-			by, bn := int16(sentinelYear), ""
+			by, bn := int16(sentinelYearSortsFirst), ""
 			if after != nil {
 				if len(after) != 2 {
 					return nil, pagination.ErrInvalidCursor
 				}
 				y, err := strconv.ParseInt(after[0], 10, 16)
-				if err != nil || y < 2000 || y > sentinelYear {
+				if err != nil || y < 2000 || y > sentinelYearSortsFirst {
 					return nil, pagination.ErrInvalidCursor
 				}
 				by, bn = int16(y), after[1]
 			}
 			if lp.Risk == nil {
-				// No ?risk=: plain keyset; achievement/risk of the page come from kpisOf.
 				if backward {
 					rs, err := qq.ListObjectivesPageBefore(ctx, q.ListObjectivesPageBeforeParams{
-						TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
+						TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs),
 						Year: year, MissionID: lp.MissionID, BeforeYear: by, BeforeName: bn, BeforeID: id, RowLimit: limit,
 					})
 					return convRows(rs, func(r q.ListObjectivesPageBeforeRow) objRow { return objRow(r) }), err
 				}
 				rs, err := qq.ListObjectivesPage(ctx, q.ListObjectivesPageParams{
-					TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs),
+					TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs),
 					Year: year, MissionID: lp.MissionID, AfterYear: by, AfterName: bn, AfterID: id, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListObjectivesPageRow) objRow { return objRow(r) }), err
 			}
 			if backward {
 				rs, err := qq.ListObjectivesBefore(ctx, q.ListObjectivesBeforeParams{
-					Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
+					Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
 					Year: year, MissionID: lp.MissionID, BeforeYear: by, BeforeName: bn, BeforeID: id, Risk: risk, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListObjectivesBeforeRow) objRow { return objRow(r) }), err
 			}
 			rs, err := qq.ListObjectives(ctx, q.ListObjectivesParams{
-				Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hide, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
+				Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
 				Year: year, MissionID: lp.MissionID, AfterYear: by, AfterName: bn, AfterID: id, Risk: risk, RowLimit: limit,
 			})
 			return convRows(rs, func(r q.ListObjectivesRow) objRow { return objRow(r) }), err
 		}
 		key := func(r objRow) ([]string, uuid.UUID) { return []string{strconv.Itoa(int(r.Year)), r.Name}, r.ID }
-		page, err := pagination.Keyset(lp.Cursor, lp.Limit, fh, key, resolve, fetch)
+		page, err := pagination.Keyset(lp.Cursor, lp.Limit, fh, key, resolveBoundaryOnlyIfVisible, fetch)
 		if err != nil {
 			return err
 		}
@@ -660,9 +595,6 @@ func convRows[A, B any](in []A, f func(A) B) []B {
 	return out
 }
 
-// ---- get / create / update / delete --------------------------------------
-
-// GetObjective returns a readable objective with KPIs and people.
 func (s *Service) GetObjective(ctx context.Context, id uuid.UUID) (Objective, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -685,10 +617,9 @@ func (s *Service) GetObjective(ctx context.Context, id uuid.UUID) (Objective, er
 	return o, err
 }
 
-// ObjectiveInput is a validated create body.
 type ObjectiveInput struct {
 	DivisionID  uuid.UUID
-	MissionID   *uuid.UUID // nil = missing (422 required / division_has_no_missions)
+	MissionID   *uuid.UUID
 	Year        int32
 	Name        string
 	Description *string
@@ -696,20 +627,15 @@ type ObjectiveInput struct {
 
 var errDivisionNotFound = fieldErr("division_id", "not_found", "Division not found.")
 
-// checkMission validates the mission of an objective create/update: an
-// active mission of divisionID (row share-locked until commit, so it cannot
-// be archived meanwhile). Errors are 422 on mission_id: required (missing),
-// not_found (unknown, other tenant or other division), not_allowed
-// (archived), division_has_no_missions (no active mission at all).
 func checkMission(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, id *uuid.UUID) (org.Mission, error) {
-	archived := false // id is an archived mission of this division
+	isArchivedMissionOfDivision := false
 	if id != nil {
 		m, err := qq.ShareMission(ctx, q.ShareMissionParams{TenantID: tenantID, ID: *id})
 		switch {
 		case err == nil && m.DivisionID == divisionID && !m.ArchivedAt.Valid:
 			return org.MissionFrom(m.ID, m.DivisionID, m.Position, m.Text, m.ArchivedAt), nil
 		case err == nil:
-			archived = m.DivisionID == divisionID
+			isArchivedMissionOfDivision = m.DivisionID == divisionID
 		case !errors.Is(err, pgx.ErrNoRows):
 			return org.Mission{}, err
 		}
@@ -723,14 +649,12 @@ func checkMission(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.
 		return org.Mission{}, fieldErr("mission_id", CodeDivisionHasNoMissions, "The division has no active mission; add one first.")
 	case id == nil:
 		return org.Mission{}, fieldErr("mission_id", "required", "Required.")
-	case archived:
+	case isArchivedMissionOfDivision:
 		return org.Mission{}, fieldErr("mission_id", "not_allowed", "The mission is archived; choose an active mission.")
 	}
 	return org.Mission{}, fieldErr("mission_id", "not_found", "Not a mission of the objective's division.")
 }
 
-// CreateObjective creates an objective (supervisor of the division,
-// manager, admin; a past year only for admins; audited).
 func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objective, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -740,7 +664,7 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 	res := authz.Resource{DivisionID: in.DivisionID, PastYear: progress.IsPastYear(int(in.Year), today)}
 	if err := authz.Require(ctx, authz.ActionObjectiveWrite, res); err != nil {
 		if errors.Is(err, apperr.ErrNotFound) {
-			return Objective{}, errDivisionNotFound // body reference, not the target: 422
+			return Objective{}, errDivisionNotFound
 		}
 		return Objective{}, err
 	}
@@ -759,7 +683,7 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 			return err
 		}
 		r, err := qq.CreateObjective(ctx, q.CreateObjectiveParams{
-			TenantID: p.TenantID, DivisionID: in.DivisionID, Year: int16(in.Year), //nolint:gosec // validated 2000..2100
+			TenantID: p.TenantID, DivisionID: in.DivisionID, Year: intconv.SaturateInt16(int(in.Year)),
 			Name: in.Name, Description: ptrText(in.Description), MissionID: m.ID, CreatedBy: p.UserID,
 		})
 		if err != nil {
@@ -769,7 +693,7 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 		o.Mission = m
 		o.DivisionName = div.Name
 		o.People = []Assignment{}
-		o.ActivityVersion = int64(r.Version) // a new objective has no KPIs
+		o.ActivityVersion = int64(r.Version)
 		names, err := creatorNames(ctx, qq, p.TenantID, []objRow{objRow(r)})
 		if err != nil {
 			return err
@@ -783,17 +707,14 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 	return o, err
 }
 
-// ObjectivePatch is a validated PATCH body (nil = unchanged; SetDescription
-// false = unchanged, true = write Description, nil clears).
 type ObjectivePatch struct {
 	Name           *string
-	MissionID      *uuid.UUID // nil = unchanged
+	MissionID      *uuid.UUID
 	Year           *int32
 	SetDescription bool
 	Description    *string
 }
 
-// UpdateObjective changes name/year/description with If-Match (audited).
 func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int32, in ObjectivePatch) (Objective, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -819,12 +740,9 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 		}
 		var year pgtype.Int2
 		if in.Year != nil {
-			year = pgtype.Int2{Int16: int16(*in.Year), Valid: true} //nolint:gosec // validated 2000..2100
+			year = pgtype.Int2{Int16: intconv.SaturateInt16(int(*in.Year)), Valid: true}
 		}
-		// Check-ins belong to the periods of the objective's year: the year
-		// cannot change once any KPI has one (409 kpi_has_checkins). The row
-		// lock serializes with check-in writes (they share-lock the objective).
-		if in.Year != nil && int16(*in.Year) != cur.Year { //nolint:gosec // validated 2000..2100
+		if in.Year != nil && intconv.SaturateInt16(int(*in.Year)) != cur.Year {
 			if _, err := qq.LockObjective(ctx, q.LockObjectiveParams{TenantID: p.TenantID, ID: id}); err != nil {
 				return notFoundIfNoRows(err)
 			}
@@ -833,11 +751,9 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 				return err
 			}
 			if has {
-				return apperr.New(apperr.ErrConflict, CodeKpiHasCheckins, "The objective's KPIs have check-ins for this year; the year cannot change.")
+				return apperr.New(apperr.ErrConflict, CodeKpiHasCheckins, "The objective's KPIs have period actuals for this year; the year cannot change.")
 			}
 		}
-		// A new mission must be active and of the objective's division; the
-		// current one stays valid even when archived since.
 		if in.MissionID != nil && *in.MissionID != cur.MissionID {
 			if _, err := checkMission(ctx, qq, p.TenantID, cur.DivisionID, in.MissionID); err != nil {
 				return err
@@ -866,8 +782,6 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 	return o, err
 }
 
-// DeleteObjective soft-deletes an objective without KPIs (409
-// objective_has_kpis otherwise). version nil = no If-Match.
 func (s *Service) DeleteObjective(ctx context.Context, id uuid.UUID, version *int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -887,8 +801,6 @@ func (s *Service) DeleteObjective(ctx context.Context, id uuid.UUID, version *in
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		// Re-check on the locked row: the year or division may have changed
-		// meanwhile (If-Match is optional here).
 		if err := authz.Require(ctx, authz.ActionObjectiveWrite, objectiveRes(objRow(lock), today)); err != nil {
 			return err
 		}
@@ -914,17 +826,11 @@ func (s *Service) DeleteObjective(ctx context.Context, id uuid.UUID, version *in
 	})
 }
 
-// ---- people ---------------------------------------------------------------
-
-// PersonInput is one validated PeoplePut item.
 type PersonInput struct {
 	UserID uuid.UUID
 	Role   string
 }
 
-// SetPeople replaces the objective's members and reviewers (If-Match on the
-// objective; bumps its version; audited). Users must be active users of the
-// tenant (422 not_found on people[i].user_id otherwise).
 func (s *Service) SetPeople(ctx context.Context, id uuid.UUID, version int32, people []PersonInput) (Objective, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -968,9 +874,6 @@ func (s *Service) SetPeople(ctx context.Context, id uuid.UUID, version int32, pe
 				}
 				return v
 			}
-			// Same predicate as project people: members and reviewers must be
-			// assignable to the objective's division (reviewers decide its KPI
-			// tasks in phase 3 and gain read access to the division).
 			ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: p.TenantID, UserIds: ids, DivisionID: lock.DivisionID})
 			if err != nil {
 				return err
@@ -983,7 +886,7 @@ func (s *Service) SetPeople(ctx context.Context, id uuid.UUID, version int32, pe
 				}
 			}
 			if err := v.OrNil(); err != nil {
-				return err // rolls back the insert
+				return err
 			}
 		}
 		r, err := qq.BumpObjectiveVersion(ctx, q.BumpObjectiveVersionParams{TenantID: p.TenantID, ID: id})

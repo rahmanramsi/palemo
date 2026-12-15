@@ -1,6 +1,3 @@
-// Review status and reviewer scope labels (UX §7.6: badges are icon + text). The scope order and
-// fallthrough follow the contract's ReviewerScope (PLAN §2b): assigned reviewers → division
-// supervisors → managers → admins.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import {
@@ -39,7 +36,6 @@ export const reviewIcons: Record<ReviewStatus, LucideIcon> = {
   rejected: XIcon,
 };
 
-/** Short badge text for the queue column. */
 export const scopeLabels: Record<ReviewerScope, MessageDescriptor> = {
   assigned_reviewers: msg`Assigned reviewers`,
   division_supervisors: msg`Division supervisors`,
@@ -54,12 +50,10 @@ export const scopeIcons: Record<ReviewerScope, LucideIcon> = {
   admins: UsersIcon,
 };
 
-/** True for shared queues where several people can decide and the first decision wins. */
 export function isSharedScope(scope: ReviewerScope): boolean {
   return scope !== "assigned_reviewers";
 }
 
-/** Decision buttons: the same words as the confirmation that follows (W-30, F-r6-052). */
 export const decisionLabels: Record<ReviewDecision, MessageDescriptor> = {
   approve: msg`Approve task`,
   request_revision: msg`Request revision`,

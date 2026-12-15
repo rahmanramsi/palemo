@@ -60,6 +60,12 @@ export interface ImportIssue {
      * @nullable
      */
   field: string | null;
+  /**
+     * The value the issue is about, so clients can show it without parsing `message`: `kpi_matched_by_words` the name of the matched KPI, `pic_not_found` the PIC text from the file (trimmed), `percent_scaled` the stored percent as a plain decimal (e.g. `45` for 0.45), `year_mismatch` the year written in the file. Null for every other code.
+     * @maxLength 200
+     * @nullable
+     */
+  value: string | null;
   /** @maxLength 500 */
   message: string;
 }

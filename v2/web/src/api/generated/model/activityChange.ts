@@ -26,9 +26,10 @@
  */
 import type { ActivityChangeAfter } from './activityChangeAfter.ts';
 import type { ActivityChangeBefore } from './activityChangeBefore.ts';
+import type { ActivityPerson } from './activityPerson.ts';
 
 /**
- * One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`. `knowledge_id` (knowledge link entries) is a change with the knowledge item's id.
+ * One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project's `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item's id.
  */
 export interface ActivityChange {
   /** @maxLength 64 */
@@ -55,4 +56,16 @@ export interface ActivityChange {
      * @nullable
      */
   after_name: string | null;
+  /**
+     * For the `people` field of projects and objectives (`project.set_people`, `objective.set_people`): the people before the change, each with user id, display name and role, in the order of `before`. Null for every other field. Compare with `after_people` to show who was added, removed or got another role.
+     * @maxItems 200
+     * @nullable
+     */
+  before_people?: ActivityPerson[] | null;
+  /**
+     * The people after the change; same rules as `before_people`.
+     * @maxItems 200
+     * @nullable
+     */
+  after_people?: ActivityPerson[] | null;
 }

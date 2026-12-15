@@ -24,18 +24,14 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
   return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />;
 }
 
-// Bottom edge at every width: phones above the bottom nav and timer bar (--shell-bottom-h), so a
-// toast never covers the page title under the top bar (JR5-02) or the bottom nav; from md
-// bottom-right. Swipe down or tap × to dismiss.
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   const { t } = useLingui();
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
-      // Base UI's default region name is English only.
       aria-label={t`Notifications`}
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[calc(var(--shell-bottom-h,0px)+1rem)] z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        "pointer-events-none fixed inset-x-4 bottom-[calc(var(--shell-bottom-h,0px)+var(--sticky-footer-h,1rem))] z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
         className,
       )}
       {...props}
@@ -43,8 +39,6 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   );
 }
 
-// `--dir` is the stacking direction: -1 stacks upward from the bottom edge. Motion: 300 ms in, 200 ms out, transform/opacity only (UX §11); reduced
-// motion fades in place.
 function Toast({
   className,
   swipeDirection = ["up", "down", "right"],
@@ -219,7 +213,6 @@ function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Pr
 const createToastManager = ToastPrimitive.createToastManager;
 const useToastManager = ToastPrimitive.useToastManager;
 
-// Lazily mounted by App.tsx after first paint (default export for React.lazy).
 export default Toaster;
 
 export {

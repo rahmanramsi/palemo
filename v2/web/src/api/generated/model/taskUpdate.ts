@@ -45,10 +45,23 @@ export type TaskUpdate = {
   /** Other statuses change only through submit and review decisions (409 `invalid_status_transition`). */
   status?: TaskUpdateStatus;
   /**
+     * Deprecated: use `assignee_ids`. Sets the primary PIC and keeps the other PICs; null removes every PIC.
      * @maxLength 36
      * @nullable
      */
   assignee_id?: string | null;
+  /**
+     * All PICs, primary first (at most 10). Each must be an active member of the division (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.
+     * @maxItems 10
+     * @items.maxLength 36
+     */
+  assignee_ids?: string[];
+  /**
+     * Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), and never a PIC (422 `reviewer_is_pic`). Set by a division supervisor, manager, admin or the creator, never by a PIC of the task (403).
+     * @maxItems 5
+     * @items.maxLength 36
+     */
+  reviewer_ids?: string[];
   /**
      * @maxLength 36
      * @nullable
@@ -74,4 +87,4 @@ export type TaskUpdate = {
      * @maximum 1000000
      */
   position?: number;
-} & ({ title: string; } | { description: string | null; } | { priority: TaskPriority; } | { status: TaskUpdateStatus; } | { assignee_id: string | null; } | { kpi_id: string | null; } | { project_id: string | null; } | { start_date: string | null; } | { due_date: string | null; } | { position: number; });
+} & ({ title: string; } | { description: string | null; } | { priority: TaskPriority; } | { status: TaskUpdateStatus; } | { assignee_id: string | null; } | { assignee_ids: string[]; } | { reviewer_ids: string[]; } | { kpi_id: string | null; } | { project_id: string | null; } | { start_date: string | null; } | { due_date: string | null; } | { position: number; });

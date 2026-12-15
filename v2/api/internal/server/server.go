@@ -1,7 +1,3 @@
-// Package server composes the HTTP handler: platform middleware chain,
-// /livez + /readyz, and (from phase 1) the generated /api/v1 routes. main and the
-// HTTP security tests use the same composition so tests exercise the real
-// middleware order.
 package server
 
 import (
@@ -31,28 +27,22 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/web"
 )
 
-// APIBasePath is the server URL in openapi.yaml.
 const APIBasePath = "/api/v1"
 
-// Probe paths, outside APIBasePath and unauthenticated (openapi.yaml lists
-// them with a path-level server "/").
 const (
 	LivezPath  = "/livez"
 	ReadyzPath = "/readyz"
 )
 
-// Ecopa root routes (ECOPA.md §3, §13): outside /api/v1, hand-written
-// handlers (handlers.EcopaRootHandlers), registered before the SPA fallback.
 const (
 	EcopaRedirectPath      = "/auth/ecopa/redirect"
 	EcopaCallbackPath      = "/auth/ecopa/callback"
 	EcopaWebhookPath       = "/webhooks/ecopa"
 	OIDCBackchannelPath    = "/oidc/backchannel-logout"
-	ecopaWebhookMaxBody    = 1 << 20  // 1 MiB (app.admin_bootstrap snapshots)
-	oidcBackchannelMaxBody = 16 << 10 // 16 KiB
+	ecopaWebhookMaxBody    = 1 << 20
+	oidcBackchannelMaxBody = 16 << 10
 )
 
-// EcopaRoutes are the root-route handlers (handlers.EcopaRootHandlers).
 type EcopaRoutes interface {
 	EcopaLoginRedirect(http.ResponseWriter, *http.Request)
 	EcopaLoginCallback(http.ResponseWriter, *http.Request)
@@ -60,61 +50,30 @@ type EcopaRoutes interface {
 	OIDCBackchannelLogout(http.ResponseWriter, *http.Request)
 }
 
-// DefaultHandlerTimeout is the per-request deadline when Options.HandlerTimeout is 0.
 const DefaultHandlerTimeout = 10 * time.Second
 
-// Options configures NewHandler.
 type Options struct {
 	Logger         *slog.Logger
-	DB             health.Pinger     // pinged by /readyz
-	Readiness      *health.Readiness // flipped by main on SIGTERM; nil = always ready
-	TrustedOrigins []string          // extra origins for CrossOriginProtection
-	MaxBodyBytes   int64             // global request body cap
+	DB             health.Pinger
+	Readiness      *health.Readiness
+	TrustedOrigins []string
+	MaxBodyBytes   int64
 
-	// HandlerTimeout is the default request deadline (DefaultHandlerTimeout when 0).
 	HandlerTimeout time.Duration
-	// RouteTimeouts overrides the deadline per mux pattern, e.g.
-	// {"GET /api/v1/dashboard/overview": 20 * time.Second} for expensive
-	// routes (PLAN §2c). Empty in wave 1.
-	RouteTimeouts map[string]time.Duration
+	RouteTimeouts  map[string]time.Duration
 
-	// API implements the generated contract (handlers.New in production).
-	// nil: /api/v1 routes are not registered (404 problem); only the route
-	// parity test uses that.
-	API gen.StrictServerInterface
-	// Sessions resolves the session cookie into the principal (required when
-	// API is set: NewHandler fails without it, so no route is ever served
-	// without authentication).
-	Sessions *auth.Service
-	// Idempotency runs the Idempotency-Key protocol for operations that
-	// declare the header (required when API is set).
+	API         gen.StrictServerInterface
+	Sessions    *auth.Service
 	Idempotency *idempotency.Service
-	// ClientIP resolves client IPs (TRUSTED_PROXY_CIDRS) for request IDs and
-	// rate limits; nil trusts no proxy.
-	ClientIP *clientip.Resolver
-	// Limiter applies the rate-limit classes (nil disables rate limiting).
-	Limiter *ratelimit.Limiter
-	// EcopaRoot serves the Ecopa root routes (nil → they answer 404
-	// not_found; only tests leave it nil).
-	EcopaRoot EcopaRoutes
-	// WebDistDir is the SPA build directory ("" = $WEB_DIST_DIR or
-	// web.DefaultDir); missing → non-API paths answer 404 (phase 1b).
-	WebDistDir string
-	// EditorDir is the Wordcraft release served at /editor/ ("" =
-	// $WORDCRAFT_DIR or web.DefaultEditorDir; scripts/fetch-wordcraft.sh);
-	// missing → /editor/ answers 404 and the server still starts.
-	EditorDir string
+	ClientIP    *clientip.Resolver
+	Limiter     *ratelimit.Limiter
+	EcopaRoot   EcopaRoutes
+	WebDistDir  string
+	EditorDir   string
 }
 
-// documentUploadPattern is the raw .docx upload route (owner decision
-// 2026-12-13 #3): exempt from the JSON-only check (the handler answers 415
-// for other media types), body cap docx.MaxDocumentBytes, longer deadline.
 const documentUploadPattern = "PUT " + APIBasePath + "/knowledge/{knowledge_id}/document"
 
-// Excel import/export routes (package 5 R8/R9): the two POST routes take a
-// raw .xlsx body (exempt from the JSON-only check, body cap
-// kpiimport.MaxFileBytes); all four get handlers.ImportTimeout and the
-// expensive rate-limit class.
 const (
 	importPreviewPattern  = "POST " + APIBasePath + "/divisions/{division_id}/imports/objectives/preview"
 	importCommitPattern   = "POST " + APIBasePath + "/divisions/{division_id}/imports/objectives"
@@ -124,20 +83,9 @@ const (
 
 var importPatterns = []string{importPreviewPattern, importCommitPattern, importTemplatePattern, importExportPattern}
 
-// importOps are the operationIds of importPatterns (rate-limit class expensive).
-var importOps = map[string]bool{"previewObjectiveImport": true, "commitObjectiveImport": true,
+var importOpsRateLimitedAsExpensive = map[string]bool{"previewObjectiveImport": true, "commitObjectiveImport": true,
 	"getObjectiveImportTemplate": true, "exportObjectives": true}
 
-// NewHandler returns the fully wrapped root handler.
-// Chain (outermost first): RequestID (trusted proxies only) → AccessLog →
-// Recover → APISecurityHeaders → NoStore(/api/v1) → BodyLimit →
-// RequireJSON(/api/v1, 415) → CrossOrigin → Deadline (per-route table) →
-// Session (401 per policy; failed resolutions are rate limited per IP before
-// the lookup) → RateLimit (login / telemetry / search / default) →
-// router → [generated param binding → authz pre-check (403/404 per policy)
-// → body decode → strict middlewares: request ctx → idempotency → authz
-// guard → handler]. No CORS middleware: the web app is same-origin, so no
-// Access-Control-* header is ever sent.
 func NewHandler(o Options) (http.Handler, error) {
 	logger := o.Logger
 	if logger == nil {
@@ -159,9 +107,8 @@ func NewHandler(o Options) (http.Handler, error) {
 		return nil, err
 	}
 
-	// Webhook and back-channel logout are server-to-server (HMAC/JWT, no
-	// cookies): exempt from CrossOriginProtection (ECOPA.md §3).
-	crossOrigin, err := middleware.CrossOrigin(o.TrustedOrigins, "POST "+EcopaWebhookPath, "POST "+OIDCBackchannelPath)
+	serverToServerRoutesWithoutCookies := []string{"POST " + EcopaWebhookPath, "POST " + OIDCBackchannelPath}
+	crossOrigin, err := middleware.CrossOrigin(o.TrustedOrigins, serverToServerRoutesWithoutCookies...)
 	if err != nil {
 		return nil, err
 	}
@@ -210,35 +157,28 @@ func NewHandler(o Options) (http.Handler, error) {
 	}
 	if o.API != nil {
 		ix := authz.NewPolicyIndex(APIBasePath)
-		var fl auth.FailureLimit
+		var failedSessionLimitPerIP auth.FailureLimit
 		if o.Limiter != nil {
-			// Pre-auth limit (per IP) on failed session resolutions; the
-			// per-actor classes apply after authentication.
 			byIP := ratelimit.ByIP(o.ClientIP)
-			fl.Blocked = func(w http.ResponseWriter, r *http.Request) bool {
+			failedSessionLimitPerIP.Blocked = func(w http.ResponseWriter, r *http.Request) bool {
 				return ratelimit.Blocked(w, r, o.Limiter, ratelimit.Unauthenticated, byIP(r))
 			}
-			fl.Charge = func(w http.ResponseWriter, r *http.Request) bool {
+			failedSessionLimitPerIP.Charge = func(w http.ResponseWriter, r *http.Request) bool {
 				return ratelimit.Check(w, r, o.Limiter, ratelimit.Unauthenticated, byIP(r))
 			}
 		}
-		mws = append(mws, o.Sessions.Middleware(APIBasePath, ix, router.Pattern, logger, fl))
+		mws = append(mws, o.Sessions.Middleware(APIBasePath, ix, router.Pattern, logger, failedSessionLimitPerIP))
 		if o.Limiter != nil {
 			mws = append(mws, rateLimit(o.Limiter, o.ClientIP, ix, router.Pattern))
 		}
 	}
+	rootRoutesAnsweredWithProblemNotIndexHTML := []string{"/auth", "/oidc", "/webhooks", LivezPath, ReadyzPath}
 	spa := web.Wrap(router, router.Pattern, web.Options{Dir: o.WebDistDir, Logger: logger, ClientIP: o.ClientIP, APIPrefix: "/api",
-		// Root server routes: unknown paths / wrong methods get a problem, never index.html.
-		Reserved: []string{"/auth", "/oidc", "/webhooks", LivezPath, ReadyzPath}})
+		Reserved: rootRoutesAnsweredWithProblemNotIndexHTML})
 	editor := web.NewEditor(web.EditorOptions{Dir: o.EditorDir, Logger: logger, ClientIP: o.ClientIP})
 	return middleware.Chain(web.Mount(web.EditorPrefix, editor, spa), mws...), nil
 }
 
-// rateLimit applies the rate-limit class of each API route (PLAN §2c):
-// devLogin → login per IP; telemetry → per actor or IP; listPeople/listUsers
-// with q → search per actor; everything else
-// under /api/v1 → default per actor (or IP when anonymous). Probes and
-// unmatched paths are not limited.
 func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyIndex, pattern func(*http.Request) string) middleware.Middleware {
 	byIP, byActor := ratelimit.ByIP(ips), ratelimit.ByActorOrIP(ips)
 	return func(next http.Handler) http.Handler {
@@ -255,16 +195,15 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 			case pol.Action == authz.ActionTelemetry:
 				p = ratelimit.Telemetry
 			case pol.OperationID == "listProjectTypes":
-				// Filter typeahead: one small indexed query, not an aggregate.
 				if r.URL.Query().Has("q") {
 					p = ratelimit.Search
 				}
 			case pol.Action == authz.ActionDashboardView || pol.Action == authz.ActionDashboardDivision,
-				importOps[pol.OperationID]:
+				importOpsRateLimitedAsExpensive[pol.OperationID]:
 				p = ratelimit.Expensive
 			case pol.OperationID == "getEcopaOnboarding" || pol.OperationID == "createEcopaWorkspace":
 				p, key = ratelimit.SSO, byIP
-			case searchOps[pol.OperationID] && r.URL.Query().Has("q"):
+			case listOpsRateLimitedAsSearchWhenQueried[pol.OperationID] && r.URL.Query().Has("q"):
 				p = ratelimit.Search
 			}
 			if ratelimit.Check(w, r, l, p, key(r)) {
@@ -274,12 +213,9 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 	}
 }
 
-// searchOps are list operations rate limited as search when q is set
-// (openapi.yaml /people, /users, /knowledge, /tasks, /me/tasks, /share-targets).
-var searchOps = map[string]bool{"listPeople": true, "listUsers": true, "listKnowledge": true,
+var listOpsRateLimitedAsSearchWhenQueried = map[string]bool{"listPeople": true, "listUsers": true, "listKnowledge": true,
 	"listTasks": true, "listMyTasks": true, "listShareTargets": true}
 
-// checkPolicies fails startup when a registered API route has no policy.
 func checkPolicies(patterns []string) error {
 	ix := authz.NewPolicyIndex(APIBasePath)
 	var missing []string
@@ -297,10 +233,6 @@ func checkPolicies(patterns []string) error {
 	return nil
 }
 
-// precheck is the generated per-route middleware (after parameter binding,
-// before body decoding): it decides policies whose resource is known from
-// the route alone (ResNone, ResDivisionPath, ResUserPath). ResHandler
-// operations are decided by the handler (see guard).
 func precheck(ix *authz.PolicyIndex, logger *slog.Logger) gen.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -338,9 +270,6 @@ func precheck(ix *authz.PolicyIndex, logger *slog.Logger) gen.MiddlewareFunc {
 	}
 }
 
-// guard is the strict middleware that enforces the policy declaration of
-// every operation: unknown operation → 500; ResHandler operation that
-// returned success without calling authz.Require → 500 (fail closed, logged).
 func guard(logger *slog.Logger) gen.StrictMiddlewareFunc {
 	return func(f gen.StrictHandlerFunc, operation string) gen.StrictHandlerFunc {
 		id, pol, known := authz.ByStrictName(operation)
@@ -348,12 +277,9 @@ func guard(logger *slog.Logger) gen.StrictMiddlewareFunc {
 			if !known {
 				return nil, fmt.Errorf("authz: operation %s has no policy", operation)
 			}
-			// Every operation gets a Check: it also records the divisions
-			// written through authz.Require for the archive re-check in
-			// handlers.Deps.InTx.
-			c := &authz.Check{}
-			resp, err := f(authz.WithCheck(ctx, c), w, r, request)
-			if err == nil && pol.Resource == authz.ResHandler && !c.Done() {
+			checkAlsoTrackingWrittenDivisions := &authz.Check{}
+			resp, err := f(authz.WithCheck(ctx, checkAlsoTrackingWrittenDivisions), w, r, request)
+			if err == nil && pol.Resource == authz.ResHandler && !checkAlsoTrackingWrittenDivisions.Done() {
 				logger.ErrorContext(ctx, "handler returned without an authorization decision", slog.String("operation", id))
 				return nil, fmt.Errorf("authz: %s did not call authz.Require", id)
 			}
@@ -362,8 +288,6 @@ func guard(logger *slog.Logger) gen.StrictMiddlewareFunc {
 	}
 }
 
-// responseError maps strict handler errors; the 501 fallback is handled
-// here because it is not a domain error kind.
 func responseError(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	mapped := apicodec.ResponseErrorHandler(logger)
 	return func(w http.ResponseWriter, r *http.Request, err error) {
@@ -376,8 +300,6 @@ func responseError(logger *slog.Logger) func(http.ResponseWriter, *http.Request,
 	}
 }
 
-// newRouter registers every route. It is separate from NewHandler so the
-// route ↔ OpenAPI parity test inspects exactly what production registers.
 func newRouter(o Options, logger *slog.Logger) *httpx.Router {
 	router := httpx.NewRouter()
 	router.Handle("GET "+LivezPath, health.Livez())
@@ -385,43 +307,34 @@ func newRouter(o Options, logger *slog.Logger) *httpx.Router {
 	registerEcopaRoot(router, o)
 
 	if o.API != nil {
-		apicodec.Install() // json/v2 + RejectUnknownMembers for generated body decoding
-		// Strict middlewares: the last one is outermost.
-		var mws []gen.StrictMiddlewareFunc
-		mws = append(mws, guard(logger))
+		apicodec.Install()
+		var strictMiddlewaresOutermostLast []gen.StrictMiddlewareFunc
+		strictMiddlewaresOutermostLast = append(strictMiddlewaresOutermostLast, guard(logger))
 		if o.Idempotency != nil {
-			mws = append(mws, o.Idempotency.Middleware())
+			strictMiddlewaresOutermostLast = append(strictMiddlewaresOutermostLast, o.Idempotency.Middleware())
 		}
-		// Outside the idempotency middleware: the import file is parsed
-		// before its transaction is opened.
-		mws = append(mws, handlers.ImportPreparse)
-		mws = append(mws, handlers.WithRequest)
-		strict := gen.NewStrictHandlerWithOptions(o.API, mws, gen.StrictHTTPServerOptions{
+		strictMiddlewaresOutermostLast = append(strictMiddlewaresOutermostLast, handlers.ImportPreparse)
+		strictMiddlewaresOutermostLast = append(strictMiddlewaresOutermostLast, handlers.WithRequest)
+		strict := gen.NewStrictHandlerWithOptions(o.API, strictMiddlewaresOutermostLast, gen.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  apicodec.RequestBodyErrorHandler(logger),
 			ResponseErrorHandlerFunc: responseError(logger),
 		})
+		routeMiddlewaresInnermostFirst := []gen.MiddlewareFunc{
+			handlers.RequiredMembers(APIBasePath, logger),
+			precheck(authz.NewPolicyIndex(APIBasePath), logger),
+			handlers.OperationBodyLimits(APIBasePath),
+			handlers.DocumentDeadlines(APIBasePath),
+		}
 		gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{
-			BaseURL:    APIBasePath,
-			BaseRouter: router,
-			// The first entry runs last (innermost): RequiredMembers reads the
-			// body after the policy precheck and the body limits.
-			Middlewares: []gen.MiddlewareFunc{
-				handlers.RequiredMembers(APIBasePath, logger),
-				precheck(authz.NewPolicyIndex(APIBasePath), logger),
-				handlers.OperationBodyLimits(APIBasePath),
-				handlers.DocumentDeadlines(APIBasePath),
-			},
+			BaseURL:          APIBasePath,
+			BaseRouter:       router,
+			Middlewares:      routeMiddlewaresInnermostFirst,
 			ErrorHandlerFunc: apicodec.ParamErrorHandler(logger),
 		})
 	}
 	return router
 }
 
-// registerEcopaRoot registers the Ecopa root routes with their per-IP rate
-// limit class and body cap. Session resolution, RequireJSON and the
-// /api/v1 policy index do not apply to these paths (they are outside
-// /api/v1); webhook and back-channel logout are also exempt from
-// CrossOriginProtection (see NewHandler).
 func registerEcopaRoot(router *httpx.Router, o Options) {
 	var h EcopaRoutes = notConfiguredEcopa{}
 	if o.EcopaRoot != nil {
@@ -431,14 +344,11 @@ func registerEcopaRoot(router *httpx.Router, o Options) {
 	if ips == nil {
 		ips = clientip.New(nil)
 	}
-	// serverToServer routes (webhook, back-channel logout) answer an
-	// exceeded limit with 503 + Retry-After instead of 429: Ecopa treats
-	// every 4xx as a permanent rejection and would drop the delivery.
-	wrap := func(p ratelimit.Policy, maxBody int64, serverToServer bool, f http.HandlerFunc) http.Handler {
+	wrap := func(p ratelimit.Policy, maxBody int64, limitAs503SoEcopaRetriesInsteadOfDropping bool, f http.HandlerFunc) http.Handler {
 		byIP := ratelimit.ByIP(ips)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if o.Limiter != nil {
-				if serverToServer {
+				if limitAs503SoEcopaRetriesInsteadOfDropping {
 					d := o.Limiter.Allow(p, byIP(r))
 					d.SetHeaders(w.Header())
 					if !d.Allowed {
@@ -467,7 +377,6 @@ func registerEcopaRoot(router *httpx.Router, o Options) {
 	router.Handle("POST "+OIDCBackchannelPath, wrap(ratelimit.OIDCLogout, oidcBackchannelMaxBody, true, h.OIDCBackchannelLogout))
 }
 
-// notConfiguredEcopa answers 404 for every Ecopa root route (tests only).
 type notConfiguredEcopa struct{}
 
 func (notConfiguredEcopa) EcopaLoginRedirect(w http.ResponseWriter, r *http.Request) { notFound(w, r) }

@@ -1,6 +1,3 @@
-// Labels for the contract enum `AuditEntityType` (every value has one; the `satisfies` below fails
-// the typecheck when the enum gains a value). Events recorded before the enum keep the legacy type
-// `knowledge`; they still appear in the unfiltered list, so it gets the same label.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 
@@ -24,7 +21,6 @@ export const entityTypeLabels = {
 
 export const knownEntityTypes = Object.keys(entityTypeLabels) as AuditEntityType[];
 
-/** Pre-enum knowledge events (`knowledge`, `knowledge.*`) are the same entity as `knowledge_item`. */
 export function normalizeEntityType(value: string): string {
   return value === "knowledge" ? "knowledge_item" : value;
 }
@@ -33,7 +29,6 @@ export function isKnownEntityType(value: string): value is AuditEntityType {
   return Object.hasOwn(entityTypeLabels, value);
 }
 
-/** Label for a recorded type; an unexpected value (newer server) is shown raw. */
 export function entityTypeLabel(
   i18n: { _: (d: MessageDescriptor) => string },
   value: string,
@@ -42,10 +37,6 @@ export function entityTypeLabel(
   return isKnownEntityType(type) ? i18n._(entityTypeLabels[type]) : value;
 }
 
-/**
- * Readable labels for the recorded action codes (`task.update`). The code itself stays visible as
- * secondary text and in the detail sheet; an unknown code (newer server) is shown raw.
- */
 const actionLabels: Record<string, MessageDescriptor> = {
   "checklist_item.create": msg`Checklist item added`,
   "checklist_item.update": msg`Checklist item changed`,
@@ -66,14 +57,18 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "knowledge_item.update": msg`Knowledge changed`,
   "knowledge_item.delete": msg`Knowledge deleted`,
   "knowledge_item.put_document": msg`Knowledge document saved`,
+  "knowledge_item.restore_document_version": msg`Knowledge document version restored`,
+  "knowledge_item.autosave_document": msg`Knowledge document autosaved`,
+  "knowledge_item.create_document_version": msg`Knowledge document version saved`,
+  "knowledge_item.discard_empty_draft": msg`Empty draft discarded`,
   "knowledge_link.create": msg`Knowledge linked`,
   "knowledge_link.delete": msg`Knowledge unlinked`,
   "kpi.create": msg`KPI added`,
   "kpi.update": msg`KPI changed`,
   "kpi.delete": msg`KPI deleted`,
-  "kpi.checkin_upsert": msg`Check-in saved`,
-  "kpi.checkin_update": msg`Check-in changed`,
-  "kpi.checkin_delete": msg`Check-in deleted`,
+  "kpi.checkin_upsert": msg`Actual saved`,
+  "kpi.checkin_update": msg`Actual changed`,
+  "kpi.checkin_delete": msg`Actual deleted`,
   "objective.create": msg`Objective created`,
   "objective.update": msg`Objective changed`,
   "objective.delete": msg`Objective deleted`,
@@ -112,22 +107,24 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "session.revoked_by_idp": msg`Session ended by Ecopa`,
 };
 
-/** Label for a recorded action code; an unknown code is returned as is. */
 export function actionLabel(i18n: { _: (d: MessageDescriptor) => string }, action: string): string {
   const label = Object.hasOwn(actionLabels, action) ? actionLabels[action] : undefined;
   return label ? i18n._(label) : action;
 }
 
-/**
- * Name of the entity when the recorded change carries one (`name` / `title` on create, rename or
- * delete). Never for users: their name is personal data and the server drops it anyway.
- */
 export function entityNameOf(event: {
   entity_type: string;
+  entity_id?: string | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
+  entity_name?: string | null | undefined;
+  refs?: Record<string, { name: string }> | undefined;
 }): string | undefined {
-  if (event.entity_type === "user") return undefined;
+  const userNameIsPersonalData = event.entity_type === "user";
+  if (userNameIsPersonalData) return undefined;
+  if (event.entity_name?.trim()) return event.entity_name;
+  const current = event.entity_id ? event.refs?.[event.entity_id]?.name : undefined;
+  if (current?.trim()) return current;
   for (const fields of [event.after, event.before]) {
     for (const key of ["name", "title"]) {
       const value = fields?.[key];

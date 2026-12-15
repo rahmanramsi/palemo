@@ -1,7 +1,3 @@
-// Development sign-in (POST /auth/dev-login, only served when APP_ENV=development). Imported only
-// behind `import.meta.env.DEV` in routes/login.tsx, so production builds contain none of it.
-// Like dev-preview.tsx, its labels are plain English (not Lingui messages) so no dev-only text
-// reaches the production catalogs; API errors still go through the shared problem-message map.
 import { Collapsible } from "@base-ui/react/collapsible";
 import { useLingui } from "@lingui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -32,13 +28,14 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
-const EMAIL_MAX = 254; // DevLoginRequest.email maxLength
+const DEV_LOGIN_REQUEST_EMAIL_MAX_LENGTH = 254;
 
 type DevAccount = { label: string; email: string };
 
-// Deterministic accounts from `make seed-dev` (v2/api). PT Bumi is the second tenant, for
-// tenant-isolation checks.
-const DEV_ACCOUNT_GROUPS: ReadonlyArray<{ org: string; accounts: readonly DevAccount[] }> = [
+const SEEDED_DEV_ACCOUNTS_WITH_SECOND_TENANT_FOR_ISOLATION_CHECKS: ReadonlyArray<{
+  org: string;
+  accounts: readonly DevAccount[];
+}> = [
   {
     org: "Palemo Dev",
     accounts: [
@@ -70,7 +67,6 @@ export default function DevLoginForm({ redirectTo }: { redirectTo: string | unde
   const signIn = useMutation({
     mutationFn: (request: SignInRequest) => devLogin({ email: request.email }),
     onSuccess: async (me: Me) => {
-      // Nothing cached for a previous user may survive into this session (spec 05).
       removeUserQueries(queryClient);
       queryClient.setQueryData(meQueryOptions.queryKey, me);
       const target = safeRedirectPath(redirectTo);
@@ -131,7 +127,7 @@ export default function DevLoginForm({ redirectTo }: { redirectTo: string | unde
           <ChevronDownIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          {DEV_ACCOUNT_GROUPS.map((group, index) => (
+          {SEEDED_DEV_ACCOUNTS_WITH_SECOND_TENANT_FOR_ISOLATION_CHECKS.map((group, index) => (
             <Fragment key={group.org}>
               {index > 0 ? <DropdownMenuSeparator /> : null}
               <DropdownMenuGroup>
@@ -192,7 +188,7 @@ export default function DevLoginForm({ redirectTo }: { redirectTo: string | unde
                 autoCapitalize="none"
                 required
                 minLength={3}
-                maxLength={EMAIL_MAX}
+                maxLength={DEV_LOGIN_REQUEST_EMAIL_MAX_LENGTH}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 aria-invalid={emailErrors.length > 0 || undefined}

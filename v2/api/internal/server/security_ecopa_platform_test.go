@@ -23,12 +23,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// ECOPA §17 #20–#22 (platform part): a tenant admin without platform_admin
-// gets 403 platform_admin_required on every /api/v1/platform/* route;
-// platform_admin never reads another tenant's data; the API token is
-// write-only (encrypted at rest, absent from responses and the platform
-// audit log); manual reconcile is 409 until ready, then 202 with a job that
-// shows up in the runs list.
 func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -65,7 +59,6 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 		}
 		return r
 	}
-	// Tenant admin (and every other role) without platform_admin → 403.
 	staff := f.login(t, f.addUser(t, f.tenant, "staff@acme.test", "staff"))
 	for _, cookie := range []string{f.cookie, staff} {
 		for _, c := range calls {
@@ -76,12 +69,10 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 		t.Fatalf("denied calls wrote %d platform audit events", n)
 	}
 
-	// Platform admin (flag read from users on every request, same session).
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE users SET platform_admin = true WHERE id = $1`, f.admin)
 		return err
 	})
-	// platform_admin grants nothing in another tenant: 404 (RLS + tenant filter).
 	other := f.db.SeedTenant(t, "Other")
 	div := uuid.NewV7()
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
@@ -90,10 +81,8 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 	})
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+div.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Not ready → 409 reconcile_unavailable, nothing enqueued.
 	problemOf(t, do(h, send(calls[3], f.cookie, "idem-key-0001")), http.StatusConflict, platformadmin.CodeReconcileUnavailable)
 
-	// Token: validation, then write-only storage.
 	for _, body := range []string{`{"api_token":"short"}`, `{"api_token":"has space 0123456789"}`, `{}`} {
 		if w := do(h, req(http.MethodPut, calls[1].path, f.cookie, body)); w.Code != http.StatusUnprocessableEntity && w.Code != http.StatusBadRequest {
 			t.Fatalf("PUT %s = %d %s", body, w.Code, w.Body)
@@ -127,7 +116,6 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 		t.Fatalf("integration = %v", integ)
 	}
 
-	// Manual reconcile → 202 {job_id}; replay with the same key → same job.
 	w = do(h, send(calls[3], f.cookie, "idem-key-0002"))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("POST reconcile = %d %s", w.Code, w.Body)
@@ -150,7 +138,6 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 		t.Fatalf("runs = %d %s", w.Code, w.Body)
 	}
 
-	// Delete → has_api_token false; idempotent.
 	for range 2 {
 		if w := do(h, req(http.MethodDelete, calls[2].path, f.cookie, "")); w.Code != http.StatusNoContent {
 			t.Fatalf("DELETE api-token = %d %s", w.Code, w.Body)
@@ -159,7 +146,6 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 	if w := do(h, req(http.MethodGet, calls[0].path, f.cookie, "")); !strings.Contains(w.Body.String(), `"has_api_token":false`) {
 		t.Fatalf("after delete: %s", w.Body)
 	}
-	// Platform audit: set, requested, deleted (once) — never the value.
 	if n := countPlatformAudit(t, f, ""); n != 3 {
 		t.Fatalf("platform audit events = %d, want 3", n)
 	}
@@ -168,7 +154,6 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 	}
 }
 
-// countPlatformAudit counts platform audit rows (containing needle when set).
 func countPlatformAudit(t *testing.T, f *fixture, needle string) int {
 	t.Helper()
 	var n int

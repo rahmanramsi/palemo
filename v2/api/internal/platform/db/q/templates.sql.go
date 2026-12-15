@@ -82,7 +82,6 @@ type DeleteProjectTemplateRow struct {
 	Version int32
 }
 
-// Soft delete. version NULL = no If-Match (unconditional).
 func (q *Queries) DeleteProjectTemplate(ctx context.Context, arg DeleteProjectTemplateParams) (DeleteProjectTemplateRow, error) {
 	row := q.db.QueryRow(ctx, deleteProjectTemplate, arg.TenantID, arg.ID, arg.Version)
 	var i DeleteProjectTemplateRow
@@ -151,7 +150,6 @@ func (q *Queries) GetProjectTemplateName(ctx context.Context, arg GetProjectTemp
 }
 
 const listProjectTemplates = `-- name: ListProjectTemplates :many
-
 SELECT id, name, description, project_type,
        coalesce((structure_json->>'duration_days')::integer, 0)::integer AS duration_days,
        coalesce(jsonb_array_length(structure_json->'tasks'), 0)::integer AS task_count,
@@ -185,12 +183,6 @@ type ListProjectTemplatesRow struct {
 	UpdatedAt    pgtype.Timestamptz
 }
 
-// templates queries (owner: projects domain agent, wave 3). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-// Project templates are tenant-wide (no division). structure_json holds
-// {"duration_days": n, "tasks": [{title, description, offset_start_days,
-// offset_due_days, checklist: [..]}]} (validated and bounded by the API).
-// Lists read only the summary members, never the whole structure.
-// Keyset on (name, id); *Before variants return DESC order.
 func (q *Queries) ListProjectTemplates(ctx context.Context, arg ListProjectTemplatesParams) ([]ListProjectTemplatesRow, error) {
 	rows, err := q.db.Query(ctx, listProjectTemplates,
 		arg.TenantID,
@@ -523,8 +515,6 @@ type LockProjectTemplateRow struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
-// Row lock for PATCH /project-templates/{id} (If-Match: compare version
-// under the lock, then UpdateProjectTemplate). Zero rows = not found.
 func (q *Queries) LockProjectTemplate(ctx context.Context, arg LockProjectTemplateParams) (LockProjectTemplateRow, error) {
 	row := q.db.QueryRow(ctx, lockProjectTemplate, arg.TenantID, arg.ID)
 	var i LockProjectTemplateRow
@@ -576,9 +566,6 @@ type UpdateProjectTemplateRow struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
-// Full replacement of the editable members (the service merges the PATCH
-// onto the locked row). Duplicate name -> 23505 project_templates_tenant_name_uidx.
-// Zero rows = stale version.
 func (q *Queries) UpdateProjectTemplate(ctx context.Context, arg UpdateProjectTemplateParams) (UpdateProjectTemplateRow, error) {
 	row := q.db.QueryRow(ctx, updateProjectTemplate,
 		arg.Name,

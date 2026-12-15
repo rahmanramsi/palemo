@@ -1,6 +1,4 @@
--- Reverse of 000001_foundation.
 DROP TABLE IF EXISTS idempotency_keys;
--- audit_events has an append-only trigger; DROP TABLE is not blocked by row/TRUNCATE triggers.
 DROP TABLE IF EXISTS audit_events;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS users;

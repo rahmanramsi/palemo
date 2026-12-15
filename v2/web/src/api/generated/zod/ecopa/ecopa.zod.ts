@@ -259,6 +259,7 @@ export const CreateEcopaWorkspaceResponse = zod.object({
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
   "supervised_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
   "member_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
+  "default_division_id": zod.uuid().nullable().describe('The user\'s home division for screens that open on one division (e.g. Workload, My division) when no division was chosen yet: the division the user was first made supervisor of (supervisors), else the division of the team the user joined first. Archived and deleted divisions are skipped. Null when the user supervises and belongs to no division (admins and managers usually; they pick one).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(createEcopaWorkspaceResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),

@@ -1,6 +1,3 @@
-// Lazy chunk (through user-action-dialog): "Edit name" for one user (J-A2). PATCH /users/{id} with
-// `name` and If-Match. The email is not editable: UserUpdate has no `email` (api-gaps.md
-// F-after-014).
 import { useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,7 +23,6 @@ import {
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 
-/** Contract: UserUpdate.name 1–200. */
 const NAME_MAX = 200;
 const schema = z.object({ name: z.string().trim().min(1).max(NAME_MAX) });
 
@@ -43,7 +39,6 @@ export function EditUserNameDialog({
   const queryClient = useQueryClient();
   const errors = useApiFormErrors();
   const update = usePatchUser();
-  // The record whose version is sent; "Load latest version" after a 412 replaces it.
   const [user, setUser] = useState(initial);
   const form = useForm({
     ...apiFormOptions,
@@ -64,7 +59,6 @@ export function EditUserNameDialog({
   });
   const dirty = useUnsavedChanges(form, errors);
   const close = () => onOpenChange(false);
-  // Names the user like its sibling dialogs ("Change {name}’s role", F-r4-040).
   const currentName = initial.name;
   return (
     <ResponsiveDialog
@@ -81,7 +75,6 @@ export function EditUserNameDialog({
             unmappedFieldErrors={errors.unmappedFieldErrors}
             onLoadLatest={() => {
               errors.clear();
-              // Keep the typed name; the latest record supplies the version for the next save.
               void fetchLatestUser(queryClient, user.id).then(setUser, () => undefined);
             }}
           />

@@ -1,9 +1,3 @@
-// Vision and missions an import overwrites (F1, journey re-run): the API matches missions by text,
-// then by the title or statement part, then by position ("mission:1" …) and reports a changed text
-// as an `update` row with the stored text in `previous_name`. Objectives of every year point at
-// those missions, so the preview shows the stored text next to the file's text and counts the objectives linked to each replaced mission (all years, one
-// request per replaced mission, ≤ 20 by contract). The import page asks for confirmation with the
-// same list before committing.
 import { useLingui } from "@lingui/react/macro";
 import { useQueries } from "@tanstack/react-query";
 
@@ -15,30 +9,21 @@ import type { Division } from "@/api/generated/model/division";
 import type { ImportRow } from "@/api/generated/model/importRow";
 import { useFormat } from "@/shared/lib/format";
 
-/** Page size of the linked-objectives count; more shows as "100+". */
-const COUNT_LIMIT = 100;
+const LINKED_OBJECTIVES_COUNT_CAP = 100;
 
 export type Replacement = {
   key: string;
   entity: "vision" | "mission";
-  /** Mission position from the key `mission:<n>`; null for the vision. */
   number: number | null;
   missionId: string | null;
   current: string | null;
   next: string;
 };
 
-/** Stored text, or null when there is none (an empty vision or mission is filled, not replaced). */
 function storedText(text: string | null | undefined): string | null {
   return text && text.trim() !== "" ? text : null;
 }
 
-/**
- * Vision/mission rows with status `update` that overwrite stored text (`previous_name`; the
- * division's loaded text only when the API sends none). An `update` that fills an empty vision or
- * mission replaces nothing and is left out. A vision row for a division without a vision is
- * `create` with `id: null` in the preview (shown as "New", never a replacement).
- */
 export function replacementsOf(rows: readonly ImportRow[], division: Division | undefined) {
   const out: Replacement[] = [];
   for (const r of rows) {
@@ -72,12 +57,15 @@ export function replacementsOf(rows: readonly ImportRow[], division: Division | 
   return out;
 }
 
-/** Objectives (all years) linked to each replaced mission, keyed by mission id. */
 export function useLinkedObjectiveCounts(divisionId: string, replacements: readonly Replacement[]) {
   const ids = replacements.flatMap((r) => (r.missionId ? [r.missionId] : []));
   return useQueries({
     queries: ids.map((missionId) => {
-      const params = { division_id: divisionId, mission_id: missionId, limit: COUNT_LIMIT };
+      const params = {
+        division_id: divisionId,
+        mission_id: missionId,
+        limit: LINKED_OBJECTIVES_COUNT_CAP,
+      };
       return {
         queryKey: getListObjectivesQueryKey(params),
         queryFn: ({ signal }: { signal: AbortSignal }) => listObjectives(params, { signal }),

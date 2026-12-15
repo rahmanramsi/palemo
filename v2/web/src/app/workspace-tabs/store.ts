@@ -1,8 +1,13 @@
-// In-memory state of the open pages (one external store, no library: W8). Pinned tabs always come
-// first. Only route identity is kept; titles are derived (WT-7). Purged with the session cache.
 import { useSyncExternalStore } from "react";
 
-import { recordSearch, sameTarget, TAB_LIMIT, type Tab, type TabSearch } from "./model";
+import {
+  recordSearch,
+  sameNewForm,
+  sameTarget,
+  TAB_LIMIT,
+  type Tab,
+  type TabSearch,
+} from "./model";
 
 export interface TabsState {
   tabs: readonly Tab[];
@@ -11,10 +16,9 @@ export interface TabsState {
 
 let state: TabsState = { tabs: [], activeId: null };
 const listeners = new Set<() => void>();
-/** History entry key (`__TSR_key`) → tab id, so Back/Forward return to the same tab. */
 const entries = new Map<string, string>();
-/** Tab chosen in the strip/list: the next resolved location belongs to it. */
 let pendingActivate: string | null = null;
+let restoredActiveOfReload: string | null = null;
 
 function set(next: TabsState) {
   state = next;
@@ -44,9 +48,7 @@ export interface Visit {
   params: Record<string, string>;
   search: TabSearch;
   href: string;
-  /** History entry key of the location. */
   entryKey: string | undefined;
-  /** False when only the search/hash changed (same page, e.g. a filter). */
   pathChanged: boolean;
 }
 
@@ -63,15 +65,12 @@ export type VisitResult =
 
 const now = () => Date.now();
 
-/**
- * A resolved location inside the shell (WT-2): activate the matching tab or open a new one to the
- * right of the active tab. When full, close the least recently used unpinned tab (WT-5); when
- * every tab is pinned, refuse.
- */
 export function visit(location: Visit): VisitResult {
   const { tabs, activeId } = state;
   const update = (tab: Tab): Tab => ({
     ...tab,
+    routeId: location.routeId,
+    params: location.params,
     search: location.search,
     href: location.href,
     lastActiveAt: now(),
@@ -81,24 +80,30 @@ export function visit(location: Visit): VisitResult {
     set({ tabs: tabs.map((t) => (t.id === tab.id ? update(t) : t)), activeId: tab.id });
     return { kind: "ok", tabId: tab.id, chosen: tab.id === chosen };
   };
+  const isTarget = (tab: Tab) =>
+    sameTarget(tab, location.routeId, location.params, location.search);
   const byId = (id: string | null | undefined) =>
-    id ? tabs.find((tab) => tab.id === id && tab.routeId === location.routeId) : undefined;
+    id
+      ? tabs.find((tab) => tab.id === id && (tab.routeId === location.routeId || isTarget(tab)))
+      : undefined;
 
   const chosen = pendingActivate;
   pendingActivate = null;
+  const restored = restoredActiveOfReload;
+  restoredActiveOfReload = null;
   const active = tabs.find((tab) => tab.id === activeId);
   const found =
-    // A tab chosen in the strip, or the tab this history entry belongs to (Back/Forward).
     byId(chosen) ??
     byId(location.entryKey ? entries.get(location.entryKey) : undefined) ??
-    // Same page, other search (a filter, a dialog in the URL), also on "new" forms; another
-    // division (`?division=`) is another page.
     (!location.pathChanged &&
     active?.routeId === location.routeId &&
     recordSearch(active.routeId, active.search) === recordSearch(location.routeId, location.search)
       ? active
       : undefined) ??
-    tabs.find((tab) => sameTarget(tab, location.routeId, location.params, location.search));
+    tabs.find(isTarget) ??
+    (activeId === null
+      ? tabs.find((tab) => tab.id === restored && sameNewForm(tab, location))
+      : undefined);
   if (found) return activate(found);
 
   const tab: Tab = {
@@ -113,8 +118,6 @@ export function visit(location: Visit): VisitResult {
   let next = [...tabs];
   let eviction: Eviction | undefined;
   if (next.length >= TAB_LIMIT) {
-    // Least recently used unpinned tab; tabs that are not shown hold no unsaved input (only the
-    // active page is rendered, and leaving it passes the discard guard).
     const victim = next
       .filter((t) => !t.pinned)
       .reduce<Tab | undefined>(
@@ -134,13 +137,11 @@ export function visit(location: Visit): VisitResult {
   return { kind: "ok", tabId: tab.id, eviction };
 }
 
-/** The current location is no tab (not allowlisted): nothing is marked current. */
 export function clearActive() {
   pendingActivate = null;
   if (state.activeId !== null) set({ ...state, activeId: null });
 }
 
-/** The next resolved location belongs to this tab (navigating from the strip or list). */
 export function markPendingActivate(id: string) {
   pendingActivate = id;
 }
@@ -151,10 +152,6 @@ export function removeTabs(ids: readonly string[]) {
   set({ tabs, activeId: state.activeId && drop.has(state.activeId) ? null : state.activeId });
 }
 
-/**
- * A record was deleted in the app: close every tab about it (its detail page and forms, matched
- * by path param). Call before leaving the page, so the next page doesn't evict another tab.
- */
 export function removeRecordTabs(recordId: string) {
   const ids = state.tabs
     .filter((tab) => Object.values(tab.params).includes(recordId))
@@ -162,7 +159,6 @@ export function removeRecordTabs(recordId: string) {
   if (ids.length) removeTabs(ids);
 }
 
-/** The tab to show after closing `id` (right neighbour, else left), like browsers. */
 export function neighbourOf(id: string): Tab | undefined {
   const index = state.tabs.findIndex((tab) => tab.id === id);
   return state.tabs[index + 1] ?? state.tabs[index - 1];
@@ -170,7 +166,6 @@ export function neighbourOf(id: string): Tab | undefined {
 
 export function setPinned(id: string, pinned: boolean) {
   const tabs = state.tabs.map((tab) => (tab.id === id ? { ...tab, pinned } : tab));
-  // Pinning moves the tab to the end of the pinned group; unpinning to the start of the rest.
   const tab = tabs.find((t) => t.id === id);
   if (!tab) return;
   const rest = tabs.filter((t) => t.id !== id);
@@ -179,8 +174,6 @@ export function setPinned(id: string, pinned: boolean) {
   set({ ...state, tabs: rest });
 }
 
-/** Valid positions for `id`: within its group (pinned tabs stay first). */
-/** Pass the rendered list (`tabs`) from components, so memoized results follow it. */
 export function moveRange(
   id: string,
   tabs: readonly Tab[] = state.tabs,
@@ -205,14 +198,9 @@ export function moveTab(id: string, to: number) {
 export function setLabel(id: string, label: string) {
   const tab = state.tabs.find((t) => t.id === id);
   if (!tab || tab.label === label) return;
-  // Not persisted and not worth a re-render of the list on every page: mutate the runtime field.
   tab.label = label;
 }
 
-/**
- * Undo of an eviction: the closed tab comes back at its place and the tab whose opening closed it
- * goes (back to the tabs before). Returns the tab to show when that page is still on screen.
- */
 export function undoEviction(eviction: Eviction): { restored: boolean; show?: Tab | undefined } {
   const tabs = state.tabs.filter((tab) => tab.id !== eviction.openedId);
   if (tabs.length >= TAB_LIMIT || tabs.some((tab) => tab.id === eviction.closed.id)) {
@@ -226,7 +214,6 @@ export function undoEviction(eviction: Eviction): { restored: boolean; show?: Ta
   return { restored: true, show: wasShown ? show : undefined };
 }
 
-/** Replace the list (initial load from the API, or a merge after 412). */
 export function replaceTabs(tabs: Tab[], activeId: string | null, remap?: Map<string, string>) {
   if (remap?.size) {
     for (const [key, id] of entries) entries.set(key, remap.get(id) ?? id);
@@ -235,9 +222,13 @@ export function replaceTabs(tabs: Tab[], activeId: string | null, remap?: Map<st
   set({ tabs: sortPinnedFirst(tabs).slice(0, TAB_LIMIT), activeId });
 }
 
-/** Sign-out / user switch: nothing of the previous user stays in memory. */
+export function rememberRestoredActive(id: string | null) {
+  restoredActiveOfReload = state.activeId === null ? id : null;
+}
+
 export function resetTabs() {
   entries.clear();
   pendingActivate = null;
+  restoredActiveOfReload = null;
   set({ tabs: [], activeId: null });
 }

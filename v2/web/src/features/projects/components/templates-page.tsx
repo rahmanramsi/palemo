@@ -1,7 +1,3 @@
-// Route `/projects/templates`: project templates (journey J-M2). Everyone who can read templates
-// sees the list; a row opens the template page (/projects/templates/$templateId). Create, and the
-// row menu (Edit → /projects/templates/$templateId/edit, Delete), are shown to managers and admins
-// (the API decides).
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { Link, Navigate } from "@tanstack/react-router";
@@ -40,7 +36,6 @@ const DeleteTemplateDialog = lazyWithRetry(
 
 const title = msg`Project templates`;
 
-/** `stretched`: on a phone card the link's ::after covers the card (one target, my-task-card pattern). */
 function TemplateLink({
   template,
   stretched = false,
@@ -65,8 +60,6 @@ function TemplateLink({
 }
 
 export function TemplatesPage() {
-  // The old preview sheet (`?template=<id>`) is now the template's own page: redirect before the
-  // list query, so an old bookmark sends no request it throws away.
   const legacyTemplate = useLegacySearchParam("template");
   if (legacyTemplate) {
     return (
@@ -93,7 +86,6 @@ function TemplatesList() {
     return <Forbidden embedded requestId={query.error.requestId} />;
 
   const canManage = access.canManageTemplates;
-  // Filled in the header; outline in the empty state, so one primary per view (W-31, F-r7-039).
   const newButton = (secondary = false) => (
     <Link
       to="/projects/templates/new"
@@ -110,7 +102,6 @@ function TemplatesList() {
     setDeleting(template);
     setDeleteOpen(true);
   };
-  // Row actions in the "…" menu like every other list (IA-26, D-10). Display only: the API decides.
   const rowActions = (tpl: ProjectTemplate) => {
     const name = tpl.name;
     return (
@@ -185,7 +176,6 @@ function TemplatesList() {
             skeletonWidth: "6rem",
             cell: (tpl) =>
               tpl.project_type ?? (
-                // The one muted empty marker ("–") with a spoken label (W-11, F-after-040).
                 <span className="text-muted-foreground">
                   <span aria-hidden="true">–</span>
                   <span className="sr-only">{t`No project type`}</span>
@@ -210,7 +200,6 @@ function TemplatesList() {
             id: "updated",
             header: t`Updated`,
             skeletonWidth: "6rem",
-            // Past activity: relative, exact time on tap/hover (W-12, F-r7-060), like Knowledge.
             cell: (tpl) => <RelativeTime timestamp={tpl.updated_at} />,
           },
           ...(canManage

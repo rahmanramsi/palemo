@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"uuid"
 
@@ -14,22 +15,17 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// KnowledgeHandlers implements knowledge (PLAN phase 6): listKnowledge,
-// getKnowledge, createKnowledge, updateKnowledge, deleteKnowledge. Service
-// layer: internal/knowledge. Owner: wave-4 knowledge agent (this file and
-// knowledge_*.go only). The API returns raw Markdown only, never HTML.
 type KnowledgeHandlers struct {
 	*Deps
 }
 
 func (h *KnowledgeHandlers) knowSvc() *knowledge.Service {
-	return &knowledge.Service{InTx: h.InTx}
+	return &knowledge.Service{InTx: h.InTx, Store: h.ObjectStore, Logger: h.Logger}
 }
-
-// ---- mapping ----------------------------------------------------------
 
 func knowItemOut(i knowledge.Item) gen.KnowledgeItem {
 	return gen.KnowledgeItem{
@@ -37,7 +33,7 @@ func knowItemOut(i knowledge.Item) gen.KnowledgeItem {
 		Author: gen.UserSummary{Id: i.AuthorID, Name: i.AuthorName}, Kind: gen.KnowledgeKind(i.Kind),
 		Title: i.Title, Version: i.Version, DisplayVersion: i.DisplayVersion(),
 		CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, SharesCount: i.SharesCount,
-		Format: gen.KnowledgeFormat(i.Format),
+		Format: gen.KnowledgeFormat(i.Format), Status: gen.KnowledgeStatus(i.Status), OpenCommentCount: i.OpenCommentCount,
 	}
 }
 
@@ -53,26 +49,60 @@ func knowDetailOut(i knowledge.Item) gen.KnowledgeDetail {
 		DisplayVersion: i.DisplayVersion(), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, Permissions: knowPerms(i),
 		Format: gen.KnowledgeFormat(i.Format), Document: knowDocumentOut(i.Document), Reading: knowReadingOut(i),
 		LinkedTargets: knowLinkedOut(i.LinkedTargets), LinkedTargetsTruncated: i.LinkedTargetsTruncated,
+		Status: gen.KnowledgeStatus(i.Status), PublishedAt: nullableTime(i.PublishedAt), WorkingCopy: knowWorkingOut(i.Working),
+		UpdatedBy: knowEditorOut(i), OpenCommentCount: i.OpenCommentCount,
 	}
 }
 
-// knowDocumentOut maps the document metadata (explicit null without one: a
-// zero nullable.Nullable does not encode).
+func knowEditorOut(i knowledge.Item) gen.UserSummary {
+	if i.EditorName == "" {
+		return gen.UserSummary{Id: i.AuthorID, Name: i.AuthorName}
+	}
+	return gen.UserSummary{Id: i.EditorID, Name: i.EditorName}
+}
+
+func nullableTime(t *time.Time) nullable.Nullable[time.Time] {
+	if t == nil {
+		return nullable.NewNullNullable[time.Time]()
+	}
+	return nullable.NewNullableWithValue(*t)
+}
+
+func knowWorkingOut(w *knowledge.Working) nullable.Nullable[gen.KnowledgeWorkingCopy] {
+	if w == nil {
+		return nullable.NewNullNullable[gen.KnowledgeWorkingCopy]()
+	}
+	return nullable.NewNullableWithValue(gen.KnowledgeWorkingCopy{
+		MediaType: gen.KnowledgeDocumentMediaType(w.MediaType), SizeBytes: w.SizeBytes, Sha256: w.SHA256,
+		ExtractionStatus: gen.KnowledgeExtractionStatus(w.ExtractionStatus), StartedAt: w.StartedAt,
+		UpdatedAt: w.UpdatedAt, UpdatedBy: w.UpdatedBy,
+	})
+}
+
 func knowDocumentOut(d *knowledge.Document) nullable.Nullable[gen.KnowledgeDocument] {
 	if d == nil {
 		return nullable.NewNullNullable[gen.KnowledgeDocument]()
 	}
 	return nullable.NewNullableWithValue(gen.KnowledgeDocument{
+		VersionId: d.VersionID, VersionNumber: d.VersionNumber,
 		MediaType: gen.KnowledgeDocumentMediaType(d.MediaType), SizeBytes: d.SizeBytes, Sha256: d.SHA256,
 		UpdatedAt: d.UpdatedAt, UpdatedBy: d.UpdatedBy, ExtractionStatus: gen.KnowledgeExtractionStatus(d.ExtractionStatus),
 	})
 }
 
-// knowReadingOut maps the reading view; image blocks get their picture URL
-// (getKnowledgeDocumentMedia, pinned to the current document digest), and
-// an image block without a valid picture is dropped.
+const pictureBlockType = gen.Paragraph
+
 func knowReadingOut(i knowledge.Item) nullable.Nullable[gen.KnowledgeReading] {
-	r := i.Reading
+	sha := i.ContentSHA256()
+	if sha == "" {
+		return readingOut(nil, nil)
+	}
+	base := apiBase + "/knowledge/" + i.ID.String() + "/document/media/"
+	v := "?v=" + knowledge.MediaVersion(sha)
+	return readingOut(i.Reading, func(name string) string { return base + name + v })
+}
+
+func readingOut(r *docx.Reading, src func(name string) string) nullable.Nullable[gen.KnowledgeReading] {
 	if r == nil {
 		return nullable.NewNullNullable[gen.KnowledgeReading]()
 	}
@@ -93,26 +123,22 @@ func knowReadingOut(i knowledge.Item) nullable.Nullable[gen.KnowledgeReading] {
 		img := nullable.NewNullNullable[gen.KnowledgeReadingImage]()
 		typ := gen.KnowledgeReadingBlockType(b.Type)
 		if b.Type == docx.BlockImage {
-			if b.Image == nil || i.Document == nil || !docx.ValidMediaName(b.Image.Name) {
+			if b.Image == nil || src == nil || !docx.ValidMediaName(b.Image.Name) {
 				continue
 			}
-			img = nullable.NewNullableWithValue(knowImageOut(i, *b.Image))
-			// The contract has no `image` block type (a new response enum value);
-			// a picture is a paragraph with empty inlines and `image` set.
-			typ = gen.Paragraph
+			img = nullable.NewNullableWithValue(knowImageOut(*b.Image, src(b.Image.Name)))
+			typ = pictureBlockType
 			inl = []gen.KnowledgeReadingInline{}
 		}
 		blocks = append(blocks, gen.KnowledgeReadingBlock{Type: typ,
-			Level: int32(min(max(b.Level, 0), 9)), Ordered: b.Ordered, Inlines: inl, Rows: rows, Image: img}) //nolint:gosec // clamped to 0..9
+			Level: intconv.SaturateInt32(min(max(b.Level, 0), 9)), Ordered: b.Ordered, Inlines: inl, Rows: rows, Image: img})
 	}
 	return nullable.NewNullableWithValue(gen.KnowledgeReading{Blocks: blocks, Truncated: r.Truncated})
 }
 
-func knowImageOut(i knowledge.Item, im docx.Image) gen.KnowledgeReadingImage {
+func knowImageOut(im docx.Image, src string) gen.KnowledgeReadingImage {
 	out := gen.KnowledgeReadingImage{
-		Name: im.Name,
-		Src: apiBase + "/knowledge/" + i.ID.String() + "/document/media/" + im.Name +
-			"?v=" + knowledge.MediaVersion(i.Document.SHA256),
+		Name: im.Name, Src: src,
 		Alt: nullable.NewNullNullable[string](), Width: nullable.NewNullNullable[int32](), Height: nullable.NewNullNullable[int32](),
 	}
 	if im.Alt != nil {
@@ -136,8 +162,6 @@ func knowLinkedOut(ts []knowledgelinks.LinkedTarget) []gen.KnowledgeLinkedTarget
 	return out
 }
 
-// ---- validation -------------------------------------------------------
-
 func knowKind(v *apperr.ValidationError, k gen.KnowledgeKind) string {
 	s := string(k)
 	if !slices.Contains(knowledge.Kinds, s) {
@@ -146,8 +170,6 @@ func knowKind(v *apperr.ValidationError, k gen.KnowledgeKind) string {
 	return s
 }
 
-// knowBody checks a raw Markdown body: ≤ 64 KiB, valid UTF-8, no NUL. It
-// is stored exactly as sent (no trimming, no sanitizing; never rendered here).
 func knowBody(v *apperr.ValidationError, s string) string {
 	switch {
 	case len(s) > knowledge.MaxBodyBytes:
@@ -183,15 +205,19 @@ func knowShares(v *apperr.ValidationError, in []gen.KnowledgeShareInput) []knowl
 	return out
 }
 
-// ---- handlers -----------------------------------------------------------
-
-// ListKnowledge lists readable items (filters division_id, kind, q).
 func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowledgeRequestObject) (gen.ListKnowledgeResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
-	f := knowledge.ListFilter{Cursor: lq.Cursor, Limit: lq.Limit}
+	f := knowledge.ListFilter{Cursor: lq.Cursor, Limit: lq.Limit, OpenCommentsOnly: req.Params.HasOpenComments != nil && *req.Params.HasOpenComments}
+	if st := req.Params.Status; st != nil {
+		if !st.Valid() {
+			return nil, errParam("status", "status must be draft or published.")
+		}
+		v := string(*st)
+		f.Status = &v
+	}
 	if req.Params.DivisionId != nil {
 		d := uuid.UUID(*req.Params.DivisionId)
 		f.DivisionID = &d
@@ -220,8 +246,6 @@ func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowl
 	}, Headers: gen.ListKnowledge200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListShareTargets lists the tenant's divisions and teams by name for the
-// share picker (any member; names only; not limited by division visibility).
 func (h *KnowledgeHandlers) ListShareTargets(ctx context.Context, req gen.ListShareTargetsRequestObject) (gen.ListShareTargetsResponseObject, error) {
 	pr := req.Params
 	lq, err := listQuery(pr.Cursor, pr.Limit)
@@ -256,7 +280,6 @@ func shareTargetOut(t knowledge.ShareTarget) gen.ShareTarget {
 	return gen.ShareTarget{Type: gen.KnowledgeShareType(t.Type), Id: t.ID, Name: t.Name, DivisionId: nullableOf(t.DivisionID)}
 }
 
-// GetKnowledge returns a readable item with its raw Markdown body.
 func (h *KnowledgeHandlers) GetKnowledge(ctx context.Context, req gen.GetKnowledgeRequestObject) (gen.GetKnowledgeResponseObject, error) {
 	i, err := h.knowSvc().GetKnowledge(ctx, req.KnowledgeId)
 	if err != nil {
@@ -266,16 +289,27 @@ func (h *KnowledgeHandlers) GetKnowledge(ctx context.Context, req gen.GetKnowled
 		ETag: ETag(i.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateKnowledge creates an item (idempotent).
 func (h *KnowledgeHandlers) CreateKnowledge(ctx context.Context, req gen.CreateKnowledgeRequestObject) (gen.CreateKnowledgeResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
 	}
 	b := req.Body
 	v := &apperr.ValidationError{}
-	in := knowledge.CreateInput{DivisionID: b.DivisionId, Kind: knowKind(v, b.Kind),
-		Title: requiredName(v, "title", b.Title, knowledge.MaxTitle), Body: knowBody(v, optString(b.BodyMarkdown))}
-	if in.DivisionID == uuid.Nil() {
+	in := knowledge.CreateInput{DivisionID: b.DivisionId, Body: knowBody(v, optString(b.BodyMarkdown)),
+		Locale: acceptLanguage(ctx)}
+	if b.Kind != nil {
+		in.Kind = knowKind(v, *b.Kind)
+	}
+	if b.Title != nil {
+		in.Title = requiredName(v, "title", *b.Title, knowledge.MaxTitle)
+	}
+	if b.Status != nil {
+		if !b.Status.Valid() {
+			v.Add("status", "not_allowed", "Must be draft or published.")
+		}
+		in.Status = string(*b.Status)
+	}
+	if in.DivisionID != nil && *in.DivisionID == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
 	if b.Shares != nil {
@@ -292,7 +326,6 @@ func (h *KnowledgeHandlers) CreateKnowledge(ctx context.Context, req gen.CreateK
 		ETag: ETag(i.Version), Location: apiBase + "/knowledge/" + i.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateKnowledge changes an item (If-Match; shares replace the list).
 func (h *KnowledgeHandlers) UpdateKnowledge(ctx context.Context, req gen.UpdateKnowledgeRequestObject) (gen.UpdateKnowledgeResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -302,11 +335,17 @@ func (h *KnowledgeHandlers) UpdateKnowledge(ctx context.Context, req gen.UpdateK
 		return nil, errEmptyBody
 	}
 	b := req.Body
-	if b.Kind == nil && b.Title == nil && b.BodyMarkdown == nil && b.Shares == nil {
+	if b.Kind == nil && b.Title == nil && b.BodyMarkdown == nil && b.Shares == nil && b.Status == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
 	var in knowledge.Patch
+	if b.Status != nil {
+		if *b.Status != gen.KnowledgeUpdateStatusPublished {
+			v.Add("status", "not_allowed", "Must be published.")
+		}
+		in.Publish = true
+	}
 	if b.Kind != nil {
 		k := knowKind(v, *b.Kind)
 		in.Kind = &k
@@ -334,7 +373,6 @@ func (h *KnowledgeHandlers) UpdateKnowledge(ctx context.Context, req gen.UpdateK
 		ETag: ETag(i.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteKnowledge soft-deletes an item (If-Match).
 func (h *KnowledgeHandlers) DeleteKnowledge(ctx context.Context, req gen.DeleteKnowledgeRequestObject) (gen.DeleteKnowledgeResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -346,10 +384,75 @@ func (h *KnowledgeHandlers) DeleteKnowledge(ctx context.Context, req gen.DeleteK
 	return gen.DeleteKnowledge204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// optString returns *p, or "" when p is nil (optional request strings).
 func optString(p *string) string {
 	if p == nil {
 		return ""
 	}
 	return *p
+}
+
+func acceptLanguage(ctx context.Context) string {
+	r, ok := RequestFrom(ctx)
+	if !ok {
+		return ""
+	}
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Language"), ",") {
+		tag, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		lang, _, _ := strings.Cut(strings.ToLower(tag), "-")
+		if lang == "id" || lang == "en" {
+			return lang
+		}
+	}
+	return ""
+}
+
+func (h *KnowledgeHandlers) CreateKnowledgeDocumentVersion(ctx context.Context, req gen.CreateKnowledgeDocumentVersionRequestObject) (gen.CreateKnowledgeDocumentVersionResponseObject, error) {
+	version, err := ParseIfMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	var name *string
+	if req.Body != nil && req.Body.Name != nil {
+		v := &apperr.ValidationError{}
+		n := requiredName(v, "name", *req.Body.Name, knowledge.MaxVersionName)
+		if err := v.OrNil(); err != nil {
+			return nil, err
+		}
+		name = &n
+	}
+	i, err := h.knowSvc().CreateDocumentVersion(ctx, req.KnowledgeId, version, name)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateKnowledgeDocumentVersion200JSONResponse{Body: knowDetailOut(i), Headers: gen.CreateKnowledgeDocumentVersion200ResponseHeaders{
+		ETag: ETag(i.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *KnowledgeHandlers) CloseKnowledgeEditor(ctx context.Context, req gen.CloseKnowledgeEditorRequestObject) (gen.CloseKnowledgeEditorResponseObject, error) {
+	res, err := h.knowSvc().CloseEditor(ctx, req.KnowledgeId)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.KnowledgeCloseResult{Discarded: res.Discarded, Item: nullable.NewNullNullable[gen.KnowledgeDetail]()}
+	if res.Item != nil {
+		out.Item = nullable.NewNullableWithValue(knowDetailOut(*res.Item))
+	}
+	return gen.CloseKnowledgeEditor200JSONResponse{Body: out, Headers: gen.CloseKnowledgeEditor200ResponseHeaders{
+		XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *KnowledgeHandlers) ListRecentKnowledge(ctx context.Context, _ gen.ListRecentKnowledgeRequestObject) (gen.ListRecentKnowledgeResponseObject, error) {
+	items, err := h.knowSvc().ListRecent(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListRecentKnowledge200JSONResponse{Body: gen.RecentKnowledgeList{Items: mapItems(items, knowItemOut)},
+		Headers: gen.ListRecentKnowledge200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *KnowledgeHandlers) RecordKnowledgeOpen(ctx context.Context, req gen.RecordKnowledgeOpenRequestObject) (gen.RecordKnowledgeOpenResponseObject, error) {
+	if err := h.knowSvc().RecordOpen(ctx, req.KnowledgeId); err != nil {
+		return nil, err
+	}
+	return gen.RecordKnowledgeOpen204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }

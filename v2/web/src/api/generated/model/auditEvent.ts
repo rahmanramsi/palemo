@@ -52,6 +52,12 @@ export interface AuditEvent {
   /** @nullable */
   entity_id: string | null;
   /**
+     * Current display name of the audited record (`entity_type` + `entity_id`): division, team, objective, KPI, project, project template and user name, task title, knowledge item title. Resolved in the same query as `refs` (within the caller's organization, soft-deleted records included). Null for entity types without a name, without `entity_id`, or when the record no longer exists.
+     * @maxLength 1000
+     * @nullable
+     */
+  entity_name: string | null;
+  /**
      * @maxLength 128
      * @nullable
      */

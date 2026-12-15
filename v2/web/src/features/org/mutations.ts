@@ -30,7 +30,6 @@ import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
 type Versioned = { id: string; version: number };
 
-/** POST /divisions with an Idempotency-Key tied to the payload (retries reuse it). */
 export function useCreateDivision() {
   const queryClient = useQueryClient();
   const mutation = useCreateDivisionMutation({
@@ -41,7 +40,6 @@ export function useCreateDivision() {
   );
 }
 
-/** PATCH /divisions/{id} (name, vision, mission) with If-Match from the record's version. */
 export function useUpdateDivision() {
   const queryClient = useQueryClient();
   const mutation = useUpdateDivisionMutation({
@@ -55,7 +53,6 @@ export function useUpdateDivision() {
     });
 }
 
-/** PUT /divisions/{id}/supervisors (complete set) with If-Match from the division version. */
 export function useSetDivisionSupervisors() {
   const queryClient = useQueryClient();
   const mutation = useSetDivisionSupervisorsMutation({
@@ -72,11 +69,6 @@ export function useSetDivisionSupervisors() {
   };
 }
 
-/**
- * POST /divisions/{id}/archive with If-Match from the division version and an Idempotency-Key
- * made once per user action (a retry of the same action resends it). Plain function, not a hook:
- * an "Undo" in a toast may run after the component that started it has unmounted.
- */
 export async function archiveDivisionAction(
   queryClient: QueryClient,
   division: Versioned,
@@ -90,10 +82,6 @@ export async function archiveDivisionAction(
   return archived;
 }
 
-/**
- * POST /divisions/{id}/unarchive ("Restore", and "Undo" after archiving with the version the
- * archive response returned). Same headers and cache refresh as archiveDivisionAction.
- */
 export async function unarchiveDivisionAction(
   queryClient: QueryClient,
   division: Versioned,
@@ -107,7 +95,6 @@ export async function unarchiveDivisionAction(
   return restored;
 }
 
-/** POST /teams with an Idempotency-Key. */
 export function useCreateTeam() {
   const queryClient = useQueryClient();
   const mutation = useCreateTeamMutation({
@@ -118,7 +105,6 @@ export function useCreateTeam() {
   );
 }
 
-/** PATCH /teams/{id} (rename) with If-Match. */
 export function useRenameTeam() {
   const queryClient = useQueryClient();
   const mutation = useUpdateTeamMutation({
@@ -132,13 +118,11 @@ export function useRenameTeam() {
     });
 }
 
-/** PUT /teams/{id}/members (complete set) with If-Match. Team lists show member_count. */
 export function useSetTeamMembers() {
   const queryClient = useQueryClient();
   const mutation = useSetTeamMembersMutation({
     mutation: {
       onSuccess: async (team) => {
-        // Membership changes which divisions people belong to (`/people` division_ids).
         await Promise.all([
           storeTeam(queryClient, team),
           queryClient.invalidateQueries({ queryKey: getListPeopleQueryKey() }),
@@ -157,11 +141,6 @@ export function useSetTeamMembers() {
   };
 }
 
-/**
- * PATCH /tenant {tone} with `If-Match` from `Tenant.version`. On success the new tenant (new version)
- * is stored and `/me` is invalidated so the shell re-themes (Me.tone is the tenant tone, read-only
- * in /me).
- */
 export function useUpdateTenantTone() {
   const queryClient = useQueryClient();
   const mutation = useUpdateTenant({
@@ -179,11 +158,6 @@ export function useUpdateTenantTone() {
   };
 }
 
-/**
- * PATCH /tenant {timezone} with `If-Match` from `Tenant.version` (only the changed field). The zone
- * drives every calendar rule on the server ("today", due filters, weeks, risk), so on success the
- * tenant is stored and every cached query is invalidated (active ones refetch, /me included).
- */
 export function useUpdateTenantTimeZone() {
   const queryClient = useQueryClient();
   const mutation = useUpdateTenant({
@@ -204,10 +178,6 @@ export function useUpdateTenantTimeZone() {
   };
 }
 
-/**
- * PATCH /tenant {audit_retention_days} with `If-Match` from `Tenant.version` (only this field).
- * On success the new tenant (new version) is stored; nothing else depends on the value.
- */
 export function useUpdateTenantAuditRetention() {
   const queryClient = useQueryClient();
   const mutation = useUpdateTenant({

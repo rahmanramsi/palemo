@@ -1,4 +1,3 @@
--- Reverse of 000003_work_structure.
 DROP TABLE IF EXISTS checklist_items;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS project_people;

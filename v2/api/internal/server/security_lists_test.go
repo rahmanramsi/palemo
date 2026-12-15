@@ -20,11 +20,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Core security tests of the full lists behind the dashboard summaries
-// (GET /kpis, GET /tasks?overdue=true) and of the not_measured risk:
-// cross-tenant rows never listed, read visibility per role (staff and
-// supervisor only their divisions, manager/admin all), filters, paging.
-
 type kpiListPage struct {
 	Items []struct {
 		Kpi struct {
@@ -66,7 +61,6 @@ func kpiIDs(t *testing.T, w *httptest.ResponseRecorder) []string {
 	return ids
 }
 
-// orderedIDs returns the item ids of a list page in response order.
 func orderedIDs(t *testing.T, w *httptest.ResponseRecorder) ([]string, *string) {
 	t.Helper()
 	if w.Code != http.StatusOK {
@@ -103,9 +97,9 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	year := progress.DateOf(time.Now(), progress.Location).Year()
 	objA := f.seedObjective(t, f.tenant, divA, f.admin, year, "Grow A")
 	objB := f.seedObjective(t, f.tenant, divB, f.admin, year, "Grow B")
-	kpiA1 := f.seedKPI(t, f.tenant, divA, objA, f.admin, nil) // no actual → not_measured
-	kpiA2 := f.seedKPI(t, f.tenant, divA, objA, f.admin, nil) // actual = target → on_track
-	kpiB := f.seedKPI(t, f.tenant, divB, objB, f.admin, nil)  // no actual → not_measured
+	kpiA1 := f.seedKPI(t, f.tenant, divA, objA, f.admin, nil)
+	kpiA2 := f.seedKPI(t, f.tenant, divA, objA, f.admin, nil)
+	kpiB := f.seedKPI(t, f.tenant, divB, objB, f.admin, nil)
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE kpis SET actual = 100, position = 1 WHERE tenant_id = $1 AND id = $2`, f.tenant, kpiA2)
 		return err
@@ -152,11 +146,9 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 		})
 	}
 	problemOf(t, get("/api/v1/kpis?risk=bogus", f.cookie), http.StatusBadRequest, httpx.CodeInvalidParameter)
-	// An unreadable or other-tenant ?division_id= is 404 (like getDivision).
 	problemOf(t, get("/api/v1/kpis?division_id="+divB.String(), staffC), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, get("/api/v1/kpis?division_id="+otherDiv.String(), f.cookie), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Objective summary and order (year desc, objective name, id, position, id).
 	p := kpiPage(t, get("/api/v1/kpis", f.cookie))
 	if len(p.Items) != 3 || p.Items[0].Kpi.ID != kpiA1.String() || p.Items[1].Kpi.ID != kpiA2.String() || p.Items[2].Kpi.ID != kpiB.String() {
 		t.Fatalf("order = %+v", p.Items)
@@ -164,7 +156,6 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	if o := p.Items[2].Objective; o.ID != objB.String() || o.Name != "Grow B" || o.Year != year || o.DivisionID != divB.String() {
 		t.Errorf("objective summary = %+v", o)
 	}
-	// Paging forward with limit=1 visits every row once; prev goes back.
 	var walked []string
 	path := "/api/v1/kpis?limit=1"
 	for range 4 {
@@ -180,13 +171,10 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	if want := []string{kpiA1.String(), kpiA2.String(), kpiB.String()}; !slices.Equal(walked, want) {
 		t.Errorf("walk = %v, want %v", walked, want)
 	}
-	// A cursor of another filter set is rejected.
 	first := kpiPage(t, get("/api/v1/kpis?limit=1", f.cookie))
 	problemOf(t, get("/api/v1/kpis?limit=1&risk=on_track&cursor="+url.QueryEscape(*first.NextCursor), f.cookie),
 		http.StatusBadRequest, httpx.CodeInvalidCursor)
 
-	// not_measured is its own risk and count: never at_risk (F-r8-002).
-	// risk_status carries not_measured; the legacy risk enum reports on_track.
 	var obj struct {
 		Risk       string `json:"risk"`
 		RiskStatus string `json:"risk_status"`
@@ -300,12 +288,12 @@ func TestListTasksOverdue(t *testing.T) {
 		return ids
 	}
 	ids := seed(f.tenant, f.admin,
-		task{divA, "todo", d(-5)},         // 0 overdue
-		task{divA, "in_progress", d(-10)}, // 1 overdue (oldest)
-		task{divA, "done", d(-1)},         // 2 done: not overdue
-		task{divA, "todo", d(0)},          // 3 due today: not overdue
-		task{divA, "todo", nil},           // 4 no due date
-		task{divB, "todo", d(-3)},         // 5 overdue, division B
+		task{divA, "todo", d(-5)},
+		task{divA, "in_progress", d(-10)},
+		task{divA, "done", d(-1)},
+		task{divA, "todo", d(0)},
+		task{divA, "todo", nil},
+		task{divB, "todo", d(-3)},
 	)
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
@@ -341,13 +329,11 @@ func TestListTasksOverdue(t *testing.T) {
 			}
 		})
 	}
-	// An unreadable or other-tenant ?division_id= is 404 (like getDivision).
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&division_id="+divB.String(), staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&division_id="+otherDiv.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&kpi_id="+uuid.NewV7().String(), f.cookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidParameter)
 
-	// Paging (limit=1) keeps the overdue filter and order.
 	var walked []string
 	path := "/api/v1/tasks?overdue=true&limit=1"
 	for range 4 {

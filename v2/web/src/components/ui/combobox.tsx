@@ -13,36 +13,25 @@ import {
 } from "@/components/ui/input-group";
 import { ChevronDownIcon, XIcon, CheckIcon } from "lucide-react";
 
-/**
- * F-7: opening the list (ArrowDown, click) highlights the selected item, or the first one when
- * nothing is selected or the items arrive after opening (server search), so Enter picks an option
- * instead of falling through to the form. Base UI types `autoHighlight` as boolean on the Root but
- * accepts `'always'` (AriaCombobox). Inline (Drawer) lists keep no highlight: touch has no Enter.
- */
 function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>(
   props: ComboboxPrimitive.Root.Props<Value, Multiple, Item>,
 ) {
-  const autoHighlight = (props.inline ? false : "always") as unknown as boolean;
-  return <ComboboxPrimitive.Root<Value, Multiple, Item> autoHighlight={autoHighlight} {...props} />;
+  const highlightOnOpenExceptInlineTouchList = (props.inline
+    ? false
+    : "always") as unknown as boolean;
+  return (
+    <ComboboxPrimitive.Root<Value, Multiple, Item>
+      autoHighlight={highlightOnOpenExceptInlineTouchList}
+      {...props}
+    />
+  );
 }
 
-/**
- * Enter inside an open list never submits the form (F-7): with an item highlighted Base UI picks
- * it; with none (no results, free text) it only closes the list. A second Enter submits.
- */
 function stopEnterWhileOpen(event: React.KeyboardEvent<HTMLInputElement>) {
   if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
   if (event.currentTarget.getAttribute("aria-expanded") === "true") event.preventDefault();
 }
 
-/**
- * F-7 / F-r7-002: Escape never clears values. Base UI's input clears the whole selection (and the
- * typed text) on an Escape pressed while the list is closed, and stops it there, so a dialog stayed
- * open with every chip gone. Here an Escape with the list open still only closes the list (Base UI's
- * dismiss); with the list closed it skips Base UI's handler and bubbles, so the surrounding dialog,
- * sheet or popover closes (with its discard prompt when dirty). Backspace on an empty chip input
- * still removes the last chip; the clear button still clears.
- */
 function keepValuesOnEscape(
   event: Parameters<NonNullable<ComboboxPrimitive.Input.Props["onKeyDown"]>>[0],
 ) {
@@ -81,12 +70,6 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
   );
 }
 
-/**
- * While the list is open, Base UI aria-hides everything outside the popup, including the field's
- * <label>, so a `<label for>` name disappears (WCAG 4.1.2). `aria-labelledby` still resolves into
- * aria-hidden nodes (accname), so point it at the input's own labels unless the caller named the
- * input explicitly. Done here so every combobox gets it.
- */
 function labelledByOwnLabels(input: HTMLInputElement | null) {
   if (!input || input.hasAttribute("aria-label") || input.hasAttribute("aria-labelledby")) return;
   const labels = Array.from(input.labels ?? []);
@@ -111,7 +94,6 @@ function ComboboxInput({
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean;
   showClear?: boolean;
-  /** Accessible names for the icon-only buttons (WCAG 4.1.2). */
   triggerLabel?: string;
   clearLabel?: string;
 }) {
@@ -135,8 +117,6 @@ function ComboboxInput({
             data-slot="input-group-button"
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
-            // Not a Tab stop (APG combobox): the input opens the list with ArrowDown and a click
-            // still works. Focus never lands inside the addon Base UI aria-hides while open.
             tabIndex={-1}
             aria-label={triggerLabel}
           />
@@ -289,7 +269,6 @@ function ComboboxChip({
   ...props
 }: ComboboxPrimitive.Chip.Props & {
   showRemove?: boolean;
-  /** Accessible name of the remove button (translated by the caller), e.g. "Remove Ana". */
   removeLabel?: string;
 }) {
   return (

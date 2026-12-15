@@ -50,7 +50,6 @@ export const runTriggerLabels: Record<EcopaReconcileRunTrigger, MessageDescripto
   periodic: msg`Scheduled`,
 };
 
-/** `registration_message_code` (the raw message is operator text, never shown). */
 export const registrationMessageLabels: Record<EcopaRegistrationMessageCode, MessageDescriptor> = {
   registration_prepared: msg`Registration prepared`,
   registration_failed: msg`Registration failed`,
@@ -59,7 +58,6 @@ export const registrationMessageLabels: Record<EcopaRegistrationMessageCode, Mes
   configured_manually_dev: msg`Configured manually (development only)`,
 };
 
-/** `EcopaReconcileRun.error_code` (the raw `error` is operator text, never shown). */
 export const reconcileErrorLabels: Record<EcopaReconcileErrorCode, MessageDescriptor> = {
   prerequisites_not_met: msg`Integration not ready`,
   run_in_progress: msg`Another sync was running`,
@@ -72,7 +70,6 @@ export const reconcileErrorLabels: Record<EcopaReconcileErrorCode, MessageDescri
   internal: msg`Failed`,
 };
 
-/** `EcopaReconcileRun.skip_reason`: the prerequisite that was missing when the run was skipped. */
 export const reconcileSkipLabels: Record<EcopaReconcileSkipReason, MessageDescriptor> = {
   integration_off: msg`Integration off`,
   registration_inactive: msg`Registration not active`,
@@ -81,7 +78,6 @@ export const reconcileSkipLabels: Record<EcopaReconcileSkipReason, MessageDescri
   run_in_progress: msg`Another sync was running`,
 };
 
-/** Label of a known code; unknown (newer) codes get `fallback`, as the contract asks. */
 export function codeLabel<T extends string>(
   labels: Record<T, MessageDescriptor>,
   code: string,

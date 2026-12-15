@@ -19,8 +19,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/testdb"
 )
 
-// fakeVerifier maps raw tokens to claims (signature/claim checks are the
-// verifier's job, tested in oidcrp); "bad" → invalid, "jwks-down" → unavailable.
 type fakeVerifier map[string]oidcrp.LogoutClaims
 
 func (f fakeVerifier) VerifyLogout(_ context.Context, raw string) (oidcrp.LogoutClaims, error) {
@@ -86,7 +84,6 @@ func TestBackchannelLogout(t *testing.T) {
 		return count(t, d, tenant, `SELECT count(*) FROM sessions WHERE tenant_id=$1 AND user_id=$2 AND revoked_at IS NULL`, tenant, user)
 	}
 
-	// Invalid token → 400 invalid_token, sessions intact; JWKS down → transient (503).
 	if r, err := svc.Logout(ctx, "bad"); err != nil || r.HTTPStatus != http.StatusBadRequest || r.Error != "invalid_token" {
 		t.Fatalf("invalid: %+v %v", r, err)
 	}
@@ -97,7 +94,6 @@ func TestBackchannelLogout(t *testing.T) {
 		t.Fatal("sessions touched by an invalid token")
 	}
 
-	// An open case-2 onboarding of sub 100 (no tenant yet) is closed (AUTHN-1).
 	pendingHash := make([]byte, 32)
 	pendingHash[0] = 1
 	d.Seed(t, uuid.Nil(), func(tx pgx.Tx) error {
@@ -107,7 +103,6 @@ func TestBackchannelLogout(t *testing.T) {
 		return err
 	})
 
-	// Valid token: every session of sub in every tenant, nobody else.
 	r, err := svc.Logout(ctx, "tok-100")
 	if err != nil || r.HTTPStatus != 200 || r.Status != "logged_out" || r.Revoked != 4 {
 		t.Fatalf("logout: %+v %v", r, err)
@@ -123,7 +118,6 @@ func TestBackchannelLogout(t *testing.T) {
 		t.Fatal("audit per tenant missing")
 	}
 
-	// Replay of the jti: 200 without further effect (new session stays live).
 	d.Seed(t, tA, func(tx pgx.Tx) error {
 		h := sha256.Sum256([]byte("fresh"))
 		_, err := tx.Exec(ctx, `INSERT INTO sessions (tenant_id, user_id, token_hash, idle_expires_at, expires_at)
@@ -138,14 +132,12 @@ func TestBackchannelLogout(t *testing.T) {
 		t.Fatal("replay audited again")
 	}
 
-	// sid-only token (other IdPs, e.g. Keycloak): sessions with that sid.
 	if r, err := svc.Logout(ctx, "tok-sid"); err != nil || r.Revoked != 2 || live(tC, sidUser) != 0 {
 		t.Fatalf("sid logout: %+v %v", r, err)
 	}
 }
 
-// TestBackchannelLogoutRequestShape: form only, exactly one logout_token.
-func TestBackchannelLogoutRequestShape(t *testing.T) {
+func TestBackchannelLogoutAcceptsOnlyFormWithOneLogoutTokenAndUnwiredIsRetryable(t *testing.T) {
 	h := handlers.NewEcopaRoot(&handlers.Deps{})
 	for _, c := range []struct{ ct, body string }{
 		{"application/json", `{"logout_token":"x"}`},
@@ -160,7 +152,6 @@ func TestBackchannelLogoutRequestShape(t *testing.T) {
 			t.Errorf("%s %q: %d %s", c.ct, c.body, w.Code, w.Body)
 		}
 	}
-	// Valid shape but no verifier wired → 503 (retry), never 4xx.
 	req := httptest.NewRequest(http.MethodPost, "/oidc/backchannel-logout", strings.NewReader("logout_token=abc"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()

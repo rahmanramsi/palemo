@@ -1,24 +1,10 @@
--- 000015 phase 8 Ecopa (ECOPA.md §10): instance-level integration tables, users identity/access
--- columns, OIDC login/onboarding/logout state, platform audit log, SECURITY DEFINER helpers.
--- Runs as palemo_owner. Instance-level tables (no tenant_id, no RLS) are documented exceptions
--- like sessions: they are read before any tenant is known and never hold tenant business data.
--- Users email/sub index changes (P5/P6) are already in 000001.
-
--- ---------------------------------------------------------------------------
--- ecopa_config_integration — exact schema of the Ecopa standard (contract #01). Keys are
--- validated by the app against the 15 standard keys; secret keys are stored encrypted
--- (secretbox v1:<key_id>:<base64url>, AAD = name).
--- ---------------------------------------------------------------------------
 CREATE TABLE ecopa_config_integration (
-    id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY CHECK (id > 0), -- BIGINT UNSIGNED does not exist in Postgres
+    id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY CHECK (id > 0),
     name  varchar(100) NOT NULL UNIQUE,
     value text
 );
 GRANT SELECT, INSERT, UPDATE ON ecopa_config_integration TO palemo_app;
 
--- ---------------------------------------------------------------------------
--- users: Ecopa identity and app-access state (contract #06), logical event clocks (§7).
--- ---------------------------------------------------------------------------
 ALTER TABLE users
     ADD COLUMN identity_status text NOT NULL DEFAULT 'active'
         CONSTRAINT users_identity_status_check CHECK (identity_status IN ('active', 'disabled', 'deleted')),
@@ -29,18 +15,11 @@ ALTER TABLE users
     ADD COLUMN ecopa_access_event_at timestamptz,
     ADD COLUMN ecopa_synced_at timestamptz;
 
--- Reconciliation walks the linked users of one tenant in id order (500 per batch).
 CREATE INDEX users_tenant_ecopa_idx ON users (tenant_id, id) WHERE ecopa_sub IS NOT NULL;
 
--- ---------------------------------------------------------------------------
--- sessions: how the session was authenticated (Me.identity_provider).
--- ---------------------------------------------------------------------------
 ALTER TABLE sessions ADD COLUMN identity_provider text NOT NULL DEFAULT 'dev'
     CONSTRAINT sessions_identity_provider_check CHECK (identity_provider IN ('dev', 'ecopa'));
 
--- ---------------------------------------------------------------------------
--- ecopa_webhook_receipts — idempotency of POST /webhooks/ecopa by event_id. No payload.
--- ---------------------------------------------------------------------------
 CREATE TABLE ecopa_webhook_receipts (
     id          uuid        NOT NULL DEFAULT uuidv7() PRIMARY KEY,
     event_id    text        NOT NULL UNIQUE CHECK (char_length(event_id) BETWEEN 1 AND 128),
@@ -53,14 +32,8 @@ CREATE TABLE ecopa_webhook_receipts (
     received_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ecopa_webhook_receipts_received_idx ON ecopa_webhook_receipts (received_at);
--- Receipts are written once (the handler knows the final status before inserting) and
--- deleted by the 90-day cleanup job; no UPDATE.
 GRANT SELECT, INSERT, DELETE ON ecopa_webhook_receipts TO palemo_app;
 
--- ---------------------------------------------------------------------------
--- oidc_login_states — one row per /auth/ecopa/redirect (§6): sha256(state) bound to
--- sha256(binding cookie), single use, 10 minutes. code_verifier only when PKCE is on (P1).
--- ---------------------------------------------------------------------------
 CREATE TABLE oidc_login_states (
     state_hash    bytea       NOT NULL PRIMARY KEY CHECK (octet_length(state_hash) = 32),
     binding_hash  bytea       NOT NULL CHECK (octet_length(binding_hash) = 32),
@@ -74,12 +47,6 @@ CREATE TABLE oidc_login_states (
 CREATE INDEX oidc_login_states_expires_idx ON oidc_login_states (expires_at);
 GRANT SELECT, INSERT, UPDATE, DELETE ON oidc_login_states TO palemo_app;
 
--- ---------------------------------------------------------------------------
--- oidc_pending_onboardings — verified identity of an Organization Owner whose organization has
--- no tenant yet (case 2, §5). sha256 of the 32-byte cookie token; 15 minutes; single use.
--- The result columns make a retry of POST …/onboarding/workspace with the same
--- Idempotency-Key answer for the same user (idempotency_key_hash = sha256(key)).
--- ---------------------------------------------------------------------------
 CREATE TABLE oidc_pending_onboardings (
     token_hash            bytea       NOT NULL PRIMARY KEY CHECK (octet_length(token_hash) = 32),
     ecopa_sub             text        NOT NULL CHECK (char_length(ecopa_sub) BETWEEN 1 AND 255),
@@ -102,9 +69,6 @@ CREATE TABLE oidc_pending_onboardings (
 CREATE INDEX oidc_pending_onboardings_expires_idx ON oidc_pending_onboardings (expires_at);
 GRANT SELECT, INSERT, UPDATE, DELETE ON oidc_pending_onboardings TO palemo_app;
 
--- ---------------------------------------------------------------------------
--- oidc_logout_tokens — jti replay protection of POST /oidc/backchannel-logout (§8).
--- ---------------------------------------------------------------------------
 CREATE TABLE oidc_logout_tokens (
     issuer      text        NOT NULL CHECK (char_length(issuer) BETWEEN 1 AND 2048),
     jti         text        NOT NULL CHECK (char_length(jti) BETWEEN 1 AND 255),
@@ -115,11 +79,6 @@ CREATE TABLE oidc_logout_tokens (
 CREATE INDEX oidc_logout_tokens_expires_idx ON oidc_logout_tokens (expires_at);
 GRANT SELECT, INSERT, DELETE ON oidc_logout_tokens TO palemo_app;
 
--- ---------------------------------------------------------------------------
--- platform_audit_events — append-only audit of instance-level mutations (P7): registration,
--- api_token, integration status, tenant linking, reconciliation. Never contains secrets.
--- Not purged by the tenant audit retention (000017 only allows deleting audit_events).
--- ---------------------------------------------------------------------------
 CREATE TABLE platform_audit_events (
     id              uuid        NOT NULL DEFAULT uuidv7() PRIMARY KEY,
     actor_type      text        NOT NULL CHECK (actor_type IN ('user', 'system', 'cli')),
@@ -143,13 +102,6 @@ CREATE TRIGGER platform_audit_events_no_truncate BEFORE TRUNCATE ON platform_aud
 
 GRANT SELECT, INSERT ON platform_audit_events TO palemo_app;
 
--- ---------------------------------------------------------------------------
--- SECURITY DEFINER helpers (owner, fixed search_path, EXECUTE only for palemo_app).
--- ---------------------------------------------------------------------------
-
--- (tenant_id, user_id) of every users row with this Ecopa subject, across tenants (webhook
--- user.* / app.access.revoked and back-channel logout do not name the tenant). Reads through
--- users.owner_definer_lookup (000006). Ids only; bounded to 100 rows.
 CREATE FUNCTION auth_ecopa_user_refs_by_sub(p_sub text)
     RETURNS TABLE (tenant_id uuid, user_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -164,13 +116,6 @@ $$;
 REVOKE ALL ON FUNCTION auth_ecopa_user_refs_by_sub(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth_ecopa_user_refs_by_sub(text) TO palemo_app;
 
--- Onboarding case 2 (§5, P8): create the tenant of an Ecopa organization that has none, and its
--- first user with role admin, in the caller's transaction. Never modifies an existing tenant:
--- when the organization is already linked it creates nothing and returns
--- (existing tenant id, NULL, 'already_linked'). The inserts pass the tenant_isolation policies
--- (FORCE RLS applies to the owner too) because the function sets app.tenant_id to the new
--- tenant first; that transaction-local setting stays in effect for the caller (audit insert).
--- Inputs must already be normalized by the app (trimmed name, lower-case email).
 CREATE FUNCTION auth_provision_tenant_for_ecopa_org(
     p_org_id text, p_tenant_name text, p_sub text, p_email text, p_display_name text, p_platform_admin boolean)
     RETURNS TABLE (tenant_id uuid, user_id uuid, outcome text)
@@ -204,9 +149,6 @@ $$;
 REVOKE ALL ON FUNCTION auth_provision_tenant_for_ecopa_org(text, text, text, text, text, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION auth_provision_tenant_for_ecopa_org(text, text, text, text, text, boolean) TO palemo_app;
 
--- Background jobs (audit retention purge, Ecopa reconciliation) iterate tenants before any
--- tenant is set: keyset page of tenant ids (through tenants.owner_definer_lookup), optionally
--- only tenants linked to an Ecopa organization. Ids only; at most 1000 per call.
 CREATE FUNCTION maint_list_tenants(p_after uuid, p_limit integer, p_linked_only boolean)
     RETURNS TABLE (tenant_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER

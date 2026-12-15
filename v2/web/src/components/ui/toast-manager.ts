@@ -4,38 +4,55 @@ type ToastManager = ReturnType<typeof Toast.createToastManager>;
 type ManagerEvent = Parameters<Parameters<ToastManager[" subscribe"]>[0]>[0];
 type Listener = (event: ManagerEvent) => void;
 
-let counter = 0;
+type ActionProps = { onClick?: (event: never) => void };
 
-/**
- * Same contract as Base UI `Toast.createToastManager()`, but events emitted before a provider
- * subscribes are queued and replayed on subscribe. The Toaster (toast.tsx) is lazily mounted after
- * first paint, so this module is all the entry chunk carries; early toasts are not lost.
- */
-function createBufferedToastManager(): ToastManager {
+let counter = 0;
+const RECENT_IDS_KEPT = 50;
+
+function createBufferedToastManager(): ToastManager & { closeAll: () => void } {
   const listeners = new Set<Listener>();
-  const queue: ManagerEvent[] = [];
+  const eventsBeforeFirstSubscriber: ManagerEvent[] = [];
+  const recentIds: string[] = [];
   const emit = (event: ManagerEvent) => {
-    if (listeners.size === 0) queue.push(event);
+    if (listeners.size === 0) eventsBeforeFirstSubscriber.push(event);
     else listeners.forEach((listener) => listener(event));
+  };
+  const closingAfter = (onClick: ActionProps["onClick"], id: string) => (event: never) => {
+    onClick?.(event);
+    manager.close(id);
   };
   const manager = {
     " subscribe"(listener: Listener) {
       listeners.add(listener);
-      queue.splice(0).forEach((event) => listener(event));
+      eventsBeforeFirstSubscriber.splice(0).forEach((event) => listener(event));
       return () => {
         listeners.delete(listener);
       };
     },
-    add(options: { id?: string }) {
+    add(options: { id?: string; actionProps?: ActionProps }) {
       const id = options.id || `toast-${++counter}`;
+      recentIds.push(id);
+      if (recentIds.length > RECENT_IDS_KEPT) recentIds.shift();
+      const actionProps = options.actionProps
+        ? { ...options.actionProps, onClick: closingAfter(options.actionProps.onClick, id) }
+        : undefined;
       emit({
         action: "add",
-        options: { ...options, id, transitionStatus: "starting" },
+        options: {
+          ...options,
+          ...(actionProps ? { actionProps } : {}),
+          id,
+          transitionStatus: "starting",
+        },
       } as ManagerEvent);
       return id;
     },
     close(id: string) {
       emit({ action: "close", options: { id } } as ManagerEvent);
+    },
+    closeAll() {
+      eventsBeforeFirstSubscriber.length = 0;
+      recentIds.splice(0).forEach((id) => manager.close(id));
     },
     update(id: string, updates: object) {
       emit({ action: "update", options: { id, updates } } as ManagerEvent);
@@ -55,8 +72,7 @@ function createBufferedToastManager(): ToastManager {
       return handled;
     },
   };
-  return manager as unknown as ToastManager;
+  return manager as unknown as ToastManager & { closeAll: () => void };
 }
 
-/** App-wide toast manager: `toast.add({ title, type })`. Import this, not toast.tsx. */
 export const toast = createBufferedToastManager();

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,16 +13,12 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
+	"github.com/palemo/palemo/v2/api/internal/reviewroute"
 	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
 
-// TaskHandlers implements tasks and checklists (PLAN phase 2: J-S1, J-S2,
-// J-S4): listMyTasks, listTasks, createTask, getTask, updateTask,
-// deleteTask, createChecklistItem, updateChecklistItem, deleteChecklistItem.
-// submitTask belongs to ReviewHandlers (reviews.go, wave 4). Service layer:
-// internal/tasks. Owner: wave-4 auditcarry agent (this file and tasks_*.go).
-// Review history (J-S6) comes from Deps.reviewHistory (reviews.go).
 type TaskHandlers struct {
 	*Deps
 }
@@ -30,14 +27,11 @@ func (h *TaskHandlers) taskSvc(ctx context.Context) *tasks.Service {
 	return &tasks.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }}
 }
 
-// Contract limits (openapi.yaml Task*, ChecklistItem*).
 const (
 	taskMaxTitle       = 200
 	taskMaxDescription = 10000
 	taskMaxItemTitle   = 500
 )
-
-// ---- mapping ----------------------------------------------------------
 
 func taskIDOut(id *uuid.UUID) nullable.Nullable[uuid.UUID] { return nullableOf(id) }
 
@@ -68,8 +62,29 @@ func taskAssigneeOut(t tasks.Task) nullable.Nullable[gen.UserSummary] {
 	return nullable.NewNullableWithValue(personOut(*t.Assignee))
 }
 
+func taskAssigneesOut(t tasks.Task) []gen.TaskAssignee {
+	out := make([]gen.TaskAssignee, 0, len(t.Assignees))
+	for _, a := range t.Assignees {
+		ga := gen.TaskAssignee{Id: a.ID, Name: a.Name, IsPrimary: a.Primary}
+		if a.Role != "" {
+			r := gen.Role(a.Role)
+			ga.Role = &r
+		}
+		out = append(out, ga)
+	}
+	if len(out) == 0 && t.Assignee != nil {
+		ga := gen.TaskAssignee{Id: t.Assignee.ID, Name: t.Assignee.Name, IsPrimary: true}
+		if t.Assignee.Role != "" {
+			r := gen.Role(t.Assignee.Role)
+			ga.Role = &r
+		}
+		out = append(out, ga)
+	}
+	return out
+}
+
 func taskOut(t tasks.Task) gen.Task {
-	return gen.Task{
+	return gen.Task{Assignees: taskAssigneesOut(t),
 		Id: t.ID, DivisionId: t.DivisionID, KpiId: taskIDOut(t.KpiID), ProjectId: taskIDOut(t.ProjectID),
 		Title: t.Title, Description: nullableStr(t.Description), Status: gen.TaskStatus(t.Status),
 		Priority: gen.TaskPriority(t.Priority), AssigneeId: taskIDOut(t.AssigneeID), Assignee: taskAssigneeOut(t),
@@ -80,8 +95,6 @@ func taskOut(t tasks.Task) gen.Task {
 	}
 }
 
-// tasksOut maps a task page with per-row Task.permissions computed from the
-// row only (status, assignee, creator, parent project status; no extra query).
 func tasksOut(ctx context.Context, ts []tasks.Task) []gen.Task {
 	out := mapItems(ts, taskOut)
 	if p, ok := caller(ctx); ok {
@@ -100,10 +113,8 @@ func taskItemOut(i tasks.ChecklistItem) gen.ChecklistItem {
 	}
 }
 
-// withReviews fills TaskDetail.reviews (J-S6) through the reviews hook. Call
-// it only after the task read was authorized (the service did).
-func (h *TaskHandlers) withReviews(ctx context.Context, d gen.TaskDetail) (gen.TaskDetail, error) {
-	rs, err := h.reviewHistory(ctx, d.Id, d.AssigneeId)
+func (h *TaskHandlers) withReviewsOfAuthorizedTask(ctx context.Context, d gen.TaskDetail) (gen.TaskDetail, error) {
+	rs, err := h.reviewHistoryOfAuthorizedTask(ctx, d.Id, d.AssigneeId)
 	if err != nil {
 		return gen.TaskDetail{}, err
 	}
@@ -111,8 +122,6 @@ func (h *TaskHandlers) withReviews(ctx context.Context, d gen.TaskDetail) (gen.T
 	return d, nil
 }
 
-// taskDetailOut maps a task with its checklist. Reviews is [] here; read
-// paths add the history with withReviews.
 func taskDetailOut(ctx context.Context, t tasks.Task) gen.TaskDetail {
 	b := taskOut(t)
 	if p, ok := caller(ctx); ok {
@@ -121,19 +130,46 @@ func taskDetailOut(ctx context.Context, t tasks.Task) gen.TaskDetail {
 	return gen.TaskDetail{
 		Id: b.Id, DivisionId: b.DivisionId, KpiId: b.KpiId, ProjectId: b.ProjectId, Title: b.Title,
 		Description: b.Description, Status: b.Status, Priority: b.Priority, AssigneeId: b.AssigneeId,
-		Assignee: b.Assignee, StartDate: b.StartDate, DueDate: b.DueDate, Position: b.Position,
+		Assignee: b.Assignee, Assignees: b.Assignees, StartDate: b.StartDate, DueDate: b.DueDate, Position: b.Position,
 		ChecklistTotal: b.ChecklistTotal, ChecklistDone: b.ChecklistDone, Context: b.Context,
 		CompletedAt: b.CompletedAt, Version: b.Version, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt,
 		UpdatedAt: b.UpdatedAt, Checklist: mapItems(t.Checklist, taskItemOut), Reviews: []gen.Review{},
 		Permissions: b.Permissions, RelatedKnowledge: mapItems(t.RelatedKnowledge, relatedKnowledgeOut),
+		Reviewers: peopleOut(t.Reviewers, 50), ReviewerSource: reviewerSourceOut(t.ReviewerSource),
 	}
+}
+
+func reviewerSourceOut(s string) nullable.Nullable[gen.TaskReviewerSource] {
+	if s == "" {
+		return nullable.NewNullNullable[gen.TaskReviewerSource]()
+	}
+	return nullable.NewNullableWithValue(gen.TaskReviewerSource(s))
+}
+
+func taskPeopleIn(v *apperr.ValidationError, field string, ids *[]uuid.UUID, maxItems int) ([]uuid.UUID, bool) {
+	if ids == nil {
+		return nil, false
+	}
+	if len(*ids) > maxItems {
+		v.Add(field, "too_many", "Too many entries.")
+		return nil, true
+	}
+	out := make([]uuid.UUID, 0, len(*ids))
+	for i, id := range *ids {
+		switch {
+		case id == uuid.Nil():
+			v.Add(apperr.Index(field, i), "invalid_format", "Must be a valid id.")
+		case slices.Contains(out, id):
+			v.Add(apperr.Index(field, i), "not_allowed", "Listed twice.")
+		default:
+			out = append(out, id)
+		}
+	}
+	return out, true
 }
 
 func taskLocation(id uuid.UUID) string { return apiBase + "/tasks/" + id.String() }
 
-// ---- validation --------------------------------------------------------
-
-// taskIDIn reads an optional nullable id member (nil id is not allowed).
 func taskIDIn(v *apperr.ValidationError, field string, n nullable.Nullable[uuid.UUID]) (*uuid.UUID, bool) {
 	id, set := nullableIn(n)
 	if id != nil && *id == uuid.Nil() {
@@ -168,9 +204,6 @@ func taskItemPositionIn(v *apperr.ValidationError, p *int32) {
 	}
 }
 
-// ---- my tasks / list --------------------------------------------------
-
-// ListMyTasks lists the caller's open tasks (J-S1).
 func (h *TaskHandlers) ListMyTasks(ctx context.Context, req gen.ListMyTasksRequestObject) (gen.ListMyTasksResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -187,7 +220,22 @@ func (h *TaskHandlers) ListMyTasks(ctx context.Context, req gen.ListMyTasksReque
 	if err != nil {
 		return nil, err
 	}
-	page, err := h.taskSvc(ctx).ListMine(ctx, due, query, lq)
+	closed := false
+	if req.Params.State != nil {
+		if !req.Params.State.Valid() {
+			return nil, errParam("state", "state must be open or closed.")
+		}
+		closed = *req.Params.State == gen.Closed
+	}
+	if closed && due != "" {
+		return nil, errParam("due", "due cannot be combined with state=closed.")
+	}
+	var page pagination.Page[tasks.Task]
+	if closed {
+		page, err = h.taskSvc(ctx).ListMineClosed(ctx, query, lq)
+	} else {
+		page, err = h.taskSvc(ctx).ListMine(ctx, due, query, lq)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -196,8 +244,6 @@ func (h *TaskHandlers) ListMyTasks(ctx context.Context, req gen.ListMyTasksReque
 		Headers: gen.ListMyTasks200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// taskQueryIn validates the listTasks/listMyTasks q (1..200 characters
-// after trimming, valid UTF-8, no control characters); nil = no search.
 func taskQueryIn(q *string) (*string, error) {
 	if q == nil {
 		return nil, nil
@@ -209,7 +255,6 @@ func taskQueryIn(q *string) (*string, error) {
 	return &s, nil
 }
 
-// ListTasks lists tasks of readable divisions.
 func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestObject) (gen.ListTasksResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -237,6 +282,12 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 		}
 		f.Overdue = true
 	}
+	if pr.Open != nil && *pr.Open {
+		if f.KpiID != nil || f.ProjectID != nil {
+			return nil, errParam("open", "open cannot be combined with kpi_id or project_id.")
+		}
+		f.Open = true
+	}
 	page, err := h.taskSvc(ctx).List(ctx, f, lq)
 	if err != nil {
 		return nil, err
@@ -246,9 +297,6 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 		Headers: gen.ListTasks200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ---- task CRUD --------------------------------------------------------
-
-// CreateTask creates a KPI, project or standalone task (idempotent).
 func (h *TaskHandlers) CreateTask(ctx context.Context, req gen.CreateTaskRequestObject) (gen.CreateTaskResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -262,6 +310,8 @@ func (h *TaskHandlers) CreateTask(ctx context.Context, req gen.CreateTaskRequest
 	in.KpiID, _ = taskIDIn(v, "kpi_id", b.KpiId)
 	in.ProjectID, _ = taskIDIn(v, "project_id", b.ProjectId)
 	in.AssigneeID, _ = taskIDIn(v, "assignee_id", b.AssigneeId)
+	in.AssigneeIDs, _ = taskPeopleIn(v, "assignee_ids", b.AssigneeIds, reviewroute.MaxAssignees)
+	in.ReviewerIDs, _ = taskPeopleIn(v, "reviewer_ids", b.ReviewerIds, reviewroute.MaxReviewers)
 	in.Description, _ = optionalText(v, "description", b.Description, taskMaxDescription)
 	if p := taskPriorityIn(v, b.Priority); p != nil {
 		in.Priority = *p
@@ -289,13 +339,12 @@ func (h *TaskHandlers) CreateTask(ctx context.Context, req gen.CreateTaskRequest
 		ETag: ETag(t.Version), Location: taskLocation(t.ID), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetTask returns a task with its checklist (J-S2).
 func (h *TaskHandlers) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (gen.GetTaskResponseObject, error) {
 	t, err := h.taskSvc(ctx).Get(ctx, req.TaskId)
 	if err != nil {
 		return nil, err
 	}
-	body, err := h.withReviews(ctx, taskDetailOut(ctx, t))
+	body, err := h.withReviewsOfAuthorizedTask(ctx, taskDetailOut(ctx, t))
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +352,6 @@ func (h *TaskHandlers) GetTask(ctx context.Context, req gen.GetTaskRequestObject
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateTask changes a task (If-Match).
 func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObject) (gen.UpdateTaskResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -314,7 +362,8 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 	}
 	b := req.Body
 	if b.Title == nil && !b.Description.IsSpecified() && b.Priority == nil && b.Status == nil && !b.AssigneeId.IsSpecified() &&
-		!b.KpiId.IsSpecified() && !b.ProjectId.IsSpecified() && !b.StartDate.IsSpecified() && !b.DueDate.IsSpecified() && b.Position == nil {
+		!b.KpiId.IsSpecified() && !b.ProjectId.IsSpecified() && !b.StartDate.IsSpecified() && !b.DueDate.IsSpecified() && b.Position == nil &&
+		b.AssigneeIds == nil && b.ReviewerIds == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
@@ -333,6 +382,8 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 		in.Status = &s
 	}
 	in.AssigneeID, in.SetAssignee = taskIDIn(v, "assignee_id", b.AssigneeId)
+	in.AssigneeIDs, in.SetAssignees = taskPeopleIn(v, "assignee_ids", b.AssigneeIds, reviewroute.MaxAssignees)
+	in.ReviewerIDs, in.SetReviewers = taskPeopleIn(v, "reviewer_ids", b.ReviewerIds, reviewroute.MaxReviewers)
 	in.KpiID, in.SetKpi = taskIDIn(v, "kpi_id", b.KpiId)
 	in.ProjectID, in.SetProject = taskIDIn(v, "project_id", b.ProjectId)
 	in.StartDate, in.SetStart = taskDateIn(b.StartDate)
@@ -350,7 +401,7 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 	if err != nil {
 		return nil, err
 	}
-	body, err := h.withReviews(ctx, taskDetailOut(ctx, t))
+	body, err := h.withReviewsOfAuthorizedTask(ctx, taskDetailOut(ctx, t))
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +409,6 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteTask soft-deletes a task (optional If-Match).
 func (h *TaskHandlers) DeleteTask(ctx context.Context, req gen.DeleteTaskRequestObject) (gen.DeleteTaskResponseObject, error) {
 	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
 	if err != nil {
@@ -370,9 +420,6 @@ func (h *TaskHandlers) DeleteTask(ctx context.Context, req gen.DeleteTaskRequest
 	return gen.DeleteTask204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ---- checklist --------------------------------------------------------
-
-// CreateChecklistItem adds a checklist item (idempotent).
 func (h *TaskHandlers) CreateChecklistItem(ctx context.Context, req gen.CreateChecklistItemRequestObject) (gen.CreateChecklistItemResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -391,7 +438,6 @@ func (h *TaskHandlers) CreateChecklistItem(ctx context.Context, req gen.CreateCh
 		ETag: ETag(it.Version), Location: taskLocation(req.TaskId) + "/checklist/" + it.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateChecklistItem renames, reorders or ticks an item (If-Match on the item).
 func (h *TaskHandlers) UpdateChecklistItem(ctx context.Context, req gen.UpdateChecklistItemRequestObject) (gen.UpdateChecklistItemResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -422,7 +468,6 @@ func (h *TaskHandlers) UpdateChecklistItem(ctx context.Context, req gen.UpdateCh
 		ETag: ETag(it.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteChecklistItem deletes an item (optional If-Match).
 func (h *TaskHandlers) DeleteChecklistItem(ctx context.Context, req gen.DeleteChecklistItemRequestObject) (gen.DeleteChecklistItemResponseObject, error) {
 	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
 	if err != nil {

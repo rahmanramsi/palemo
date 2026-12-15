@@ -13,16 +13,8 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
 
-// DevLoginCompiled reports whether this binary contains the dev login
-// (build tag devlogin; `make run` sets it, `make build` does not).
 const DevLoginCompiled = true
 
-// DevLogin creates a session for an existing active user by email. It
-// answers 404 unless enabled (APP_ENV=development, decided by the caller)
-// and fails closed otherwise. Unknown, deactivated and ambiguous emails (the
-// address exists in several tenants) all get the same 422 so the response
-// does not reveal which case applied. The presented session, if any, is
-// revoked (token rotation). Returns the identity and the Set-Cookie value.
 func (s *Service) DevLogin(ctx context.Context, r *http.Request, enabled bool, email string) (Identity, string, error) {
 	if !enabled {
 		return Identity{}, "", apperr.ErrNotFound

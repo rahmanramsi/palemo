@@ -12,31 +12,20 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 )
 
-// Text rules: names keep the file text (trimmed); matching compares the
-// normalized form (whitespace collapsed, case-insensitive).
-
 func trim(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
 
 func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
 func runes(s string) int { return utf8.RuneCountInString(s) }
 
-// objectiveNumber is the "1. " / "1) " numbering the owner's file puts in
-// front of objective names (the export writes it too).
 var objectiveNumber = regexp.MustCompile(`^\s*\d{1,3}[.)]\s+`)
 
 func stripNumber(s string) string { return trim(objectiveNumber.ReplaceAllString(s, "")) }
 
-// missionRow matches "Misi 1: Judul" (also "Misi 1. Judul", "Misi 1 - Judul").
 var missionRow = regexp.MustCompile(`(?is)^misi\s*(\d{1,3})\s*[:.\-–]\s*(.*)$`)
 
-// divisionTitle matches the "Visi Misi Objective" title "<division>: Visi,
-// Misi, dan Objective <year>" (the owner's file and the export) and captures
-// the division name.
 var divisionTitle = regexp.MustCompile(`(?is)^(\S.{0,299}?)\s*[:\-–]\s*visi\b`)
 
-// splitMission splits a stored/file mission text "title: statement" (the
-// export's format); title is the whole text when there is no ": ".
 func splitMission(text string) (title, statement string) {
 	if t, s, ok := strings.Cut(text, ": "); ok && strings.TrimSpace(t) != "" {
 		return t, s
@@ -44,15 +33,10 @@ func splitMission(text string) (title, statement string) {
 	return text, ""
 }
 
-// missionRef matches an objective's mission cell "Misi 1".
 var missionRef = regexp.MustCompile(`(?i)^misi\s*(\d{1,3})$`)
 
-// listMarker is a bullet/number at the start of a key-activity line.
 var listMarker = regexp.MustCompile(`^\s*(\d{1,3}[.)]|[-•*–·])\s*`)
 
-// splitActivities splits a "Key Activities" cell into task titles: one per
-// line; bullets/numbers are removed only when every line carries one (so a
-// single title such as "2. Fase" stays as written); duplicates dropped.
 func splitActivities(s string) []string {
 	var lines []string
 	for l := range strings.SplitSeq(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
@@ -81,19 +65,16 @@ func splitActivities(s string) []string {
 	return out
 }
 
-// numKind tells how a number cell was written.
 type numKind int
 
 const (
-	numPlain           numKind = iota
-	numPercentFraction         // percent-formatted cell: raw 0.8 shown as 80%
-	numPercentPoints           // text "80%"
+	numPlain numKind = iota
+	numPercentFraction
+	numPercentPoints
 )
 
-// maxAbsNumber is the numeric(18,4) bound used by the contract (±1e12).
 const maxAbsNumber = 1e12
 
-// parseNumber reads a number cell. ok false: not a number (or out of range).
 func parseNumber(c cell) (v float64, kind numKind, ok bool) {
 	s := strings.TrimSpace(c.raw)
 	kind = numPlain
@@ -104,7 +85,7 @@ func parseNumber(c cell) (v float64, kind numKind, ok bool) {
 	}
 	s = strings.ReplaceAll(s, " ", "")
 	if strings.Count(s, ",") == 1 && !strings.Contains(s, ".") {
-		s = strings.Replace(s, ",", ".", 1) // "0,8"
+		s = strings.Replace(s, ",", ".", 1)
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
@@ -120,9 +101,6 @@ func parseNumber(c cell) (v float64, kind numKind, ok bool) {
 	return f, kind, true
 }
 
-// inUnit converts a parsed number to the KPI unit. Percent-formatted cells
-// are already converted; a plain fraction for a "%" KPI is scaled by
-// kpiperiod.NormalizePercent (scaled → warning percent_scaled).
 func inUnit(v float64, kind numKind, percentUnit bool) (out float64, scaled bool) {
 	if kind == numPlain && percentUnit {
 		return kpiperiod.NormalizePercent(v)
@@ -130,7 +108,7 @@ func inUnit(v float64, kind numKind, percentUnit bool) (out float64, scaled bool
 	return v, false
 }
 
-func colName(i int) string { // 0-based → "A"
+func colName(i int) string {
 	n, err := excelize.ColumnNumberToName(i + 1)
 	if err != nil {
 		return ""
@@ -138,7 +116,6 @@ func colName(i int) string { // 0-based → "A"
 	return n
 }
 
-// Indonesian labels used in the file.
 const (
 	labelMin        = "Min"
 	labelMax        = "Maks"
@@ -151,7 +128,7 @@ const (
 	labelYes        = "Ya"
 	labelNo         = "Tidak"
 	labelManual     = "Manual"
-	labelCheckins   = "Check-in"
+	labelCheckins   = "Realisasi"
 	labelTasks      = "Task selesai"
 	labelTasksPct   = "Task selesai (%)"
 	directionHigher = "higher_is_better"
@@ -244,7 +221,7 @@ func parseSource(s string) (string, bool) {
 	switch norm(s) {
 	case "manual":
 		return sourceManual, true
-	case "check-in", "checkin", "check in", "checkins":
+	case "realisasi", "realisasi per periode", "realisasi periode", "check-in", "checkin", "check in", "checkins":
 		return sourceCheckins, true
 	case "task selesai", "tasks_done", "jumlah task selesai":
 		return sourceTasks, true
@@ -266,8 +243,6 @@ func sourceLabel(s string) string {
 	return labelManual
 }
 
-// monthIndex maps a month header ("Jan", "Februari", "Agu", "Okt", "Des")
-// to 1..12, 0 when it is not a month.
 func monthIndex(s string) int {
 	n := norm(s)
 	if len(n) < 3 {
@@ -304,8 +279,6 @@ func monthIndex(s string) int {
 
 var monthLabels = [12]string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
 
-// tokens is the word set of a name (for the word-subset match of "KPI
-// Utama" names).
 func tokens(s string) map[string]bool {
 	out := map[string]bool{}
 	for w := range strings.FieldsFuncSeq(strings.ToLower(s), func(r rune) bool {

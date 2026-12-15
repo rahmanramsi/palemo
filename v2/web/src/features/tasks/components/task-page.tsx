@@ -1,14 +1,10 @@
-// Task detail (J-S2, J-S4, UX §7.2, §18.9) on the shared DetailPage: header (status, assignee, one
-// primary action, More with the edit dialogs), state banner, facts (each shown once, F-after-039),
-// main (description, checklist, review history) and aside (timer, "Standards" knowledge links). Below lg the timer's
-// Start/Stop sits under the key facts and only the time log stays in the Time card (F-r7-015).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { BookOpenIcon } from "lucide-react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { RecordActivitySlot } from "@/features/audit/record-activity-slot";
+import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { KnowledgeLinksSection } from "@/features/knowledge";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import { TaskReviewPanel, TaskRevisionNotice } from "@/features/reviews";
@@ -26,7 +22,7 @@ import { TaskTimerControl } from "@/features/time-tracking";
 import { canStartTimer } from "@/features/time-tracking/lib/trackable";
 import { navigationFor } from "@/app/navigation";
 import { useSession } from "@/app/session";
-import { aliasAreasFor, usePreviousNavArea } from "@/app/shell/use-page-title";
+import { aliasAreasFor, useOriginHere, usePreviousNavArea } from "@/app/shell/use-page-title";
 import { buttonVariants } from "@/components/ui/button";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { DetailPage, DetailSection, type DetailCrumb } from "@/shared/detail/detail-page";
@@ -34,33 +30,28 @@ import { DetailFallback } from "@/shared/detail/detail-states";
 import { DueDate } from "@/shared/display/due-date";
 import { TaskParent } from "@/shared/display/task-parent";
 import { taskPriorityLabels } from "@/shared/display/task-priority";
+import { PicAvatars } from "@/shared/display/pic-avatars";
 import { TaskStatusBadge } from "@/shared/display/task-status";
+import { TaskReviewerValue } from "@/features/tasks/components/task-reviewer";
 import { useFormat } from "@/shared/lib/format";
 import { useMediaQuery } from "@/shared/overlays/use-media-query";
 
-/** Tailwind `lg` (64rem): DetailBody's two columns. */
 const LG_QUERY = "(min-width: 64rem)";
 import { recallListSearch } from "@/shared/lib/list-memory";
 
 const routeApi = getRouteApi("/_app/tasks/$taskId");
 
-/**
- * Breadcrumb by hierarchy (D-19, IA-15) and the nav area that owns the task (IA-13). The assignee
- * who opened it from My work stays in My work (their task is listed there): the area shown while it
- * loads is kept, so the active nav item never switches (F-r7-044); the breadcrumb still follows
- * the hierarchy.
- */
 function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: string } {
   const { t } = useLingui();
   const divisionArea = useDivisionArea();
   const { role, me } = useSession();
   const cameFrom = usePreviousNavArea();
-  const fromOwnWork = cameFrom === "/my-work" && me !== null && task.assignee_id === me.user.id;
+  const isPic = me !== null && task.assignees.some((a) => a.id === me.user.id);
+  const fromOwnWork = cameFrom === "/my-work" && isPic;
   const c = task.context;
   const nav = navigationFor(role, me?.permissions);
   const navHrefs = [...nav.primary, ...nav.secondary].map((i) => i.to as string);
   if (c.type === "project" && c.project_id) {
-    // The project's area for this role: Projects, or Overview for admins (PLAN §4, F-r6-003).
     const projectArea =
       aliasAreasFor("/projects").find((href) => navHrefs.includes(href)) ?? "/projects";
     return {
@@ -77,9 +68,6 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
       ],
     };
   }
-  // One hierarchy for objectives and their tasks (D-19): area › division › objective › task,
-  // trimmed to the last three segments (IA-37), so the task shows division › objective like the
-  // objective shows area › division. The KPI is a section of its objective ("Part of" fact).
   if (c.type === "kpi" && c.objective_id) {
     return {
       navArea: fromOwnWork ? "/my-work" : divisionArea.to,
@@ -95,10 +83,7 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
       ],
     };
   }
-  // A standalone task: "My work" only for its assignee (D-19). Everyone else reached it as a
-  // reviewer (Review queue, when their navigation has it and the task went through review) or
-  // through its division (IA-13: admins have no My work area, PLAN §4).
-  if (me !== null && task.assignee_id === me.user.id) {
+  if (isPic) {
     return {
       navArea: "/my-work",
       crumbs: [
@@ -132,7 +117,6 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
   };
 }
 
-/** Closed or waiting tasks: one banner with who and when (D-27). Revision has its own notice. */
 function TaskBanner({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const format = useFormat();
@@ -141,7 +125,6 @@ function TaskBanner({ task }: { task: TaskDetail }) {
   if (task.status === "review" && latest?.status === "pending") {
     const when = format.dateTime(latest.submitted_at);
     const who = latest.submitted_by.name;
-    // Who and when only: the badge already says "In review" (D-27, F-r4-071).
     return <DetailBanner>{t`Submitted ${when} by ${who}`}</DetailBanner>;
   }
   if (!isClosedStatus(task.status)) return null;
@@ -149,7 +132,6 @@ function TaskBanner({ task }: { task: TaskDetail }) {
   const at = decided?.decided_at ?? task.completed_at;
   const when = at ? format.dateTime(at) : null;
   const who = decided?.decided_by?.name;
-  // Without a date the banner would only repeat the badge (D-27): none.
   if (!when) return null;
   if (task.status === "rejected") {
     return <DetailBanner>{who ? t`Rejected ${when} by ${who}` : t`Rejected ${when}`}</DetailBanner>;
@@ -164,14 +146,10 @@ function TaskLayout({ task }: { task: TaskDetail }) {
   const format = useFormat();
   const overflow = useTaskOverflow(task);
   const onTimerStarted = useStartWorkWithTimer(task);
-  // Only pass the action when it renders: an empty element would leave an empty phone bar (D-23).
   const hasPrimary = useTaskPrimaryAvailability(task).any;
   const { me } = useSession();
-  // Same rule as the timer slot: the assignee and anyone who may start a timer see the card; for
-  // everyone else the aside is left out (no empty column).
-  const showsTime = canStartTimer(task) || (me !== null && task.assignee_id === me.user.id);
-  // One Start/Stop at a time (F-r7-015): in the Time card from lg; below lg under the key facts, so
-  // staff start the timer without scrolling past the description and checklist (J-S3, D-24).
+  const showsTime =
+    canStartTimer(task) || (me !== null && task.assignees.some((a) => a.id === me.user.id));
   const twoColumns = useMediaQuery(LG_QUERY);
   const timerProps = onTimerStarted ? { onStarted: onTimerStarted } : {};
   return (
@@ -180,17 +158,18 @@ function TaskLayout({ task }: { task: TaskDetail }) {
       module={t`Tasks`}
       crumbs={crumbs}
       navArea={navArea}
+      originDivision={{ id: task.division_id, name: task.context.division_name }}
       status={<TaskStatusBadge status={task.status} />}
       recordId={task.id}
       meta={
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {/* Label + value, no colon (W-1, F-r4-064). */}
-          {task.assignee ? (
-            <>
-              {t`Assignee`} <span className="text-foreground">{task.assignee.name}</span>
-            </>
+          {task.assignees.length > 0 ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              {t`PIC`}
+              <PicAvatars people={task.assignees} className="text-foreground" withName />
+            </span>
           ) : (
-            t`Unassigned`
+            t`No PIC`
           )}
         </span>
       }
@@ -203,7 +182,6 @@ function TaskLayout({ task }: { task: TaskDetail }) {
           <TaskTimerControl task={task} part="control" {...timerProps} />
         ) : null
       }
-      // Each fact once (the checklist count is in its section; assignee in the header).
       facts={[
         {
           label: t`Due date`,
@@ -217,8 +195,8 @@ function TaskLayout({ task }: { task: TaskDetail }) {
           ),
         },
         { label: t`Priority`, value: i18n._(taskPriorityLabels[task.priority]) },
-        { label: t`Part of`, value: <TaskParent context={task.context} compact /> },
-        // Folded away when not set (D-3, F-r3-064).
+        { label: t`Part of`, value: <TaskParent context={task.context} compact wrapName /> },
+        { label: t`Reviewer`, value: <TaskReviewerValue task={task} /> },
         task.start_date
           ? {
               label: t`Start date`,
@@ -236,11 +214,14 @@ function TaskLayout({ task }: { task: TaskDetail }) {
           <TaskReviewPanel task={task} />
         </>
       }
-      // Audit trail for callers with `view_audit` only (api-gaps F-r4-011).
-      activity={<RecordActivitySlot type="task" id={task.id} version={task.version} />}
-      // The Time card: first in the aside from lg (with Start/Stop); below lg after the description
-      // and checklist with the time log only (IA-30, F-r7-015; a running timer is always in the
-      // shell timer bar).
+      activity={
+        <RecordActivityButton
+          type="task"
+          id={task.id}
+          version={task.version}
+          recordName={task.title}
+        />
+      }
       asideTop={
         showsTime ? (
           <DetailSection id="task-time-heading" title={t`Time`} card>
@@ -255,15 +236,11 @@ function TaskLayout({ task }: { task: TaskDetail }) {
   );
 }
 
-/**
- * "Standards" (PLAN §4): knowledge linked to this task plus what it inherits from its KPI or
- * project (`related_knowledge`, ≤ 10). Link/unlink direct links with `can_link_knowledge` (the
- * assignee may link to their own task). The division's knowledge stays one click away.
- */
 function TaskKnowledgeSection({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const division = task.context.division_name;
   const linkClass = buttonVariants({ variant: "link", className: "h-auto px-0 py-1 min-h-6" });
+  const from = useOriginHere();
   return (
     <KnowledgeLinksSection
       targetType="task"
@@ -275,7 +252,11 @@ function TaskKnowledgeSection({ task }: { task: TaskDetail }) {
       card
       headingId="task-knowledge-heading"
       footer={
-        <Link to="/knowledge" search={{ division_id: task.division_id }} className={linkClass}>
+        <Link
+          to="/knowledge"
+          search={{ division_id: task.division_id, ...(from ? { from } : {}) }}
+          className={linkClass}
+        >
           <BookOpenIcon aria-hidden="true" data-icon="inline-start" />
           <span className="[overflow-wrap:anywhere] whitespace-normal">
             {t`All knowledge in ${division}`}
@@ -286,7 +267,6 @@ function TaskKnowledgeSection({ task }: { task: TaskDetail }) {
   );
 }
 
-/** Task detail: one column on phones (aside below main), content + aside from lg. */
 export function TaskPage() {
   const { t } = useLingui();
   const { taskId } = routeApi.useParams();

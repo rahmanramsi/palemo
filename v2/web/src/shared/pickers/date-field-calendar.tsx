@@ -1,8 +1,3 @@
-// Lazy calendar chunk of DateField: react-day-picker, its date-fns code and the two app locales
-// (en-US, id) live only here (UX §8.6 F-10, F-16). Time zone (F-11): the calendar runs in the
-// organization zone (`/me.tenant.timezone`), so "today" is the org's today; `YYYY-MM-DD` values
-// become TZDate at that zone's midnight only inside this component and go back out as
-// `YYYY-MM-DD` read in the same zone (never `toISOString`).
 import { useLingui } from "@lingui/react/macro";
 import { TZDate } from "react-day-picker";
 import { enUS } from "react-day-picker/locale/en-US";

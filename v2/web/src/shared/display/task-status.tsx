@@ -1,5 +1,3 @@
-// Task status badge (UX §7.6: icon + text, never color alone). Shared because task statuses appear
-// in My work, task detail, KPI/project task lists and the review queue.
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui } from "@lingui/react";

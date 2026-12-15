@@ -1,9 +1,3 @@
-// The four "needs attention" lists of the division dashboard (J-V4): at most 10 late/at-risk
-// objectives, KPIs and projects (late first, then the largest gap) and the most overdue open tasks,
-// exactly as the API returns them, one under the other. Tables from md, cards below. One section
-// frame for all four (IA-26, F-r5-021): when a list is cut, the heading row says "n of m shown",
-// then links to the full, filtered list (IA-15): the division's objectives and KPIs, projects, and
-// the division's overdue tasks.
 import { Plural, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -56,7 +50,6 @@ function Section<T>({
   card: (row: T) => ReactNode;
   empty: string;
   getRowKey: (row: T) => string;
-  /** "View all (n)" links or an "n of m shown" note when the API cut the list at 10. */
   more?: ReactNode;
 }) {
   const { t } = useLingui();
@@ -127,7 +120,6 @@ export function DivisionTopLists({
   const doneOf = (p: DashboardProjectItem, labelled = false) => {
     const done = format.number(p.done_count);
     if (p.task_count === 0) return <span className="text-muted-foreground">{t`No tasks`}</span>;
-    // Under a "Tasks" header: "3 of 8 done", the label isn't repeated (W-22, F-r4-032).
     if (labelled) {
       const total = format.number(p.task_count);
       return <span className="font-numeric tabular-nums">{t`${done} of ${total} done`}</span>;
@@ -142,20 +134,13 @@ export function DivisionTopLists({
       </span>
     );
   };
-  // Under the "Person in charge" header the empty value doesn't repeat the label (W-22, F-r6-042);
-  // the card line has no label, so it names what is missing.
   const pic = (k: DashboardKpiItem) =>
     k.pic ? k.pic.name : <span className="text-muted-foreground">{t`None`}</span>;
   const picLine = (k: DashboardKpiItem) =>
     k.pic ? k.pic.name : <span className="text-muted-foreground">{t`No person in charge`}</span>;
   const assignee = (task: DashboardTaskItem) =>
-    task.assignee ? (
-      task.assignee.name
-    ) : (
-      <span className="text-muted-foreground">{t`Unassigned`}</span>
-    );
+    task.assignee ? task.assignee.name : <span className="text-muted-foreground">{t`No PIC`}</span>;
 
-  // Counts of the whole division (the lists hold at most 10).
   const topObjectives = data ? data.top_objectives : [];
   const topKpis = data ? data.top_kpis : [];
   const attention = (c: { at_risk: number; late: number }) => c.at_risk + c.late;
@@ -176,11 +161,10 @@ export function DivisionTopLists({
       const all = format.number(data.objectives.total);
       const late = format.number(data.objectives.late);
       const atRisk = format.number(data.objectives.at_risk);
-      // The division's objectives filtered by risk, like the projects below (F-r3-031).
       const objectivesLink = (risk: "late" | "at_risk", label: string) => (
         <Link
           to="/division"
-          search={{ division: divisionId, year: data.year, risk }}
+          search={{ from: "overview", division: divisionId, year: data.year, risk }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {label}
@@ -195,7 +179,7 @@ export function DivisionTopLists({
             : null}
           <Link
             to="/division"
-            search={{ division: divisionId, year: data.year }}
+            search={{ from: "overview", division: divisionId, year: data.year }}
             className="font-medium text-foreground underline underline-offset-4"
           >
             {t`All objectives (${all})`}
@@ -210,7 +194,7 @@ export function DivisionTopLists({
       const projectsLink = (risk: "late" | "at_risk", label: string) => (
         <Link
           to="/projects"
-          search={{ division_id: divisionId, status: "active", risk }}
+          search={{ from: "overview", division_id: divisionId, status: "active", risk }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {label}
@@ -229,11 +213,15 @@ export function DivisionTopLists({
       const all = format.number(data.kpis.total);
       const late = format.number(data.kpis.late);
       const atRisk = format.number(data.kpis.at_risk);
-      // The division's KPIs (GET /kpis), filtered by risk like the objectives above.
       const kpisLink = (risk: "late" | "at_risk" | undefined, label: string) => (
         <Link
           to="/division/kpis"
-          search={{ division: divisionId, year: data.year, ...(risk ? { risk } : {}) }}
+          search={{
+            from: "overview",
+            division: divisionId,
+            year: data.year,
+            ...(risk ? { risk } : {}),
+          }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {label}
@@ -265,8 +253,6 @@ export function DivisionTopLists({
     }
   }
 
-  // One list per row at every width (F-r4-010): side by side, each table got under half the
-  // content width, so names wrapped a few letters per line and the Risk column was cut.
   return (
     <div className="grid gap-8">
       <Section<DashboardObjectiveItem>
@@ -288,7 +274,6 @@ export function DivisionTopLists({
           },
           {
             id: "achievement",
-            // Objective achievement is an aggregate (each KPI capped at 120%, item 2).
             header: (
               <span className="inline-flex items-center gap-1">
                 {t`Achievement`}
@@ -329,7 +314,6 @@ export function DivisionTopLists({
             rowHeader: true,
             className: "max-w-64",
             cell: (k) => (
-              // gap-2: the two stacked links keep 24 px target spacing (WCAG 2.5.8).
               <span className="grid gap-2">
                 <KpiLink kpiId={k.id} className="font-medium">
                   {k.name}
@@ -442,7 +426,7 @@ export function DivisionTopLists({
           { id: "title", header: t`Task`, rowHeader: true, className: "max-w-64", cell: taskLink },
           {
             id: "assignee",
-            header: t`Assignee`,
+            header: t`PIC`,
             className: "max-w-40 [overflow-wrap:anywhere]",
             cell: assignee,
           },

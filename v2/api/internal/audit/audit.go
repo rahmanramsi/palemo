@@ -1,7 +1,3 @@
-// Package audit records business mutations in audit_events inside the
-// caller's transaction (spec 05, PLAN §2c "Audit"): actor, tenant, entity,
-// request ID, before/after of the changed business fields only, timestamp.
-// Personal data (email, names) is never stored in before/after.
 package audit
 
 import (
@@ -25,19 +21,12 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// Fields is a flat map of business field name → value (JSON-encodable).
 type Fields map[string]any
 
-// Entity types recorded in audit_events.entity_type. This list is the
-// contract enum AuditEntityType: TestAuditEntityTypesMatchContract
-// (internal/server) fails when an Event literal outside this package sets
-// EntityType to anything but one of these constants, when a constant is
-// never used, or when the list differs from openapi.yaml. Naming: the
-// singular of the table (knowledge_items → knowledge_item).
 const (
 	EntityChecklistItem   = "checklist_item"
 	EntityDivision        = "division"
-	EntityKnowledgeItem   = "knowledge_item" // was "knowledge" before 2026-12-11
+	EntityKnowledgeItem   = "knowledge_item"
 	EntityKPI             = "kpi"
 	EntityObjective       = "objective"
 	EntityProject         = "project"
@@ -50,43 +39,28 @@ const (
 	EntityUser            = "user"
 )
 
-// EntityTypes lists every Entity* constant (sorted).
 var EntityTypes = []string{
 	EntityChecklistItem, EntityDivision, EntityKnowledgeItem, EntityKPI, EntityObjective, EntityProject,
 	EntityProjectTemplate, EntityReview, EntityTask, EntityTeam, EntityTenant, EntityTimeEntry, EntityUser,
 }
 
-// ValidEntityType reports whether s is a recorded entity type.
 func ValidEntityType(s string) bool { return slices.Contains(EntityTypes, s) }
 
-// Event is one audited mutation. Tenant, actor and request ID come from ctx
-// (set by the session middleware), never from the caller.
 type Event struct {
-	Action     string    // e.g. "division.update", "user.sessions_revoked"
-	EntityType string    // e.g. "division", "user", "tenant"
-	EntityID   uuid.UUID // zero for entity-less events
-	// Before/After hold the business fields. Record keeps only keys whose
-	// value changed (a key present on one side only counts as changed) and
-	// drops personal fields. For creates pass After only; for deletes Before only.
-	Before Fields
-	After  Fields
-	// System records the event as a server action (actor_type 'system',
-	// actor_id NULL) even when a user is in ctx, e.g. a timer auto-closed
-	// after 12 h while that user happened to read it. The request ID is kept.
-	System bool
+	Action     string
+	EntityType string
+	EntityID   uuid.UUID
+	Before     Fields
+	After      Fields
+	System     bool
 }
 
-// personalFields are never written to before/after (spec 05: no email/name).
 var personalFields = []string{"email", "display_name", "ecopa_sub"}
 
-// userNameFields are personal for user entities only (a division "name" is a
-// business field; a user's "name" is personal data).
-var userNameFields = []string{"name"}
+var userEntityPersonalFields = []string{"name"}
 
-// ErrNoTenant is returned when ctx carries no tenant.
 var ErrNoTenant = errors.New("audit: no tenant in context")
 
-// Record writes ev in tx. Call it in the same transaction as the mutation.
 func Record(ctx context.Context, tx pgx.Tx, ev Event) error {
 	tenantID, ok := reqctx.TenantID(ctx)
 	if !ok || tenantID == uuid.Nil() {
@@ -127,9 +101,6 @@ func Record(ctx context.Context, tx pgx.Tx, ev Event) error {
 	return nil
 }
 
-// RecordMany writes evs (user or system events of the ctx actor, as Record)
-// in ONE statement, e.g. the per-check-in events of an import. Events with
-// System set are rejected (use Record).
 func RecordMany(ctx context.Context, tx pgx.Tx, evs []Event) error {
 	if len(evs) == 0 {
 		return nil
@@ -171,11 +142,9 @@ func RecordMany(ctx context.Context, tx pgx.Tx, evs []Event) error {
 	return nil
 }
 
-// Diff returns the JSON before/after objects restricted to changed,
-// non-personal keys (nil when a side is empty).
 func Diff(entityType string, before, after Fields) (b, a []byte, err error) {
-	drop := func(k string) bool {
-		return slices.Contains(personalFields, k) || (entityType == EntityUser && slices.Contains(userNameFields, k))
+	isPersonalData := func(k string) bool {
+		return slices.Contains(personalFields, k) || (entityType == EntityUser && slices.Contains(userEntityPersonalFields, k))
 	}
 	keys := map[string]struct{}{}
 	for k := range before {
@@ -186,7 +155,7 @@ func Diff(entityType string, before, after Fields) (b, a []byte, err error) {
 	}
 	bOut, aOut := Fields{}, Fields{}
 	for _, k := range slices.Sorted(maps.Keys(keys)) {
-		if drop(k) {
+		if isPersonalData(k) {
 			continue
 		}
 		bv, inB := before[k]
@@ -239,9 +208,6 @@ func encode(f Fields) ([]byte, error) {
 	return b, nil
 }
 
-// PutText records a free-text field as its byte length and SHA-256 digest
-// under key_bytes / key_sha256 (both nil when s is nil), never the text
-// itself: audit before/after keep no user-written bodies (wave-4 rule).
 func PutText(f Fields, key string, s *string) {
 	if s == nil {
 		f[key+"_bytes"], f[key+"_sha256"] = nil, nil

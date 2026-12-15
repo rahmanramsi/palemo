@@ -1,11 +1,5 @@
 package onboarding_test
 
-// ECOPA §17 SSO items 10–12 and 14–16 end to end with the canonical fake
-// Ecopa (internal/ecopa/ecopatest): real /auth/ecopa/redirect → fake
-// /oauth/authenticate → real /auth/ecopa/callback (state + binding cookie,
-// client_secret_post exchange, ID-token verification, onboarding), real
-// Postgres as palemo_app with RLS.
-
 import (
 	"bytes"
 	"context"
@@ -99,7 +93,6 @@ func newSSO(t *testing.T) *ssoEnv {
 		api: &handlers.EcopaAuthHandlers{Deps: deps}, sessions: sessions, logs: &logs, clock: clk}
 }
 
-// begin runs /auth/ecopa/redirect: authorization URL + binding cookie.
 func (e *ssoEnv) begin(returnTo string) (string, *http.Cookie) {
 	e.t.Helper()
 	w := httptest.NewRecorder()
@@ -113,7 +106,6 @@ func (e *ssoEnv) begin(returnTo string) (string, *http.Cookie) {
 	return resp.Header.Get("Location"), b
 }
 
-// authorize lets the fake admit id and returns the callback URL (code+state).
 func (e *ssoEnv) authorize(authURL string, id ecopatest.Identity) *url.URL {
 	e.t.Helper()
 	e.fake.SetIdentity(id)
@@ -128,7 +120,6 @@ func (e *ssoEnv) authorize(authURL string, id ecopatest.Identity) *url.URL {
 	return u
 }
 
-// outcome is the callback answer (Location + Set-Cookie).
 type outcome struct {
 	Header  http.Header
 	cookies []*http.Cookie
@@ -199,8 +190,6 @@ func person(sub, org string) ecopatest.Identity {
 
 const errState = "/login?error=ecopa_state_invalid"
 
-// §17 #10: missing, unknown, expired, reused and mismatched-binding states
-// are rejected before the code is exchanged (fake counts 0 token calls).
 func TestSSOStateRejectedBeforeCodeExchange(t *testing.T) {
 	e := newSSO(t)
 	seedOrgTenant(t, e.db, "org-a")
@@ -208,7 +197,7 @@ func TestSSOStateRejectedBeforeCodeExchange(t *testing.T) {
 
 	authURL, b := e.begin("/")
 	cb := e.authorize(authURL, id)
-	authURL2, b2 := e.begin("/") // a second, valid flow in "another browser"
+	authURL2, b2 := e.begin("/")
 	cb2 := e.authorize(authURL2, id)
 	noState := *cb
 	qv := noState.Query()
@@ -230,7 +219,6 @@ func TestSSOStateRejectedBeforeCodeExchange(t *testing.T) {
 			t.Errorf("%s: Location %s", name, l)
 		}
 	}
-	// Expired state (its own flow).
 	authURL3, b3 := e.begin("/")
 	cb3 := e.authorize(authURL3, id)
 	if _, err := e.db.Owner.Exec(context.Background(), `UPDATE oidc_login_states SET created_at = now() - interval '20 minutes', expires_at = now() - interval '1 second'
@@ -243,8 +231,6 @@ func TestSSOStateRejectedBeforeCodeExchange(t *testing.T) {
 	if n := e.fake.TokenCalls(); n != 0 {
 		t.Fatalf("token endpoint called %d times before state validation", n)
 	}
-	// Both legitimate flows still work exactly once; a reuse is rejected
-	// without another token call.
 	for _, f := range []struct {
 		cb *url.URL
 		b  *http.Cookie
@@ -259,9 +245,6 @@ func TestSSOStateRejectedBeforeCodeExchange(t *testing.T) {
 	}
 }
 
-// §17 #11 through the real callback: every malicious ID-token variant of
-// the fake (plus a nonce) ends in ecopa_token_invalid with no session and
-// no user row.
 func TestSSOMaliciousIDTokensRejectedAtCallback(t *testing.T) {
 	e := newSSO(t)
 	tenant := seedOrgTenant(t, e.db, "org-a")
@@ -281,14 +264,11 @@ func TestSSOMaliciousIDTokensRejectedAtCallback(t *testing.T) {
 	if n := e.ownerCount(`SELECT count(*) FROM sessions`); n != 0 {
 		t.Fatalf("%d sessions created from rejected tokens", n)
 	}
-	// Control: the same flow with a valid token logs in.
 	if l := e.loginAs(id, "/").Header.Get("Location"); l != "/" {
 		t.Fatalf("valid token: %s", l)
 	}
 }
 
-// §17 #12: a storm of ID tokens with random unknown kids fetches the JWKS
-// at most once per 60-second window.
 func TestSSOJWKSStormBounded(t *testing.T) {
 	e := newSSO(t)
 	ctx := context.Background()
@@ -313,7 +293,6 @@ func TestSSOJWKSStormBounded(t *testing.T) {
 	}
 }
 
-// §17 #13: return_to is only a same-origin relative path.
 func TestSSOReturnToOpenRedirect(t *testing.T) {
 	e := newSSO(t)
 	seedOrgTenant(t, e.db, "org-a")
@@ -321,7 +300,6 @@ func TestSSOReturnToOpenRedirect(t *testing.T) {
 		resp := e.loginAs(person("s-rt", "org-a"), rt)
 		l := resp.Header.Get("Location")
 		if rt == "/%5Cevil" {
-			// Percent-encoded backslash is a path on our origin, not a host.
 			if strings.HasPrefix(l, "//") || strings.HasPrefix(l, "/\\") {
 				t.Errorf("%q → %q", rt, l)
 			}
@@ -336,15 +314,12 @@ func TestSSOReturnToOpenRedirect(t *testing.T) {
 	}
 }
 
-// §17 #14–#16: identity by sub, no merge by email, organization decides the
-// tenant, Ecopa admin claims never grant tenant admin outside case 2.
 func TestSSOIdentityTenantAndRoleRules(t *testing.T) {
 	e := newSSO(t)
 	ctx := context.Background()
 	tA := seedOrgTenant(t, e.db, "org-a")
 	tB := seedOrgTenant(t, e.db, "org-b")
 
-	// #14 email change → same user (by sub).
 	alice := person("alice", "org-a")
 	a1 := e.identityOf(e.loginAs(alice, "/"))
 	alice.Email = "alice.new@example.com"
@@ -352,7 +327,6 @@ func TestSSOIdentityTenantAndRoleRules(t *testing.T) {
 	if a1.Principal.UserID != a2.Principal.UserID || a2.Email != "alice.new@example.com" {
 		t.Fatalf("email change: %v → %v (%s)", a1.Principal.UserID, a2.Principal.UserID, a2.Email)
 	}
-	// #14 another Ecopa subject with alice's email → separate user, alice untouched.
 	mallory := person("mallory", "org-a")
 	mallory.Email = "Alice.New@example.com"
 	m := e.identityOf(e.loginAs(mallory, "/"))
@@ -363,8 +337,6 @@ func TestSSOIdentityTenantAndRoleRules(t *testing.T) {
 		t.Fatalf("alice rows = %d", n)
 	}
 
-	// #15 a user of org A cannot enter tenant B: even when tenant B has a
-	// user linked to the same sub, an org-A token lands in tenant A only.
 	var bobB uuid.UUID
 	e.db.Seed(t, tB, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `INSERT INTO users (tenant_id, email, display_name, role, ecopa_sub)
@@ -383,13 +355,11 @@ func TestSSOIdentityTenantAndRoleRules(t *testing.T) {
 		t.Fatalf("tenant-B user synced from an org-A login: %s", bEmail)
 	}
 
-	// #16 app_role=admin / role=admin in a linked tenant → staff, never admin.
 	boss := person("boss", "org-a")
 	boss.AppRole, boss.Role = "admin", "admin"
 	if p := e.identityOf(e.loginAs(boss, "/")).Principal; p.Role != "staff" {
 		t.Fatalf("admin claims granted role %s", p.Role)
 	}
-	// role=admin alone (app_role user) for an org without tenant → no wizard.
 	coarse := person("coarse", "org-new")
 	coarse.Role = "admin"
 	resp := e.loginAs(coarse, "/")
@@ -407,10 +377,6 @@ func (e *ssoEnv) createWorkspace(c *http.Cookie, key, name string) (gen.CreateEc
 	})
 }
 
-// §17 #15: a member (not owner) of an organization without tenant gets no
-// wizard and cannot create a workspace (403 workspace_not_ready with a
-// member pending record, 401 without any); two owners racing the wizard
-// produce exactly one tenant.
 func TestSSOOnboardingMemberAndOwnerRace(t *testing.T) {
 	e := newSSO(t)
 	ctx := context.Background()
@@ -422,8 +388,6 @@ func TestSSOOnboardingMemberAndOwnerRace(t *testing.T) {
 	if _, err := e.createWorkspace(nil, "k-member-0001", "Hijack"); !isKind(err, apperr.ErrUnauthenticated) {
 		t.Fatalf("member POST without record: %v", err)
 	}
-	// Defence in depth: a pending record without can_create_workspace (a
-	// member) is refused with 403 workspace_not_ready.
 	tok := strings.Repeat("M", 43)
 	if _, err := e.db.Owner.Exec(ctx, `INSERT INTO oidc_pending_onboardings (token_hash, ecopa_sub, ecopa_organization_id,
 		organization_name, email, display_name, platform_admin, can_create_workspace, expires_at)
@@ -437,7 +401,6 @@ func TestSSOOnboardingMemberAndOwnerRace(t *testing.T) {
 		t.Fatalf("member created %d tenants", n)
 	}
 
-	// Two owners of the same organization run the wizard concurrently.
 	cookies := make([]*http.Cookie, 2)
 	for i := range cookies {
 		o := person(fmt.Sprintf("owner-%d", i), "org-new")

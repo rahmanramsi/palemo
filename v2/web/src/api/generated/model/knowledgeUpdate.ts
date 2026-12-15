@@ -26,11 +26,14 @@
  */
 import type { KnowledgeKind } from './knowledgeKind.ts';
 import type { KnowledgeShareInput } from './knowledgeShareInput.ts';
+import type { KnowledgeUpdateStatus } from './knowledgeUpdateStatus.ts';
 
 /**
  * Send at least one field; omitted fields are unchanged. `shares` replaces the whole list.
  */
 export type KnowledgeUpdate = {
+  /** Publishes a draft (`draft` → `published`, sets `published_at`). A published item cannot go back to draft. Publishing an item that is already published changes nothing but the version. */
+  status?: KnowledgeUpdateStatus;
   kind?: KnowledgeKind;
   /**
      * @minLength 1
@@ -45,4 +48,4 @@ export type KnowledgeUpdate = {
   body_markdown?: string;
   /** @maxItems 50 */
   shares?: KnowledgeShareInput[];
-} & ({ kind: KnowledgeKind; } | { title: string; } | { body_markdown: string; } | { shares: KnowledgeShareInput[]; });
+} & ({ status: KnowledgeUpdateStatus; } | { kind: KnowledgeKind; } | { title: string; } | { body_markdown: string; } | { shares: KnowledgeShareInput[]; });

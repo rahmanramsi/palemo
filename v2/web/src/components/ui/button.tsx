@@ -36,11 +36,6 @@ const baseButtonVariants = cva(
   },
 );
 
-/**
- * Classes of a button look, merged (tailwind-merge) like `Button` does: a `<Link>` styled with it
- * must not keep the base `border-transparent` next to the outline's `border-input` (CSS order would
- * pick transparent and the outline button would lose its border).
- */
 function buttonVariants(props?: Parameters<typeof baseButtonVariants>[0]) {
   return cn(baseButtonVariants(props));
 }

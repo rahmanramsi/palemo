@@ -10,33 +10,21 @@ import {
 } from "@/api/generated/endpoints/platform/platform";
 import { useIdempotencyKey } from "@/shared/forms/use-idempotency-key";
 
-/** Refresh the status (has_api_token, reconcile_available) after a token change. */
 function useInvalidateIntegration() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: getGetEcopaIntegrationQueryKey() });
 }
 
-/**
- * PUT /platform/ecopa/api-token (write-only; 204, never echoed back). PUT replaces the value, so
- * a retry is safe without an Idempotency-Key (the contract defines none).
- */
 export function useSetApiToken() {
   const invalidate = useInvalidateIntegration();
   return usePutEcopaApiToken({ mutation: { onSuccess: () => invalidate() } });
 }
 
-/** DELETE /platform/ecopa/api-token (204; idempotent). */
 export function useDeleteApiToken() {
   const invalidate = useInvalidateIntegration();
   return useDeleteEcopaApiToken({ mutation: { onSuccess: () => invalidate() } });
 }
 
-/**
- * POST /platform/ecopa/reconcile with an Idempotency-Key → 202 `{job_id}`. The key is reused when
- * the same click is retried after a network error, 5xx or 429 (the request may have been applied);
- * it is dropped after success or a definite 4xx (e.g. 409 `reconcile_unavailable`), so the next
- * click after fixing the cause is a new action and not a replay of that answer.
- */
 export function useRunReconcile() {
   const queryClient = useQueryClient();
   const keys = useIdempotencyKey();

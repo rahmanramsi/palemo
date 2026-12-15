@@ -12,7 +12,6 @@ import type { ProjectTemplateUpdate } from "@/api/generated/model/projectTemplat
 import { invalidateTemplateLists } from "@/features/projects/template-queries";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
-/** POST /project-templates (manager/admin) with an Idempotency-Key tied to the payload. */
 export function useCreateTemplate() {
   const queryClient = useQueryClient();
   const mutation = useCreateProjectTemplateMutation({
@@ -28,11 +27,6 @@ export function useCreateTemplate() {
   );
 }
 
-/**
- * PATCH /project-templates/{id} (manager/admin) with If-Match from the version the form was loaded
- * with (412 → "Load latest version"). `tasks` replaces the whole task list; projects already created
- * from the template keep their tasks.
- */
 export function useUpdateTemplate() {
   const queryClient = useQueryClient();
   const mutation = useUpdateProjectTemplateMutation({
@@ -51,11 +45,6 @@ export function useUpdateTemplate() {
     });
 }
 
-/**
- * DELETE /project-templates/{id} (soft delete). If-Match is optional in the contract; it is sent
- * whenever the version is known so a template changed meanwhile answers 412 instead of vanishing.
- * Projects already created from it keep their tasks.
- */
 export function useDeleteTemplate() {
   const queryClient = useQueryClient();
   const mutation = useDeleteProjectTemplateMutation({

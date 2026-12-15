@@ -6,12 +6,10 @@ import (
 	"uuid"
 )
 
-// Every kpiState field takes part in equal (F7: a field missing there would
-// turn a real change into a silent no-op).
-func TestKpiStateEqualCoversEveryField(t *testing.T) {
+func TestKpiStateEqualCoversEveryFieldSoNoChangeIsSilentlyDropped(t *testing.T) {
 	f, s, id := 1.5, "x", uuid.New()
 	base := kpiState{Name: "n", Unit: &s, Baseline: &f, Target: &f, Source: "manual", Actual: &f, Direction: "higher_is_better",
-		PicID: &id, Frequency: "monthly", Aggregation: "sum", Definition: &s, TrackingOnly: false}
+		PicID: &id, PicIDs: []uuid.UUID{id}, Frequency: "monthly", Aggregation: "sum", Definition: &s, TrackingOnly: false}
 	if !base.equal(base) {
 		t.Fatal("state not equal to itself")
 	}
@@ -24,8 +22,8 @@ func TestKpiStateEqualCoversEveryField(t *testing.T) {
 			v.SetString(v.String() + "-changed")
 		case reflect.Bool:
 			v.SetBool(!v.Bool())
-		case reflect.Pointer:
-			v.Set(reflect.Zero(v.Type())) // set → nil
+		case reflect.Pointer, reflect.Slice:
+			v.Set(reflect.Zero(v.Type()))
 		default:
 			t.Fatalf("field %s: unhandled kind %s", typ.Field(i).Name, v.Kind())
 		}

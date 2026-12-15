@@ -1,20 +1,3 @@
-/*
- * Palemo v2 theme (W1, PLAN D1): the legacy dashboard style rebuilt as shadcn tokens.
- * Values come from UX-GUIDELINES.md §3 with the contrast fixes applied; every text/UI pair was
- * measured (WCAG 2.x) by a script — see the W1 report. Rules:
- * - Components use semantic tokens only (no raw hex outside src/styles/).
- * - Mode: `.dark` on <html>. Tone preset: `data-tone` on <html> (per tenant). Both are set before
- *   first paint by public/theme-init.js (external script, CSP script-src 'self').
- * - Never put text on an alpha overlay unless that overlay was measured (sidebar gradient only).
- */
-
-/* Fonts and Tailwind theme mapping. Imported by globals.css. */
-
-/* ---------------------------------------------------------------------------------------------
- * Fonts: self-hosted variable WOFF2 (CSP font-src 'self'), latin + latin-ext only.
- * font-display: optional + preload (index.html) + metric-matched local fallbacks, so a late font
- * never shifts layout. Fallback metrics measured from the font files against Arial (W1 report).
- */
 @font-face {
   font-family: "DM Sans Variable";
   font-style: normal;
@@ -61,7 +44,6 @@
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
     U+A720-A7FF;
 }
-/* Average advance of a mixed en/id sample: DM Sans 0.4527em, Manrope 0.4290em, Arial 0.4382em. */
 @font-face {
   font-family: "DM Sans Fallback";
   src: local("Arial"), local("ArialMT");
@@ -79,13 +61,11 @@
   line-gap-override: 0%;
 }
 
-/* Class strategy (UX §3.4): `.dark` on <html>; no prefers-color-scheme switching in CSS. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: "DM Sans Variable", "DM Sans Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-heading: "Manrope Variable", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
-  /* Changing/aligned numbers (timers, %, KPI values, numeric columns): DM Sans has no tnum. */
   --font-numeric: "Manrope Variable", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
@@ -136,10 +116,6 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Radius: one scale from --radius (K-UX16c, UX §8.6 F-3). rounded-lg (--radius-lg) = fields,
-   * buttons, menus and small controls; rounded-xl (--radius-xl) = cards, panels, dialogs, sheets;
-   * rounded-sm/md only for parts inside src/components/ui (menu items, chips, calendar cells);
-   * rounded-full for pills and avatars. 2xl–4xl are kept for shadcn compatibility, unused. */
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -152,7 +128,6 @@
   --shadow-dialog: var(--shadow-dialog-value);
   --shadow-primary: var(--shadow-primary-value);
 
-  /* Motion (UX §11): enter ≤ 300ms, exits faster, ease-out only. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);

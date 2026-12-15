@@ -3,6 +3,7 @@ package objectives
 import (
 	"context"
 	"maps"
+	"slices"
 	"strconv"
 	"time"
 	"uuid"
@@ -16,12 +17,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// EqualSplit returns n integer weights totalling 100, the remainder going to
-// the first KPIs by position (contract KpiCreate; n <= 50 so each >= 2).
 func EqualSplit(n int) []int32 {
 	if n <= 0 {
 		return nil
@@ -29,7 +29,7 @@ func EqualSplit(n int) []int32 {
 	out := make([]int32, n)
 	base, rem := 100/n, 100%n
 	for i := range out {
-		out[i] = int32(base) //nolint:gosec // <= 100
+		out[i] = intconv.SaturateInt32(base)
 		if i < rem {
 			out[i]++
 		}
@@ -37,7 +37,7 @@ func EqualSplit(n int) []int32 {
 	return out
 }
 
-func kpiFromGet(r q.GetKpiRow, today time.Time) KPI {
+func kpiFromGet(r q.GetKpiRow, today time.Time, loc *time.Location) KPI {
 	return kpiFrom(kpiRow{
 		ID: r.ID, ObjectiveID: r.ObjectiveID, DivisionID: r.DivisionID, Name: r.Name, Unit: r.Unit,
 		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource, Actual: r.Actual,
@@ -45,21 +45,17 @@ func kpiFromGet(r q.GetKpiRow, today time.Time) KPI {
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly,
 		CheckinStarts: r.CheckinStarts, CheckinValues: r.CheckinValues, LastCheckinAt: r.LastCheckinAt,
-	}, int(r.ObjectiveYear), today)
+	}, int(r.ObjectiveYear), today, loc)
 }
 
 func (s *Service) kpiRes(p authz.Principal, r q.GetKpiRow, today time.Time) authz.Resource {
 	return authz.Resource{
 		DivisionID: r.DivisionID,
-		IsPIC:      r.PicID != nil && *r.PicID == p.UserID,
+		IsPIC:      slices.Contains(r.PicIds, p.UserID) || (r.PicID != nil && *r.PicID == p.UserID),
 		PastYear:   progress.IsPastYear(int(r.ObjectiveYear), today),
 	}
 }
 
-// resplit sets equal weights on the SCORED KPIs of a locked objective
-// (monitoring KPIs, R3, take no part in weights and keep their stored value)
-// and returns the before/after weight maps of the scored KPIs for the audit
-// (nil when there is none).
 func resplit(ctx context.Context, qq *q.Queries, tenantID, objectiveID uuid.UUID) (before, after map[string]int32, err error) {
 	cur, err := qq.ListObjectiveKpiWeights(ctx, q.ListObjectiveKpiWeightsParams{TenantID: tenantID, ObjectiveID: objectiveID})
 	if err != nil {
@@ -95,11 +91,6 @@ func recordWeights(ctx context.Context, tx pgx.Tx, objectiveID uuid.UUID, before
 	})
 }
 
-// ResplitWeightsTx sets equal weights on the scored (non-monitoring) KPIs of
-// an objective inside tx (the caller holds the objective row lock, as
-// CreateKPI does), bumps the objective version and audits
-// objective.set_kpi_weights when they changed. For the importer after it
-// created/changed KPIs of an objective. Does not authorize.
 func ResplitWeightsTx(ctx context.Context, tx pgx.Tx, tenantID, objectiveID uuid.UUID) error {
 	qq := q.New(tx)
 	lock, err := qq.LockObjective(ctx, q.LockObjectiveParams{TenantID: tenantID, ID: objectiveID})
@@ -117,19 +108,11 @@ func ResplitWeightsTx(ctx context.Context, tx pgx.Tx, tenantID, objectiveID uuid
 	return recordWeights(ctx, tx, objectiveID, wb, wa, lock.Version, r.Version)
 }
 
-// ---- weights ------------------------------------------------------------
-
-// WeightInput is one validated KpiWeightInput.
 type WeightInput struct {
 	KpiID  uuid.UUID
 	Weight int32
 }
 
-// SetWeights replaces all KPI weights of an objective atomically (PLAN Q8):
-// the objective row is locked FOR UPDATE, the list must name every scored
-// (not monitoring, R3) KPI once and no monitoring KPI (422
-// kpi_weights_incomplete) and total exactly 100 (422
-// kpi_weights_not_100). If-Match is the objective ETag; bumps its version.
 func (s *Service) SetWeights(ctx context.Context, objectiveID uuid.UUID, version int32, ws []WeightInput) (Objective, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -153,7 +136,6 @@ func (s *Service) SetWeights(ctx context.Context, objectiveID uuid.UUID, version
 		if err != nil {
 			return err
 		}
-		// Only scored KPIs carry weights (R3): monitoring KPIs must not be listed.
 		before := make(map[string]int32, len(cur))
 		for _, k := range cur {
 			if !k.Monitoring {
@@ -194,9 +176,6 @@ func (s *Service) SetWeights(ctx context.Context, objectiveID uuid.UUID, version
 	return o, err
 }
 
-// ---- KPI reads ----------------------------------------------------------
-
-// ListKPIs lists the KPIs of a readable objective by position, id.
 func (s *Service) ListKPIs(ctx context.Context, objectiveID uuid.UUID, cursor *string, limit int) (pagination.Page[KPI], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -240,14 +219,16 @@ func (s *Service) ListKPIs(ctx context.Context, objectiveID uuid.UUID, cursor *s
 		if err != nil {
 			return err
 		}
-		out = pagination.MapPage(page, func(r kpiRow) KPI { return kpiFrom(r, int(obj.Year), today) })
-		return nil
+		out = pagination.MapPage(page, func(r kpiRow) KPI { return kpiFrom(r, int(obj.Year), today, p.Loc()) })
+		ptrs := make([]*KPI, 0, len(out.Items))
+		for i := range out.Items {
+			ptrs = append(ptrs, &out.Items[i])
+		}
+		return attachKpiPics(ctx, qq, p.TenantID, ptrs)
 	})
 	return out, err
 }
 
-// GetKPI returns a readable KPI (its PIC can always read it) with its
-// periods (check-ins, expected values, actual to date) and knowledge links.
 func (s *Service) GetKPI(ctx context.Context, id uuid.UUID) (KPI, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -270,10 +251,11 @@ func (s *Service) GetKPI(ctx context.Context, id uuid.UUID) (KPI, error) {
 	return k, err
 }
 
-// loadSingleKPI builds a single-KPI response: the KPI, its periods (one
-// check-in query) and its readable knowledge links (one query).
 func loadSingleKPI(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r q.GetKpiRow, today time.Time) (KPI, error) {
-	k := kpiFromGet(r, today)
+	k := kpiFromGet(r, today, principalLocation(ctx))
+	if err := attachKpiPics(ctx, qq, tenantID, []*KPI{&k}); err != nil {
+		return KPI{}, err
+	}
 	cs, err := qq.ListKpiCheckins(ctx, q.ListKpiCheckinsParams{TenantID: tenantID, KpiID: k.ID})
 	if err != nil {
 		return KPI{}, err
@@ -288,9 +270,6 @@ func loadSingleKPI(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r q.G
 	return k, err
 }
 
-// periodsOf is every period of the KPI's year with its check-in (only for
-// check-in KPIs), expected value (R1, kpiperiod.Expected; nil without
-// target) and actual to date (check-in KPIs only).
 func periodsOf(k KPI, checkins []Checkin, today time.Time) []PeriodValue {
 	ps := kpiperiod.Periods(k.Frequency, k.Year)
 	exp := kpiperiod.Expected(k.Aggregation, k.Frequency, k.Year, k.Baseline, k.Target)
@@ -314,28 +293,22 @@ func periodsOf(k KPI, checkins []Checkin, today time.Time) []PeriodValue {
 	return out
 }
 
-// ---- KPI writes ---------------------------------------------------------
-
-// KPIInput is a validated create body (numbers already rounded by Round4).
 type KPIInput struct {
 	Name         string
-	Unit         *string  // nil = no unit
-	Baseline     *float64 // nil = none (counts as 0)
-	Target       *float64 // nil = none (monitoring KPI)
+	Unit         *string
+	Baseline     *float64
+	Target       *float64
 	Direction    progress.Direction
 	PicID        *uuid.UUID
+	PicIDs       []uuid.UUID
 	Source       progress.Source
 	Actual       *float64
 	Definition   *string
-	Frequency    *kpiperiod.Frequency   // nil = kpiperiod.DefaultFrequency
-	Aggregation  *kpiperiod.Aggregation // nil = kpiperiod.DefaultAggregation(unit) (R10)
+	Frequency    *kpiperiod.Frequency
+	Aggregation  *kpiperiod.Aggregation
 	TrackingOnly bool
 }
 
-// checkRules applies the KPI business rules shared by create and update
-// (ValidateKPIRules) with the historical problem shapes: 422
-// kpi_actual_read_only and kpi_target_equals_baseline as problem codes, the
-// other violations as field errors.
 func checkRules(r KPIRules, actualSent bool) error {
 	if !actualSent {
 		r.Actual = nil
@@ -358,22 +331,6 @@ func checkRules(r KPIRules, actualSent bool) error {
 	return v
 }
 
-func checkPIC(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, pic *uuid.UUID) error {
-	if pic == nil {
-		return nil
-	}
-	ok, err := qq.IsActiveDivisionMember(ctx, q.IsActiveDivisionMemberParams{TenantID: tenantID, UserID: *pic, DivisionID: divisionID})
-	if err != nil {
-		return err
-	}
-	if !ok {
-		e := apperr.New(apperr.ErrValidation, CodePicNotInDivision, "The PIC must be an active member of the objective's division.")
-		e.Fields = []apperr.FieldError{{Field: "pic_id", Code: "not_allowed", Message: "Not an active member of the division."}}
-		return e
-	}
-	return nil
-}
-
 func floatPtr(f *float64) pgtype.Float8 {
 	if f == nil {
 		return pgtype.Float8{}
@@ -388,7 +345,6 @@ func numOrNil(f *float64) any {
 	return *f
 }
 
-// kpiState is the stored business state of a KPI (audit before/after).
 type kpiState struct {
 	Name         string
 	Unit         *string
@@ -398,6 +354,7 @@ type kpiState struct {
 	Actual       *float64
 	Direction    string
 	PicID        *uuid.UUID
+	PicIDs       []uuid.UUID
 	Frequency    string
 	Aggregation  string
 	Definition   *string
@@ -412,14 +369,17 @@ func (k kpiState) audit() audit.Fields {
 	if k.PicID != nil {
 		f["pic_id"] = k.PicID.String()
 	}
+	ids := make([]string, 0, len(k.PicIDs))
+	for _, id := range k.PicIDs {
+		ids = append(ids, id.String())
+	}
+	f["pic_ids"] = ids
 	return f
 }
 
-// equal reports whether two states hold the same values (pointer members
-// compared by value).
 func (k kpiState) equal(o kpiState) bool {
 	return k.Name == o.Name && eqPtr(k.Unit, o.Unit) && eqPtr(k.Baseline, o.Baseline) && eqPtr(k.Target, o.Target) &&
-		k.Source == o.Source && eqPtr(k.Actual, o.Actual) && k.Direction == o.Direction && eqPtr(k.PicID, o.PicID) &&
+		k.Source == o.Source && eqPtr(k.Actual, o.Actual) && k.Direction == o.Direction && eqPtr(k.PicID, o.PicID) && slices.Equal(k.PicIDs, o.PicIDs) &&
 		k.Frequency == o.Frequency && k.Aggregation == o.Aggregation && eqPtr(k.Definition, o.Definition) &&
 		k.TrackingOnly == o.TrackingOnly
 }
@@ -443,15 +403,10 @@ func (k kpiState) rules() KPIRules {
 
 func stateOf(r q.GetKpiRow) kpiState {
 	return kpiState{Name: r.Name, Unit: textPtr(r.Unit), Baseline: numPtr(r.Baseline), Target: numPtr(r.Target),
-		Source: r.ActualSource, Actual: numPtr(r.Actual), Direction: r.Direction, PicID: r.PicID,
+		Source: r.ActualSource, Actual: numPtr(r.Actual), Direction: r.Direction, PicID: r.PicID, PicIDs: r.PicIds,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly}
 }
 
-// CreateKPI adds a KPI to an objective (supervisor of the division, manager,
-// admin). The objective is locked FOR UPDATE; at most 50 KPIs (422
-// kpi_limit_reached); a scored KPI resets the weights of all scored KPIs to
-// an equal split (a monitoring KPI leaves them); the objective version is
-// bumped. Audited.
 func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIInput) (KPI, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -459,7 +414,7 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 	}
 	today := s.today()
 	st := kpiState{Name: in.Name, Unit: in.Unit, Baseline: in.Baseline, Target: in.Target, Source: string(in.Source),
-		Actual: in.Actual, Direction: string(in.Direction), PicID: in.PicID, Frequency: string(kpiperiod.DefaultFrequency),
+		Actual: in.Actual, Direction: string(in.Direction), PicID: in.PicID, PicIDs: kpiPicList(in.PicID, in.PicIDs), Frequency: string(kpiperiod.DefaultFrequency),
 		Definition: in.Definition, TrackingOnly: in.TrackingOnly}
 	if in.Frequency != nil {
 		st.Frequency = string(*in.Frequency)
@@ -486,7 +441,6 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		// Re-check on the locked row: the year may have changed meanwhile.
 		if err := authz.Require(ctx, authz.ActionKpiWrite, objectiveRes(objRow(lock), today)); err != nil {
 			return err
 		}
@@ -500,7 +454,8 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		if err := checkRules(st.rules(), true); err != nil {
 			return err
 		}
-		if err := checkPIC(ctx, qq, p.TenantID, lock.DivisionID, in.PicID); err != nil {
+		st.PicID = primaryPic(st.PicIDs)
+		if err := checkPICs(ctx, qq, p.TenantID, lock.DivisionID, st.PicIDs, in.PicIDs != nil); err != nil {
 			return err
 		}
 		pos, err := qq.NextKpiPosition(ctx, q.NextKpiPositionParams{TenantID: p.TenantID, ObjectiveID: objectiveID})
@@ -510,10 +465,13 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		id, err := qq.CreateKpi(ctx, q.CreateKpiParams{
 			TenantID: p.TenantID, DivisionID: lock.DivisionID, ObjectiveID: objectiveID, Name: in.Name,
 			Unit: ptrText(in.Unit), Baseline: floatPtr(in.Baseline), Target: floatPtr(in.Target), ActualSource: st.Source,
-			Actual: floatPtr(st.Actual), Direction: st.Direction, PicID: in.PicID, CreatedBy: p.UserID, Position: pos,
+			Actual: floatPtr(st.Actual), Direction: st.Direction, PicID: st.PicID, CreatedBy: p.UserID, Position: pos,
 			Frequency: st.Frequency, Aggregation: st.Aggregation, Definition: ptrText(in.Definition), TrackingOnly: in.TrackingOnly,
 		})
 		if err != nil {
+			return err
+		}
+		if err := writeKpiPics(ctx, qq, p.TenantID, id, st.PicIDs); err != nil {
 			return err
 		}
 		var wb, wa map[string]int32
@@ -530,9 +488,13 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		if err != nil {
 			return err
 		}
-		k = kpiFromGet(g, today)
+		k = kpiFromGet(g, today, p.Loc())
+		one := []*KPI{&k}
+		if err := attachKpiPics(ctx, qq, p.TenantID, one); err != nil {
+			return err
+		}
 		k.Periods = periodsOf(k, nil, today)
-		k.KnowledgeLinks = &[]knowledgelinks.Link{} // a new KPI has no links
+		k.KnowledgeLinks = &[]knowledgelinks.Link{}
 		after := st.audit()
 		after["objective_id"] = objectiveID.String()
 		after["weight"] = g.Weight
@@ -540,16 +502,14 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 			return err
 		}
 		if wb == nil {
-			return nil // monitoring KPI: weights unchanged
+			return nil
 		}
-		delete(wb, id.String()) // new KPI: no previous weight
+		delete(wb, id.String())
 		return recordWeights(ctx, tx, objectiveID, wb, wa, lock.Version, r.Version)
 	})
 	return k, err
 }
 
-// KPIPatch is a validated PATCH body: nil pointer = unchanged; the Set*
-// flags report presence of the nullable members (a nil value then clears).
 type KPIPatch struct {
 	Name          *string
 	SetUnit       bool
@@ -561,6 +521,8 @@ type KPIPatch struct {
 	Direction     *progress.Direction
 	SetPic        bool
 	PicID         *uuid.UUID
+	SetPics       bool
+	PicIDs        []uuid.UUID
 	Source        *progress.Source
 	SetActual     bool
 	Actual        *float64
@@ -571,11 +533,9 @@ type KPIPatch struct {
 	TrackingOnly  *bool
 }
 
-// ActualOnly reports whether the patch changes only the actual value (the
-// KPI PIC path, Q10).
 func (in KPIPatch) ActualOnly() bool {
 	return in.SetActual && in.Name == nil && !in.SetUnit && !in.SetBaseline && !in.SetTarget &&
-		in.Direction == nil && !in.SetPic && in.Source == nil && !in.SetDefinition && in.Frequency == nil &&
+		in.Direction == nil && !in.SetPic && !in.SetPics && in.Source == nil && !in.SetDefinition && in.Frequency == nil &&
 		in.Aggregation == nil && in.TrackingOnly == nil
 }
 
@@ -596,8 +556,20 @@ func (in KPIPatch) apply(cur kpiState) kpiState {
 	if in.Direction != nil {
 		n.Direction = string(*in.Direction)
 	}
-	if in.SetPic {
+	switch {
+	case in.SetPics:
+		n.PicIDs = in.PicIDs
+		n.PicID = primaryPic(in.PicIDs)
+	case in.SetPic:
 		n.PicID = in.PicID
+		n.PicIDs = kpiPicList(in.PicID, nil)
+		if in.PicID != nil {
+			for i, id := range cur.PicIDs {
+				if i > 0 && id != *in.PicID {
+					n.PicIDs = append(n.PicIDs, id)
+				}
+			}
+		}
 	}
 	if in.Source != nil {
 		n.Source = string(*in.Source)
@@ -618,19 +590,11 @@ func (in KPIPatch) apply(cur kpiState) kpiState {
 		n.TrackingOnly = *in.TrackingOnly
 	}
 	if progress.Source(n.Source) != progress.SourceManual {
-		n.Actual = nil // automatic sources never store a value (DB CHECK)
+		n.Actual = nil
 	}
 	return n
 }
 
-// UpdateKPI changes a KPI with If-Match. Any field but actual: supervisor of
-// the division, manager, admin (ActionKpiWrite). Actual only: also the PIC
-// (ActionKpiUpdateActual); automatic sources → 422 kpi_actual_read_only.
-// Changing the frequency of a KPI with check-ins → 409 kpi_has_checkins. A
-// change between scored and monitoring (R3) re-splits the scored KPIs'
-// weights under the objective lock (audited, objective version bumped). A
-// patch that changes nothing is a no-op (F7): no write, no audit, the
-// version (ETag) stays.
 func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in KPIPatch) (KPI, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -656,10 +620,6 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 		wasMon := progress.Monitoring(before.TrackingOnly, before.Target)
 		isMon := progress.Monitoring(next.TrackingOnly, next.Target)
 		reweigh := wasMon != isMon
-		// Hold the objective's year until commit and re-check the past-year
-		// rule on it (a concurrent year change cannot slip a write in). A
-		// scored ⇄ monitoring change re-splits weights: lock the objective
-		// row as create/delete do (lock order: objective, then KPI).
 		var year int16
 		var objVersion int32
 		if reweigh {
@@ -682,17 +642,14 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 			return err
 		}
 		rules := next.rules()
-		rules.Actual = nil // only a sent actual is checked (read-only / bounds)
+		rules.Actual = nil
 		if in.SetActual {
 			rules.Actual = in.Actual
 		}
 		if err := checkRules(rules, true); err != nil {
 			return err
 		}
-		if next.equal(before) {
-			// F7: nothing changes → no write, no audit, version (ETag)
-			// unchanged. Authorization, If-Match and the value rules
-			// above still apply.
+		if unchangedPatchIsNoOpWithoutWriteOrAudit := next.equal(before); unchangedPatchIsNoOpWithoutWriteOrAudit {
 			k, err = loadSingleKPI(ctx, qq, p.TenantID, cur, today)
 			return err
 		}
@@ -702,11 +659,17 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 				return err
 			}
 			if has {
-				return apperr.New(apperr.ErrConflict, CodeKpiHasCheckins, "Delete the KPI's check-ins before changing its frequency.")
+				return apperr.New(apperr.ErrConflict, CodeKpiHasCheckins, "Delete the KPI's period actuals before changing its frequency.")
 			}
 		}
-		if in.SetPic && next.PicID != nil && (cur.PicID == nil || *cur.PicID != *next.PicID) {
-			if err := checkPIC(ctx, qq, p.TenantID, cur.DivisionID, next.PicID); err != nil {
+		if in.SetPic || in.SetPics {
+			added := make([]uuid.UUID, 0, len(next.PicIDs))
+			for _, id := range next.PicIDs {
+				if !slices.Contains(before.PicIDs, id) {
+					added = append(added, id)
+				}
+			}
+			if err := checkPICs(ctx, qq, p.TenantID, cur.DivisionID, added, in.SetPics); err != nil {
 				return err
 			}
 		}
@@ -722,6 +685,11 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 		if n == 0 {
 			return ErrVersionMismatch
 		}
+		if !slices.Equal(next.PicIDs, before.PicIDs) {
+			if err := writeKpiPics(ctx, qq, p.TenantID, id, next.PicIDs); err != nil {
+				return err
+			}
+		}
 		if reweigh {
 			wb, wa, err := resplit(ctx, qq, p.TenantID, cur.ObjectiveID)
 			if err != nil {
@@ -731,7 +699,7 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 				wb, wa = map[string]int32{}, map[string]int32{}
 			}
 			if !wasMon {
-				wb[id.String()] = cur.Weight // the KPI leaves the scored set
+				wb[id.String()] = cur.Weight
 			}
 			r, err := qq.BumpObjectiveVersion(ctx, q.BumpObjectiveVersionParams{TenantID: p.TenantID, ID: cur.ObjectiveID})
 			if err != nil {
@@ -757,11 +725,6 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 	return k, err
 }
 
-// DeleteKPI soft-deletes a KPI without tasks (409 kpi_has_tasks). Deleting a
-// scored KPI resets the remaining scored KPIs to an equal split under the
-// objective lock (as CreateKPI); deleting a monitoring KPI (R3) leaves the
-// weights. The objective version is bumped either way (its KPI list
-// changed). version nil = no If-Match. Audited.
 func (s *Service) DeleteKPI(ctx context.Context, id uuid.UUID, version *int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -777,12 +740,10 @@ func (s *Service) DeleteKPI(ctx context.Context, id uuid.UUID, version *int32) e
 		if err := authz.Require(ctx, authz.ActionKpiWrite, s.kpiRes(p, cur, today)); err != nil {
 			return err
 		}
-		// Lock order: objective, then KPI (same as create and weights).
 		lock, err := qq.LockObjective(ctx, q.LockObjectiveParams{TenantID: p.TenantID, ID: cur.ObjectiveID})
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		// Re-check on the locked row: the year may have changed meanwhile.
 		if err := authz.Require(ctx, authz.ActionKpiWrite, objectiveRes(objRow(lock), today)); err != nil {
 			return err
 		}
@@ -795,9 +756,6 @@ func (s *Service) DeleteKPI(ctx context.Context, id uuid.UUID, version *int32) e
 				return err
 			}
 		}
-		// Re-read under the locks: a concurrent scored ⇄ monitoring change or
-		// weight edit committed after the first read must decide the
-		// re-split and the audit (If-Match is optional here).
 		if cur, err = qq.GetKpi(ctx, q.GetKpiParams{TenantID: p.TenantID, ID: id}); err != nil {
 			return notFoundIfNoRows(err)
 		}
@@ -811,9 +769,6 @@ func (s *Service) DeleteKPI(ctx context.Context, id uuid.UUID, version *int32) e
 		if _, err := qq.SoftDeleteKpi(ctx, q.SoftDeleteKpiParams{TenantID: p.TenantID, ID: id}); err != nil {
 			return err
 		}
-		// JR-1: only a scored KPI takes part in the weights; deleting a
-		// monitoring KPI (R3) leaves the scored KPIs' weights as they are.
-		// Deleting a scored KPI re-splits, the same rule as createKpi.
 		scored := !progress.Monitoring(cur.TrackingOnly, numPtr(cur.Target))
 		var wb, wa map[string]int32
 		if scored {
@@ -833,12 +788,12 @@ func (s *Service) DeleteKPI(ctx context.Context, id uuid.UUID, version *int32) e
 			return err
 		}
 		if !scored {
-			return nil // monitoring KPI: weights unchanged
+			return nil
 		}
 		if wb == nil {
 			wb, wa = map[string]int32{}, map[string]int32{}
 		}
-		wb[id.String()] = cur.Weight // the deleted KPI's weight leaves the set
+		wb[id.String()] = cur.Weight
 		return recordWeights(ctx, tx, cur.ObjectiveID, wb, wa, lock.Version, r.Version)
 	})
 }

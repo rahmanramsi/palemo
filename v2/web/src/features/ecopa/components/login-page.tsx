@@ -1,7 +1,3 @@
-// Sign-in page (W9, ECOPA.md §6). Outside the app shell. GET /auth/config (public) decides what is
-// offered: "Sign in with Ecopa" is a plain link to /auth/ecopa/redirect (full page navigation, the
-// server answers 302 to Ecopa). The dev login exists only in development builds (lazy, removed
-// from dist). `?error=` and `?signed_out=` are mapped to known messages only.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useSearch } from "@tanstack/react-router";
@@ -24,9 +20,7 @@ import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { safeExternalUrl } from "@/shared/lib/safe-url";
 
-// Dev sign-in only exists in development builds: in production `import.meta.env.DEV` is false, so
-// this import (and the whole form) is removed from dist.
-const DevLoginForm = import.meta.env.DEV
+const DevLoginFormOnlyInDevBuilds = import.meta.env.DEV
   ? lazyWithRetry(() => import("@/app/dev-login-form"))
   : null;
 
@@ -36,9 +30,8 @@ export function LoginPage() {
   const search = useSearch({ from: "/login" });
   const config = useGetAuthConfig({ query: { staleTime: 5 * 60_000 } });
   const ecopaEnabled = config.data?.ecopa_enabled === true;
-  // Dev builds: also when /auth/config fails (API not running) so local work is never blocked.
   const showDevLogin =
-    DevLoginForm !== null &&
+    DevLoginFormOnlyInDevBuilds !== null &&
     (config.data?.dev_login_enabled === true || (config.isError && !config.data));
   const retry = search.error ? isRetryableLoginError(search.error) : false;
 
@@ -48,7 +41,6 @@ export function LoginPage() {
         <LanguageMenu />
         <ThemeMenu />
       </div>
-      {/* Phones: card at the top, so a taller loaded state grows downward without moving it (CLS). */}
       <main
         id="main"
         className="grid items-start justify-items-center px-4 pt-4 pb-16 md:items-center md:pt-0"
@@ -95,13 +87,13 @@ export function LoginPage() {
             </p>
           )}
 
-          {DevLoginForm && showDevLogin ? (
+          {DevLoginFormOnlyInDevBuilds && showDevLogin ? (
             <section aria-labelledby={devHeadingId} className="grid gap-3 border-t pt-4">
               <h2 id={devHeadingId} className="text-sm font-semibold">
                 <Trans>Development sign-in</Trans>
               </h2>
               <Suspense fallback={<div className="min-h-21 pointer-coarse:min-h-22" />}>
-                <DevLoginForm redirectTo={search.redirect} />
+                <DevLoginFormOnlyInDevBuilds redirectTo={search.redirect} />
               </Suspense>
             </section>
           ) : null}
@@ -111,14 +103,12 @@ export function LoginPage() {
   );
 }
 
-/** role="alert" and focused once, so screen readers and keyboard users land on the reason. */
 function LoginErrorAlert({ code }: { code: string }) {
   const { i18n } = useLinguiRuntime();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
   }, [code]);
-  // A session or setup link that ended is a notice; only Ecopa callback codes are a failed sign-in.
   const notice = isLoginNotice(code);
   return (
     <Alert

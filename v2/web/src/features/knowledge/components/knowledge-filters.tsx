@@ -11,14 +11,13 @@ import { DivisionSelectField } from "@/shared/pickers/division-select";
 
 const Q_MAX = 200;
 
-export const knowledgeFilterKeys = ["q", "kind", "division_id"] as const;
+export const knowledgeFilterKeys = ["q", "kind", "division_id", "status", "comments"] as const;
 
-/** Filters for the knowledge list; every value lives in the URL (UX §9.3). */
-export function KnowledgeFilters() {
+export function KnowledgeFilters({ showDrafts }: { showDrafts: boolean }) {
   const { i18n } = useLingui();
   const { t } = useLinguiMacro();
   const list = useListSearch();
-  const { q, kind, division_id: divisionId } = knowledgeListRoute.useSearch();
+  const { q, kind, division_id: divisionId, status, comments } = knowledgeListRoute.useSearch();
   return (
     <>
       <CollapsibleFilters
@@ -32,9 +31,22 @@ export function KnowledgeFilters() {
             className="grid gap-1.5 md:col-span-2 lg:col-span-1"
           />
         }
-        activeCount={[kind, divisionId].filter(Boolean).length}
-        className="md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
+        activeCount={[kind, divisionId, status, comments].filter(Boolean).length}
+        className={
+          showDrafts
+            ? "md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]"
+            : "md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]"
+        }
       >
+        {showDrafts ? (
+          <SelectField
+            label={t`Show`}
+            value={status}
+            allLabel={t`All documents`}
+            options={[{ value: "draft" as const, label: t`My drafts` }]}
+            onChange={(value) => list.setFilters({ status: value })}
+          />
+        ) : null}
         <SelectField
           label={t`Kind`}
           value={kind}
@@ -44,6 +56,13 @@ export function KnowledgeFilters() {
             label: i18n._(knowledgeKindLabels[value]),
           }))}
           onChange={(value) => list.setFilters({ kind: value })}
+        />
+        <SelectField
+          label={t`Comments`}
+          value={comments}
+          allLabel={t`All documents`}
+          options={[{ value: "open" as const, label: t`Has open comments` }]}
+          onChange={(value) => list.setFilters({ comments: value })}
         />
         <DivisionSelectField
           label={t`Division`}

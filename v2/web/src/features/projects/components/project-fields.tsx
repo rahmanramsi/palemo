@@ -1,5 +1,3 @@
-// Form fields shared by the create page and the edit dialog. Field names match the request body
-// (snake_case) so 422 `errors[].field` maps 1:1 (UX §8).
 import { useLingui } from "@lingui/react/macro";
 import { useStore, type AnyFieldApi } from "@tanstack/react-form";
 
@@ -100,7 +98,6 @@ export function ProjectDateField({
       {(control) => (
         <DateField
           {...control}
-          // The start/end pair fills the form column like the other fields (F-1).
           className="sm:w-full"
           value={value}
           onValueChange={field.handleChange}

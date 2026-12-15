@@ -1,19 +1,8 @@
-// Knowledge .docx document (owner decision 2026-12-13, Wordcraft):
-// - GET /knowledge/{id}/document as bytes for the editor (apiFetch only takes JSON bodies);
-// - PUT /knowledge/{id}/document (raw body, If-Match; 412 → conflict dialog, 413/415/422 → message);
-// - "Download .docx" through the shared downloadFile.
-import { useQueryClient } from "@tanstack/react-query";
-
-import { ApiError, CLIENT_ERROR_CODES, ifMatch } from "@/api/client";
-import {
-  getGetKnowledgeDocumentUrl,
-  putKnowledgeDocument,
-} from "@/api/generated/endpoints/knowledge/knowledge";
+import { ApiError, CLIENT_ERROR_CODES } from "@/api/client";
+import { getGetKnowledgeDocumentUrl } from "@/api/generated/endpoints/knowledge/knowledge";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
-import { invalidateKnowledgeLists, storeKnowledge } from "@/features/knowledge/queries";
 import { downloadFile } from "@/shared/lib/download";
 
-/** The stored file's bytes (404 when the item has no document or is not readable). */
 export async function fetchKnowledgeDocument(
   id: string,
   signal?: AbortSignal,
@@ -54,7 +43,6 @@ export async function fetchKnowledgeDocument(
   return response.arrayBuffer();
 }
 
-/** File name for downloads/the editor: the title without characters file systems reject. */
 export function documentFileName(
   title: string,
   extension: "docx" | "docm" | "md" | "pdf" = "docx",
@@ -73,15 +61,4 @@ export function downloadKnowledgeDocument(
 ) {
   const extension = item.document?.media_type.includes("macroEnabled") ? "docm" : "docx";
   return downloadFile(getGetKnowledgeDocumentUrl(item.id), documentFileName(item.title, extension));
-}
-
-/** PUT the document with If-Match = the item's version; stores the returned detail. */
-export function usePutKnowledgeDocument() {
-  const queryClient = useQueryClient();
-  return async (item: Pick<KnowledgeDetail, "id" | "version">, bytes: Blob) => {
-    const next = await putKnowledgeDocument(item.id, bytes, { "If-Match": ifMatch(item.version) });
-    storeKnowledge(queryClient, next);
-    void invalidateKnowledgeLists(queryClient);
-    return next;
-  };
 }

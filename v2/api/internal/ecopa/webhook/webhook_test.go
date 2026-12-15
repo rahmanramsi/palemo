@@ -64,7 +64,6 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// tenant creates a tenant linked to org.
 func (f *fixture) tenant(org string) uuid.UUID {
 	id := uuid.NewV7()
 	f.db.Seed(f.t, id, func(tx pgx.Tx) error {
@@ -74,7 +73,6 @@ func (f *fixture) tenant(org string) uuid.UUID {
 	return id
 }
 
-// user creates an Ecopa user with one live session.
 func (f *fixture) user(tenant uuid.UUID, sub, role string) uuid.UUID {
 	id := uuid.NewV7()
 	f.db.Seed(f.t, tenant, func(tx pgx.Tx) error {
@@ -161,7 +159,6 @@ func TestSignatureAndSecretSeparation(t *testing.T) {
 	if n := f.liveSessions(tA, u); n != 1 {
 		t.Fatalf("sessions revoked by a rejected delivery")
 	}
-	// No secret configured → 401.
 	must(t, f.store.SetSecret(ctx, nil, config.KeyIntegration, nil))
 	if r := f.send(webhook.EventUserDisabled, body, keyIntegration); r.HTTPStatus != 401 {
 		t.Fatalf("missing key_integration: %d", r.HTTPStatus)
@@ -186,7 +183,6 @@ func TestMismatchesDuplicatesAndConcurrency(t *testing.T) {
 		t.Fatal("rejected event had an effect")
 	}
 
-	// Concurrent deliveries of one event: exactly one effect.
 	var wg sync.WaitGroup
 	results := make([]webhook.Response, 4)
 	for i := range results {
@@ -220,7 +216,7 @@ func TestMismatchesDuplicatesAndConcurrency(t *testing.T) {
 func TestStaleGrantAfterRevokeAndRevocations(t *testing.T) {
 	f := newFixture(t)
 	tA, tB := f.tenant("org-a"), f.tenant("org-b")
-	uA, uB := f.user(tA, "100", "staff"), f.user(tB, "100", "staff") // same Ecopa person in two tenants
+	uA, uB := f.user(tA, "100", "staff"), f.user(tB, "100", "staff")
 	t0 := time.Now().Add(-time.Hour)
 
 	r := f.send(webhook.EventAccessRevoked, envelope(webhook.EventAccessRevoked, "ev-rev", t0.Add(time.Minute), `{"user_id":"100","hard_deleted":true}`), keyIntegration)
@@ -232,7 +228,6 @@ func TestStaleGrantAfterRevokeAndRevocations(t *testing.T) {
 			t.Fatalf("revocation not applied in tenant %v", x[0])
 		}
 	}
-	// Older grant arriving late: stale, stays revoked.
 	r = f.send(webhook.EventAccessGranted, envelope(webhook.EventAccessGranted, "ev-old", t0, `{"user_id":"100","organization":{"id":"org-a"},"user":{"id":100,"name":"X","email":"x@example.com"}}`), keyIntegration)
 	if r.HTTPStatus != 200 || r.Receipt != "stale" {
 		t.Fatalf("stale grant: %+v", r)
@@ -240,14 +235,12 @@ func TestStaleGrantAfterRevokeAndRevocations(t *testing.T) {
 	if f.text(tA, `SELECT app_access_status FROM users WHERE tenant_id=$1 AND id=$2`, tA, uA) != "revoked" {
 		t.Fatal("stale grant restored access")
 	}
-	// A newer restore applies (only to org-a's tenant).
 	r = f.send(webhook.EventAccessRestored, envelope(webhook.EventAccessRestored, "ev-new", t0.Add(2*time.Minute), `{"user_id":"100","organization":{"id":"org-a"}}`), keyIntegration)
 	if r.Receipt != "applied" || f.text(tA, `SELECT app_access_status FROM users WHERE tenant_id=$1 AND id=$2`, tA, uA) != "active" ||
 		f.text(tB, `SELECT app_access_status FROM users WHERE tenant_id=$1 AND id=$2`, tB, uB) != "revoked" {
 		t.Fatalf("restore: %+v", r)
 	}
 
-	// user.updated with a platform_admin change revokes sessions; user.deleted too.
 	uC := f.user(tA, "200", "staff")
 	r = f.send(webhook.EventUserUpdated, envelope(webhook.EventUserUpdated, "ev-upd", time.Now(), `{"id":"200","email":"New@Example.com","name":"New","platform_admin":true}`), keyIntegration)
 	if r.Receipt != "applied" || f.liveSessions(tA, uC) != 0 ||
@@ -259,7 +252,6 @@ func TestStaleGrantAfterRevokeAndRevocations(t *testing.T) {
 	if r.Receipt != "applied" || f.liveSessions(tA, uD) != 0 || f.text(tA, `SELECT identity_status FROM users WHERE tenant_id=$1 AND id=$2`, tA, uD) != "deleted" {
 		t.Fatalf("user.deleted: %+v", r)
 	}
-	// Unknown event: 200 applied, receipt ignored.
 	r = f.send("app.future_thing", envelope("app.future_thing", "ev-x", time.Now(), `{}`), keyIntegration)
 	if r.HTTPStatus != 200 || r.Body.Status != webhook.StatusApplied || r.Receipt != "ignored" {
 		t.Fatalf("unknown: %+v", r)
@@ -336,15 +328,12 @@ func TestRegistrationCallbacks(t *testing.T) {
 	if n := f.scalar(uuid.Nil(), `SELECT count(*) FROM platform_audit_events WHERE action='ecopa.registration_approved' AND after::text NOT LIKE '%very-secret%'`); n != 1 {
 		t.Fatalf("platform audit rows = %d", n)
 	}
-	// Retry of the same approval: duplicate (not 409).
 	if r := f.send(webhook.EventRegistrationApproved, approved("a3", "1234567890123", baseURL+"/auth/ecopa/callback"), regCode); r.Body.Status != webhook.StatusDuplicate {
 		t.Fatalf("approval retry: %+v", r)
 	}
 }
 
-// TestHandlerTransientAndLimits: DB failure → 503 (never 4xx), body > cap → 413,
-// and the log carries no body or secret.
-func TestHandlerTransientAndLimits(t *testing.T) {
+func TestHandlerDBFailureIs503OversizedBodyIs413AndLogsNoBodyOrSecret(t *testing.T) {
 	f := newFixture(t)
 	var logs bytes.Buffer
 	closed, err := pgxpool.New(context.Background(), f.db.AppURL())
@@ -376,12 +365,7 @@ func TestHandlerTransientAndLimits(t *testing.T) {
 	}
 }
 
-// Review w5: user.updated carries the status snapshot — status:false
-// disables an active identity, so a delayed (stale) user.disabled cannot
-// leave the user able to sign in. Profile and platform_admin changes apply
-// only in the tenant of subject.organization (a tenant admin may link a
-// local row to another organization's sub).
-func TestUserUpdatedStatusAndOrganizationScope(t *testing.T) {
+func TestUserUpdatedStatusFalseDisablesAndProfileAppliesOnlyInPayloadOrgTenant(t *testing.T) {
 	f := newFixture(t)
 	tA, tB := f.tenant("org-a"), f.tenant("org-b")
 	uA, uB := f.user(tA, "500", "staff"), f.user(tB, "500", "staff")
@@ -403,17 +387,13 @@ func TestUserUpdatedStatusAndOrganizationScope(t *testing.T) {
 	if got := f.text(tB, `SELECT email||'|'||platform_admin FROM users WHERE tenant_id=$1 AND id=$2`, tB, uB); got != before+"|false" {
 		t.Fatalf("other tenant received org-a profile/flags: %q", got)
 	}
-	// The delayed user.disabled (occurred earlier) is stale but the user stays disabled.
 	r = f.send(webhook.EventUserDisabled, envelope(webhook.EventUserDisabled, "ev-u1", t0.Add(time.Minute), `{"id":"500"}`), keyIntegration)
 	if r.HTTPStatus != 200 || f.text(tA, `SELECT identity_status FROM users WHERE tenant_id=$1 AND id=$2`, tA, uA) != "disabled" {
 		t.Fatalf("stale user.disabled: %+v", r)
 	}
 }
 
-// AUTHN-1: a revoke/disable/demotion of a subject with no users row yet
-// closes its open case-2 onboarding (CreateWorkspace's consume needs
-// used_at IS NULL → 401); unrelated subjects and matching flags are kept.
-func TestPendingOnboardingInvalidated(t *testing.T) {
+func TestRevokeDisableOrDemotionClosesPendingOnboardingOfSubjectWithoutUserRow(t *testing.T) {
 	f := newFixture(t)
 	pending := func(sub string, platformAdmin bool) []byte {
 		h := sha256.Sum256([]byte("tok-" + sub))
@@ -447,10 +427,7 @@ func TestPendingOnboardingInvalidated(t *testing.T) {
 	}
 }
 
-// AUTHN-3: app.admin_bootstrap outside its freshness bound (older than 60
-// days, i.e. replayable after the 90-day receipt purge, or > 5 min in the
-// future) answers 200 with receipt "stale" and promotes nobody.
-func TestAdminBootstrapFreshness(t *testing.T) {
+func TestAdminBootstrapOutsideFreshnessBoundIsStaleAndPromotesNobody(t *testing.T) {
 	f := newFixture(t)
 	tA := f.tenant("org-a")
 	u := f.user(tA, "100", "staff")
@@ -469,18 +446,12 @@ func TestAdminBootstrapFreshness(t *testing.T) {
 	}
 }
 
-// app.admin_bootstrap takes user locks in the same order as users.Update
-// (active-admin set in id order first), so a demotion sweeping the admin set
-// concurrently waits instead of deadlocking. tx emulates users.Update part
-// way through LockActiveAdmins: it holds the lowest admin, the bootstrap
-// (payload in reverse id order) starts and blocks, then tx takes the next
-// admin. Locking the payload subjects first (payload order) deadlocked here.
-func TestAdminBootstrapLockOrder(t *testing.T) {
+func TestAdminBootstrapLocksActiveAdminsFirstLikeUsersUpdateSoConcurrentDemotionDoesNotDeadlock(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	tA := f.tenant("org-a")
 	a1 := f.user(tA, "lo-1", "admin")
-	a2 := f.user(tA, "lo-2", "admin") // UUIDv7: a1 < a2
+	a2 := f.user(tA, "lo-2", "admin")
 	staff := f.user(tA, "lo-3", "staff")
 
 	tx, err := f.db.Owner.Begin(ctx)
@@ -508,18 +479,16 @@ func TestAdminBootstrapLockOrder(t *testing.T) {
 			Signature: webhook.Sign([]byte(keyIntegration), body), Body: body})
 		done <- result{r, err}
 	}()
-	// Wait until the bootstrap is blocked on a users row lock (a row-lock
-	// waiter holds the tuple lock while it waits for the holder's xid).
 	for deadline := time.Now().Add(5 * time.Second); ; {
 		select {
 		case res := <-done:
 			t.Fatalf("bootstrap finished while an admin lock was held: %+v %v", res.r, res.err)
 		default:
 		}
-		var waiting int64
+		var tupleLockWaitersOnUsers int64
 		must(t, f.db.Owner.QueryRow(ctx, `SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-			WHERE d.datname = current_database() AND l.locktype = 'tuple' AND l.relation = 'users'::regclass`).Scan(&waiting))
-		if waiting > 0 {
+			WHERE d.datname = current_database() AND l.locktype = 'tuple' AND l.relation = 'users'::regclass`).Scan(&tupleLockWaitersOnUsers))
+		if tupleLockWaitersOnUsers > 0 {
 			break
 		}
 		if time.Now().After(deadline) {

@@ -11,10 +11,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/objectives"
 	"github.com/palemo/palemo/v2/api/internal/org"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Field bounds (contract ObjectiveCreate / KpiCreate / MissionInput / TaskCreate).
 const (
 	maxNameLen         = 200
 	maxObjectiveDesc   = 4000
@@ -23,32 +23,30 @@ const (
 	maxUnitLen         = 50
 	maxTasksPerCell    = 100
 	maxIssueMessage    = 500
+	maxIssueValue      = 200
 	codeMatchedFuzzy   = "kpi_matched_by_words"
 	codeWeightsNot100  = "weights_not_100"
 	codeWeightsIgnored = "weights_ignored"
 )
 
-// entity is one record the import creates, updates or leaves unchanged.
 type entity struct {
-	kind      Entity
-	key       string
-	name      string
-	id        *uuid.UUID
-	parentKey *string
-	changed   []string
-	prev      *string // stored name/text when the import changes it
-	errors    int
-	created   bool // set by apply: inserted (id now set)
-	// fill: the record exists but holds no value yet (a division without a
-	// vision): giving it one is reported as create, not update (F1).
-	fill bool
+	kind            Entity
+	key             string
+	name            string
+	id              *uuid.UUID
+	parentKey       *string
+	changed         []string
+	prev            *string
+	errors          int
+	created         bool
+	fillsEmptyValue bool
 }
 
 func (e *entity) status() Status {
 	switch {
 	case e.errors > 0:
 		return StatusError
-	case e.id == nil, e.created, e.fill:
+	case e.id == nil, e.created, e.fillsEmptyValue:
 		return StatusCreate
 	case len(e.changed) > 0:
 		return StatusUpdate
@@ -62,7 +60,6 @@ func (e *entity) change(field string) {
 	}
 }
 
-// rowRef is one ImportRow: a sheet row pointing at the entity it maps to.
 type rowRef struct {
 	sheet  string
 	row    int
@@ -80,21 +77,21 @@ type missionPlan struct {
 	existing *missionState
 	text     string
 	title    string
-	position int32 // create: the new position
+	position int32
 }
 
 type objPlan struct {
 	ent       *entity
 	existing  *objState
 	name      string
-	desc      *string // desired
+	desc      *string
 	missionID *uuid.UUID
-	mission   *missionPlan // set when the mission comes from the file
+	mission   *missionPlan
 	filePos   int
-	kpis      []*kpiPlan // planned KPIs (file order)
+	kpis      []*kpiPlan
 	nextPos   int32
 	resplit   bool
-	weights   map[*kpiPlan]int32 // custom weights from the file (Bobot)
+	weights   map[*kpiPlan]int32
 }
 
 type kpiPlan struct {
@@ -107,8 +104,8 @@ type kpiPlan struct {
 	mainRow    *rowRef
 	fileWeight *int32
 	fileActual *float64
-	source     string // explicit "Sumber Aktual"
-	hasValues  bool   // KPI Utama month values
+	source     string
+	hasValues  bool
 	tasks      []*taskPlan
 	checkins   []*checkinPlan
 	fieldErr   map[string]bool
@@ -137,23 +134,21 @@ type planner struct {
 	rows       []*rowRef
 	fileIssues []Issue
 
-	vision      *visionPlan
-	missions    []*missionPlan
-	missionByNo map[int]*missionPlan
-	objectives  []*objPlan // objective table order
-	objOrder    []*objPlan // file order used for monitoring_objective_no
-	objByNorm   map[string]*objPlan
-	objByState  map[*objState]*objPlan
-	kpis        []*kpiPlan
-	kpiByKey    map[string]*kpiPlan
-	kpiByState  map[*kpiState]*kpiPlan
-	detailPlans []*kpiPlan // index = fm.kpis index (nil on error rows)
-	tasks       []*taskPlan
-	checkins    []*checkinPlan
-	monitoring  *objPlan
-	monitorUsed bool
-	// Normalized names, objective names and word sets of the "KPI Detail"
-	// rows (matchMain runs once or twice per "KPI Utama" row).
+	vision        *visionPlan
+	missions      []*missionPlan
+	missionByNo   map[int]*missionPlan
+	objectives    []*objPlan
+	objOrder      []*objPlan
+	objByNorm     map[string]*objPlan
+	objByState    map[*objState]*objPlan
+	kpis          []*kpiPlan
+	kpiByKey      map[string]*kpiPlan
+	kpiByState    map[*kpiState]*kpiPlan
+	detailPlans   []*kpiPlan
+	tasks         []*taskPlan
+	checkins      []*checkinPlan
+	monitoring    *objPlan
+	monitorUsed   bool
 	detailNorm    []string
 	detailObjNorm []string
 	detailTokens  []map[string]bool
@@ -186,7 +181,6 @@ func (p *planner) newRow(sheetName string, row int, e *entity) *rowRef {
 	return r
 }
 
-// issue adds an issue to a row; errors also mark its entity.
 func (r *rowRef) issue(sev Severity, code, col, field, msg string) {
 	if sev == SeverityError {
 		r.ent.errors++
@@ -194,7 +188,7 @@ func (r *rowRef) issue(sev Severity, code, col, field, msg string) {
 	is := Issue{Severity: sev, Code: code, Message: cut(msg, maxIssueMessage)}
 	s := r.sheet
 	is.Sheet = &s
-	row := int32(r.row) //nolint:gosec // ≤ 1048576
+	row := intconv.SaturateInt32(r.row)
 	is.Row = &row
 	if col != "" {
 		is.Column = &col
@@ -203,6 +197,11 @@ func (r *rowRef) issue(sev Severity, code, col, field, msg string) {
 		is.Field = &field
 	}
 	r.issues = append(r.issues, is)
+}
+
+func (r *rowRef) issueAbout(sev Severity, code, col, field, value, msg string) {
+	r.issue(sev, code, col, field, msg)
+	r.issues[len(r.issues)-1].Value = ptr(cut(value, maxIssueValue))
 }
 
 func cut(s string, n int) string {
@@ -214,7 +213,6 @@ func cut(s string, n int) string {
 
 func (p *planner) year() string { return strconv.Itoa(p.opts.Year) }
 
-// build runs the whole comparison.
 func (p *planner) build() {
 	fm := p.fm
 	p.fileIssues = append(p.fileIssues, fm.issues...)
@@ -229,7 +227,7 @@ func (p *planner) build() {
 		}
 	}
 	if fm.fileYear != nil && int(*fm.fileYear) != p.opts.Year {
-		p.fileWarn("year_mismatch", SheetKPIMain, "year",
+		p.fileWarnAbout("year_mismatch", SheetKPIMain, "year", strconv.Itoa(int(*fm.fileYear)),
 			"The file says year "+strconv.Itoa(int(*fm.fileYear))+"; importing into "+p.year()+".")
 	}
 	if d := fm.division; d != "" && norm(d) != norm(p.st.divName) {
@@ -255,7 +253,10 @@ func (p *planner) fileWarn(code, sheetName, field, msg string) {
 	p.fileIssues = append(p.fileIssues, is)
 }
 
-// ---- vision / missions ------------------------------------------------------
+func (p *planner) fileWarnAbout(code, sheetName, field, value, msg string) {
+	p.fileWarn(code, sheetName, field, msg)
+	p.fileIssues[len(p.fileIssues)-1].Value = ptr(cut(value, maxIssueValue))
+}
 
 func (p *planner) planVision() {
 	v := p.fm.vision
@@ -269,7 +270,7 @@ func (p *planner) planVision() {
 	}
 	switch {
 	case p.st.vision == nil || *p.st.vision == "":
-		e.fill = true
+		e.fillsEmptyValue = true
 		e.change("vision")
 	case *p.st.vision != v.text:
 		e.change("vision")
@@ -304,7 +305,6 @@ func (p *planner) planMissions() {
 		p.missionByNo[fmis.no] = mp
 		p.missions = append(p.missions, mp)
 	}
-	// Pass 1: same text (any position) → that mission.
 	for _, mp := range p.missions {
 		for i := range p.st.missions {
 			m := &p.st.missions[i]
@@ -314,9 +314,6 @@ func (p *planner) planMissions() {
 			}
 		}
 	}
-	// Pass 1b: same title or same statement (both parts "title:
-	// statement" of the file row and the stored text, normalized) → that
-	// mission, when exactly one unused mission matches.
 	for _, mp := range p.missions {
 		if mp.existing != nil {
 			continue
@@ -340,7 +337,6 @@ func (p *planner) planMissions() {
 			mp.existing, used[hit.id] = hit, true
 		}
 	}
-	// Pass 2: same number → that mission with a new text.
 	for no, mp := range p.missionByNo {
 		if mp.existing != nil {
 			continue
@@ -360,7 +356,7 @@ func (p *planner) planMissions() {
 	active := len(p.st.missions)
 	for i, mp := range plans {
 		if p.missionByNo[p.fm.missions[i].no] != mp {
-			continue // duplicate row
+			continue
 		}
 		if mp.existing != nil {
 			mp.ent.id = ptr(mp.existing.id)
@@ -379,8 +375,6 @@ func (p *planner) planMissions() {
 		mp.position = next
 	}
 }
-
-// ---- objectives ---------------------------------------------------------------
 
 func (p *planner) objPlanFor(o *objState) *objPlan {
 	if op, ok := p.objByState[o]; ok {
@@ -401,8 +395,6 @@ func nextKPIPos(o *objState) int32 {
 	return n
 }
 
-// resolveMission maps an objective's "Misi" cell to a mission plan or an
-// active mission id.
 func (p *planner) resolveMission(ref string) (*missionPlan, *uuid.UUID, bool) {
 	if g := missionRef.FindStringSubmatch(ref); g != nil {
 		no, _ := strconv.Atoi(g[1])
@@ -518,7 +510,6 @@ func (p *planner) planObjectives() {
 		p.objOrder = append(p.objOrder, op)
 		p.objByNorm[norm(fo.name)] = op
 	}
-	// Objectives of the year not in the table can still be referenced by KPI rows.
 	for _, o := range p.st.objectives {
 		op := p.objPlanFor(o)
 		for _, k := range []string{norm(o.name), norm(stripNumber(o.name))} {
@@ -528,8 +519,6 @@ func (p *planner) planObjectives() {
 		}
 	}
 }
-
-// ---- KPI Detail -----------------------------------------------------------------
 
 func newKPIPlan(obj *objPlan, existing *kpiState, name string) *kpiPlan {
 	kp := &kpiPlan{obj: obj, existing: existing, fieldErr: map[string]bool{}}
@@ -547,7 +536,6 @@ func (p *planner) kpiKey(obj *objPlan, name string) string {
 	return "kpi:" + obj.name + "/" + name
 }
 
-// findExisting returns the unclaimed KPI of an objective with this name.
 func (p *planner) findExisting(obj *objPlan, name string) *kpiState {
 	if obj.existing == nil {
 		return nil
@@ -608,7 +596,7 @@ func (p *planner) planDetail() {
 		}
 		kp := newKPIPlan(obj, p.findExisting(obj, fk.name), fk.name)
 		if kp.existing != nil && p.kpiByState[kp.existing] != nil {
-			kp.existing = nil // already claimed by another spelling: duplicate
+			kp.existing = nil
 		}
 		kp.vals.Name = fk.name
 		p.registerKPI(kp, key)
@@ -655,10 +643,6 @@ func (p *planner) planTask(kp *kpiPlan, title string, row int, col string) {
 	p.tasks = append(p.tasks, tp)
 }
 
-// applyCells merges the value columns of a "KPI Detail" row (or of a "KPI
-// Utama" row that creates its KPI) into kp. Blank cells keep the current
-// value (new KPI: the default), except "Target Numerik": blank = no target
-// (monitoring, owner's rule).
 func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func(string) string, unitHint *string, fromMain bool) {
 	get := func(k string) (cell, bool) {
 		v, ok := c[k]
@@ -703,7 +687,7 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		}
 		out, scaled := inUnit(f, kind, pct)
 		if scaled {
-			r.issue(SeverityWarning, "percent_scaled", col(k), field, strconv.FormatFloat(f, 'f', -1, 64)+" was read as "+strconv.FormatFloat(out, 'f', -1, 64)+"%.")
+			r.issueAbout(SeverityWarning, "percent_scaled", col(k), field, strconv.FormatFloat(out, 'f', -1, 64), strconv.FormatFloat(f, 'f', -1, 64)+" was read as "+strconv.FormatFloat(out, 'f', -1, 64)+"%.")
 		}
 		return &out, true
 	}
@@ -736,10 +720,14 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		kp.fileActual = a
 	}
 	if v, ok := get(colPIC); ok {
-		if id, ok := p.matchPerson(trim(v.raw)); ok {
-			kp.vals.PicID = &id
+		if ids, ok := p.matchPeople(trim(v.raw)); ok {
+			kp.vals.PicID = &ids[0]
+			if len(ids) == 1 {
+				ids = keepSecondaryPics(ids[0], kp.vals.PicIDs)
+			}
+			kp.vals.PicIDs = ids
 		} else {
-			r.issue(SeverityWarning, "pic_not_found", col(colPIC), "pic_id",
+			r.issueAbout(SeverityWarning, "pic_not_found", col(colPIC), "pic_id", trim(v.raw),
 				`No single active member of the division matches "`+cut(trim(v.raw), 100)+`"; the PIC is left unchanged.`)
 		}
 	}
@@ -768,7 +756,7 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 		if s, ok := parseSource(v.raw); ok {
 			kp.source = s
 		} else {
-			fail("actual_source", "invalid_value", colSource, `"Sumber aktual" must be "Manual", "Check-in", "Task selesai" or "Task selesai (%)".`)
+			fail("actual_source", "invalid_value", colSource, `"Sumber aktual" must be "Manual", "Realisasi", "Task selesai" or "Task selesai (%)".`)
 		}
 	}
 	if v, ok := get(colWeight); ok && !fromMain {
@@ -781,8 +769,39 @@ func (p *planner) applyCells(kp *kpiPlan, r *rowRef, c map[string]cell, col func
 	}
 }
 
-// matchPerson: email (case-insensitive), else exact display name, of one
-// active member/supervisor of the division. Users are never created.
+const maxImportPics = 10
+
+func (p *planner) matchPeople(s string) ([]uuid.UUID, bool) {
+	if id, ok := p.matchPerson(s); ok {
+		return []uuid.UUID{id}, true
+	}
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' })
+	if len(parts) < 2 || len(parts) > maxImportPics {
+		return nil, false
+	}
+	out := make([]uuid.UUID, 0, len(parts))
+	for _, part := range parts {
+		id, ok := p.matchPerson(trim(part))
+		if !ok {
+			return nil, false
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, true
+}
+
+func keepSecondaryPics(primary uuid.UUID, current []uuid.UUID) []uuid.UUID {
+	out := []uuid.UUID{primary}
+	for i, id := range current {
+		if i > 0 && id != primary {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 func (p *planner) matchPerson(s string) (uuid.UUID, bool) {
 	var hit []uuid.UUID
 	for _, u := range p.st.people {
@@ -803,18 +822,12 @@ func (p *planner) matchPerson(s string) (uuid.UUID, bool) {
 	return hit[0], true
 }
 
-// ---- KPI Utama ----------------------------------------------------------------
-
 type mainMatch struct {
-	detail int       // fm.kpis index, -1 none
-	db     *kpiState // existing KPI matched by name (no detail row)
+	detail int
+	db     *kpiState
 	fuzzy  bool
 }
 
-// matchMain finds the KPI of a "KPI Utama" row: "No KPI Detail" column;
-// "Objective" column + name; the same name in "KPI Detail" (unique); the
-// same name among the division's KPIs of the year (unique); every word of
-// the name in exactly one "KPI Detail" name (warning kpi_matched_by_words).
 func (p *planner) matchMain(r fileMain) mainMatch {
 	none := mainMatch{detail: -1}
 	if v, ok := r.c[colDetailNo]; ok && !v.blank() {
@@ -873,8 +886,6 @@ func (p *planner) matchMain(r fileMain) mainMatch {
 	return none
 }
 
-// unitHints: the "Satuan" of the "KPI Utama" row matching each "KPI
-// Detail" row (used when a new KPI has no unit of its own).
 func (p *planner) unitHints() []*string {
 	out := make([]*string, len(p.fm.kpis))
 	for _, r := range p.fm.mains {
@@ -915,7 +926,7 @@ func (p *planner) planMain() {
 		switch {
 		case m.detail >= 0:
 			kp = p.detailPlans[m.detail]
-			if kp == nil { // the KPI Detail row has an error
+			if kp == nil {
 				e := &entity{kind: EntityKPI, key: "kpi:?/" + fr.name, name: fr.name}
 				p.newRow(SheetKPIMain, fr.row, e).issue(SeverityError, "unknown_kpi", "A", "name",
 					"The matching KPI Detail row (row "+strconv.Itoa(p.fm.kpis[m.detail].row)+") has an error.")
@@ -959,7 +970,7 @@ func (p *planner) planMain() {
 		claimed[kp] = fr.row
 		kp.mainRow = r
 		if m.fuzzy {
-			r.issue(SeverityWarning, codeMatchedFuzzy, "A", "name", `Matched to KPI "`+cut(kp.vals.Name, 200)+`" by its words; add "No KPI Detail" to be sure.`)
+			r.issueAbout(SeverityWarning, codeMatchedFuzzy, "A", "name", kp.vals.Name, `Matched to KPI "`+cut(kp.vals.Name, 200)+`" by its words; add "No KPI Detail" to be sure.`)
 		}
 		if created {
 			if runes(fr.name) > maxNameLen {
@@ -1006,7 +1017,7 @@ func (p *planner) planCheckins(kp *kpiPlan, fr fileMain) {
 		v, scaled := inUnit(v, kind, pct)
 		e.name = per.Label + " = " + strconv.FormatFloat(v, 'f', -1, 64)
 		if scaled {
-			r.issue(SeverityWarning, "percent_scaled", col, "value", "Read as "+strconv.FormatFloat(v, 'f', -1, 64)+"%.")
+			r.issueAbout(SeverityWarning, "percent_scaled", col, "value", strconv.FormatFloat(v, 'f', -1, 64), "Read as "+strconv.FormatFloat(v, 'f', -1, 64)+"%.")
 		}
 		if (mi-1)%f.Months() != 0 {
 			r.issue(SeverityError, "invalid_value", col, "period_start",
@@ -1031,8 +1042,6 @@ func (p *planner) planCheckins(kp *kpiPlan, fr fileMain) {
 		p.checkins = append(p.checkins, cp)
 	}
 }
-
-// ---- finalize --------------------------------------------------------------------
 
 func eqF(a, b *float64) bool {
 	if a == nil || b == nil {
@@ -1065,11 +1074,10 @@ func (kp *kpiPlan) row() *rowRef {
 func (p *planner) finalizeKPIs() {
 	for _, kp := range p.kpis {
 		r := kp.row()
-		// Actual source: KPI Utama values make it a check-in KPI.
 		switch {
 		case kp.hasValues && kp.source != "" && kp.source != sourceCheckins:
 			kp.fieldErr["actual_source"] = true
-			r.issue(SeverityError, "invalid_value", "", "actual_source", `The KPI has monthly values in "KPI Utama" but "Sumber aktual" is not "Check-in".`)
+			r.issue(SeverityError, "invalid_value", "", "actual_source", `The KPI has monthly values in "KPI Utama" but "Sumber aktual" is not "Realisasi".`)
 		case kp.hasValues:
 			kp.vals.Source = sourceCheckins
 		case kp.source != "":
@@ -1094,7 +1102,7 @@ func (p *planner) finalizeKPIs() {
 		}
 		if ex := kp.existing; ex != nil && len(ex.checkins) > 0 && ex.vals.Frequency != kp.vals.Frequency {
 			kp.fieldErr["frequency"] = true
-			r.issue(SeverityError, "kpi_frequency_locked", "", "frequency", "The KPI has check-ins; its frequency cannot change.")
+			r.issue(SeverityError, "kpi_frequency_locked", "", "frequency", "The KPI has period actuals; its frequency cannot change.")
 		}
 		p.validateKPI(kp, r)
 		if ex := kp.existing; ex != nil {
@@ -1105,7 +1113,7 @@ func (p *planner) finalizeKPIs() {
 			}{
 				{"name", a.Name == b.Name}, {"unit", eqS(a.Unit, b.Unit)}, {"baseline", eqF(a.Baseline, b.Baseline)},
 				{"target", eqF(a.Target, b.Target)}, {"actual", eqF(a.Actual, b.Actual)}, {"direction", a.Direction == b.Direction},
-				{"actual_source", a.Source == b.Source}, {"pic_id", eqID(a.PicID, b.PicID)}, {"frequency", a.Frequency == b.Frequency},
+				{"actual_source", a.Source == b.Source}, {"pic_id", eqID(a.PicID, b.PicID) && slices.Equal(a.PicIDs, b.PicIDs)}, {"frequency", a.Frequency == b.Frequency},
 				{"aggregation", a.Aggregation == b.Aggregation}, {"definition", eqS(a.Definition, b.Definition)},
 				{"tracking_only", a.TrackingOnly == b.TrackingOnly},
 			} {
@@ -1166,10 +1174,6 @@ func (p *planner) validateKPI(kp *kpiPlan, r *rowRef) {
 	}
 }
 
-// planWeights: KPI limit and weights per objective. A "Bobot" for every
-// scored KPI of the objective sets those weights (total 100); otherwise a
-// new scored KPI or a scored⇄monitoring change resets the scored KPIs to
-// an equal split (as createKpi does); else weights stay.
 func (p *planner) planWeights() {
 	for _, op := range p.objOrderAll() {
 		type item struct {
@@ -1258,7 +1262,7 @@ func (p *planner) planWeights() {
 		}
 		for i, it := range scored {
 			if it.kp == nil {
-				continue // not in the file: the commit's resplit sets it
+				continue
 			}
 			if it.kp.existing != nil && it.kp.existing.vals.Weight != want[i] {
 				it.kp.ent.change("weight")
@@ -1268,8 +1272,6 @@ func (p *planner) planWeights() {
 	}
 }
 
-// objOrderAll: every objective with planned KPIs (file order, then the
-// implicit ones).
 func (p *planner) objOrderAll() []*objPlan {
 	var out []*objPlan
 	seen := map[*objPlan]bool{}

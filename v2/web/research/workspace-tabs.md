@@ -262,7 +262,7 @@ Zendesk Agent Workspace, JB = JetBrains IDE. "—" = tidak berlaku. "?" = [belum
   [resmi, SC 4.1.3 + ARIA22]. Apakah Sonner mengekspos live region: [belum diverifikasi].
 - SC 2.4.11: strip menambah tinggi area sticky; `scroll-padding-top` harus mencakup header + strip
   [resmi untuk teknik C43; penerapan = inferensi]. `v2/web/src/styles/base.css:7-21` sudah mengunci
-  `--shell-header-h`; strip butuh variabel tinggi sendiri yang dicadangkan sejak awal (CLS, UX §4.4).
+  `--shell-header-h`; strip butuh variabel tinggi sendiri yang dicadangkan sejak awal (CLS, [UX: Layout shift](../UX-GUIDELINES.md#layout-shift)).
 - Tab yang fokus dalam strip yang overflow harus digeser terlihat (`scrollIntoView({block:"nearest",
   inline:"nearest"})`) [inferensi].
 
@@ -317,7 +317,7 @@ reorder lewat menu tab "Pindah ke kiri" / "Pindah ke kanan" / "Pin"; drag ditund
 | Risiko | Media/iframe, `id` DOM ganda, fokus, observer per tab | Kehilangan state efemeral |
 
 Rekomendasi [inferensi]: v1 memakai URL + cache + scroll. Filter, sort, cursor, dan tab internal
-halaman sudah di search params Zod (W3, UX §9.2), jadi yang hilang hanya state efemeral kecil.
+halaman sudah di search params Zod (W3, [UX: State tabel di URL](../UX-GUIDELINES.md#state-tabel-di-url)), jadi yang hilang hanya state efemeral kecil.
 `<Activity>` boleh dievaluasi kemudian untuk ≤3 tab MRU di desktop, setelah diukur.
 Scroll: aktivasi tab = navigasi `push` baru, sehingga key per entri history tidak memulihkan posisi
 lama. Simpan `scrollY` terakhir per tab di registry dan pulihkan setelah render, atau set
@@ -325,7 +325,7 @@ lama. Simpan `scrollY` terakhir per tab di registry dan pulihkan setelah render,
 
 ### 4.2 Form belum disimpan saat tab ditutup
 
-- v2 sudah punya blocker router + `beforeunload` untuk form yang berubah (UX §8.5;
+- v2 sudah punya blocker router + `beforeunload` untuk form yang berubah ([UX: Perubahan belum tersimpan](../UX-GUIDELINES.md#perubahan-belum-tersimpan);
   `v2/web/src/shared/overlays/discard-guard.tsx`, `features/org/components/division-edit-page.tsx`).
 - Mengaktifkan tab lain = navigasi router → blocker terpicu dengan sendirinya [inferensi: docs
   navigation-blocking menyebut blocker dipasang pada "the entire underlying history API", tetapi tidak
@@ -457,7 +457,7 @@ preview [inferensi].
 - Saat "Buka di tab" melewati batas: tutup tab dengan `lastActiveAt` tertua yang **tidak di-pin, tidak
   aktif** (tab non-aktif selalu bersih di v1, §4.2). Umumkan lewat toast + `role=status`:
   **"{judul} ditutup"** dengan aksi **"Urungkan"** (membuka lagi di posisi semula). Toast berisi aksi
-  memakai `timeout` ≥ 10 s (UX §6, WCAG 2.2.1); URL tab yang ditutup tetap ada di history, jadi Back
+  memakai `timeout` ≥ 10 s ([UX: Pola interaksi](../UX-GUIDELINES.md#pola-interaksi), WCAG 2.2.1); URL tab yang ditutup tetap ada di history, jadi Back
   memuatnya di tab aktif (§5; tidak membuka ulang tabnya) [inferensi].
 - Bila semua tab lain di-pin: tolak, toast **"Batas 8 tab"**.
 - Pin maksimal = batas − 1, sehingga selalu ada slot [inferensi].
@@ -476,7 +476,7 @@ Copy (Lingui, `en` default + `id`, label saja — `UX-GUIDELINES.md` / memori "a
 | Menu tab | Pin · Unpin · Move left · Move right · Close · Close others · Copy link | Pin · Lepas pin · Pindah ke kiri · Pindah ke kanan · Tutup · Tutup lainnya · Salin link |
 
 Penjelasan aturan (mis. mengapa tab ditutup) masuk tooltip, bukan kalimat di UI. Label `id` lebih
-panjang: tab tidak berlebar tetap, ruang label +50% (UX-GUIDELINES §4.2) [inferensi].
+panjang: tab tidak berlebar tetap, ruang label +50% ([UX: Panjang teks dua bahasa](../UX-GUIDELINES.md#panjang-teks-dua-bahasa)) [inferensi].
 
 ### 8.4 Menu tab (lazy)
 
@@ -543,7 +543,7 @@ PUT  /api/v1/me/workspace-tabs   If-Match wajib (428 bila tidak ada, 412 bila ba
 ### 8.6 Pola ARIA & keyboard
 
 - Pola §3.1. Strip `<nav aria-label="Halaman terbuka">`, item aktif `aria-current="page"` + latar pill
-  + teks tebal (bukan warna saja, seperti bottom nav UX §5.2).
+  + teks tebal (bukan warna saja, seperti bottom nav di [UX: Shell dan navigasi utama](../UX-GUIDELINES.md#shell-dan-navigasi-utama)).
 - Keyboard: Tab/Shift+Tab; ←/→ antar link di strip; Home/End; Delete = tutup; Shift+F10/tombol ⋯ =
   menu tab.
 - **Tanpa pintasan global di v1.** Yang dilarang: Ctrl/Cmd+W, T, Shift+T, Tab, 1–9, PgUp/PgDn (milik

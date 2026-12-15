@@ -2,7 +2,6 @@ import { useLingui } from "@lingui/react/macro";
 
 import type { UserSummary } from "@/api/generated/model/userSummary";
 
-/** Members and reviewers as name chips (objective page summary, read-only sheet). */
 export function ReadOnlyPeople({
   members,
   reviewers,

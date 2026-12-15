@@ -26,12 +26,20 @@
  */
 import type { KnowledgeFormat } from './knowledgeFormat.ts';
 import type { KnowledgeKind } from './knowledgeKind.ts';
+import type { KnowledgeStatus } from './knowledgeStatus.ts';
 import type { UserSummary } from './userSummary.ts';
 
 /**
  * List item (no body).
  */
 export interface KnowledgeItem {
+  /**
+     * Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word's `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.
+     * @minimum 0
+     * @maximum 500
+     */
+  open_comment_count: number;
+  status: KnowledgeStatus;
   id: string;
   /** Owning division. */
   division_id: string;

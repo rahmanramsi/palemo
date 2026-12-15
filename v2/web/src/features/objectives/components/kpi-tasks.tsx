@@ -1,5 +1,3 @@
-// Tasks under each KPI (Q9: objective tasks always sit under a KPI). One collapsible panel per KPI;
-// a KPI's tasks are requested only when its panel is opened (no request per KPI up front).
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
@@ -16,6 +14,7 @@ import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { TaskStatusBadge } from "@/shared/display/task-status";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
+import { PicCell } from "@/shared/display/pic-avatars";
 
 function TaskRow({ task }: { task: Task }) {
   const { t } = useLingui();
@@ -31,9 +30,7 @@ function TaskRow({ task }: { task: Task }) {
         {task.title}
       </Link>
       <TaskStatusBadge status={task.status} className="w-fit" />
-      <span className="truncate text-sm text-muted-foreground">
-        {task.assignee?.name ?? t`Unassigned`}
-      </span>
+      <PicCell people={task.assignees} className="text-sm text-muted-foreground" />
       <span className="font-numeric text-sm tabular-nums text-muted-foreground sm:text-right">
         {due ? t`Due ${due}` : t`No due date`}
       </span>
@@ -41,7 +38,6 @@ function TaskRow({ task }: { task: Task }) {
   );
 }
 
-/** The tasks under one KPI (pages of 10, "Load more tasks"); also KPI detail's task section. */
 export function TaskList({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
   const query = useKpiTasks(kpi.id, true);
@@ -92,7 +88,6 @@ function KpiTaskPanel({
   onAddTask: (kpi: Kpi) => void;
 }) {
   const { t } = useLingui();
-  // Task parent links point here as `/objectives/<id>#kpi-<kpi id>`: open that KPI's tasks.
   const linked = useLocation({ select: (l) => l.hash === `kpi-${kpi.id}` });
   const [open, setOpen] = useState(linked);
   const panelId = useId();
@@ -101,9 +96,6 @@ function KpiTaskPanel({
   const total = kpi.tasks_total;
   return (
     <li id={`kpi-${kpi.id}`} className="min-w-0 scroll-mt-20 rounded-xl border bg-card">
-      {/* The name (a link to KPI detail) keeps the full row width on phones; the toggle with the
-          task count sits under it and "Create task" wraps below (F-r3-045: no part-word wrapping
-          in a squeezed column). */}
       <div className="flex flex-wrap items-center justify-between gap-2 p-2">
         <div className="grid min-w-0 flex-1 basis-full gap-0.5 sm:basis-0">
           <KpiLink
@@ -131,7 +123,6 @@ function KpiTaskPanel({
             />
             <span className="sr-only">{`${name}: `}</span>
             <span className="font-numeric text-sm tabular-nums">
-              {/* No "0 of 0 tasks done" for a KPI without tasks (W-11, F-r5-039). */}
               {total === 0 ? (
                 t`No tasks`
               ) : (
@@ -174,23 +165,57 @@ export function KpiTasks({
   kpis: readonly Kpi[];
   canAdd: boolean;
   onAddTask: (kpi: Kpi) => void;
-  /** "View all (n)" while the page shows the first KPIs only (D-12). */
   footer?: ReactNode;
 }) {
+  const linked = useLocation({
+    select: (l) => kpis.some((kpi) => l.hash === `kpi-${kpi.id}`),
+  });
+  const [open, setOpen] = useState(linked);
+  const [wasLinked, setWasLinked] = useState(linked);
+  if (linked !== wasLinked) {
+    setWasLinked(linked);
+    if (linked) setOpen(true);
+  }
+  const panelId = useId();
+  const total = kpis.reduce((sum, kpi) => sum + kpi.tasks_total, 0);
   return (
     <section
       aria-labelledby="kpi-tasks-heading"
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
     >
       <h2 id="kpi-tasks-heading" className="font-heading text-lg font-semibold">
-        <Trans>Tasks by KPI</Trans>
+        <Button
+          type="button"
+          variant="ghost"
+          className="-ms-3 h-auto min-h-9 px-3 text-lg font-semibold pointer-coarse:min-h-11"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <ChevronDownIcon
+            aria-hidden="true"
+            data-icon="inline-start"
+            className={cn(
+              "transition-transform motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+          />
+          <Trans>
+            Tasks by KPI{" "}
+            <span className="font-numeric text-muted-foreground tabular-nums">({total})</span>
+          </Trans>
+        </Button>
       </h2>
-      <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        {kpis.map((kpi) => (
-          <KpiTaskPanel key={kpi.id} kpi={kpi} canAdd={canAdd} onAddTask={onAddTask} />
-        ))}
-      </ul>
-      {footer}
+      {open ? (
+        <div id={panelId} className="grid grid-cols-[minmax(0,1fr)] gap-2">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
+            {kpis.map((kpi) => (
+              <KpiTaskPanel key={kpi.id} kpi={kpi} canAdd={canAdd} onAddTask={onAddTask} />
+            ))}
+          </ul>
+          {footer}
+        </div>
+      ) : null}
     </section>
   );
 }

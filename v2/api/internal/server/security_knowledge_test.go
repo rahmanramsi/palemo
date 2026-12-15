@@ -14,11 +14,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Wave-4 knowledge security tests (PLAN §7): an item that is not shared is
-// invisible outside its division (404, absent from list and search); a
-// division or team share makes it readable (not writable); other tenants'
-// items are 404 and never listed or found.
-
 func knowIdem(r *http.Request, key string) *http.Request {
 	r.Header.Set("Idempotency-Key", "knowledge-test-"+key)
 	return r
@@ -65,8 +60,6 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	readable("author", authorC, true)
 	readable("staff B (not shared)", bC, false)
 
-	// Share picker: staff of B sees division A and its team by name (tenant-wide,
-	// names only) but still may not read division A itself.
 	targets := listIDs(t, do(h, req(http.MethodGet, "/api/v1/share-targets?limit=100", bC, "")))
 	if !slices.Contains(targets, divA.String()) || !slices.Contains(targets, teamA.String()) {
 		t.Errorf("share-targets for staff B = %v, want division A and team A", targets)
@@ -78,7 +71,6 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "1")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, withIfMatch(http.MethodDelete, item, bC, "", "1")), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Share with division B: every member of B reads it, but may not edit it.
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"division","id":"`+divB.String()+`"}]}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("share with B = %d %s", w.Code, w.Body)
 	}
@@ -86,14 +78,12 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	readable("staff B2 (division share)", b2C, true)
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "2")), http.StatusForbidden, httpx.CodeForbidden)
 
-	// Share with one team of B only: its members read it, B's other team does not.
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"team","id":"`+teamB.String()+`"}]}`, "2")); w.Code != http.StatusOK {
 		t.Fatalf("share with team B = %d %s", w.Code, w.Body)
 	}
 	readable("staff B (team share)", bC, true)
 	readable("staff B2 (other team)", b2C, false)
 
-	// Unshare: hidden again; then soft delete hides it from the author too.
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[]}`, "3")); w.Code != http.StatusOK {
 		t.Fatalf("unshare = %d %s", w.Code, w.Body)
 	}
@@ -104,7 +94,6 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	}
 	readable("author (deleted)", authorC, false)
 
-	// The audit trail never stores the Markdown body.
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_type = 'knowledge_item'`); n != 5 {
 		t.Errorf("knowledge audit rows = %d, want 5", n)
 	}
@@ -143,9 +132,6 @@ func TestCrossTenantKnowledgeAre404(t *testing.T) {
 			t.Errorf("%s lists %v", path, ids)
 		}
 	}
-	// Foreign division as owner or share target → 422 not_found; nothing created.
-	// (countRows runs as the owner role, which may SELECT knowledge_items of any tenant for the
-	// search function, migration 000012: scope the counts explicitly.)
 	for key, body := range map[string]string{
 		"xt-div":   `{"division_id":"` + otherDiv.String() + `","kind":"note","title":"X","body_markdown":""}`,
 		"xt-share": `{"division_id":"` + ownDiv.String() + `","kind":"note","title":"X","body_markdown":"","shares":[{"type":"division","id":"` + otherDiv.String() + `"}]}`,

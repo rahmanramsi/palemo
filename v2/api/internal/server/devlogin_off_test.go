@@ -10,10 +10,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
 )
 
-// Production build (no devlogin tag): the dev login is not compiled in and
-// answers 404 even with APP_ENV=development and a valid email. The binary
-// symbol check is TestProductionBinaryHasNoDevLogin (internal/securitytest);
-// `make test-devlogin` runs the tagged counterpart.
 func TestDevLoginAbsentFromUntaggedBuild(t *testing.T) {
 	t.Parallel()
 	if auth.DevLoginCompiled {

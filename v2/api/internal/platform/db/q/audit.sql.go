@@ -65,8 +65,6 @@ type InsertAuditEventsParams struct {
 	Afters      [][]byte
 }
 
-// Many events of one actor in ONE statement (audit.RecordMany; e.g. the import's check-ins).
-// A NULL entity id is passed as the zero UUID.
 func (q *Queries) InsertAuditEvents(ctx context.Context, arg InsertAuditEventsParams) error {
 	_, err := q.db.Exec(ctx, insertAuditEvents,
 		arg.TenantID,

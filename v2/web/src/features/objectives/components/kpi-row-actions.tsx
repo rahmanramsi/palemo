@@ -18,13 +18,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-/** KPI detail opens its knowledge picker on `#link-knowledge` (kpi-detail-page.tsx). */
 const LINK_KNOWLEDGE_HASH = "link-knowledge";
 
-/**
- * Row menu from `Kpi.permissions`: add check-in, update actual, link knowledge (opens the KPI page's
- * knowledge picker; also for the KPI's PIC), edit, delete (each shown only when true).
- */
 export function KpiRowActions({
   kpi,
   canEdit,
@@ -41,7 +36,6 @@ export function KpiRowActions({
   canUpdateActual: boolean;
   onUpdateActual: (kpi: Kpi) => void;
   onDelete: (kpi: Kpi) => void;
-  /** `permissions.can_checkin` (check-in KPIs only). */
   canCheckin?: boolean;
   onCheckin?: ((kpi: Kpi) => void) | undefined;
 }) {
@@ -69,7 +63,7 @@ export function KpiRowActions({
         {checkin ? (
           <DropdownMenuItem onClick={() => checkin(kpi)}>
             <ClipboardCheckIcon aria-hidden="true" />
-            {t`Add check-in`}
+            {t`Record actual`}
           </DropdownMenuItem>
         ) : null}
         {canUpdateActual ? (

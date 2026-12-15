@@ -1,11 +1,3 @@
-// People combobox for pickers (UX §8.2 "Combobox ... dengan pencarian (debounce 300 ms)"): team
-// members, division supervisors, KPI PIC, project people, task assignee. Suggestions come from
-// `GET /people` (active users of the caller's tenant the caller may read), searched on the server
-// (`filter={null}`): the typed text is debounced 300 ms, requests run only while the list is open,
-// and a superseded request is aborted (the generated query passes React Query's AbortSignal).
-// The value is full `UserSummary` objects, so chips/labels keep names the current page may not hold.
-//
-// Lazy-loadable: default export (see `LazyPeoplePicker` in ./lazy-people-picker.tsx).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -38,36 +30,21 @@ import { ChipsDrawer } from "@/shared/pickers/chips-drawer";
 import { ComboboxDrawer } from "@/shared/pickers/combobox-drawer";
 import { OptionLabel } from "@/shared/pickers/option-label";
 
-/** The API's `q` is 1–100 characters (prefix match on name). */
 const Q_MAX = 100;
-/** Suggestions per request (no pagination inside a combobox; refine with search). */
 const SUGGESTION_LIMIT = 20;
 
-/** Server-side filters of `GET /people` (status is implicit: only active users are returned). */
 export type PeopleFilters = Pick<ListPeopleParams, "role" | "division_id">;
 
 type CommonProps = {
-  /**
-   * Visible label. Omit it when the picker sits inside `FormField` and pass `control` instead
-   * (FormField then renders label, description, required mark and error).
-   */
   label?: ReactNode;
   description?: ReactNode;
-  /** K-UX13 mark next to `label` (with `control`, FormField's `required` does this). */
   required?: boolean;
-  /** Props from `FormField`'s render function (id, name, aria-invalid, aria-describedby). */
   control?: Partial<FieldControlProps>;
   filters?: PeopleFilters;
   disabled?: boolean;
-  /** Empty value of the closed field ("Unassigned"); the phone Drawer's search keeps "Search by name". */
   placeholder?: string;
   onBlur?: () => void;
-  /**
-   * Phones only: the Drawer is open on mount (an inline editor opened by a "Change" tap goes
-   * straight to the list, F-14). Desktop keeps the closed field.
-   */
   openDrawerOnMount?: boolean;
-  /** The list or Drawer opened or closed (after a pick too). */
   onOpenChange?: (open: boolean) => void;
   className?: string;
 };
@@ -98,10 +75,6 @@ function usePeopleSuggestions(q: string, enabled: boolean, filters: PeopleFilter
   });
 }
 
-/**
- * Option text: the name, then the person's divisions as muted secondary text (F-6), so two people
- * with the same name can be told apart. `GET /people` has no email (api-gaps F-after-070).
- */
 function PersonOption({
   person,
   lookup,
@@ -122,18 +95,14 @@ export function PeoplePicker(props: PeoplePickerProps) {
   const ownDescriptionId = !control && description ? `${id}-description` : undefined;
   const describedBy = control?.["aria-describedby"] ?? ownDescriptionId;
   const anchor = useComboboxAnchor();
-  // Single mode shows the chosen name in the input; that text is not a search.
   const selectedName = props.multiple ? undefined : props.value?.name;
   const [input, setInput] = useState(selectedName ?? "");
-  // Phones: single and chip pickers open a Drawer with its own search box (F-14).
   const drawer = useIsMobile();
   const [open, setOpenState] = useState(() => drawer && props.openDrawerOnMount === true);
   const setOpen = (next: boolean) => {
     setOpenState(next);
     props.onOpenChange?.(next);
   };
-  // The input text is controlled, so a value set from outside (initial server value, form reset
-  // after a save or "Load latest version") must also update the text, or the field looks empty.
   const [shownName, setShownName] = useState(selectedName);
   if (selectedName !== shownName) {
     setShownName(selectedName);
@@ -143,8 +112,6 @@ export function PeoplePicker(props: PeoplePickerProps) {
   const typed = drawer ? drawerSearch.trim() : input.trim() === selectedName ? "" : input.trim();
   const q = useDebouncedValue(typed.slice(0, Q_MAX));
   const suggestions = usePeopleSuggestions(q, open && !disabled, filters);
-  // Names repeat across a tenant: each option also shows the person's divisions (muted, F-6). The
-  // shared lookup is one cached request, made only once a list has been opened.
   const divisions = useDivisionLookup({ enabled: open });
   const items = suggestions.data ?? [];
 
@@ -183,7 +150,6 @@ export function PeoplePicker(props: PeoplePickerProps) {
 
   const list = (
     <>
-      {/* Inline (Drawer) lists have no popup to mark them empty: hide the slot when it has no text. */}
       <ComboboxEmpty className={drawer ? "flex empty:hidden" : undefined}>
         {emptyText}
       </ComboboxEmpty>
@@ -225,7 +191,6 @@ export function PeoplePicker(props: PeoplePickerProps) {
         fallbackTitle={t`Choose people`}
         disabled={disabled}
         placeholder={inputProps.placeholder}
-        // The Drawer's search box always prompts a search; `placeholder` is the empty field's value.
         searchPlaceholder={t`Search by name`}
         maxLength={Q_MAX}
         onBlur={props.onBlur}
@@ -256,7 +221,6 @@ export function PeoplePicker(props: PeoplePickerProps) {
         clearText={t`Clear selection`}
         disabled={disabled}
         placeholder={inputProps.placeholder}
-        // The Drawer's search box always prompts a search; `placeholder` is the empty field's value.
         searchPlaceholder={t`Search by name`}
         maxLength={Q_MAX}
         onBlur={props.onBlur}
@@ -318,7 +282,6 @@ export function PeoplePicker(props: PeoplePickerProps) {
         {required ? <RequiredMark /> : null}
       </FieldLabel>
       {picker}
-      {/* Under the control, like FormField (UX §8.1). */}
       {description ? (
         <FieldDescription id={ownDescriptionId}>{description}</FieldDescription>
       ) : null}

@@ -21,23 +21,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// Ecopa SSO root routes (ECOPA.md §5/§6). Owner: ecopa-sso.
-//
-// Every outcome of the browser flow is a 302: to the IdP, to return_to, to
-// /onboarding/workspace, or to /login?error=<EcopaLoginError>. Only
-// infrastructure failures (DB) answer a 500 problem. The authorization
-// code, state, binding and tokens are never logged (the access log logs the
-// path only; logx redacts code/state parameters anywhere else).
-
 const (
-	// OIDCBindingCookie binds a login state to the browser that started it.
-	// It protects against login CSRF only, NOT against authorization-code
-	// injection (RFC 9700 §4.5): without PKCE/nonce (Ecopa advertises
-	// neither) a stolen unredeemed code is an accepted residual risk that
-	// relies on Ecopa's single-use, short-lived codes; PKCE auto mode turns
-	// S256 on once Ecopa advertises it (ECOPA.md §6 step 2, §18).
-	// This is the secure name; the name actually used comes from the
-	// shared cookies.Policy (h.Sessions.Cookies()).
 	OIDCBindingCookie = cookies.OIDCBindingName
 	loginStateTTL     = 10 * time.Minute
 	maxReturnTo       = 512
@@ -46,13 +30,9 @@ const (
 	loginErrDisabled     = "ecopa_disabled"
 	loginErrStateInvalid = "ecopa_state_invalid"
 	loginErrDenied       = "ecopa_denied"
-	loginErrTokenInvalid = "ecopa_token_invalid" //nolint:gosec // login error code, not a credential
+	loginErrTokenInvalid = "ecopa_token_invalid" //nolint:gosec
 )
 
-// SanitizeReturnTo keeps only a relative path on this origin (§6 step 2):
-// starts with "/", not "//" or "/\", no backslash or control character
-// anywhere (browsers turn "/\t/x" and "/\x" into "//x"), no scheme or
-// host, ≤ 512 bytes. Anything else → "/" (no open redirect).
 func SanitizeReturnTo(s string) string {
 	if s == "" || len(s) > maxReturnTo || s[0] != '/' || strings.HasPrefix(s, "//") ||
 		strings.ContainsAny(s, "\\") || strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
@@ -83,7 +63,6 @@ func (h *EcopaRootHandlers) bindingCookie(v string, maxAge int) string {
 	return h.Sessions.Cookies().Set(cookies.OIDCBinding, v, maxAge)
 }
 
-// redirect answers 302 without a body.
 func redirect(w http.ResponseWriter, location string) {
 	w.Header().Set("Location", location)
 	w.WriteHeader(http.StatusFound)
@@ -105,11 +84,6 @@ func (h *EcopaRootHandlers) internalError(w http.ResponseWriter, r *http.Request
 	writeRootProblem(w, r, http.StatusInternalServerError, httpx.CodeInternal, "An unexpected error occurred.")
 }
 
-// EcopaLoginRedirect handles GET /auth/ecopa/redirect (ECOPA.md §6):
-// integration on → store sha256(state) bound to sha256(binding cookie)
-// with the sanitized return_to (10 min, single use) → 302 to the
-// authorization endpoint (no nonce; PKCE only when advertised). Per-IP
-// rate limit (class sso) is applied by the server.
 func (h *EcopaRootHandlers) EcopaLoginRedirect(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rp := h.rp()
@@ -140,8 +114,6 @@ func (h *EcopaRootHandlers) EcopaLoginRedirect(w http.ResponseWriter, r *http.Re
 	ar, err := rp.AuthCodeURL(ctx, state)
 	switch {
 	case errors.Is(err, oidcrp.ErrDisabled), errors.Is(err, oidcrp.ErrKeySetUnavailable):
-		// Not configured or discovery unreachable: the sign-in option is
-		// unavailable right now.
 		redirectLoginError(w, loginErrDisabled)
 		return
 	case err != nil:
@@ -161,12 +133,6 @@ func (h *EcopaRootHandlers) EcopaLoginRedirect(w http.ResponseWriter, r *http.Re
 	redirect(w, ar.URL)
 }
 
-// EcopaLoginCallback handles GET /auth/ecopa/callback (ECOPA.md §5/§6):
-// IdP error → ecopa_denied (error_description never reflected); the state
-// is consumed atomically together with the binding cookie BEFORE the code
-// exchange; exchange (client_secret_post, 10 s, no redirects) + ID-token
-// verification; access token dropped; onboarding cases 1–3; session with
-// rotation. The binding cookie is always cleared.
 func (h *EcopaRootHandlers) EcopaLoginCallback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	w.Header().Add("Set-Cookie", h.bindingCookie("", -1))

@@ -122,7 +122,7 @@ export const getListAuditEventsUrl = (params?: ListAuditEventsParams,) => {
 }
 
 /**
- * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
+ * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `user_id` (events about or by one user), `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
  * @summary Audit trail (admin)
  */
 export const listAuditEvents = async (params?: ListAuditEventsParams, options?: Parameters<typeof apiFetch>[1]): Promise<AuditEventList> => {
@@ -170,7 +170,7 @@ export type ListAuditEventsQueryError = ErrorType<InvalidCursorResponse | Unauth
 
 
 /**
- * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
+ * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `user_id` (events about or by one user), `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
  * @summary Audit trail (admin)
  */
 export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -184,7 +184,7 @@ export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEv
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
+ * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `user_id` (events about or by one user), `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
  * @summary Audit trail (admin)
  */
 export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -198,7 +198,7 @@ export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEv
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
+ * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `user_id` (events about or by one user), `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
  * @summary Audit trail (admin)
  */
 export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -206,7 +206,7 @@ export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEv
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
+ * Admin only (403 otherwise). Newest first (`created_at` DESC, then id). Filters: `entity_type` (optionally with `entity_id`), `actor_id`, `user_id` (events about or by one user), `from` (inclusive) and `to` (exclusive) on `created_at`. `entity_id` requires `entity_type` (422, field `entity_type` code `required`). When both `from` and `to` are given the range may span at most 366 days (422, field `to` code `out_of_range`). Items expose business fields only: no IP address, user agent, session or token data; secret-like keys (password, token, secret, email, session, cookie) are removed from `before`/`after`.
  * @summary Audit trail (admin)
  */
 export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(

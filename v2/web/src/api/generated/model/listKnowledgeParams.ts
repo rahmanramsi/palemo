@@ -27,6 +27,7 @@
 import type { CursorParameter } from './cursorParameter.ts';
 import type { FilterDivisionIdParameter } from './filterDivisionIdParameter.ts';
 import type { KnowledgeKind } from './knowledgeKind.ts';
+import type { KnowledgeStatus } from './knowledgeStatus.ts';
 import type { LimitParameter } from './limitParameter.ts';
 
 export type ListKnowledgeParams = {
@@ -35,6 +36,8 @@ export type ListKnowledgeParams = {
    * @maxLength 36
    */
   division_id?: FilterDivisionIdParameter;
+  /** Only items with this status. `draft` lists the caller's own drafts (drafts are readable by their author only). */
+  status?: KnowledgeStatus;
   /** Only items of this kind. */
   kind?: KnowledgeKind;
   /**
@@ -43,6 +46,8 @@ export type ListKnowledgeParams = {
    * @maxLength 200
    */
   q?: string;
+  /** `true` returns only items with `open_comment_count` > 0. Default `false` (no filter). */
+  has_open_comments?: boolean;
   /**
    * Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
    * @maxLength 512

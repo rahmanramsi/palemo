@@ -1,0 +1,77 @@
+{
+  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in v2/JOURNEYS.md get { tag: '@mobile' }. Merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) are never reused.",
+  "groups": [
+    {
+      "key": "staff",
+      "role_note": "staff@palemo.test as Staff, PIC KPI (J-K3) and knowledge author (J-W2, Wordcraft iframe). J-S6 and J-S8 are cross-role: staff → Sign out → supervisor (request revision) → Sign out → staff. UI language English.",
+      "journeys": [
+        "J-N2",
+        "J-N3",
+        "J-S1",
+        "J-S7",
+        "J-S3",
+        "J-S4",
+        "J-S6",
+        "J-S8",
+        "J-S9",
+        "J-K3",
+        "J-K8",
+        "J-W1",
+        "J-W2",
+        "J-W5",
+        "J-W6"
+      ]
+    },
+    {
+      "key": "supervisor",
+      "role_note": "supervisor@palemo.test as Supervisor of Operations, PIC (J-K6) and reviewer (J-V2, J-V7). Create JRN objective/KPI/project data where a journey would otherwise change seed data. UI language English.",
+      "journeys": [
+        "J-N1",
+        "J-K1",
+        "J-V0",
+        "J-V0b",
+        "J-K5",
+        "J-K6",
+        "J-V2",
+        "J-V3",
+        "J-V4",
+        "J-V5",
+        "J-V6",
+        "J-V7",
+        "J-W3",
+        "J-W7",
+        "J-W8"
+      ]
+    },
+    {
+      "key": "manager",
+      "role_note": "manager@palemo.test. Business Development 2027 is read/preview only: imports are confirmed only into JRN divisions created by the journey (J-K2, J-K9). Owner file: /Users/vantage/.bb/thread-storage/thr_7yu9vzp8fd/Attachments/KPI-Business-Development-2027.xlsx (upload via the file chooser). UI language English.",
+      "journeys": [
+        "J-M1",
+        "J-M6",
+        "J-R1",
+        "J-R2",
+        "J-K2",
+        "J-K9",
+        "J-M2",
+        "J-M5",
+        "J-M3",
+        "J-M4"
+      ]
+    },
+    {
+      "key": "admin",
+      "role_note": "admin@palemo.test; this account's stored UI language is Bahasa Indonesia (Organisasi, User, Log audit, Lainnya…). Only create/archive JRN divisions, never Operations/BD. J-A8 signs in as Platform owner.",
+      "journeys": [
+        "J-W4",
+        "J-A1",
+        "J-A2",
+        "J-A6",
+        "J-A7",
+        "J-A3",
+        "J-A5",
+        "J-A8"
+      ]
+    }
+  ]
+}

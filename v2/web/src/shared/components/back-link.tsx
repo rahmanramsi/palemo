@@ -8,8 +8,7 @@ import { cn } from "@/shared/lib/utils";
 function BackAnchor({
   children,
   className,
-  // The router marks a link to a parent path active; Back is never the current page (F-r8-020).
-  "aria-current": _ariaCurrent,
+  "aria-current": _backLinkIsNeverCurrentPage,
   ...props
 }: ComponentPropsWithRef<"a">) {
   return (
@@ -30,8 +29,4 @@ function BackAnchor({
   );
 }
 
-/**
- * "← <parent>" above the page <h1> on create/edit and detail routes (IA-16). A typed router Link;
- * the label names the destination (W-33), e.g. "Projects" or the division's name.
- */
 export const BackLink = createLink(BackAnchor);

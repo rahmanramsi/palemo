@@ -10,34 +10,23 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 )
 
-// Problem codes for generated parameter binding errors (openapi.yaml).
 const (
 	CodeInvalidParameter     = httpx.CodeInvalidParameter
 	CodePreconditionRequired = "precondition_required"
 )
 
-// RequestBodyErrorHandler is gen.StrictHTTPServerOptions.RequestErrorHandlerFunc:
-// body decode failures become 400/413/422 problems (never the raw decoder
-// text, which contains Go type names).
 func RequestBodyErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteError(w, r, logger, httpx.ClassifyJSONDecodeError(err))
 	}
 }
 
-// ResponseErrorHandler is gen.StrictHTTPServerOptions.ResponseErrorHandlerFunc:
-// errors returned by strict handlers go through the single domain → HTTP
-// mapping (unknown errors → 500 without detail, cause logged).
 func ResponseErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteError(w, r, logger, err)
 	}
 }
 
-// ParamErrorHandler is gen.StdHTTPServerOptions.ErrorHandlerFunc: path,
-// query and header binding failures become 400 invalid_parameter problems
-// naming the parameter; a missing If-Match is 428 precondition_required
-// (openapi.yaml). The binder's error text is not sent to the client.
 func ParamErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		name, required := paramName(err)
@@ -56,8 +45,6 @@ func ParamErrorHandler(logger *slog.Logger) func(http.ResponseWriter, *http.Requ
 	}
 }
 
-// paramName extracts the parameter name from a generated binding error and
-// reports whether the error means "required but missing".
 func paramName(err error) (string, bool) {
 	if e, ok := errors.AsType[*gen.RequiredHeaderError](err); ok {
 		return e.ParamName, true

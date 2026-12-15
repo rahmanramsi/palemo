@@ -481,6 +481,16 @@ export const ListProjectsQueryParams = zod.object({
   "limit": zod.int().min(listProjectsQueryLimitMin).max(listProjectsQueryLimitMax).default(listProjectsQueryLimitDefault).describe('Page size.')
 })
 
+export const listProjectsResponseItemsItemPicsItemNameMax = 200;
+
+export const listProjectsResponseItemsItemPicsItemDivisionIdsMax = 200;
+
+export const listProjectsResponseItemsItemPicsItemTeamsItemNameMax = 200;
+
+export const listProjectsResponseItemsItemPicsItemTeamsMax = 20;
+
+export const listProjectsResponseItemsItemPicsMax = 50;
+
 export const listProjectsResponseItemsItemNameMax = 200;
 
 export const listProjectsResponseItemsItemDescriptionMax = 4000;
@@ -539,6 +549,16 @@ export const listProjectsResponsePrevCursorMax = 512;
 
 export const ListProjectsResponse = zod.object({
   "items": zod.array(zod.object({
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listProjectsResponseItemsItemPicsItemNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(listProjectsResponseItemsItemPicsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listProjectsResponseItemsItemPicsItemTeamsItemNameMax)
+})).max(listProjectsResponseItemsItemPicsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listProjectsResponseItemsItemPicsMax).describe('Project members marked as PIC (`is_pic`), by name.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "name": zod.string().max(listProjectsResponseItemsItemNameMax),
@@ -635,6 +655,16 @@ export const CreateProjectBody = zod.object({
   "template_id": zod.uuid().max(createProjectBodyTemplateIdMax).nullish().describe('When set, tasks and checklists are copied from the template with dates shifted relative to `start_date`.')
 })
 
+export const createProjectResponsePicsItemNameMax = 200;
+
+export const createProjectResponsePicsItemDivisionIdsMax = 200;
+
+export const createProjectResponsePicsItemTeamsItemNameMax = 200;
+
+export const createProjectResponsePicsItemTeamsMax = 20;
+
+export const createProjectResponsePicsMax = 50;
+
 export const createProjectResponseNameMax = 200;
 
 export const createProjectResponseDescriptionMax = 4000;
@@ -702,6 +732,16 @@ export const createProjectResponseKnowledgeLinksMax = 10;
 
 
 export const CreateProjectResponse = zod.object({
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createProjectResponsePicsItemNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(createProjectResponsePicsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createProjectResponsePicsItemTeamsItemNameMax)
+})).max(createProjectResponsePicsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createProjectResponsePicsMax).describe('Project members marked as PIC (`is_pic`), by name.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "name": zod.string().max(createProjectResponseNameMax),
@@ -731,7 +771,8 @@ export const CreateProjectResponse = zod.object({
   "name": zod.string().max(createProjectResponsePeopleItemUserTeamsItemNameMax)
 })).max(createProjectResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(createProjectResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /projects/{id}` (division supervisor, manager, admin, creator).'),
@@ -786,6 +827,16 @@ export const getProjectPathProjectIdMax = 36;
 export const GetProjectParams = zod.object({
   "project_id": zod.uuid().max(getProjectPathProjectIdMax).describe('Project id.')
 })
+
+export const getProjectResponsePicsItemNameMax = 200;
+
+export const getProjectResponsePicsItemDivisionIdsMax = 200;
+
+export const getProjectResponsePicsItemTeamsItemNameMax = 200;
+
+export const getProjectResponsePicsItemTeamsMax = 20;
+
+export const getProjectResponsePicsMax = 50;
 
 export const getProjectResponseNameMax = 200;
 
@@ -854,6 +905,16 @@ export const getProjectResponseKnowledgeLinksMax = 10;
 
 
 export const GetProjectResponse = zod.object({
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getProjectResponsePicsItemNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(getProjectResponsePicsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getProjectResponsePicsItemTeamsItemNameMax)
+})).max(getProjectResponsePicsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getProjectResponsePicsMax).describe('Project members marked as PIC (`is_pic`), by name.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "name": zod.string().max(getProjectResponseNameMax),
@@ -883,7 +944,8 @@ export const GetProjectResponse = zod.object({
   "name": zod.string().max(getProjectResponsePeopleItemUserTeamsItemNameMax)
 })).max(getProjectResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(getProjectResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /projects/{id}` (division supervisor, manager, admin, creator).'),
@@ -973,6 +1035,16 @@ export const UpdateProjectBody = zod.object({
   "status_reason": zod.string().min(updateProjectBodyStatusReasonMin).max(updateProjectBodyStatusReasonMax).optional().describe('Optional reason for cancelling, trimmed (1–500 characters after trimming, no other change). Accepted only together with `status: cancelled` in the same request; otherwise 422 with field `status_reason` code `not_allowed`. Stored as `status_reason` while the project stays cancelled (sending it again with `status: cancelled` on a cancelled project replaces it) and recorded in the `project.update` audit event.')
 })
 
+export const updateProjectResponsePicsItemNameMax = 200;
+
+export const updateProjectResponsePicsItemDivisionIdsMax = 200;
+
+export const updateProjectResponsePicsItemTeamsItemNameMax = 200;
+
+export const updateProjectResponsePicsItemTeamsMax = 20;
+
+export const updateProjectResponsePicsMax = 50;
+
 export const updateProjectResponseNameMax = 200;
 
 export const updateProjectResponseDescriptionMax = 4000;
@@ -1040,6 +1112,16 @@ export const updateProjectResponseKnowledgeLinksMax = 10;
 
 
 export const UpdateProjectResponse = zod.object({
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateProjectResponsePicsItemNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(updateProjectResponsePicsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateProjectResponsePicsItemTeamsItemNameMax)
+})).max(updateProjectResponsePicsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateProjectResponsePicsMax).describe('Project members marked as PIC (`is_pic`), by name.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "name": zod.string().max(updateProjectResponseNameMax),
@@ -1069,7 +1151,8 @@ export const UpdateProjectResponse = zod.object({
   "name": zod.string().max(updateProjectResponsePeopleItemUserTeamsItemNameMax)
 })).max(updateProjectResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(updateProjectResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /projects/{id}` (division supervisor, manager, admin, creator).'),
@@ -1184,6 +1267,18 @@ export const listProjectActivityResponseItemsItemChangesItemBeforeNameMax = 200;
 
 export const listProjectActivityResponseItemsItemChangesItemAfterNameMax = 200;
 
+export const listProjectActivityResponseItemsItemChangesItemBeforePeopleItemNameMax = 200;
+
+export const listProjectActivityResponseItemsItemChangesItemBeforePeopleItemRoleMax = 32;
+
+export const listProjectActivityResponseItemsItemChangesItemBeforePeopleMax = 200;
+
+export const listProjectActivityResponseItemsItemChangesItemAfterPeopleItemNameMax = 200;
+
+export const listProjectActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax = 32;
+
+export const listProjectActivityResponseItemsItemChangesItemAfterPeopleMax = 200;
+
 export const listProjectActivityResponseItemsItemChangesMax = 100;
 
 export const listProjectActivityResponseItemsItemCheckinOnePeriodStartMax = 10;
@@ -1241,8 +1336,18 @@ export const ListProjectActivityResponse = zod.object({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
   "before_name": zod.string().max(listProjectActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
-  "after_name": zod.string().max(listProjectActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listProjectActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+  "after_name": zod.string().max(listProjectActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
+  "before_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listProjectActivityResponseItemsItemChangesItemBeforePeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listProjectActivityResponseItemsItemChangesItemBeforePeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listProjectActivityResponseItemsItemChangesItemBeforePeopleMax).nullish().describe('For the `people` field of projects and objectives (`project.set_people`, `objective.set_people`): the people before the change, each with user id, display name and role, in the order of `before`. Null for every other field. Compare with `after_people` to show who was added, removed or got another role.'),
+  "after_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listProjectActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listProjectActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listProjectActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listProjectActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listProjectActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({
@@ -1288,9 +1393,20 @@ export const setProjectPeopleBodyPeopleMax = 200;
 export const SetProjectPeopleBody = zod.object({
   "people": zod.array(zod.object({
   "user_id": zod.uuid().max(setProjectPeopleBodyPeopleItemUserIdMax),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only (`PUT /projects/{id}/people`): marks a `member` as a PIC of the project (422 `not_allowed` on a `reviewer` or on objective people). Omitted = false.')
 })).max(setProjectPeopleBodyPeopleMax).describe('Complete set. A user may appear at most once. Users must be active and in the same tenant.')
 })
+
+export const setProjectPeopleResponsePicsItemNameMax = 200;
+
+export const setProjectPeopleResponsePicsItemDivisionIdsMax = 200;
+
+export const setProjectPeopleResponsePicsItemTeamsItemNameMax = 200;
+
+export const setProjectPeopleResponsePicsItemTeamsMax = 20;
+
+export const setProjectPeopleResponsePicsMax = 50;
 
 export const setProjectPeopleResponseNameMax = 200;
 
@@ -1359,6 +1475,16 @@ export const setProjectPeopleResponseKnowledgeLinksMax = 10;
 
 
 export const SetProjectPeopleResponse = zod.object({
+  "pics": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setProjectPeopleResponsePicsItemNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(setProjectPeopleResponsePicsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setProjectPeopleResponsePicsItemTeamsItemNameMax)
+})).max(setProjectPeopleResponsePicsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setProjectPeopleResponsePicsMax).describe('Project members marked as PIC (`is_pic`), by name.'),
   "id": zod.uuid(),
   "division_id": zod.uuid(),
   "name": zod.string().max(setProjectPeopleResponseNameMax),
@@ -1388,7 +1514,8 @@ export const SetProjectPeopleResponse = zod.object({
   "name": zod.string().max(setProjectPeopleResponsePeopleItemUserTeamsItemNameMax)
 })).max(setProjectPeopleResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
-  "role": zod.enum(['member', 'reviewer'])
+  "role": zod.enum(['member', 'reviewer']),
+  "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(setProjectPeopleResponsePeopleMax),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /projects/{id}` (division supervisor, manager, admin, creator).'),

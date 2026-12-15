@@ -14,7 +14,6 @@ import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 
-/** Refetch a task (after 412 or 409 on submit): the latest status and version. */
 export function fetchLatestTask(queryClient: QueryClient, taskId: string) {
   return queryClient.fetchQuery({ ...getGetTaskQueryOptions(taskId), staleTime: 0 });
 }
@@ -25,12 +24,6 @@ function invalidateQueue(queryClient: QueryClient) {
 
 type SubmitPayload = { notes: string | null; version: number };
 
-/**
- * POST /tasks/{id}/submit with an Idempotency-Key and the task's If-Match (optional in the
- * contract; sent so a submit never goes through on a task someone else just changed → 412).
- * The version is part of the idempotency fingerprint, so a retry after "Load latest version" gets
- * a new key instead of replaying the stale attempt.
- */
 export function useSubmitForReview(task: TaskDetail) {
   const queryClient = useQueryClient();
   const mutation = useSubmitTask({
@@ -56,11 +49,6 @@ export function useSubmitForReview(task: TaskDetail) {
 
 export type DecisionPayload = { decision: ReviewDecision; notes: string | null };
 
-/**
- * POST /reviews/{id}/decision with an Idempotency-Key. First decision wins in shared queues
- * (409 `review_already_decided`). Refreshes the queue, the review, the task and every task list
- * and parent progress (approve → done, revision → revision, reject → rejected).
- */
 export function useDecide(review: ReviewQueueItem) {
   const queryClient = useQueryClient();
   const context = review.task.context;

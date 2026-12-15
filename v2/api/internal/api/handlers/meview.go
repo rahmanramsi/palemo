@@ -15,13 +15,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/reviews"
 )
 
-// LoadMe builds the Me resource for id (principal and profile come from the
-// per-request DB load; the tenant row, the capped pending-review count and,
-// when neither the role rule nor the count grants review_tasks, the
-// designated-reviewer EXISTS are read here, in tx).
 func LoadMe(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, error) {
 	t, err := q.New(tx).GetTenant(ctx, id.Principal.TenantID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -31,33 +28,36 @@ func LoadMe(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, error) {
 		return gen.Me{}, fmt.Errorf("load tenant: %w", err)
 	}
 	me := MeFrom(id, t)
-	// pending_reviews_count (K-UX10): one capped, index-backed count with the
-	// queue's rules; a non-zero count also proves a review queue.
 	n, err := reviews.PendingCount(ctx, tx, id.Principal)
 	if err != nil {
 		return gen.Me{}, err
 	}
-	me.PendingReviewsCount = int32(n) //nolint:gosec // capped at reviews.PendingCountCap
+	me.PendingReviewsCount = intconv.SaturateInt32(n)
+	me.DefaultDivisionId = nullable.NewNullNullable[uuid.UUID]()
+	defaultDivision, err := q.New(tx).UserDefaultDivision(ctx, q.UserDefaultDivisionParams{
+		TenantID: id.Principal.TenantID, UserID: id.Principal.UserID,
+	})
+	switch {
+	case err == nil:
+		me.DefaultDivisionId = nullable.NewNullableWithValue(defaultDivision)
+	case !errors.Is(err, pgx.ErrNoRows):
+		return gen.Me{}, fmt.Errorf("load default division: %w", err)
+	}
 	if n > 0 {
 		me.Permissions.ReviewTasks = true
 	}
 	if !me.Permissions.ReviewTasks {
-		// A designated reviewer (any role) has a review queue too (AUTHZ-3):
-		// one EXISTS, only on the Me endpoints and only when the role rule
-		// alone is false.
-		has, err := q.New(tx).UserHasReviewerRole(ctx, q.UserHasReviewerRoleParams{
+		isDesignatedReviewer, err := q.New(tx).UserHasReviewerRole(ctx, q.UserHasReviewerRoleParams{
 			TenantID: id.Principal.TenantID, UserID: id.Principal.UserID,
 		})
 		if err != nil {
 			return gen.Me{}, fmt.Errorf("load reviewer role: %w", err)
 		}
-		me.Permissions.ReviewTasks = has
+		me.Permissions.ReviewTasks = isDesignatedReviewer
 	}
 	return me, nil
 }
 
-// MeFrom maps an identity and its tenant row to gen.Me. Permission flags
-// are display hints derived from authz.Decide (never trusted by the server).
 func MeFrom(id auth.Identity, t q.GetTenantRow) gen.Me {
 	p := id.Principal
 	g := authz.Global(p)
@@ -99,9 +99,6 @@ func MeFrom(id auth.Identity, t q.GetTenantRow) gen.Me {
 	}
 }
 
-// activeDivisions leaves archived divisions (000034) out of ids (a set
-// already loaded with the principal; no query). The principal keeps them:
-// members still read their archived division when they open it.
 func activeDivisions(p authz.Principal, ids []uuid.UUID) []uuid.UUID {
 	if len(p.ArchivedDivisionIDs) == 0 {
 		return ids
@@ -122,9 +119,6 @@ func identityProvider(p auth.Provider) gen.IdentityProvider {
 	return gen.Dev
 }
 
-// Me is LoadMe plus the Ecopa profile link (Deps.EcopaProfileURL, wired by
-// main from the Ecopa integration config; null when unset or integration off).
-// Every handler returning gen.Me uses it.
 func (d *Deps) Me(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, error) {
 	me, err := LoadMe(ctx, tx, id)
 	if err != nil {
@@ -138,12 +132,14 @@ func (d *Deps) Me(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, err
 	return me, nil
 }
 
+const contractMaxDivisionIDs = 100
+
 func nonNil(ids []uuid.UUID) []uuid.UUID {
 	if ids == nil {
 		return []uuid.UUID{}
 	}
-	if len(ids) > 100 { // contract maxItems
-		return ids[:100]
+	if len(ids) > contractMaxDivisionIDs {
+		return ids[:contractMaxDivisionIDs]
 	}
 	return ids
 }

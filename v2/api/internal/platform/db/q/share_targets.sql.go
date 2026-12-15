@@ -12,7 +12,6 @@ import (
 )
 
 const listShareTargets = `-- name: ListShareTargets :many
-
 SELECT b.type, b.id, b.name, b.division_id
 FROM (
   (SELECT 'division'::text AS type, d.id, d.name, NULL::uuid AS division_id
@@ -59,15 +58,6 @@ type ListShareTargetsRow struct {
 	DivisionID *uuid.UUID
 }
 
-// share targets (wave-4 follow-up, listShareTargets). Tenant rules: sqlc.yaml (WHERE tenant_id = $n first, no OR, no block comments).
-// Tenant-wide picker of non-deleted divisions and teams (NOT limited by division visibility):
-// names only. Keyset (name, id) per branch over divisions_tenant_name_id_idx /
-// teams_tenant_name_id_idx (000006), each branch LIMITed, merged and LIMITed again (no OR).
-// with_divisions / with_teams select the branches (?type); by_text + q is the word-prefix name
-// filter (app_prefix_tsquery, 000014; evaluated once as an InitPlan) on the index-ordered walk,
-// bounded by the organization's divisions/teams. Same deleted rule as the share validation
-// (KnowledgeExistingDivisions / KnowledgeExistingTeams). Archived divisions and their teams are
-// left out (migration 000034; existing shares are kept).
 func (q *Queries) ListShareTargets(ctx context.Context, arg ListShareTargetsParams) ([]ListShareTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listShareTargets,
 		arg.TenantID,
@@ -200,7 +190,6 @@ type ShareTargetNameParams struct {
 	ID       uuid.UUID
 }
 
-// Boundary name of a long-name cursor (pagination.KeysetResolve): same tenant + deleted rule.
 func (q *Queries) ShareTargetName(ctx context.Context, arg ShareTargetNameParams) (string, error) {
 	row := q.db.QueryRow(ctx, shareTargetName, arg.TenantID, arg.ID)
 	var name string

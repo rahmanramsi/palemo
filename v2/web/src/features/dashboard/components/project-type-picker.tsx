@@ -1,7 +1,3 @@
-// Project type combobox for the durations filter (J-M4): suggestions from `GET /project-types?q=`
-// (distinct types of visible projects and templates), searched on the server with a 300 ms
-// debounce, requested only while the list is open. The chosen type is sent exactly as listed
-// (`project_type` is an exact, case-sensitive match).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -25,9 +21,7 @@ import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ComboboxDrawer } from "@/shared/pickers/combobox-drawer";
 import { OptionLabel } from "@/shared/pickers/option-label";
 
-/** Contract: `q` and the types are 1–100 characters. */
 const Q_MAX = 100;
-/** Suggestions per request (no pagination in a combobox; narrow with `q`). */
 const SUGGESTION_LIMIT = 20;
 
 export function ProjectTypePicker({
@@ -42,13 +36,11 @@ export function ProjectTypePicker({
   const id = useId();
   const [input, setInput] = useState(value ?? "");
   const [open, setOpen] = useState(false);
-  // Keep the text in sync when the URL changes from outside (Clear filters, Back).
   const [shown, setShown] = useState(value);
   if (value !== shown) {
     setShown(value);
     setInput(value ?? "");
   }
-  // Phones: the shared titled bottom Drawer with the search inside (F-14).
   const drawer = useIsMobile();
   const [drawerSearch, setDrawerSearch] = useState("");
   const typed = drawer ? drawerSearch.trim() : input.trim() === value ? "" : input.trim();

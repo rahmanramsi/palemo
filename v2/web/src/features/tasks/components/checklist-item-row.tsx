@@ -1,6 +1,3 @@
-// One checklist row (UX §7.2): ≥ 44 px, the tick saves at once (optimistic), rename inline
-// (Enter saves, Escape cancels), delete with a labelled icon button and an "Undo" toast (W-27,
-// F-r4-015). All keyboard reachable.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,16 +44,10 @@ export function ChecklistItemRow({
   const [renameError, setRenameError] = useState<string | null>(null);
   const busy = isPending || del.isPending;
   const showError = useActionErrorToast();
-  // Ticks are sent one after another per row (never in parallel, never dropped); each uses the
-  // newest version this tab knows (mutations.ts), so quick ticks never conflict (F-r5-036).
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  // 412: changed elsewhere; "Reload" loads the task so the next action uses the current versions.
   const fail = (e: unknown) => showError(e, () => fetchLatestTask(queryClient, task.id));
 
-  // Deleted: a short fact + Undo (W-27), long enough to read and reach (8 s).
-  // Undo is one-shot: the toast closes on the first click and a flag drops any repeat; the
-  // Idempotency-Key is made once here, so even a retry cannot create the item twice.
   const undoToast = () => {
     const idempotencyKey = crypto.randomUUID();
     let restoring = false;

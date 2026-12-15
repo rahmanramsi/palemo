@@ -1,5 +1,3 @@
-// Server (422) errors on list items that have no input of their own (e.g. a person chosen in a
-// PeoplePicker: `people[3].user_id` not_found). Each line names the item, then the field message.
 import { useLingui } from "@lingui/react";
 
 import { fieldErrorMessage } from "@/api/field-messages";

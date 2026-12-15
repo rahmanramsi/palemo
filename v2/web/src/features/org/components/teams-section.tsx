@@ -1,5 +1,3 @@
-// Teams of a division: list (cursor via URL), "Create team" (`?new=team`) and the team sheet
-// (`?team=<id>`: rename + members). Both overlays are lazy chunks.
 import { Plural, useLingui } from "@lingui/react/macro";
 import { getRouteApi } from "@tanstack/react-router";
 import { PlusIcon, UsersIcon } from "lucide-react";

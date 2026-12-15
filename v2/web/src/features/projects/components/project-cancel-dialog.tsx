@@ -1,6 +1,3 @@
-// Cancel a project (part of the lazy status-dialog chunk): PATCH `status: cancelled` with the
-// required reason (`status_reason`, 1–500 characters after trimming) and If-Match. The reason is
-// shown in the project's banner ("Cancelled <date> by <name> · <reason>").
 import { useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +17,6 @@ import { LengthCounter } from "@/shared/forms/length-counter";
 import { apiFormOptions, useApiFormErrors } from "@/shared/forms/use-api-form-errors";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 
-/** Contract `ProjectUpdate.status_reason`: 1–500 characters after trimming. */
 export const STATUS_REASON_MAX = 500;
 
 const schema = z.object({ status_reason: z.string().trim().min(1).max(STATUS_REASON_MAX) });
@@ -73,7 +69,6 @@ export default function ProjectCancelDialog({
       title={t`Cancel project “${name}”?`}
       description={t`The project becomes view only until it is made active again.`}
       confirmLabel={t`Cancel project`}
-      // "Cancel" would share its verb with "Cancel project" (W-28): the dismiss keeps the project.
       cancelLabel={t`Keep project`}
       destructive
       pending={update.isPending}

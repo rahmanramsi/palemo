@@ -1,5 +1,3 @@
-// Lazy chunk (ConfirmDialog pulls in the alert dialog): "Sign out of all devices" confirmation, opened
-// from the account menu (user-menu.tsx) and the phone "More" sheet (more-sheet.tsx).
 import { useLingui } from "@lingui/react/macro";
 
 import { useSignOut } from "@/app/sign-out";

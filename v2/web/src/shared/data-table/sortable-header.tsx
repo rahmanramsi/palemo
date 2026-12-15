@@ -4,10 +4,6 @@ import type { ReactNode } from "react";
 
 import type { SortState } from "@/shared/data-table/types";
 
-/**
- * Sort button inside a `<th>` (APG sortable table). The `<th>` itself carries `aria-sort`, set by
- * DataTable on the active column only; the arrow icons are decorative.
- */
 export function SortableHeader({
   columnId,
   sort,
@@ -29,7 +25,6 @@ export function SortableHeader({
     >
       {children}
       <Icon aria-hidden="true" className={active ? "size-3.5" : "size-3.5 text-muted-foreground"} />
-      {/* Tells what activating the button does; the current state comes from aria-sort. */}
       <span className="sr-only">
         {nextDir === "asc" ? t`, sort ascending` : t`, sort descending`}
       </span>

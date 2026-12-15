@@ -1,6 +1,3 @@
-// 412 on PUT /knowledge/{id}/document (lazy): someone saved the document after this editor opened.
-// Choices: keep this version (upload again on the latest version), download this version as a
-// file, or cancel and keep editing. Not URL-driven (it belongs to the running save).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { DownloadIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useRef } from "react";

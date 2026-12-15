@@ -13,19 +13,8 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 )
 
-// DefaultMaxJSONBytes is the per-route JSON body limit used when a handler
-// passes limit <= 0 (spec 05 §3.4: every payload has an explicit bound).
 const DefaultMaxJSONBytes int64 = 64 << 10
 
-// DecodeJSON decodes exactly one JSON value from the request body into dst.
-//
-//   - The body is wrapped in http.MaxBytesReader(limit); oversize → 413.
-//   - Content-Type must be application/json (or +json); otherwise → 415.
-//   - Unknown members are rejected (mass-assignment protection) → 422 with
-//     errors[].field naming the member; type mismatches → 422.
-//   - Malformed, empty, duplicate-name or trailing data → 400.
-//
-// The returned error is meant to be passed to WriteError as-is.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
 	if limit <= 0 {
 		limit = DefaultMaxJSONBytes
@@ -33,15 +22,12 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64) er
 	if !isJSONContentType(r.Header.Get("Content-Type")) {
 		return apperr.New(apperr.ErrUnsupportedMedia, CodeUnsupportedMedia, "Content-Type must be application/json.")
 	}
-	// A declared length over the limit is rejected before reading, so the
-	// answer is always 413 (the streaming decoder may otherwise fail earlier
-	// on a type error and report 422/400 for an oversized body).
-	if r.ContentLength > limit {
+	if declaredLengthExceedsLimitBeforeReading(r, limit) {
 		return &http.MaxBytesError{Limit: limit}
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err == nil {
-		err = json.Unmarshal(data, dst, json.RejectUnknownMembers(true))
+		err = json.Unmarshal(data, dst, rejectMassAssignment)
 	}
 	if err == nil {
 		err = RejectNulls(data, dst)
@@ -50,6 +36,12 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64) er
 		return nil
 	}
 	return decodeError(err)
+}
+
+var rejectMassAssignment = json.RejectUnknownMembers(true)
+
+func declaredLengthExceedsLimitBeforeReading(r *http.Request, limit int64) bool {
+	return r.ContentLength > limit
 }
 
 func decodeError(err error) error {
@@ -73,18 +65,13 @@ func decodeError(err error) error {
 		}
 		return v
 	}
-	// Syntactic errors (jsontext.SyntacticError), duplicate names, trailing data.
 	return apperr.Wrap(apperr.ErrBadRequest, CodeMalformedJSON, "Request body is not valid JSON.", err)
 }
 
-// pointerToField converts an RFC 6901 pointer like /items/0/name to the
-// contract field path items[0].name (openapi ProblemFieldError.field, same
-// format as apperr.Index). Request bodies have no map members, so an all-digit
-// token is always an array index.
 func pointerToField(p jsontext.Pointer) string {
 	var b strings.Builder
 	for tok := range p.Tokens() {
-		if isIndex(tok) && b.Len() > 0 {
+		if isArrayIndex(tok) && b.Len() > 0 {
 			b.WriteString("[" + tok + "]")
 			continue
 		}
@@ -96,7 +83,7 @@ func pointerToField(p jsontext.Pointer) string {
 	return b.String()
 }
 
-func isIndex(tok string) bool {
+func isArrayIndex(tok string) bool {
 	if tok == "" {
 		return false
 	}
@@ -119,8 +106,6 @@ func isJSONContentType(ct string) bool {
 	return mt == "application/json" || (strings.HasPrefix(mt, "application/") && strings.HasSuffix(mt, "+json"))
 }
 
-// WriteJSON writes v as application/json with the given status.
-// Encoding errors after headers are sent can only be logged.
 func WriteJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

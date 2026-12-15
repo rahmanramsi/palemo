@@ -141,14 +141,12 @@ type InsertTaskChecklistParams struct {
 	Titles   []string
 }
 
-// Initial checklist of a new task, positions 0..n-1 in request order.
 func (q *Queries) InsertTaskChecklist(ctx context.Context, arg InsertTaskChecklistParams) error {
 	_, err := q.db.Exec(ctx, insertTaskChecklist, arg.TenantID, arg.TaskID, arg.Titles)
 	return err
 }
 
 const listTaskChecklist = `-- name: ListTaskChecklist :many
-
 SELECT id, task_id, title, is_done, position, done_at, done_by, version, created_at, updated_at
 FROM checklist_items
 WHERE tenant_id = $1 AND task_id = $2
@@ -174,8 +172,6 @@ type ListTaskChecklistRow struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
-// checklist queries (owner: tasks domain agent, wave 3). Rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-// A task holds at most 200 items (checked by the service under the task row lock).
 func (q *Queries) ListTaskChecklist(ctx context.Context, arg ListTaskChecklistParams) ([]ListTaskChecklistRow, error) {
 	rows, err := q.db.Query(ctx, listTaskChecklist, arg.TenantID, arg.TaskID)
 	if err != nil {
@@ -223,7 +219,6 @@ type TaskChecklistStatsRow struct {
 	NextPosition int32
 }
 
-// Item count and next position of one task (bounded by the 200-item cap).
 func (q *Queries) TaskChecklistStats(ctx context.Context, arg TaskChecklistStatsParams) (TaskChecklistStatsRow, error) {
 	row := q.db.QueryRow(ctx, taskChecklistStats, arg.TenantID, arg.TaskID)
 	var i TaskChecklistStatsRow
@@ -267,8 +262,6 @@ type UpdateChecklistItemRow struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
-// If-Match update. Ticking sets done_at/done_by once (kept while it stays done); unticking
-// clears both (J-S4). Zero rows = stale version.
 func (q *Queries) UpdateChecklistItem(ctx context.Context, arg UpdateChecklistItemParams) (UpdateChecklistItemRow, error) {
 	row := q.db.QueryRow(ctx, updateChecklistItem,
 		arg.Title,

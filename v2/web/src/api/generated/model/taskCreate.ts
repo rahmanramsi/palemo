@@ -55,11 +55,23 @@ export interface TaskCreate {
   description?: string | null;
   priority?: TaskPriority;
   /**
-     * Must be an active member of the division (422 `assignee_not_in_division`).
+     * Deprecated: use `assignee_ids`. The primary PIC; must be an active member of the division (422 `assignee_not_in_division`).
      * @maxLength 36
      * @nullable
      */
   assignee_id?: string | null;
+  /**
+     * All PICs, primary first (at most 10). Each must be an active member of the division (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.
+     * @maxItems 10
+     * @items.maxLength 36
+     */
+  assignee_ids?: string[];
+  /**
+     * Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), and never a PIC (422 `reviewer_is_pic`). Set by a division supervisor, manager, admin or the creator, never by a PIC of the task (403).
+     * @maxItems 5
+     * @items.maxLength 36
+     */
+  reviewer_ids?: string[];
   /**
      * @maxLength 10
      * @nullable

@@ -9,16 +9,13 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Owner decision 2026-12-13 #1: admins do not create projects — 403 for a
-// plain and a template create, also when the admin is a division member;
-// the /me and division flags say so; managers keep the right.
 func TestAdminCannotCreateProjects(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 
 	div := f.seedDivision(t, f.tenant, "Ops")
-	f.seedTeam(t, f.tenant, div, "Core", f.admin) // admin is also a member
+	f.seedTeam(t, f.tenant, div, "Core", f.admin)
 	tpl := f.seedTemplate(t, f.tenant, f.admin, "Launch")
 	plain := `{"division_id":"` + div.String() + `","name":"P","start_date":"2026-07-01","finish_date":"2026-07-31"}`
 	fromTpl := `{"division_id":"` + div.String() + `","name":"T","start_date":"2026-07-01","finish_date":"2026-07-31","template_id":"` + tpl.String() + `"}`

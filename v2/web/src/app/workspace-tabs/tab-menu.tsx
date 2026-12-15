@@ -1,5 +1,3 @@
-// Menu of one open page (lazy chunk): pin, move left/right (the non-drag way to reorder, SC
-// 2.5.7), close, close others, copy link. Short labels only; no "close all".
 import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
 import { useRef } from "react";
@@ -26,11 +24,6 @@ import { canClose, closeOthers, closeTab } from "./actions";
 import type { Tab } from "./model";
 import { moveRange, moveTab, setPinned, useTabsState } from "./store";
 
-/**
- * Pin/unpin moves the tab across the strip; React re-inserts its node, which drops focus to <body>
- * once the menu has closed. Put it back on that tab's link (WCAG 2.4.3); its menu button is hidden
- * until the tab has focus or hover, so it can't take focus first. Bounded: ~0.5 s.
- */
 function keepFocus(id: string, frames = 30) {
   requestAnimationFrame(() => {
     const target = document.querySelector<HTMLElement>(
@@ -50,7 +43,6 @@ export default function TabMenu({
   tab: Tab;
   label: string;
   className: string;
-  /** Opened from the keyboard: the first item gets focus, as when the menu opens by keyboard. */
   focusFirstItem: boolean;
 }) {
   const popup = useRef<HTMLDivElement>(null);
@@ -70,11 +62,9 @@ export default function TabMenu({
     );
   };
   return (
-    // Opened at once: this chunk loads on the first click of the placeholder button.
     <DropdownMenu
       defaultOpen
       onOpenChangeComplete={(open) => {
-        // Mounted open, so the trigger's keyboard path didn't run: focus the first enabled item.
         if (!open || !firstOpen.current) return;
         firstOpen.current = false;
         popup.current

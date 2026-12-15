@@ -1,6 +1,3 @@
-// Route `/projects/new` (journey J-M2, Q6): blank project or from a template. POST /projects with
-// an Idempotency-Key; `template_id` + `start_date` make the server copy the template's tasks with
-// dates shifted from the start date. The preview shows those dates; the server computes them.
 import { useSession } from "@/app/session";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
@@ -62,9 +59,7 @@ function NewProjectForm({
   initialTemplate,
 }: {
   divisions: readonly DivisionOption[];
-  /** `?template=`. */
   initialTemplateId: string | undefined;
-  /** That template, when it loaded (suggests type and end date). */
   initialTemplate: ProjectTemplate | undefined;
 }) {
   const { me } = useSession();
@@ -100,7 +95,6 @@ function NewProjectForm({
           finish_date: value.finish_date,
           template_id: value.template_id || null,
         });
-        // No toast: the result is on screen (W-27, F-r4-069).
         skipNextDiscardGuard();
         void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
       } catch (e) {
@@ -112,9 +106,6 @@ function NewProjectForm({
   const startDate = useStore(form.store, (s) => s.values.start_date);
   const templateId = useStore(form.store, (s) => s.values.template_id);
 
-  // Choosing a template suggests its type and an end date (start + duration) unless the user
-  // already typed their own; the URL keeps the choice (shareable, survives reload).
-  // The chosen template (its duration moves the suggested end date with the start date).
   const chosenTemplate = useRef(initialTemplate);
   const onTemplateChange = (template: ProjectTemplate | undefined) => {
     chosenTemplate.current = template;
@@ -135,11 +126,8 @@ function NewProjectForm({
     <ApiForm
       form={form}
       formRef={errors.formRef}
-      // The field column takes the shared form width first (max-w-2xl, like the edit page,
-      // F-r7-045); the preview gets the rest, never under 16rem.
       className="grid gap-8 lg:grid-cols-[minmax(0,42rem)_minmax(16rem,1fr)]"
     >
-      {/* The shared form column (F-r5-040), the template preview beside it from lg. */}
       <div className={formColumnClass}>
         <RequiredNote />
         <FormErrorAlert error={errors.error} unmappedFieldErrors={errors.unmappedFieldErrors} />
@@ -164,7 +152,6 @@ function NewProjectForm({
           <form.Field
             name="start_date"
             listeners={{
-              // A template's suggested end date follows the start date until the user edits it.
               onChange: ({ value }) => {
                 const id = form.getFieldValue("template_id");
                 const template =
@@ -197,14 +184,11 @@ function NewProjectForm({
           </SubmitButton>
         </div>
       </div>
-      {/* Only a chosen template has something to preview: a blank project shows no panel (W-6,
-          F-r8-031). The form column keeps its width either way (grid column above). */}
       {templateId ? (
         <div className="grid content-start gap-4 lg:sticky lg:top-(--shell-sticky-top)">
           <TemplatePreview templateId={templateId} startDate={startDate} />
         </div>
       ) : null}
-      {/* Search-only changes (`?template=`) keep the form. */}
       <DiscardChangesGuard dirty={dirty} allowSamePath />
     </ApiForm>
   );
@@ -215,15 +199,12 @@ export function NewProjectPage() {
   const search = newProjectRoute.useSearch();
   const access = useProjectAccess();
   const divisions = useDivisionLookup();
-  // Only the `?template=` template is read up front; the picker searches the server (F-6).
   const urlTemplate = useTemplate(search.template);
   const [formShown, setFormShown] = useState(false);
 
   const header = (
     <>
       <BackLink to="/projects" search={recallListSearch("/projects", {})}>{t`Projects`}</BackLink>
-      {/* No link to the templates here: leaving would drop a half-filled form (F-r7-030); the
-          templates are one click away on /projects ("Project templates"). */}
       <PageHeader title={title} />
     </>
   );
@@ -249,9 +230,6 @@ export function NewProjectPage() {
     );
   }
 
-  // Wait for the lists the form needs for its first values (division default, URL template).
-  // Only before the form first shows: picking a template rewrites `?template=`, and a skeleton then
-  // would remount the form, dropping what was typed and the focus (F-7).
   const waiting = divisions.isPending || (search.template !== undefined && urlTemplate.isPending);
   if (!waiting && !formShown) setFormShown(true);
   if (waiting && !formShown) {
@@ -276,7 +254,6 @@ export function NewProjectPage() {
     );
   }
 
-  // `Division.permissions.can_create_project` (display only; POST /projects re-checks).
   const options = divisionsWhere(divisions.data.options, "can_create_project");
   if (options.length === 0) {
     return (
@@ -291,7 +268,6 @@ export function NewProjectPage() {
     );
   }
 
-  // Templates are optional: if the URL's template fails to load, a blank project can still be made.
   return (
     <div>
       {header}

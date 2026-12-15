@@ -19,10 +19,10 @@ import (
 func TestSplitActivities(t *testing.T) {
 	for in, want := range map[string][]string{
 		"Melakukan evaluasi setiap divisi": {"Melakukan evaluasi setiap divisi"},
-		"2. Fase dua":                      {"2. Fase dua"}, // one line: numbering is part of the title
+		"2. Fase dua":                      {"2. Fase dua"},
 		"- Satu\n- Dua\r\n\n- Satu":        {"Satu", "Dua"},
 		"1. Satu\n2) Dua":                  {"Satu", "Dua"},
-		"Satu\n- Dua":                      {"Satu", "- Dua"}, // not every line marked
+		"Satu\n- Dua":                      {"Satu", "- Dua"},
 		"  \n ":                            {},
 		"• Bullet a\n• Bullet b\n• bullet A   ": {"Bullet a", "Bullet b"},
 	} {
@@ -40,12 +40,12 @@ func TestParseNumberAndUnit(t *testing.T) {
 		scaled   bool
 		ok       bool
 	}{
-		{"0.8", "80.0%", false, 80, false, true}, // percent-formatted cell
+		{"0.8", "80.0%", false, 80, false, true},
 		{"1.2", "120%", true, 120, false, true},
-		{"0.8", "0.8", true, 80, true, true}, // plain fraction for a "%" KPI
+		{"0.8", "0.8", true, 80, true, true},
 		{"80", "80", true, 80, false, true},
 		{"0,8", "0,8", true, 80, true, true},
-		{"80%", "80%", true, 80, false, true}, // text with %
+		{"80%", "80%", true, 80, false, true},
 		{"12.0", "12", false, 12, false, true},
 		{"0.333333", "33.33%", true, 33.3333, false, true},
 		{"abc", "abc", false, 0, false, false},
@@ -80,6 +80,17 @@ func TestLabels(t *testing.T) {
 	if d, ok := parseDirection("Maks"); !ok || d != directionLower || directionLabel(d) != labelMax {
 		t.Error("direction")
 	}
+	if sourceLabel(sourceCheckins) != "Realisasi" {
+		t.Error("source label")
+	}
+	for _, in := range []string{"Realisasi", " realisasi ", "REALISASI PER PERIODE", "Check-in", "checkin", "Check  In", "checkins"} {
+		if s, ok := parseSource(in); !ok || s != sourceCheckins {
+			t.Errorf("source %q", in)
+		}
+	}
+	if _, ok := parseSource("Realisasi bulanan"); ok {
+		t.Error("unknown source accepted")
+	}
 	for i, m := range monthLabels {
 		if monthIndex(m) != i+1 {
 			t.Errorf("month %s", m)
@@ -100,13 +111,11 @@ func isFileInvalid(err error) bool {
 }
 
 func TestReadWorkbookRejects(t *testing.T) {
-	// Not a zip, encrypted/legacy OLE file, a zip without a workbook.
 	var docx bytes.Buffer
 	zw := zip.NewWriter(&docx)
 	w, _ := zw.Create("word/document.xml")
 	_, _ = w.Write([]byte("<x/>"))
 	_ = zw.Close()
-	// Too many zip entries.
 	var many bytes.Buffer
 	zw = zip.NewWriter(&many)
 	for i := 0; i <= maxZipEntries; i++ {
@@ -149,7 +158,6 @@ func TestReadWorkbookRowLimit(t *testing.T) {
 	}
 }
 
-// The template (and an export) parse back with the same headers.
 func TestTemplateParses(t *testing.T) {
 	b, err := writeWorkbook(&state{divName: "BD"}, 0, false)
 	if err != nil {
@@ -163,10 +171,42 @@ func TestTemplateParses(t *testing.T) {
 	if len(m.issues) != 0 || len(m.kpis) != 0 || len(m.mains) != 0 || len(m.objectives) != 0 || !m.hasVM || !m.hasDetail || !m.hasMain {
 		t.Fatalf("template: %+v", m)
 	}
+	x, err := excelize.OpenReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer x.Close()
+	rows, err := x.GetRows(SheetGuide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var guideText strings.Builder
+	for _, r := range rows {
+		guideText.WriteString(strings.Join(r, " ") + "\n")
+	}
+	if g := guideText.String(); strings.Contains(strings.ToLower(g), "check-in") ||
+		!strings.Contains(g, "KPI Utama: nilai realisasi per bulan") || !strings.Contains(g, "Realisasi: KPI + periode") ||
+		!strings.Contains(g, "Sumber aktual Manual = isi kolom Aktual. Realisasi = realisasi per periode: isi nilai per bulan di KPI Utama.") {
+		t.Errorf("guide: %s", g)
+	}
+	dvs, err := x.GetDataValidations(SheetKPIDetail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, dv := range dvs {
+		if strings.Contains(dv.Formula1, "Realisasi") {
+			found = true
+		}
+		if strings.Contains(dv.Formula1, "Check-in") {
+			t.Errorf("dropdown still lists Check-in: %s", dv.Formula1)
+		}
+	}
+	if !found {
+		t.Error("no Realisasi dropdown")
+	}
 }
 
-// A grid repeating one long string is rejected by the kept-bytes budget
-// instead of being materialised (memory bound of the whole read).
 func TestReadWorkbookKeptBytesBudget(t *testing.T) {
 	f := excelize.NewFile()
 	_ = f.SetSheetName("Sheet1", SheetKPIDetail)
@@ -174,7 +214,7 @@ func TestReadWorkbookKeptBytesBudget(t *testing.T) {
 	for r := 1; r <= 600; r++ {
 		for c := 1; c <= 3; c++ {
 			ax, _ := excelize.CoordinatesToCellName(c, r)
-			_ = f.SetCellStr(SheetKPIDetail, ax, long) // one shared string
+			_ = f.SetCellStr(SheetKPIDetail, ax, long)
 		}
 	}
 	buf, _ := f.WriteToBuffer()
@@ -183,8 +223,6 @@ func TestReadWorkbookKeptBytesBudget(t *testing.T) {
 	}
 }
 
-// Cells right of maxCols are never materialised, count as content for the
-// row limit, and the read stops at the limit.
 func TestReadWorkbookFarColumns(t *testing.T) {
 	f := excelize.NewFile()
 	_ = f.SetSheetName("Sheet1", SheetKPIDetail)
@@ -209,7 +247,6 @@ func TestReadWorkbookFarColumns(t *testing.T) {
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("took %v", d)
 	}
-	// A cancelled request stops the read.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := readWorkbook(ctx, buf.Bytes(), SheetKPIDetail); !errors.Is(err, context.Canceled) {

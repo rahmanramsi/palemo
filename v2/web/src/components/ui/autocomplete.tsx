@@ -1,8 +1,5 @@
 "use client";
 
-// Free-text input with suggestions (Base UI Autocomplete): the typed text is the value, items only
-// suggest. Shares Input/Content/List/Empty with ./combobox (Base UI exports the same parts), so it
-// looks and behaves like the Combobox; only the root and the item differ.
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react";
 import { cn } from "cn";
 

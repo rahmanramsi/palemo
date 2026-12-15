@@ -54,7 +54,7 @@ func (h *harness) run(t *testing.T, stdin string, args ...string) int {
 	return a.Run(context.Background(), args)
 }
 
-func (h *harness) raw(t *testing.T, name string) string { //nolint:contextcheck // test helper
+func (h *harness) raw(t *testing.T, name string) string { //nolint:contextcheck
 	t.Helper()
 	var v *string
 	err := h.d.Owner.QueryRow(context.Background(), `SELECT value FROM ecopa_config_integration WHERE name = $1`, name).Scan(&v)
@@ -64,8 +64,7 @@ func (h *harness) raw(t *testing.T, name string) string { //nolint:contextcheck 
 	return *v
 }
 
-// msgCode reads the stored registration message code (000028).
-func (h *harness) msgCode(t *testing.T) string { //nolint:contextcheck // test helper
+func (h *harness) msgCode(t *testing.T) string { //nolint:contextcheck
 	t.Helper()
 	var v *string
 	err := h.d.Owner.QueryRow(context.Background(), `SELECT registration_message_code FROM ecopa_integration_state`).Scan(&v)
@@ -85,8 +84,6 @@ func (h *harness) noLeak(t *testing.T, secrets ...string) {
 	}
 }
 
-// §17 #23: secrets are stored encrypted BEFORE the request; exactly one
-// request; the code never appears in output.
 func TestRegisterStoresSecretsBeforeRequest(t *testing.T) {
 	h := newHarness(t)
 	var hits atomic.Int32
@@ -95,7 +92,7 @@ func TestRegisterStoresSecretsBeforeRequest(t *testing.T) {
 		hits.Add(1)
 		b, _ := io.ReadAll(r.Body)
 		webhookSecret = strings.Split(strings.Split(string(b), `"webhook_secret":"`)[1], `"`)[0]
-		ki, rv := h.raw(t, "key_integration"), h.raw(t, "registration_verification_secret") //nolint:contextcheck // test helper
+		ki, rv := h.raw(t, "key_integration"), h.raw(t, "registration_verification_secret") //nolint:contextcheck
 		if !secretbox.IsSealed(ki) || !secretbox.IsSealed(rv) || strings.Contains(rv, testCode) || strings.Contains(ki, webhookSecret) {
 			t.Error("secrets not stored encrypted before the request")
 		}
@@ -119,7 +116,6 @@ func TestRegisterStoresSecretsBeforeRequest(t *testing.T) {
 	if err != nil || !ok || string(sec.Bytes()) != testCode {
 		t.Fatal("verification secret not recoverable")
 	}
-	// A second register without --force-new is refused (pending request).
 	if code := h.run(t, testCode+"\n", "register", "--ecopa-url", srv.URL, "--slug", "palemo"); code != 1 || hits.Load() != 1 {
 		t.Fatalf("second register: exit %d, hits %d", code, hits.Load())
 	}
@@ -136,8 +132,6 @@ func TestRegisterStoresSecretsBeforeRequest(t *testing.T) {
 	}
 }
 
-// §17 #24: error responses keep the right state; output has no secrets.
-// Timeout: state (secrets) kept and a new register needs --force-new.
 func TestRegisterErrors(t *testing.T) {
 	for _, tc := range []struct {
 		status   int
@@ -148,7 +142,7 @@ func TestRegisterErrors(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			hits.Add(1)
 			if tc.status == 0 {
-				time.Sleep(time.Second) // client timeout 300 ms
+				time.Sleep(time.Second)
 				return
 			}
 			w.WriteHeader(tc.status)
@@ -215,7 +209,6 @@ func TestDevConfigureStatusAndRotate(t *testing.T) {
 	if code := h.run(t, "", "set-status", "off"); code != 0 || h.raw(t, "integration_status") != "off" {
 		t.Fatal("set-status off")
 	}
-	// Rotation: new primary k2; afterwards k1 can be dropped.
 	h.cfg.SecretKeys = keyring(t, "k2:"+k(2)+",k1:"+k(1))
 	if code := h.run(t, "", "rotate-secrets"); code != 0 {
 		t.Fatalf("rotate: %s", h.stderr.String())
@@ -231,7 +224,6 @@ func TestDevConfigureStatusAndRotate(t *testing.T) {
 		t.Fatal("CheckKeys accepted values sealed with an unconfigured key")
 	}
 	h.noLeak(t, "dev-client-secret-value")
-	// dev-configure is refused outside development.
 	h.cfg.Env = config.EnvProduction
 	if code := h.run(t, "x\n", "dev-configure", "--ecopa-url", "https://e.example", "--client-id", "c"); code != 1 {
 		t.Fatal("dev-configure accepted in production")

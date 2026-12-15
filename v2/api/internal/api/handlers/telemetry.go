@@ -18,40 +18,19 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// Telemetry (PLAN §2a "Kebutuhan web client"): browser error reports and
-// allowlisted journey events. There is no table for either in the schema,
-// so both are written as structured log records only (request_id,
-// tenant_id and actor_id are added by the context log handler). Nothing is
-// persisted; the rate-limit class "telemetry" is applied by the server
-// (per actor, or per client IP when there is no session).
-
-// Per-operation request body limits from openapi.yaml (413 when exceeded).
-// Every other generated operation is limited to httpx.DefaultMaxJSONBytes
-// (64 KiB). Overrides exist only where the request schema's maxLength /
-// maxItems bounds allow a legitimate body above 64 KiB (worst case 4 bytes
-// per character), or where the contract sets a tighter limit.
 var operationBodyLimits = map[string]int64{
-	"reportClientError": 16 << 10,
-	"recordEvent":       4 << 10,
-	// Template structure (100 tasks x 30 checklist items, bounded in the schema;
-	// openapi.yaml: 256 KiB for create and update).
-	"createProjectTemplate": 256 << 10,
-	"updateProjectTemplate": 256 << 10,
-	// Knowledge body ≤ 64 KiB raw Markdown; JSON escaping can grow it (openapi.yaml: 192 KiB).
-	"createKnowledge": 192 << 10,
-	"updateKnowledge": 192 << 10,
-	// description ≤ 10 000 chars + up to 200 checklist items x 500 chars:
-	// ~113 KB ASCII, ~444 KB in 4-byte UTF-8.
-	"createTask": 512 << 10,
-	// Raw .docx/.docm upload (owner decision 2026-12-13 #3; openapi.yaml: 50 MiB).
-	DocumentUploadOperation: docx.MaxDocumentBytes,
-	// Raw .xlsx import (package 5; openapi.yaml: 10 MiB). The server's global
-	// BodyLimitRoutes must allow the same size for these two routes.
+	"reportClientError":      16 << 10,
+	"recordEvent":            4 << 10,
+	"createProjectTemplate":  256 << 10,
+	"updateProjectTemplate":  256 << 10,
+	"createKnowledge":        192 << 10,
+	"updateKnowledge":        192 << 10,
+	"createTask":             512 << 10,
+	DocumentUploadOperation:  docx.MaxDocumentBytes,
 	"previewObjectiveImport": kpiimport.MaxFileBytes,
 	"commitObjectiveImport":  kpiimport.MaxFileBytes,
 }
 
-// operationBodyLimit returns the body limit for a generated operation.
 func operationBodyLimit(operationID string) int64 {
 	if limit, ok := operationBodyLimits[operationID]; ok {
 		return limit
@@ -59,10 +38,6 @@ func operationBodyLimit(operationID string) int64 {
 	return httpx.DefaultMaxJSONBytes
 }
 
-// OperationBodyLimits is a generated-route middleware (runs after routing,
-// before body decoding) that applies the per-operation body limits
-// (operationBodyLimits, default httpx.DefaultMaxJSONBytes), tighter than
-// the global BodyLimit. basePath is the API base path.
 func OperationBodyLimits(basePath string) func(http.Handler) http.Handler {
 	ix := authz.NewPolicyIndex(basePath)
 	return func(next http.Handler) http.Handler {
@@ -82,36 +57,26 @@ func OperationBodyLimits(basePath string) func(http.Handler) http.Handler {
 	}
 }
 
-// reportClientError and recordEvent are methods of MeHandlers (the web
-// worker's area struct, see api.go) so no new area has to be composed.
-
-// Log limits: what is logged is a further-truncated, scrubbed copy of the
-// (already contract-bounded) report.
 const (
 	logStackMaxRunes = 4000
 	logStackMaxLines = 40
 )
 
 var (
-	reEmail      = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
-	reURLQuery   = regexp.MustCompile(`([?#])[^\s"'()<>]*`)
-	reLongDigits = regexp.MustCompile(`\d{9,}`) // phone / ID numbers
-	reUUID       = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	rePropName   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
-	reRequestID  = regexp.MustCompile(`^[A-Za-z0-9._:\-]{1,128}$`)
+	reEmail           = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+	reURLQuery        = regexp.MustCompile(`([?#])[^\s"'()<>]*`)
+	rePhoneOrIDNumber = regexp.MustCompile(`\d{9,}`)
+	reUUID            = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	rePropName        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+	reRequestID       = regexp.MustCompile(`^[A-Za-z0-9._:\-]{1,128}$`)
 )
 
-// scrub removes data that could identify a person from free text written by
-// the browser: e-mail addresses, long digit runs, and URL query strings or
-// fragments (which may carry tokens or search terms). Best effort; the
-// contract already forbids personal data in these fields.
 func scrub(s string) string {
 	s = reEmail.ReplaceAllString(s, "[email]")
 	s = reURLQuery.ReplaceAllString(s, "$1[redacted]")
-	return reLongDigits.ReplaceAllString(s, "[number]")
+	return rePhoneOrIDNumber.ReplaceAllString(s, "[number]")
 }
 
-// scrubRoute keeps only the path of a route and replaces ids with ":id".
 func scrubRoute(s string) string {
 	if i := strings.IndexAny(s, "?#"); i >= 0 {
 		s = s[:i]
@@ -136,7 +101,6 @@ func truncateLines(s string, n int) string {
 	return strings.Join(lines[:n], "\n") + "\n…"
 }
 
-// checkLen validates JSON Schema maxLength (code points) and minLength.
 func checkLen(v *apperr.ValidationError, field, s string, minLen, maxLen int) {
 	n := utf8.RuneCountInString(s)
 	switch {
@@ -149,8 +113,6 @@ func checkLen(v *apperr.ValidationError, field, s string, minLen, maxLen int) {
 	}
 }
 
-// ReportClientError accepts a browser error report (session optional so the
-// login page can report). Stored as a structured log record only.
 func (h *MeHandlers) ReportClientError(ctx context.Context, req gen.ReportClientErrorRequestObject) (gen.ReportClientErrorResponseObject, error) {
 	if req.Body == nil {
 		return nil, apperr.New(apperr.ErrBadRequest, httpx.CodeMalformedJSON, "Request body is required.")
@@ -196,8 +158,6 @@ func (h *MeHandlers) ReportClientError(ctx context.Context, req gen.ReportClient
 	return gen.ReportClientError202Response{Headers: gen.AcceptedResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// RecordEvent accepts an allowlisted journey event (authenticated). Stored
-// as a structured log record only.
 func (h *MeHandlers) RecordEvent(ctx context.Context, req gen.RecordEventRequestObject) (gen.RecordEventResponseObject, error) {
 	if req.Body == nil {
 		return nil, apperr.New(apperr.ErrBadRequest, httpx.CodeMalformedJSON, "Request body is required.")

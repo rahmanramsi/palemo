@@ -31,24 +31,21 @@ export function UserName({ user, isSelf }: { user: User; isSelf: boolean }) {
   );
 }
 
-/** Text badge (not color only): the account signs in through Ecopa (`User.ecopa_linked`). */
 function EcopaLinkedBadge() {
   const { t } = useLinguiMacro();
   return (
-    <Badge variant="outline" className="shrink-0" title={t`Linked to Ecopa`}>
+    <span className="shrink-0 text-xs text-muted-foreground" title={t`Linked to Ecopa`}>
       <span aria-hidden="true">Ecopa</span>
       <span className="sr-only">{t`Linked to Ecopa`}</span>
-    </Badge>
+    </span>
   );
 }
 
 function SelfBadge() {
   const { t } = useLinguiMacro();
-  // Marks the signed-in admin's own row.
   return <Badge variant="outline">{t`You`}</Badge>;
 }
 
-/** Role; a platform admin (`is_platform_admin`, granted in Ecopa) gets it on a second line. */
 export function RoleText({ user }: { user: User }) {
   const { i18n } = useLingui();
   const { t } = useLinguiMacro();
@@ -63,14 +60,11 @@ export function RoleText({ user }: { user: User }) {
 
 export function StatusBadge({ user }: { user: User }) {
   const { i18n } = useLingui();
-  return (
-    <Badge variant={user.status === "active" ? "secondary" : "destructive"}>
-      {i18n._(statusLabels[user.status])}
-    </Badge>
-  );
+  if (user.status === "active")
+    return <span className="text-muted-foreground">{i18n._(statusLabels[user.status])}</span>;
+  return <Badge variant="destructive">{i18n._(statusLabels[user.status])}</Badge>;
 }
 
-/** Division names of a user (resolved from the shared lookup), or a muted "No division". */
 export function UserDivisions({
   user,
   lookup,
@@ -79,7 +73,6 @@ export function UserDivisions({
 }: {
   user: User;
   lookup: DivisionLookup | undefined;
-  /** The lookup failed (the filters show the error with retry): show a dash, not a blank. */
   failed?: boolean;
   className?: string;
 }) {
@@ -87,8 +80,6 @@ export function UserDivisions({
   if (user.division_ids.length === 0) {
     return <span className="text-muted-foreground">{t`No division`}</span>;
   }
-  // Until the lookup arrives keep the line's height; unknown ids are counted, not hidden. One line
-  // (truncated, full list in `title`), so the row height does not change when names arrive.
   if (!lookup)
     return failed ? (
       <span className="text-muted-foreground">–</span>

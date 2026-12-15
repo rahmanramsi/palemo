@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,12 +19,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
-
-// Package 5 R8/R9: Excel import/export of objectives. Tenant isolation
-// (404), the objective-create right (403 for staff), body limits (413),
-// media type (415), unreadable files and commits with error rows (422,
-// nothing written), dry runs never write, idempotent commit bound to the
-// file bytes, and export → import round trip = all unchanged.
 
 type importResult struct {
 	DryRun    bool `json:"dry_run"`
@@ -48,8 +43,10 @@ type importResult struct {
 		ID      *string  `json:"id"`
 		Changed []string `json:"changed_fields"`
 		Issues  []struct {
-			Severity string `json:"severity"`
-			Code     string `json:"code"`
+			Severity string  `json:"severity"`
+			Code     string  `json:"code"`
+			Value    *string `json:"value"`
+			Message  string  `json:"message"`
 		} `json:"issues"`
 	} `json:"rows"`
 }
@@ -78,9 +75,6 @@ func xlsxReq(method, path, cookie, contentType string, body []byte) *http.Reques
 	return r
 }
 
-// ownerLikeWorkbook mimics the owner's "KPI Business Development 2027"
-// layout: numbered objective names, percent-formatted targets, bullet key
-// activities, a "KPI Utama" row matched by its words and one unmatched row.
 func ownerLikeWorkbook(t *testing.T, year int, kpiObjective string) []byte {
 	t.Helper()
 	f := excelize.NewFile()
@@ -182,8 +176,6 @@ func TestKpiImportExport(t *testing.T) {
 	file := ownerLikeWorkbook(t, year, "1. Grow revenue")
 	const ct = kpiimport.MediaTypeXLSX
 
-	// Tenant isolation: another tenant's admin, and this tenant's admin on
-	// the foreign division, get 404 everywhere (valid file).
 	foreign := "/api/v1/divisions/" + otherDiv.String()
 	for _, r := range []*http.Request{
 		xlsxReq(http.MethodPost, preview, otherC, ct, file),
@@ -197,14 +189,12 @@ func TestKpiImportExport(t *testing.T) {
 	} {
 		problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound)
 	}
-	// Staff (division member) may read but not import.
 	problemOf(t, do(h, xlsxReq(http.MethodPost, preview, staffC, ct, file)), http.StatusForbidden, httpx.CodeForbidden)
 	problemOf(t, do(h, idempotent(xlsxReq(http.MethodPost, commit, staffC, ct, file), "imp-s")), http.StatusForbidden, httpx.CodeForbidden)
 	if w := do(h, req(http.MethodGet, template, staffC, "")); w.Code != http.StatusOK {
 		t.Fatalf("staff template: %d %s", w.Code, w.Body)
 	}
 
-	// Body checks: > 10 MiB → 413; wrong media type → 415; unreadable → 422.
 	big := make([]byte, kpiimport.MaxFileBytes+1)
 	problemOf(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct, big)), http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge)
 	problemOf(t, do(h, idempotent(xlsxReq(http.MethodPost, commit, supC, ct, big), "imp-big")), http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge)
@@ -224,17 +214,28 @@ func TestKpiImportExport(t *testing.T) {
 	}
 	before := counts()
 
-	// Dry run (supervisor): everything new, warnings, nothing written.
 	p := decodeImport(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct, file)))
 	if !p.DryRun || p.Committed || !p.Summary.CanCommit || p.Summary.ErrorCount != 0 {
 		t.Fatalf("preview: %+v", p)
 	}
 	statuses := map[string]string{}
 	codes := map[string]bool{}
+	valueOfCode := map[string]string{}
 	for _, r := range p.Rows {
 		statuses[r.Entity+" "+r.Key] = r.Status
 		for _, i := range r.Issues {
 			codes[i.Code] = true
+			if i.Value != nil {
+				valueOfCode[i.Code] = *i.Value
+			}
+		}
+	}
+	for code, want := range map[string]string{
+		"pic_not_found":        "Nobody Known",
+		"kpi_matched_by_words": "12 evaluasi bulanan terlaksana dalam setahun",
+	} {
+		if valueOfCode[code] != want {
+			t.Errorf("issue %s value = %q, want %q", code, valueOfCode[code], want)
 		}
 	}
 	for _, k := range []string{
@@ -257,15 +258,12 @@ func TestKpiImportExport(t *testing.T) {
 		t.Fatalf("dry run wrote: %s → %s", before, got)
 	}
 
-	// Commit with an error row (unknown objective): 422, nothing written.
 	badFile := ownerLikeWorkbook(t, year, "9. Does not exist")
 	problemOf(t, do(h, idempotent(xlsxReq(http.MethodPost, commit, supC, ct, badFile), "imp-bad")), http.StatusUnprocessableEntity, kpiimport.CodeImportHasErrors)
 	if got := counts(); got != before {
 		t.Fatalf("failed commit wrote: %s → %s", before, got)
 	}
 
-	// Commit: all created; replay with the same key returns the same
-	// result; the same key with another file is rejected.
 	w := do(h, idempotent(xlsxReq(http.MethodPost, commit, supC, ct, file), "imp-ok"))
 	c := decodeImport(t, w)
 	if !c.Committed || c.DryRun {
@@ -300,8 +298,6 @@ func TestKpiImportExport(t *testing.T) {
 		t.Errorf("record audit events = %d", n)
 	}
 
-	// Check-ins are written in one batch (PC-4): one audit event per
-	// check-in with the actor and request id, no before state on create.
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM kpi_checkins`); n != 2 {
 		t.Errorf("check-ins = %d", n)
 	}
@@ -310,9 +306,6 @@ func TestKpiImportExport(t *testing.T) {
 		AND after->'checkin'->>'value' IS NOT NULL`); n != 2 {
 		t.Errorf("check-in audit events = %d", n)
 	}
-	// A value changed in the app is replaced by the file's value on the next
-	// commit (status update): the app's note is kept, the check-in version
-	// and the KPI version each go up once, the audit has before/after.
 	f.exec(t, f.tenant, `UPDATE kpi_checkins SET value = 7, note = 'from the app' WHERE value = 1`)
 	kpiVersion := func() int {
 		return f.countRows(t, f.tenant, `SELECT k.version FROM kpis k JOIN kpi_checkins c ON c.kpi_id = k.id WHERE c.note = 'from the app'`)
@@ -340,12 +333,9 @@ func TestKpiImportExport(t *testing.T) {
 		AND before->'checkin'->>'value' = '7' AND after->'checkin'->>'value' = '1'`); n != 1 {
 		t.Errorf("replace audit events = %d", n)
 	}
-	// An unreadable file on the commit route (parsed before the idempotency
-	// transaction) is still 422 import_file_invalid.
 	problemOf(t, do(h, idempotent(xlsxReq(http.MethodPost, commit, supC, ct, []byte("not a workbook")), "imp-junk")),
 		http.StatusUnprocessableEntity, kpiimport.CodeImportFileInvalid)
 
-	// The same file again: nothing to do.
 	assertAllUnchanged := func(name string, r importResult) {
 		t.Helper()
 		if !r.Summary.CanCommit {
@@ -359,8 +349,6 @@ func TestKpiImportExport(t *testing.T) {
 	}
 	assertAllUnchanged("re-import", decodeImport(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct, file))))
 
-	// Export (staff may read): attachment, nosniff, xlsx; re-importing it
-	// changes nothing.
 	w = do(h, req(http.MethodGet, export, staffC, ""))
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != ct || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
 		!strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") {
@@ -369,7 +357,29 @@ func TestKpiImportExport(t *testing.T) {
 	exported := w.Body.Bytes()
 	assertAllUnchanged("export round trip", decodeImport(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct, exported))))
 
-	// The template parses as an import with nothing in it.
+	src := sourceCells(t, exported)
+	if !slices.Contains(src, "Realisasi") || slices.Contains(src, "Check-in") {
+		t.Fatalf("export Sumber aktual = %v", src)
+	}
+	if guideText := sheetText(t, exported, kpiimport.SheetGuide); strings.Contains(strings.ToLower(guideText), "check-in") ||
+		!strings.Contains(guideText, "realisasi") {
+		t.Fatalf("guide sheet: %s", guideText)
+	}
+	for _, alias := range []string{"Check-in", "checkin", " CHECK  IN ", "realisasi per periode"} {
+		assertAllUnchanged("source alias "+alias, decodeImport(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct,
+			withSource(t, exported, "Realisasi", alias)))))
+	}
+	bad := decodeImport(t, do(h, xlsxReq(http.MethodPost, preview, supC, ct, withSource(t, exported, "Realisasi", "Bogus"))))
+	var msgs []string
+	for _, r := range bad.Rows {
+		for _, i := range r.Issues {
+			msgs = append(msgs, i.Message)
+		}
+	}
+	if !slices.Contains(msgs, `"Sumber aktual" must be "Manual", "Realisasi", "Task selesai" or "Task selesai (%)".`) {
+		t.Fatalf("invalid source messages: %v", msgs)
+	}
+
 	w = do(h, req(http.MethodGet, template, supC, ""))
 	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") {
 		t.Fatalf("template: %d %v", w.Code, w.Header())
@@ -378,7 +388,84 @@ func TestKpiImportExport(t *testing.T) {
 		t.Fatalf("template preview: %+v", r)
 	}
 
-	// Past year: supervisors may not import (admin only).
 	problemOf(t, do(h, xlsxReq(http.MethodPost, base+"/imports/objectives/preview?year="+strconv.Itoa(year-1), supC, ct, file)),
 		http.StatusForbidden, authz.CodeObjectiveYearClosed)
+}
+
+func sourceColumn(t *testing.T, b []byte) (*excelize.File, int, int) {
+	t.Helper()
+	x, err := excelize.OpenReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := x.GetRows(kpiimport.SheetKPIDetail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for r, row := range rows {
+		for c, v := range row {
+			if v == "Sumber aktual" {
+				return x, c + 1, r + 1
+			}
+		}
+	}
+	t.Fatal(`no "Sumber aktual" header`)
+	return nil, 0, 0
+}
+
+func sourceCells(t *testing.T, b []byte) []string {
+	t.Helper()
+	x, col, hdr := sourceColumn(t, b)
+	defer x.Close()
+	rows, _ := x.GetRows(kpiimport.SheetKPIDetail)
+	var out []string
+	for r := hdr; r < len(rows); r++ {
+		if col-1 < len(rows[r]) && rows[r][col-1] != "" {
+			out = append(out, rows[r][col-1])
+		}
+	}
+	return out
+}
+
+func withSource(t *testing.T, b []byte, from, to string) []byte {
+	t.Helper()
+	x, col, hdr := sourceColumn(t, b)
+	defer x.Close()
+	rows, _ := x.GetRows(kpiimport.SheetKPIDetail)
+	n := 0
+	for r := hdr; r < len(rows); r++ {
+		if col-1 < len(rows[r]) && rows[r][col-1] == from {
+			ax, _ := excelize.CoordinatesToCellName(col, r+1)
+			if err := x.SetCellStr(kpiimport.SheetKPIDetail, ax, to); err != nil {
+				t.Fatal(err)
+			}
+			n++
+		}
+	}
+	if n == 0 {
+		t.Fatalf("no %q source cell", from)
+	}
+	buf, err := x.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func sheetText(t *testing.T, b []byte, name string) string {
+	t.Helper()
+	x, err := excelize.OpenReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer x.Close()
+	rows, err := x.GetRows(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	for _, row := range rows {
+		sb.WriteString(strings.Join(row, " | ") + "\n")
+	}
+	return sb.String()
 }

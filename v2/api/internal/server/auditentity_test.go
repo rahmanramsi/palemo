@@ -14,19 +14,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/audit"
 )
 
-// Audit entity-type parity (wave-4 follow-up): the contract enum
-// AuditEntityType must be exactly the set of entity types the server
-// records. The scan covers every non-test Go file under internal/ (and
-// cmd/): each audit.Event literal must set EntityType to an audit.Entity*
-// constant (a string literal or a variable fails, so a new value cannot slip
-// past the enum), every Entity* constant must be used by some Event literal
-// (no enum value the server never records), audit.EntityTypes must list
-// exactly the constants, and the set must equal the contract enum.
-// audit.Record also rejects unknown types at run time.
 func TestAuditEntityTypesMatchContract(t *testing.T) {
 	t.Parallel()
-	consts := auditEntityConsts(t) // constant name → value
-	used := map[string]bool{}      // constant names used in Event literals
+	consts := auditEntityConsts(t)
+	used := map[string]bool{}
 	fset := token.NewFileSet()
 	literals := 0
 	for _, root := range []string{"..", "../../cmd"} {
@@ -116,8 +107,6 @@ func isAuditEvent(e ast.Expr, inAudit bool) bool {
 	return false
 }
 
-// entityConstName returns the Entity* constant name of audit.EntityX (or
-// EntityX inside package audit).
 func entityConstName(e ast.Expr, inAudit bool) (string, bool) {
 	switch x := e.(type) {
 	case *ast.SelectorExpr:
@@ -145,7 +134,6 @@ func exprString(e ast.Expr) string {
 	return "<expression>"
 }
 
-// auditEntityConsts parses internal/audit for `Entity* = "..."` constants.
 func auditEntityConsts(t *testing.T) map[string]string {
 	t.Helper()
 	files, err := filepath.Glob("../audit/*.go")
@@ -191,7 +179,6 @@ func auditEntityConsts(t *testing.T) map[string]string {
 	return out
 }
 
-// contractEnum returns the sorted enum values of components/schemas/<name>.
 func contractEnum(t *testing.T, path, name string) []string {
 	t.Helper()
 	f, err := os.Open(path)
@@ -210,7 +197,7 @@ func contractEnum(t *testing.T, path, name string) []string {
 			in = true
 			continue
 		case in && strings.HasPrefix(line, "    ") && len(line) > 4 && line[4] != ' ':
-			in = false // next schema
+			in = false
 		}
 		if !in {
 			continue

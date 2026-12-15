@@ -11,7 +11,6 @@ export interface RouterContext {
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
   notFoundComponent: NotFound,
-  // Errors are reported once by the router's defaultOnCatch (src/app/router.ts).
   errorComponent: RouteError,
 });
 

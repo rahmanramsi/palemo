@@ -1,20 +1,3 @@
-// Wordcraft host (owner decision 2026-12-13): the .docx editor served by the API under /editor/,
-// framed same-origin with `?host=parent` (HOSTING.md "The parent bridge"). Loaded only by the
-// knowledge new/edit route chunks; the iframe src is set only when this component mounts.
-//
-// Protocol (Wordcraft 0.21.0, contract `craft-web-host` v1):
-//   app → page  wordcraft:ready {version, appVersion} · wordcraft:save {name, saveAs, bytes}
-//               wordcraft:dirty {dirty} · wordcraft:failed {error}
-//   page → app  wordcraft:open {name, bytes}
-// 0.21.0 has no `wordcraft:fonts`/`wordcraft:saved` messages; the control API on the frame
-// (`window.wordcraft.execute`) is used for "Save As .docx" (Markdown import), the author name and
-// the host's own Save button. Every message is checked for origin AND source (the frame's window).
-//
-// Saves: a `.docx`/`.docm` file → `onSave` (the page uploads it). Any other file (PDF, PNG,
-// Markdown, ODT … exports) is a copy for the user → browser download.
-// Missing-fonts dialog (Aptos): the app's own "Don't show this again" preference
-// (`fontDownloadNotice = false` in its localStorage config, same origin) is set before the frame
-// loads, so the dialog never blocks typing.
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react";
 
@@ -23,22 +6,25 @@ import { saveBlob } from "@/shared/lib/download";
 import { cn } from "@/shared/lib/utils";
 
 const CONFIG_KEY = "wordcraft/config.toml";
-const CONFIG_DEFAULTS: readonly [string, string][] = [
+const QUIET_PRIVATE_EDITOR_PREFERENCES: readonly [string, string][] = [
   ["fontDownloadNotice", "false"],
   ["showDiscord", "false"],
   ["startScreen", "false"],
-  // Document titles would otherwise stay in this browser's storage ("Recent").
   ["recent", "[]"],
+  ["uiScale", "100"],
 ];
 
-/** Rewrite the top-level keys of one stored editor config (before the first `[table]`). */
-function rewriteConfig(key: string, createIfMissing: boolean) {
+function rewriteConfig(
+  key: string,
+  createIfMissing: boolean,
+  preferences: readonly [string, string][] = QUIET_PRIVATE_EDITOR_PREFERENCES,
+) {
   const current = localStorage.getItem(key);
   if (!current) {
     if (createIfMissing) {
       localStorage.setItem(
         key,
-        `schema_version = 1\n${CONFIG_DEFAULTS.map(([k, v]) => `${k} = ${v}`).join("\n")}\n`,
+        `schema_version = 1\n${preferences.map(([k, v]) => `${k} = ${v}`).join("\n")}\n`,
       );
     }
     return;
@@ -46,7 +32,7 @@ function rewriteConfig(key: string, createIfMissing: boolean) {
   const tableAt = current.search(/^\[/mu);
   let head = tableAt === -1 ? current : current.slice(0, tableAt);
   const tail = tableAt === -1 ? "" : current.slice(tableAt);
-  for (const [name, value] of CONFIG_DEFAULTS) {
+  for (const [name, value] of preferences) {
     const line = new RegExp(`^${name}\\s*=.*$`, "mu");
     head = line.test(head)
       ? head.replace(line, `${name} = ${value}`)
@@ -56,14 +42,22 @@ function rewriteConfig(key: string, createIfMissing: boolean) {
   if (next !== current) localStorage.setItem(key, next);
 }
 
-/** The editor's preferences, and its backup copy (`.bak`), without remembered titles. */
-function prepareWordcraftConfig() {
+const FIRST_RUN_KEY = "palemo-editor-defaults";
+const FIRST_RUN_VERSION = "1";
+const FIRST_RUN_PREFERENCES: readonly [string, string][] = [["ribbonCollapsed", "true"]];
+
+function applyFirstRunDefaults() {
+  if (localStorage.getItem(FIRST_RUN_KEY) === FIRST_RUN_VERSION) return;
+  rewriteConfig(CONFIG_KEY, true, FIRST_RUN_PREFERENCES);
+  localStorage.setItem(FIRST_RUN_KEY, FIRST_RUN_VERSION);
+}
+
+function silenceFontNoticeAndForgetRecentTitles() {
   try {
     rewriteConfig(CONFIG_KEY, true);
+    applyFirstRunDefaults();
     rewriteConfig(`${CONFIG_KEY}.bak`, false);
-  } catch {
-    // Storage blocked: the dialog may show; it can still be closed.
-  }
+  } catch {}
 }
 
 const MEDIA_TYPES: Record<string, string> = {
@@ -78,6 +72,13 @@ const MEDIA_TYPES: Record<string, string> = {
   docm: "application/vnd.ms-word.document.macroEnabled.12",
 };
 
+function isFromOwnEditorFrame(
+  event: MessageEvent,
+  frame: HTMLIFrameElement | null,
+): frame is HTMLIFrameElement {
+  return event.origin === window.location.origin && !!frame && event.source === frame.contentWindow;
+}
+
 function extensionOf(name: string): string {
   return /\.([a-z0-9]+)$/iu.exec(name)?.[1]?.toLowerCase() ?? "";
 }
@@ -87,7 +88,160 @@ export function isWordDocumentName(name: string): boolean {
   return ext === "docx" || ext === "docm";
 }
 
-type WordcraftApi = { execute: (command: string, params?: unknown) => Promise<unknown> };
+type WordcraftView = {
+  documents?: { active?: boolean; path?: string | null }[];
+};
+
+export type WordcraftApi = {
+  execute: (command: string, params?: unknown) => Promise<unknown>;
+  uiInspect: (params?: unknown) => Promise<WordcraftView>;
+};
+
+const HIDDEN_RIBBON_TABS = ["Mailings", "Developer", "Citations", "Help"] as const;
+
+const BUNDLED_DOCUMENT_FONT = "Inter";
+
+const TITLE_BAR_PX = 32;
+
+const TAB_ROW_BOTTOM_PX = 66;
+
+const SHARE_HIT_PX = 24;
+
+const SHARE_EVENTS = [
+  "pointerdown",
+  "pointerup",
+  "mousedown",
+  "mouseup",
+  "click",
+  "touchstart",
+  "touchend",
+] as const;
+
+const NARROW_FRAME_PX = 768;
+
+async function hideRibbonTabs(api: WordcraftApi) {
+  for (const name of HIDDEN_RIBBON_TABS) {
+    await api.execute("tools.customizeRibbon", { hide: name });
+  }
+}
+
+async function hideRuler(api: WordcraftApi) {
+  const view = (await api.execute("view.state")) as { ruler?: boolean } | null;
+  if (view?.ruler) await api.execute("view.ruler");
+}
+
+function useShareRedirect(
+  frameRef: RefObject<HTMLIFrameElement | null>,
+  onShare: RefObject<(() => void) | undefined>,
+) {
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    let inner: Window | null = null;
+    let pressed = false;
+    const point = (event: Event) => {
+      if ("clientX" in event && typeof event.clientX === "number") {
+        return { x: event.clientX, y: (event as MouseEvent).clientY };
+      }
+      const touch = (event as TouchEvent).changedTouches[0];
+      return touch ? { x: touch.clientX, y: touch.clientY } : null;
+    };
+    const onShareButton = (event: Event) => {
+      const at = point(event);
+      if (!at || !inner || !onShare.current) return false;
+      return (
+        at.y >= TITLE_BAR_PX && at.y <= TAB_ROW_BOTTOM_PX && at.x >= inner.innerWidth - SHARE_HIT_PX
+      );
+    };
+    const swallow = (event: Event) => {
+      if (!onShareButton(event)) {
+        if (event.type === "pointerdown") pressed = false;
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.type === "pointerdown") pressed = true;
+      if (event.type === "pointerup" && pressed) {
+        pressed = false;
+        onShare.current?.();
+      }
+    };
+    const detach = () => {
+      for (const type of SHARE_EVENTS) inner?.removeEventListener(type, swallow, true);
+      inner = null;
+    };
+    const attach = () => {
+      const win = frame.contentWindow;
+      if (!win || win === inner) return;
+      detach();
+      inner = win;
+      for (const type of SHARE_EVENTS)
+        win.addEventListener(type, swallow, { capture: true, passive: false });
+    };
+    frame.addEventListener("load", attach);
+    if (
+      frame.contentDocument?.readyState === "complete" &&
+      frame.contentWindow?.location.href !== "about:blank"
+    ) {
+      attach();
+    }
+    return () => {
+      frame.removeEventListener("load", attach);
+      detach();
+    };
+  }, [frameRef, onShare]);
+}
+
+const OPEN_POLL_MS = 100;
+const OPEN_WAIT_MS = 10_000;
+
+async function waitForOpenedDocument(api: WordcraftApi, name: string) {
+  const until = performance.now() + OPEN_WAIT_MS;
+  while (performance.now() < until) {
+    const view = await api.uiInspect().catch(() => null);
+    if (view?.documents?.some((doc) => doc.active && doc.path === name)) return;
+    await new Promise((done) => setTimeout(done, OPEN_POLL_MS));
+  }
+}
+
+async function prepareImportedDocument(
+  api: WordcraftApi,
+  name: string,
+  language: string | undefined,
+) {
+  await waitForOpenedDocument(api, name);
+  await api
+    .execute("design.themeFonts", { heading: BUNDLED_DOCUMENT_FONT, body: BUNDLED_DOCUMENT_FONT })
+    .catch(() => undefined);
+  if (language) {
+    await api
+      .execute("review.language", { lang: language, scope: "document", default: true })
+      .catch(() => undefined);
+  }
+}
+
+function hostTheme(): "dark" | "light" {
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+function useFrameTheme(frameRef: RefObject<HTMLIFrameElement | null>, active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    let applied: string | null = null;
+    const sync = () => {
+      const theme = hostTheme();
+      if (theme === applied) return;
+      applied = theme;
+      void frameApi(frameRef.current)
+        ?.execute("view.interfaceTheme", { value: theme })
+        .catch(() => undefined);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, [frameRef, active]);
+}
 
 function frameApi(frame: HTMLIFrameElement | null): WordcraftApi | undefined {
   const win = frame?.contentWindow as (Window & { wordcraft?: WordcraftApi }) | null | undefined;
@@ -97,7 +251,6 @@ function frameApi(frame: HTMLIFrameElement | null): WordcraftApi | undefined {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
-/** Next/previous focusable element of the host page around `from` (DOM order, visible only). */
 function focusNeighbour(from: HTMLElement, back: boolean) {
   const all = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (el) => el === from || (el.getClientRects().length > 0 && !el.closest("[inert]")),
@@ -108,15 +261,24 @@ function focusNeighbour(from: HTMLElement, back: boolean) {
   else from.blur();
 }
 
-/**
- * Keyboard and focus with the editor frame (WCAG 2.1.2 / 2.4.3):
- * - The editor focuses itself when it starts. Focus may only enter the frame by the user's own
- *   click/tap in it or Tab/Shift+Tab; otherwise it goes back where it was (e.g. the Title field).
- * - The editor uses Tab itself (indent, table cells). Esc then Tab / Shift+Tab leaves the frame
- *   to the next / previous field of the page.
- * Same-origin frame: its document is reachable once loaded.
- */
-function useFrameFocus(frameRef: RefObject<HTMLIFrameElement | null>) {
+function focusEditorCanvas(frame: HTMLIFrameElement | null) {
+  const win = frame?.contentWindow;
+  if (!frame || !win) return;
+  frame.focus({ preventScroll: true });
+  win.focus();
+  const canvas = frame.contentDocument?.querySelector<HTMLElement>("canvas");
+  if (canvas) {
+    if (!canvas.hasAttribute("tabindex")) canvas.tabIndex = 0;
+    canvas.focus({ preventScroll: true });
+  }
+}
+
+const AUTOFOCUS_RETRY_MS = [0, 250, 750, 1500] as const;
+
+function useFrameFocus(
+  frameRef: RefObject<HTMLIFrameElement | null>,
+  allowRef: RefObject<((ms: number) => void) | null>,
+) {
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
@@ -129,6 +291,7 @@ function useFrameFocus(frameRef: RefObject<HTMLIFrameElement | null>) {
     const allow = (ms: number) => {
       allowUntil = performance.now() + ms;
     };
+    allowRef.current = allow;
 
     const onHostFocusIn = (event: FocusEvent) => {
       if (event.target instanceof HTMLElement && event.target !== frame) lastHost = event.target;
@@ -139,7 +302,6 @@ function useFrameFocus(frameRef: RefObject<HTMLIFrameElement | null>) {
     const onHostBlur = () => {
       setTimeout(() => {
         if (document.activeElement !== frame || performance.now() < allowUntil) return;
-        // The editor took focus on its own: give it back.
         const inner = frame.contentDocument?.activeElement as { blur?: () => void } | null;
         inner?.blur?.();
         if (lastHost?.isConnected) lastHost.focus({ preventScroll: true });
@@ -196,35 +358,72 @@ function useFrameFocus(frameRef: RefObject<HTMLIFrameElement | null>) {
       window.removeEventListener("blur", onHostBlur);
       frame.removeEventListener("load", onLoad);
       detachInner();
+      allowRef.current = null;
     };
-  }, [frameRef]);
+  }, [frameRef, allowRef]);
+}
+
+const ACTIVITY_EVENTS = ["keydown", "input", "paste", "cut", "drop", "pointerup"] as const;
+
+function useFrameActivity(
+  frameRef: RefObject<HTMLIFrameElement | null>,
+  onActivity: RefObject<(() => void) | undefined>,
+) {
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    let inner: Window | null = null;
+    const notify = () => onActivity.current?.();
+    const detach = () => {
+      for (const type of ACTIVITY_EVENTS) inner?.removeEventListener(type, notify, true);
+      inner = null;
+    };
+    const attach = () => {
+      const win = frame.contentWindow;
+      if (!win || win === inner) return;
+      detach();
+      inner = win;
+      for (const type of ACTIVITY_EVENTS) win.addEventListener(type, notify, true);
+    };
+    frame.addEventListener("load", attach);
+    if (
+      frame.contentDocument?.readyState === "complete" &&
+      frame.contentWindow?.location.href !== "about:blank"
+    ) {
+      attach();
+    }
+    return () => {
+      frame.removeEventListener("load", attach);
+      detach();
+    };
+  }, [frameRef, onActivity]);
 }
 
 export type WordcraftSource = {
-  /** File name shown in the editor (`.docx` / `.docm`, or `.md` for an import). */
   name: string;
   bytes: ArrayBuffer | Uint8Array;
-  /**
-   * Import (Markdown or blank): right after opening, "Save As" `docxName` so the editor's own
-   * Save produces a .docx from then on. That first file is not uploaded.
-   */
   docxName?: string | undefined;
+  startInFirstSection?: boolean;
+  language?: string | undefined;
 };
 
 export type SavedFile = { name: string; bytes: Blob };
 
+export type DocumentOpenContext = { api: WordcraftApi; win: Window; source: WordcraftSource };
+
 export interface WordcraftHandle {
-  /** Ask the editor to save (same as its Save button) and resolve with the .docx it produced. */
+  focus: () => void;
+  undo: () => void;
+  redo: () => void;
   requestSave: () => Promise<SavedFile>;
-  /** Export a PDF copy; it arrives as `wordcraft:save` and is downloaded. */
   exportPdf: (fileName: string) => Promise<void>;
+  execute: (command: string, params?: unknown) => Promise<unknown>;
 }
 
 type Phase = "loading" | "ready" | "open" | "failed";
 
 const SAVE_TIMEOUT_MS = 20_000;
 
-/** The editor didn't hand over its file (timed out or refused). The draft stays in the editor. */
 export class EditorSaveError extends Error {
   constructor() {
     super("editor save failed");
@@ -238,35 +437,36 @@ export function WordcraftEditor({
   onSave,
   onDirtyChange,
   onFailed,
+  onActivity,
+  onShare,
+  onDocumentOpen,
+  autoFocus = false,
   handleRef,
   className,
 }: {
-  /** The document to open; `null` while it is loading (the frame boots in parallel). */
   source: WordcraftSource | null;
   author: string;
-  /** The user saved inside the editor (Ctrl+S, Save button) and it produced a Word file. */
   onSave: (file: SavedFile) => void;
   onDirtyChange: (dirty: boolean) => void;
   onFailed?: (error: string) => void;
+  onActivity?: () => void;
+  onShare?: () => void;
+  onDocumentOpen?: (context: DocumentOpenContext) => Promise<boolean>;
+  autoFocus?: boolean;
   handleRef?: Ref<WordcraftHandle>;
   className?: string;
 }) {
   const { t } = useLingui();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [phase, setPhase] = useState<Phase>("loading");
-  // Set the editor's preferences (idempotent), then load the frame: only now, the chunk mounted.
-  // The author is fixed for this mount (the signed-in user).
   const [frameSrc] = useState(() => {
-    prepareWordcraftConfig();
+    silenceFontNoticeAndForgetRecentTitles();
     return `/editor/?host=parent&author=${encodeURIComponent(author)}`;
   });
-  // Mutable bridge state (read inside the message listener).
   const bridge = useRef({
     converting: false,
     opened: false,
-    /** The Word file name the editor saves under (`file.saveAs` on every requested save). */
     docName: "Document.docx",
-    /** The imported (non-Word) file name, until the editor saved it as Word. */
     importName: null as string | null,
     waiting: null as null | {
       resolve: (file: SavedFile) => void;
@@ -274,20 +474,22 @@ export function WordcraftEditor({
       timer: ReturnType<typeof setTimeout>;
     },
   });
-  // Latest callbacks without re-subscribing the listener.
   const callbacks = useRef({ onSave, onDirtyChange, onFailed });
+  const activity = useRef(onActivity);
+  const share = useRef(onShare);
+  const allowFocus = useRef<((ms: number) => void) | null>(null);
   useEffect(() => {
     callbacks.current = { onSave, onDirtyChange, onFailed };
+    activity.current = onActivity;
+    share.current = onShare;
   });
 
-  // Leaving the editor: drop the titles the editor remembered ("Recent").
-  useEffect(() => () => prepareWordcraftConfig(), []);
+  useEffect(() => () => silenceFontNoticeAndForgetRecentTitles(), []);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const frame = frameRef.current;
-      if (event.origin !== window.location.origin) return;
-      if (!frame || event.source !== frame.contentWindow) return;
+      if (!isFromOwnEditorFrame(event, frame)) return;
       const data: unknown = event.data;
       if (!data || typeof data !== "object") return;
       const message = data as {
@@ -321,7 +523,6 @@ export function WordcraftEditor({
           if (isWordDocumentName(name)) bridge.current.importName = null;
           const waiting = bridge.current.waiting;
           if (waiting && isWordDocumentName(name)) {
-            // A requested save (Create / Save knowledge). It also ends a pending conversion.
             bridge.current.waiting = null;
             bridge.current.converting = false;
             clearTimeout(waiting.timer);
@@ -329,7 +530,6 @@ export function WordcraftEditor({
             break;
           }
           if (bridge.current.converting && isWordDocumentName(name)) {
-            // The import's "Save As .docx": the editor now edits a Word file. Not an upload.
             bridge.current.converting = false;
             callbacks.current.onDirtyChange(false);
             break;
@@ -340,8 +540,6 @@ export function WordcraftEditor({
             bridge.current.importName !== null &&
             name === bridge.current.importName
           ) {
-            // Ctrl+S while the import is still the Markdown file (its conversion didn't take):
-            // save it as the Word file instead; that arrives as a .docx and is uploaded.
             void frameApi(frameRef.current)
               ?.execute("file.saveAs", { path: bridge.current.docName })
               .catch(() => undefined);
@@ -362,9 +560,11 @@ export function WordcraftEditor({
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  useFrameFocus(frameRef);
+  useFrameFocus(frameRef, allowFocus);
+  useFrameActivity(frameRef, activity);
+  useShareRedirect(frameRef, share);
+  useFrameTheme(frameRef, phase === "open");
 
-  // Open the document once both the editor and the bytes are there.
   useEffect(() => {
     if (phase !== "ready" || !source || bridge.current.opened) return;
     const frame = frameRef.current;
@@ -373,26 +573,88 @@ export function WordcraftEditor({
     bridge.current.opened = true;
     bridge.current.docName = source.docxName ?? source.name;
     bridge.current.importName = source.docxName ? source.name : null;
-    // A copy: the editor may transfer/detach what it receives.
-    const bytes = source.bytes instanceof Uint8Array ? source.bytes.slice() : source.bytes.slice(0);
-    win.postMessage({ type: "wordcraft:open", name: source.name, bytes }, window.location.origin);
+    const bytesTheEditorMayDetach =
+      source.bytes instanceof Uint8Array ? source.bytes.slice() : source.bytes.slice(0);
+    win.postMessage(
+      { type: "wordcraft:open", name: source.name, bytes: bytesTheEditorMayDetach },
+      window.location.origin,
+    );
     const api = frameApi(frame);
-    // Requests run after the open message (one ordered channel).
     void api?.execute("file.setAuthor", { name: author }).catch(() => undefined);
-    if (source.docxName) {
+    if (api) void hideRibbonTabs(api).catch(() => undefined);
+    if (api) {
+      void waitForOpenedDocument(api, source.name)
+        .then(() => hideRuler(api))
+        .catch(() => undefined);
+    }
+    if (api && frame && frame.clientWidth < NARROW_FRAME_PX) {
+      void api.execute("view.zoom", { value: "pageWidth" }).catch(() => undefined);
+    }
+    if (source.startInFirstSection && api) {
+      void api
+        .execute("caret.docStart")
+        .then(() => api.execute("caret.paraDown"))
+        .catch(() => undefined);
+    }
+    const opening = api && onDocumentOpen ? onDocumentOpen : null;
+    if (source.docxName && api) {
       bridge.current.converting = true;
-      void api?.execute("file.saveAs", { path: source.docxName }).catch(() => {
-        bridge.current.converting = false;
-      });
+      void prepareImportedDocument(api, source.name, source.language)
+        .then(() => opening?.({ api, win, source }).catch(() => false))
+        .then(() => api.execute("file.saveAs", { path: source.docxName }))
+        .catch(() => {
+          bridge.current.converting = false;
+        });
+    } else if (api && opening) {
+      bridge.current.converting = true;
+      void opening({ api, win, source })
+        .catch(() => false)
+        .then((changed) => {
+          if (changed) return api.execute("file.saveAs", { path: bridge.current.docName });
+          bridge.current.converting = false;
+          return undefined;
+        })
+        .catch(() => {
+          bridge.current.converting = false;
+        });
     }
     setPhase("open");
-  }, [phase, source, author]);
+    if (autoFocus && frame) {
+      allowFocus.current?.(2500);
+      for (const ms of AUTOFOCUS_RETRY_MS) {
+        setTimeout(() => {
+          const active = document.activeElement;
+          if (active && active !== document.body && active !== frame) return;
+          focusEditorCanvas(frame);
+        }, ms);
+      }
+    }
+  }, [phase, source, author, autoFocus, onDocumentOpen]);
+
+  const runAndRefocus = (command: string) => {
+    const api = frameApi(frameRef.current);
+    if (!api || !bridge.current.opened) return;
+    allowFocus.current?.(1500);
+    focusEditorCanvas(frameRef.current);
+    void api.execute(command).catch(() => undefined);
+  };
 
   useImperativeHandle(handleRef, () => ({
+    focus: () => {
+      allowFocus.current?.(1500);
+      focusEditorCanvas(frameRef.current);
+    },
+    undo: () => runAndRefocus("edit.undo"),
+    redo: () => runAndRefocus("edit.redo"),
     exportPdf: async (fileName: string) => {
       const api = frameApi(frameRef.current);
       if (!api || !bridge.current.opened) throw new Error("editor not ready");
       await api.execute("file.exportPdf", { path: fileName });
+    },
+    execute: async (command: string, params?: unknown) => {
+      const api = frameApi(frameRef.current);
+      if (!api || !bridge.current.opened) throw new Error("editor not ready");
+      return api.execute(command, params);
     },
     requestSave: () =>
       new Promise<SavedFile>((resolve, reject) => {
@@ -410,10 +672,6 @@ export function WordcraftEditor({
           reject(new EditorSaveError());
         }, SAVE_TIMEOUT_MS);
         bridge.current.waiting = { resolve, reject, timer };
-        // "Save As" under the Word name, not "Save": it always yields a .docx, also when the
-        // Markdown/blank import's conversion has not happened (yet), so a retry never waits on a
-        // file the editor hands over as .md.
-        // Two editor frames first, so keystrokes typed just before are in the document.
         const win = frameRef.current?.contentWindow;
         const frames = new Promise<void>((done) => {
           if (!win) return done();
@@ -442,10 +700,14 @@ export function WordcraftEditor({
         ref={frameRef}
         src={frameSrc}
         title={t`Document editor`}
-        // The editor has no Indonesian interface (Wordcraft 0.21.0); its text is English.
         lang="en"
         allow="clipboard-read; clipboard-write; fullscreen"
-        className="absolute inset-0 size-full border-0"
+        className="absolute inset-x-0 top-[-32px] h-[calc(100%+32px)] w-full border-0"
+      />
+      <div
+        aria-hidden="true"
+        data-slot="wordcraft-file-tab-cover"
+        className="absolute top-0 left-0 h-8 w-12 bg-[#f0f0f0] dark:bg-[#1f1f1f]"
       />
       {phase === "loading" || (phase === "ready" && !source) ? (
         <div

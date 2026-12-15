@@ -8,8 +8,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/cookies"
 )
 
-// TestSessionCookieFollowsPolicy: the session service writes the cookie the
-// shared policy names; the default (zero) policy stays __Host- + Secure.
 func TestSessionCookieFollowsPolicy(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

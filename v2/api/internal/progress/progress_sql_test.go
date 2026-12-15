@@ -10,12 +10,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// TestSQLMirrorParity checks that the SQL mirror used by list/dashboard
-// queries (progress_kpi_actual, progress_kpi_achievement; migrations
-// 000008/000021) agrees with the Go reference, including the ±1e12
-// achievement clamp (PROG-1) and the weighted objective average over KPIs
-// with extreme achievements of mixed sign. Runs as the runtime role.
-func TestSQLMirrorParity(t *testing.T) {
+func TestSQLMirrorAgreesWithGoReferenceIncludingAchievementClampAndCap(t *testing.T) {
 	t.Parallel()
 	d := testdb.New(t)
 	ctx := t.Context()
@@ -64,11 +59,11 @@ func TestSQLMirrorParity(t *testing.T) {
 	}{
 		{0, 100, f(55)},
 		{0, 100, nil},
-		{100, 20, f(60)},      // lower_is_better
-		{0, 0.0001, f(1e12)},  // raw 1e18 → clamp +1e12
-		{1, 0.9999, f(2e6)},   // raw ≈ −2e12 → clamp −1e12
-		{0, 0.0001, f(-1e12)}, // raw −1e18 → clamp −1e12
-		{0, 100, f(1e12)},     // raw 1e12, at the bound
+		{100, 20, f(60)},
+		{0, 0.0001, f(1e12)},
+		{1, 0.9999, f(2e6)},
+		{0, 0.0001, f(-1e12)},
+		{0, 100, f(1e12)},
 	}
 	for _, c := range achievements {
 		var got *float64
@@ -81,8 +76,6 @@ func TestSQLMirrorParity(t *testing.T) {
 		}
 	}
 
-	// progress_year_risk (migration 000026) = progress.YearRisk: late past the
-	// year (also unmeasured), not_measured for nil, otherwise the Q3 rule.
 	risks := []struct {
 		ach   *float64
 		year  int
@@ -109,9 +102,6 @@ func TestSQLMirrorParity(t *testing.T) {
 		}
 	}
 
-	// Package 5 (migration 000031 section 5): monitoring, check-in actual and
-	// KPI risk mirror progress.Monitoring, kpiperiod.Aggregate,
-	// progress.ActualOf and progress.KPIRiskOf.
 	for _, c := range []struct {
 		tracking bool
 		target   *float64
@@ -181,13 +171,45 @@ func TestSQLMirrorParity(t *testing.T) {
 		}
 	}
 
-	// Check-in due / overdue (R4/R5): the SQL flags over the check-in rows
-	// (as the KPI queries aggregate them) agree with kpiperiod.CheckinStatus.
+	createdOnDates := []time.Time{progress.Date(2026, time.June, 3), progress.Date(2027, time.January, 1),
+		progress.Date(2027, time.March, 14), progress.Date(2027, time.July, 1), progress.Date(2027, time.December, 14),
+		progress.Date(2028, time.January, 2)}
 	for _, fr := range []kpiperiod.Frequency{kpiperiod.Monthly, kpiperiod.Quarterly, kpiperiod.Yearly} {
 		ps := kpiperiod.Periods(fr, 2027)
 		patterns := [][]time.Time{nil, {ps[0].Start}, {ps[len(ps)-1].Start}}
 		if len(ps) > 2 {
 			patterns = append(patterns, []time.Time{ps[0].Start, ps[2].Start}, []time.Time{ps[0].Start, ps[1].Start})
+		}
+		for _, createdOn := range createdOnDates {
+			trackedFrom := kpiperiod.TrackedFrom(fr, 2027, createdOn)
+			var sqlTrackedFrom time.Time
+			if err := d.App.QueryRow(ctx, `SELECT kpi_checkin_tracked_from($1, $2, $3)`, string(fr), 2027, createdOn).Scan(&sqlTrackedFrom); err != nil {
+				t.Fatal(err)
+			}
+			if !sqlTrackedFrom.UTC().Equal(trackedFrom) {
+				t.Fatalf("tracked from(%s, created %s): sql %s, go %s", fr, createdOn.Format(time.DateOnly), sqlTrackedFrom, trackedFrom)
+			}
+			for day := progress.Date(2026, time.December, 20); day.Before(progress.Date(2028, time.February, 10)); day = day.AddDate(0, 0, 2) {
+				for _, have := range patterns {
+					var due, overdue, needs bool
+					if err := d.App.QueryRow(ctx, `
+						SELECT kpi_checkin_due_from('checkins', $1, $2, $3, $5,
+						                            bool_or(s = kpi_checkin_due_period_from($1, $2, $3, $5))),
+						       kpi_checkin_overdue_from('checkins', $1, $2, $3, $5,
+						                                count(*) FILTER (WHERE s >= $5 AND s < kpi_overdue_before($1, $2, $3))),
+						       kpi_checkin_needs_from('checkins', $1, $2, $3, $5,
+						                              bool_or(s = kpi_checkin_due_period_from($1, $2, $3, $5)),
+						                              count(*) FILTER (WHERE s >= $5 AND s < kpi_overdue_before($1, $2, $3)))
+						FROM unnest($4::date[]) AS s`, string(fr), 2027, day, have, trackedFrom).Scan(&due, &overdue, &needs); err != nil {
+						t.Fatal(err)
+					}
+					st := kpiperiod.CheckinStatus(fr, 2027, day, trackedFrom, have)
+					if due != st.Due || overdue != st.Overdue || needs != st.Needs() {
+						t.Fatalf("checkin flags(%s, created %s, %s, %d have): sql due=%v overdue=%v needs=%v, go %+v",
+							fr, createdOn.Format(time.DateOnly), day.Format(time.DateOnly), len(have), due, overdue, needs, st)
+					}
+				}
+			}
 		}
 		for day := progress.Date(2026, time.December, 20); day.Before(progress.Date(2028, time.February, 10)); day = day.AddDate(0, 0, 2) {
 			for _, have := range patterns {
@@ -200,19 +222,15 @@ func TestSQLMirrorParity(t *testing.T) {
 					FROM unnest($4::date[]) AS s`, string(fr), 2027, day, have).Scan(&due, &overdue, &needs); err != nil {
 					t.Fatal(err)
 				}
-				st := kpiperiod.CheckinStatus(fr, 2027, day, have)
+				st := kpiperiod.CheckinStatus(fr, 2027, day, kpiperiod.YearStart(2027), have)
 				if due != st.Due || overdue != st.Overdue || needs != st.Needs() {
-					t.Fatalf("checkin flags(%s, %s, %d have): sql due=%v overdue=%v needs=%v, go %+v",
+					t.Fatalf("legacy checkin flags(%s, %s, %d have): sql due=%v overdue=%v needs=%v, go %+v",
 						fr, day.Format(time.DateOnly), len(have), due, overdue, needs, st)
 				}
 			}
 		}
 	}
 
-	// PROG-1 scenario: two equal-weight KPIs with clamped achievements of
-	// opposite sign; the objective average must agree on both sides (since the
-	// 120 % per-KPI cap of 2026-12-13 the positive extreme contributes 120,
-	// with the same CASE expression as the aggregate queries).
 	var got *float64
 	if err := d.App.QueryRow(ctx, `
 		SELECT sum(m.weight * CASE WHEN m.ach > $1 THEN $1 ELSE m.ach END) / sum(m.weight) FILTER (WHERE m.ach IS NOT NULL)

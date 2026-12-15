@@ -16,36 +16,27 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Bounds of the dashboard responses (contract maxItems).
 const (
-	MaxDivisions = 500  // DashboardOverview.divisions
-	TopN         = 10   // DashboardDivision.top_*
-	MaxPeople    = 500  // DashboardWorkload.people
-	MaxGroups    = 200  // DashboardDurations.groups
-	MaxRangeDays = 1830 // durations from..to
-	MinYear      = 2000 // DashboardYear
+	MaxDivisions = 500
+	TopN         = 10
+	MaxPeople    = 500
+	MaxGroups    = 200
+	MaxRangeDays = 1830
+	MinYear      = 2000
 	MaxYear      = 2100
 )
 
-// StatementTimeout is the SET LOCAL statement_timeout of every dashboard
-// transaction (PLAN §2c G4/G5): above the 5 s default for the aggregates,
-// below the 15 s transaction_timeout and the 20 s route deadline.
 const StatementTimeout = 10 * time.Second
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service computes the phase-5 dashboard. Tenant, role and visible divisions
-// come only from the session principal; every query filters tenant_id and
-// runs under RLS inside InTx. Route policies (authz) decide before the
-// service; the service applies the same rule in SQL (DashboardDivisions).
 type Service struct {
 	InTx TxRunner
-	// Now is the clock (time.Now when nil).
-	Now func() time.Time
+	Now  func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -55,33 +46,24 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// RiskCounts are counts per progress.Risk value (NotMeasured is always 0
-// for projects). Monitoring (KPIs only, R3) is a subset of NotMeasured.
 type RiskCounts struct{ OnTrack, AtRisk, Late, NotMeasured, Monitoring int }
 
-// Total is on_track + at_risk + late + not_measured (every item).
 func (c RiskCounts) Total() int { return c.OnTrack + c.AtRisk + c.Late + c.NotMeasured }
 
-// DivisionRef is a division id and name.
 type DivisionRef struct {
 	ID   uuid.UUID
 	Name string
 }
 
-// Summary is one division's achievement and risk counts for a year.
 type Summary struct {
-	Division                             DivisionRef
-	ObjectiveAchievement, KPIAchievement *float64
-	Objectives, KPIs, Projects           RiskCounts
-	// Package 5: scored (non-monitoring) and measured scored KPIs (R2),
-	// KPIs needing a check-in (due or overdue) and overdue ones (R4/R5).
+	Division                                                         DivisionRef
+	ObjectiveAchievement, KPIAchievement                             *float64
+	Objectives, KPIs, Projects                                       RiskCounts
 	ScoredKPIs, MeasuredKPIs, KPIsNeedingCheckin, KPIsCheckinOverdue int
 }
 
-// Totals are the risk counts over every visible division.
 type Totals struct{ Objectives, KPIs, Projects RiskCounts }
 
-// Overview is J-M1.
 type Overview struct {
 	Year        int
 	AsOf        time.Time
@@ -91,14 +73,11 @@ type Overview struct {
 	Totals      Totals
 }
 
-// Person is a user reference (id, display name).
 type Person struct {
 	ID   uuid.UUID
 	Name string
 }
 
-// ObjectiveItem is a J-V4 top-list item (KPIItem, ProjectItem and TaskItem
-// are the other top lists).
 type ObjectiveItem struct {
 	ID          uuid.UUID
 	Name        string
@@ -133,7 +112,6 @@ type TaskItem struct {
 	Status   string
 }
 
-// Division is J-V4 (one division's dashboard).
 type Division struct {
 	Summary
 	Year             int
@@ -146,16 +124,13 @@ type Division struct {
 	TopOverdueTasks  []TaskItem
 }
 
-// WorkloadCounts are done/open/overdue task counts.
 type WorkloadCounts struct{ Done, Open, Overdue int }
 
-// WorkloadPerson is one person's weekly counts.
 type WorkloadPerson struct {
 	User Person
 	WorkloadCounts
 }
 
-// Workload is J-V3.
 type Workload struct {
 	Division           DivisionRef
 	Week               string
@@ -165,7 +140,6 @@ type Workload struct {
 	Totals             WorkloadCounts
 }
 
-// DurationGroup is one project type's completed-project durations.
 type DurationGroup struct {
 	ProjectType                             *string
 	ProjectCount                            int
@@ -174,17 +148,12 @@ type DurationGroup struct {
 	OnTimeCount                             int
 }
 
-// Durations is J-M4.
 type Durations struct {
 	From, To  time.Time
 	Groups    []DurationGroup
 	Truncated bool
 }
 
-// ---- helpers ------------------------------------------------------------
-
-// ErrInvalidParameter wraps a bad query parameter (handler maps it to 400
-// invalid_parameter with the field name).
 type ErrInvalidParameter struct{ Field, Detail string }
 
 func (e *ErrInvalidParameter) Error() string { return e.Field + ": " + e.Detail }
@@ -194,7 +163,7 @@ func badParam(field, detail string) error { return &ErrInvalidParameter{Field: f
 type ctxInfo struct {
 	p     authz.Principal
 	loc   *time.Location
-	today time.Time // progress.DateOf in the tenant time zone
+	today time.Time
 }
 
 func (s *Service) info(ctx context.Context) (ctxInfo, error) {
@@ -206,34 +175,24 @@ func (s *Service) info(ctx context.Context) (ctxInfo, error) {
 	return ctxInfo{p: p, loc: loc, today: progress.DateOf(s.now(), loc)}, nil
 }
 
-// inTx runs fn in the tenant transaction with the dashboard statement timeout
-// and JIT off.
-// fn builds q.New(tx) itself: a *q.Queries passed through a func value
-// escapes to the heap, which makes the linker keep the type's method table
-// (every query name, including the devlogin-only ones) in the production
-// binary (securitytest.TestProductionBinaryHasNoDevLogin).
-func (s *Service) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+func (s *Service) inTx(ctx context.Context, fnBuildingItsOwnQueriesToKeepDevLoginOutOfProdBinary func(tx pgx.Tx) error) error {
 	return s.InTx(ctx, func(tx pgx.Tx) error {
 		if err := db.SetLocalStatementTimeout(ctx, tx, StatementTimeout); err != nil {
 			return err
 		}
-		// JIT emission alone was ~50 ms of a ~115 ms overview query.
 		if err := db.SetLocalJITOff(ctx, tx); err != nil {
 			return err
 		}
-		return fn(tx)
+		return fnBuildingItsOwnQueriesToKeepDevLoginOutOfProdBinary(tx)
 	})
 }
 
-// year16 converts a year validated by yearOf (MinYear..MaxYear).
-func year16(y int) int16 { return int16(y) } //nolint:gosec // validated 2000..2100 by yearOf
+func year16(y int) int16 { return intconv.SaturateInt16(y) }
 
 func pgDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
 
 func pgTS(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-// clamp bounds an achievement to the contract range (progress.MaxAchievement),
-// as progress.KPIAchievement does; the SQL mirror is not clamped.
 func clamp(v float64) float64 {
 	return max(-progress.MaxAchievement, min(progress.MaxAchievement, v))
 }
@@ -264,7 +223,6 @@ func filterArgs(f authz.DivisionFilter) (restricted bool, ids []uuid.UUID) {
 	return true, f.IDs
 }
 
-// Year validates ?year= (nil = current year in the tenant time zone).
 func yearOf(y *int32, today time.Time) (int, error) {
 	if y == nil {
 		return today.Year(), nil
@@ -290,11 +248,6 @@ func summaryOf(r q.DashboardDivisionSummariesRow) Summary {
 	}
 }
 
-// ---- J-M1 overview ------------------------------------------------------
-
-// Overview returns every visible division's summary for year (nil = current
-// year). Queries: 1 (DashboardDivisionSummaries; totals and truncation are
-// window aggregates in the same statement) + SET LOCAL.
 func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 	ci, err := s.info(ctx)
 	if err != nil {
@@ -311,8 +264,8 @@ func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 		qs := q.New(tx)
 		rows, err := qs.DashboardDivisionSummaries(ctx, q.DashboardDivisionSummariesParams{
 			TenantID: ci.p.TenantID, Restricted: restricted, DivisionIds: ids, AchievementCap: progress.AchievementCapPercent,
-			HideArchived: true, // archived divisions are not in the overview (opened directly: Division)
-			RowLimit:     MaxDivisions + 1, Year: year16(y), Today: pgDate(ci.today)})
+			HideArchived: true,
+			RowLimit:     MaxDivisions + 1, Year: year16(y), Today: pgDate(ci.today), Tz: ci.loc.String()})
 		if err != nil {
 			return err
 		}
@@ -335,13 +288,6 @@ func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 	return out, err
 }
 
-// ---- J-V4 one division --------------------------------------------------
-
-// Division returns one division's dashboard. The route policy already
-// decided ActionDashboardDivision on the path division (404/403); this
-// re-checks it and answers 404 for an unknown or deleted division.
-// Queries: 5 (summary, top objectives, top KPIs, top projects, overdue
-// tasks with the overdue count as a window) + SET LOCAL.
 func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int32) (Division, error) {
 	ci, err := s.info(ctx)
 	if err != nil {
@@ -362,7 +308,7 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 		qs := q.New(tx)
 		sum, err := qs.DashboardDivisionSummaries(ctx, q.DashboardDivisionSummariesParams{
 			TenantID: ci.p.TenantID, Restricted: true, DivisionIds: []uuid.UUID{divisionID}, AchievementCap: progress.AchievementCapPercent,
-			RowLimit: 1, Year: year16(y), Today: today})
+			RowLimit: 1, Year: year16(y), Today: today, Tz: ci.loc.String()})
 		if err != nil {
 			return err
 		}
@@ -431,13 +377,8 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 	return out, err
 }
 
-// ---- J-V3 workload ------------------------------------------------------
-
 var weekRE = regexp.MustCompile(`^([0-9]{4})-W([0-9]{2})$`)
 
-// ParseISOWeek returns the Monday (calendar date, 00:00 UTC) of an ISO 8601
-// week "YYYY-Www"; the week must exist in that year (W53 only when the
-// year has 53 weeks).
 func ParseISOWeek(s string) (time.Time, error) {
 	m := weekRE.FindStringSubmatch(s)
 	if m == nil {
@@ -456,17 +397,11 @@ func ParseISOWeek(s string) (time.Time, error) {
 	return monday, nil
 }
 
-// FormatISOWeek is the "YYYY-Www" of a calendar date.
 func FormatISOWeek(d time.Time) string {
 	y, w := d.ISOWeek()
 	return fmt.Sprintf("%04d-W%02d", y, w)
 }
 
-// Workload returns the J-V3 weekly workload of one division (week nil =
-// current week in the tenant time zone). Authorization: ActionDashboardDivision
-// on the division (404 unreadable, 403 e.g. staff member) before any read.
-// Queries: 2 (DashboardGetDivision, DashboardWorkload with totals as window
-// aggregates) + SET LOCAL.
 func (s *Service) Workload(ctx context.Context, divisionID uuid.UUID, week *string) (Workload, error) {
 	ci, err := s.info(ctx)
 	if err != nil {
@@ -482,7 +417,6 @@ func (s *Service) Workload(ctx context.Context, divisionID uuid.UUID, week *stri
 		return Workload{}, badParam("week", "week must be an existing ISO week YYYY-Www (e.g. 2026-W50).")
 	}
 	sunday := monday.AddDate(0, 0, 6)
-	// Monday 00:00 → next Monday 00:00 in the tenant time zone.
 	from := time.Date(monday.Year(), monday.Month(), monday.Day(), 0, 0, 0, 0, ci.loc)
 	to := time.Date(monday.Year(), monday.Month(), monday.Day()+7, 0, 0, 0, 0, ci.loc)
 	out := Workload{Week: FormatISOWeek(monday), WeekStart: monday, WeekEnd: sunday, People: []WorkloadPerson{}}
@@ -518,19 +452,12 @@ func (s *Service) Workload(ctx context.Context, divisionID uuid.UUID, week *stri
 	return out, err
 }
 
-// ---- J-M4 durations -----------------------------------------------------
-
-// DurationsFilter holds the getDashboardDurations parameters (nil = absent).
 type DurationsFilter struct {
-	ProjectType *string // trimmed, 1–100 characters
+	ProjectType *string
 	DivisionID  *uuid.UUID
-	From, To    *time.Time // calendar dates
+	From, To    *time.Time
 }
 
-// Durations returns completed-project durations per project type within
-// the visible divisions (or the one ?division_id=, 404 when not visible or
-// unknown). Queries: 1 (DashboardDurations; group count as a window) +
-// 1 when division_id is given (DashboardGetDivision) + SET LOCAL.
 func (s *Service) Durations(ctx context.Context, f DurationsFilter) (Durations, error) {
 	ci, err := s.info(ctx)
 	if err != nil {

@@ -1,7 +1,3 @@
-// Labels of every request-body field the web sends (F-r7-003, W-16): a server 422 that matches no
-// form field (or a one-off control) still names its field, e.g. "Choose a division", never a bare
-// "Choose another value". Same wording as the form labels; keep in sync when a form gains a field.
-// Lazy forms only (not the entry chunk).
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
@@ -9,7 +5,8 @@ const apiFieldLabels: Record<string, MessageDescriptor> = {
   actual: msg`Actual`,
   actual_source: msg`Actual source`,
   api_token: msg`API token`,
-  assignee_id: msg`Assignee`,
+  assignee_id: msg`PIC`,
+  assignee_ids: msg`PIC`,
   audit_retention_days: msg`Audit log retention`,
   baseline: msg`Starting value`,
   body_markdown: msg`Text`,
@@ -27,16 +24,17 @@ const apiFieldLabels: Record<string, MessageDescriptor> = {
   kind: msg`Kind`,
   kpi_id: msg`KPI`,
   locale: msg`Language`,
-  // Objectives: required by the API (the mission field itself is built elsewhere).
   mission_id: msg`Mission`,
   mission: msg`Mission`,
   missions: msg`Missions`,
   name: msg`Name`,
-  notes: msg`Notes for the assignee`,
+  notes: msg`Notes for the PIC`,
   offset_due_days: msg`Due day`,
   offset_start_days: msg`Start day`,
   people: msg`People`,
   pic_id: msg`Person in charge`,
+  pic_ids: msg`Person in charge`,
+  reviewer_ids: msg`Reviewer`,
   position: msg`Position`,
   priority: msg`Priority`,
   project_id: msg`Project`,
@@ -62,7 +60,6 @@ const apiFieldLabels: Record<string, MessageDescriptor> = {
   year: msg`Year`,
 };
 
-/** One element of a list field (`user_ids[3]` not_found → "Choose another person"). */
 const itemLabels: Record<string, MessageDescriptor> = {
   checklist: msg`Checklist item`,
   division_ids: msg`Division`,
@@ -73,10 +70,10 @@ const itemLabels: Record<string, MessageDescriptor> = {
   weights: msg`Weight`,
 };
 
-/** Fields whose control is a select or picker: errors read "Choose …" (W-16). */
 const CHOICE_FIELDS = new Set([
   "actual_source",
   "assignee_id",
+  "assignee_ids",
   "decision",
   "direction",
   "division_id",
@@ -87,6 +84,8 @@ const CHOICE_FIELDS = new Set([
   "mission_id",
   "people",
   "pic_id",
+  "pic_ids",
+  "reviewer_ids",
   "priority",
   "project_id",
   "role",
@@ -101,7 +100,6 @@ const CHOICE_FIELDS = new Set([
   "user_ids",
 ]);
 
-/** `tasks[2].checklist[0].title` → `title`; `items.0.weight` → `weight`. */
 function lastSegment(path: string): string {
   const parts = path
     .replace(/\[\d+\]/gu, "")
@@ -110,7 +108,6 @@ function lastSegment(path: string): string {
   return parts.at(-1) ?? path;
 }
 
-/** Label of an API field path, or undefined for a field the web never sends. */
 export function apiFieldLabel(
   path: string,
 ): { label: MessageDescriptor; choice: boolean } | undefined {

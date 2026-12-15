@@ -1,13 +1,3 @@
-// Package onboarding resolves the tenant of a verified Ecopa identity
-// (ECOPA.md §5: three cases), upserts users by (tenant, ecopa_sub) and runs
-// the workspace wizard (oidc_pending_onboardings,
-// auth_provision_tenant_for_ecopa_org). Owner: ecopa-sso.
-//
-// The tenant is always derived from organization.id of the verified ID
-// token, never from email, slug, name or a client choice. Claims role,
-// app_role and email never grant tenant roles: app_role == "admin" only
-// decides whether the case-2 wizard is offered (§3a); initial roles follow
-// InitialRole and are never synced again (no automatic demotion).
 package onboarding
 
 import (
@@ -39,34 +29,26 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// Problem codes (documented in openapi.yaml: 403 / 409).
 const (
 	CodeWorkspaceNotReady = "workspace_not_ready"
 	CodeAccountDisabled   = "account_disabled"
 	CodeAppAccessRevoked  = "app_access_revoked"
 )
 
-// Login error values for /login?error=<value> (contract EcopaLoginError;
-// not problem codes).
 const (
 	LoginErrorNoOrganization    = "ecopa_no_organization"
-	LoginErrorTokenInvalid      = "ecopa_token_invalid" //nolint:gosec // login error code, not a credential
+	LoginErrorTokenInvalid      = "ecopa_token_invalid" //nolint:gosec
 	LoginErrorWorkspaceNotReady = "workspace_not_ready"
 	LoginErrorAccountDisabled   = "account_disabled"
 	LoginErrorAppAccessRevoked  = "app_access_revoked"
 )
 
-// OnboardingCookie is the secure name of the cookie that carries the case-2
-// pending record token (15 min). The name actually used comes from the
-// session service's cookies.Policy (it differs only in the local insecure
-// development mode).
 const (
 	OnboardingCookie = cookies.OnboardingName
 	pendingTTL       = 15 * time.Minute
 	tokenBytes       = 32
 )
 
-// Service runs the three onboarding cases.
 type Service struct {
 	Pool     *pgxpool.Pool
 	Sessions *auth.Service
@@ -80,19 +62,14 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// Kind is the outcome of a callback login.
 type Kind int
 
 const (
-	// KindSession: case 1, session created (SetCookie = session cookie).
 	KindSession Kind = iota + 1
-	// KindWizard: case 2, pending record stored (SetCookie = onboarding cookie).
 	KindWizard
-	// KindRejected: LoginError says why (no session, nothing written).
 	KindRejected
 )
 
-// Result of Login.
 type Result struct {
 	Kind       Kind
 	LoginError string
@@ -101,14 +78,11 @@ type Result struct {
 	UserID     uuid.UUID
 }
 
-// identity is the normalized verified identity.
 type identity struct {
 	Sub, OrgID, OrgName, Email, Name string
 	PlatformAdmin                    bool
 }
 
-// normalize validates the claims needed to create or sync a user (email
-// normalized like local accounts; display name trimmed, ≤ 200 runes).
 func normalize(c oidcrp.IDClaims) (identity, string) {
 	if c.Organization == nil {
 		return identity{}, LoginErrorNoOrganization
@@ -139,10 +113,6 @@ func truncate(s string, n int) string {
 	return strings.TrimSpace(string([]rune(s)[:n]))
 }
 
-// InitialRole is the role of a users row created on first Ecopa login
-// (§3a, E6): admin for the Platform Owner in its organization's tenant,
-// otherwise staff. Wizard creators get admin from the provisioning function;
-// app.admin_bootstrap is handled by the webhook. Never re-synced.
 func InitialRole(platformAdmin bool) string {
 	if platformAdmin {
 		return string(authz.RoleAdmin)
@@ -150,15 +120,10 @@ func InitialRole(platformAdmin bool) string {
 	return string(authz.RoleStaff)
 }
 
-// errRejected rolls the transaction back and carries the login error.
 type errRejected struct{ code string }
 
 func (e errRejected) Error() string { return "onboarding: rejected: " + e.code }
 
-// Login applies §5 to a verified identity: case 1 (linked tenant) creates or
-// syncs the user and a session (rotation, oidc_sid when present); case 2
-// (no tenant, app_role "admin") stores a pending onboarding; case 3 rejects
-// with workspace_not_ready.
 func (s *Service) Login(ctx context.Context, r *http.Request, c oidcrp.IDClaims) (Result, error) {
 	id, loginErr := normalize(c)
 	if loginErr != "" {
@@ -208,12 +173,6 @@ func (s *Service) Login(ctx context.Context, r *http.Request, c oidcrp.IDClaims)
 	return Result{Kind: KindWizard, SetCookie: s.onboardingCookie(tok, pendingTTL)}, nil
 }
 
-// upsertLinkedUser is case 1 inside the tenant transaction: find the user by
-// (tenant, ecopa_sub); reject blocked users (deactivated, identity not
-// active, App Access revoked — a successful login never restores access,
-// E16); sync email/name/platform_admin (a platform_admin change revokes the
-// user's sessions, §12); or create the user with InitialRole. Audited with
-// the user as actor.
 func upsertLinkedUser(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, id identity) (uuid.UUID, error) {
 	qq := q.New(tx)
 	for range 2 {
@@ -256,7 +215,7 @@ func upsertLinkedUser(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, id ide
 			PlatformAdmin: id.PlatformAdmin,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			continue // concurrent first login created it: read again
+			continue
 		}
 		if err != nil {
 			return uuid.Nil(), fmt.Errorf("onboarding: create user: %w", err)
@@ -269,25 +228,20 @@ func upsertLinkedUser(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, id ide
 	return uuid.Nil(), errors.New("onboarding: user upsert did not converge")
 }
 
-// actorCtx scopes audit records to the tenant with the signing-in user as
-// actor (there is no session principal yet).
 func actorCtx(ctx context.Context, tenantID, userID uuid.UUID) context.Context {
 	return reqctx.WithActorID(reqctx.WithTenantID(ctx, tenantID), userID)
 }
 
-// Pending is the onboarding screen data.
 type Pending struct {
 	OrganizationName   string
 	CanCreateWorkspace bool
 }
 
-// errNoPending: no/expired/used onboarding cookie → 401.
 var errNoPending = apperr.New(apperr.ErrUnauthenticated, httpx.CodeUnauthenticated, "The workspace setup link has expired. Sign in with Ecopa again.")
 
 var errNotReady = apperr.New(apperr.ErrForbidden, CodeWorkspaceNotReady,
 	"Your organization's workspace has not been set up yet. Contact your Organization Owner.")
 
-// cookies is the shared cookie policy (secure zero value without Sessions).
 func (s *Service) cookies() cookies.Policy {
 	if s.Sessions == nil {
 		return cookies.Policy{}
@@ -295,7 +249,6 @@ func (s *Service) cookies() cookies.Policy {
 	return s.Sessions.Cookies()
 }
 
-// TokenFrom returns the onboarding cookie value ("" when absent/malformed).
 func (s *Service) TokenFrom(r *http.Request) string {
 	v, ok := s.cookies().Read(r, cookies.Onboarding)
 	if !ok || len(v) != 43 {
@@ -307,7 +260,6 @@ func (s *Service) TokenFrom(r *http.Request) string {
 	return v
 }
 
-// Get returns the pending onboarding of token (401 when absent/expired/used).
 func (s *Service) Get(ctx context.Context, token string) (Pending, error) {
 	if token == "" {
 		return Pending{}, errNoPending
@@ -322,24 +274,13 @@ func (s *Service) Get(ctx context.Context, token string) (Pending, error) {
 	return Pending{OrganizationName: row.OrganizationName, CanCreateWorkspace: row.CanCreateWorkspace}, nil
 }
 
-// Created is the result of CreateWorkspace.
 type Created struct {
 	TenantID  uuid.UUID
 	UserID    uuid.UUID
 	SetCookie string
-	// Replayed: answered from a completed onboarding with the same
-	// Idempotency-Key (no new tenant).
-	Replayed bool
+	Replayed  bool
 }
 
-// CreateWorkspace is case 2 step 2 (POST …/onboarding/workspace), in ONE
-// transaction: consume the pending record atomically (records the
-// Idempotency-Key hash), call auth_provision_tenant_for_ecopa_org, audit
-// tenant.created_via_ecopa (actor = new admin), create the session. When
-// another owner linked the organization first (already_linked) the caller
-// is processed as case 1 in that tenant (role per InitialRole, i.e. staff
-// unless Platform Owner). A retry with the same cookie and key answers for
-// the same user with a fresh session. name must be trimmed, 1..200.
 func (s *Service) CreateWorkspace(ctx context.Context, r *http.Request, token, idempotencyKey, name string) (Created, error) {
 	if token == "" {
 		return Created{}, errNoPending
@@ -471,7 +412,6 @@ func (s *Service) onboardingCookie(tok string, ttl time.Duration) string {
 	return s.cookies().Set(cookies.Onboarding, tok, int(ttl.Seconds()))
 }
 
-// ClearCookie deletes the onboarding cookie.
 func (s *Service) ClearCookie() string { return s.cookies().Clear(cookies.Onboarding) }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

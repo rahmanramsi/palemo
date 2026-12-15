@@ -9,45 +9,34 @@ import (
 	"time"
 )
 
-// RegistrationMode selects how POST /api/app-registration-requests answers.
 type RegistrationMode int
 
-// Modes (status codes and bodies follow the standard's "Handle
-// registration errors").
 const (
-	RegAccepted        RegistrationMode = iota // 202 {"data":{"id":…,"status":"pending"}} (after validation)
-	RegUnauthorized                            // 401 {"message":"Unauthenticated."}
-	RegConflict                                // 409 pending request already uses the slug
-	RegUnprocessable                           // 422 Laravel validation shape (field webhook_secret)
-	RegTooManyRequests                         // 429
-	RegUnavailable                             // 503 "Application registration is unavailable."
-	RegTimeout                                 // never answers until the client gives up (or SetRegistrationDelay elapses)
-	RegDropConnection                          // accepts the request then closes the connection (response lost)
+	RegAccepted RegistrationMode = iota
+	RegUnauthorized
+	RegConflict
+	RegUnprocessable
+	RegTooManyRequests
+	RegUnavailable
+	RegTimeout
+	RegDropConnection
 )
 
-// RegistrationRequest is what the fake received. Values are kept so tests
-// can sign the approval callback (Token = Integration Code) and
-// operational webhooks (WebhookSecret = key_integration).
 type RegistrationRequest struct {
-	Token         string // X-Ecopa-Registration-Token
+	Token         string
 	Name          string
 	Slug          string
 	BaseURL       string
 	WebhookSecret string
 	ContentType   string
-	ID            int64 // data.id answered (0 unless 202)
+	ID            int64
 	Status        int
 }
 
-// SetRegistrationMode selects the next answers.
 func (s *Server) SetRegistrationMode(m RegistrationMode) { s.mu.Lock(); s.regMode = m; s.mu.Unlock() }
 
-// SetRegistrationDelay bounds RegTimeout (0 → hang until the client
-// cancels or the fake closes).
 func (s *Server) SetRegistrationDelay(d time.Duration) { s.mu.Lock(); s.regDelay = d; s.mu.Unlock() }
 
-// RegistrationRequests returns every received request (secrets included —
-// test use only).
 func (s *Server) RegistrationRequests() []RegistrationRequest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -130,7 +119,6 @@ func (s *Server) handleRegistration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// RegAccepted: validate like Ecopa.
 	if rec.Token == "" || (code != "" && rec.Token != code) {
 		record(http.StatusUnauthorized, 0)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Unauthenticated."})
@@ -166,6 +154,4 @@ func validationError(field, msg string) map[string]any {
 	return map[string]any{"message": msg, "errors": map[string][]string{field: {msg}}}
 }
 
-// RegistrationRequestID formats a data.id the way the approval callback
-// carries it (a string).
 func RegistrationRequestID(id int64) string { return strconv.FormatInt(id, 10) }

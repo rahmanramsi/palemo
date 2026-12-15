@@ -1,14 +1,3 @@
-// Objective detail (J-V0, J-V0b, J-V5; UX §7.5, §18.9) on the shared DetailPage: header (risk,
-// year and division, Edit + More: delete), past-year banner, key facts (achievement and its
-// source, time elapsed, KPIs), main (description), full-width KPIs (weights, actuals, tasks), aside
-// (members and reviewers). Actions follow `ObjectiveDetail.permissions` only, whatever the entry
-// route (D-28): `?from=overview` is still accepted in the URL but changes nothing.
-//
-// KPIs: each KPI name links to its own page, KPI detail `/kpis/$kpiId` (R6: chart, period table and
-// check-in history live there). Here each KPI shows its values, check-in state and "Add check-in"
-// (`?kpi=<id>&checkin=new`); the edit route stays at `/objectives/$objectiveId/kpis/$kpiId/edit`.
-// Achievement is the API's value (capped at 120% per KPI, measured scored KPIs only, R2) with its
-// coverage "Measured n of m KPIs (weight x%)". Knowledge links: KnowledgeLinksSection (owner A).
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
@@ -21,16 +10,15 @@ import type { ObjectiveDetail } from "@/api/generated/model/objectiveDetail";
 import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
-import { RecordActivitySlot } from "@/features/audit/record-activity-slot";
+import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { KnowledgeLinksSection } from "@/features/knowledge/links/knowledge-links-section";
 import { KpiSection } from "@/features/objectives/components/kpi-section";
 import { CoverageText } from "@/features/objectives/components/objective-cells";
 import { ReadOnlyPeople } from "@/features/objectives/components/people-list";
 import { useDivisionArea } from "@/features/objectives/division-area";
-import { RiskHelp } from "@/features/objectives/components/risk-help";
 import { useDeleteObjective } from "@/features/objectives/mutations";
 import { useObjective, usePrefetchObjectiveKpis } from "@/features/objectives/queries";
-import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
+import { currentYear } from "@/features/objectives/year";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
@@ -38,7 +26,6 @@ import { DetailOwner } from "@/shared/detail/detail-owner-meta";
 import { DetailPage, DetailSection, type DetailCrumb } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
-import { CappedAchievementHelp } from "@/shared/display/capped-achievement-help";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskStatusBadge, StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
@@ -52,15 +39,12 @@ const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/component
 
 const routeApi = getRouteApi("/_app/objectives/$objectiveId/");
 
-/** Area › division (hierarchy, D-19), named by `ObjectiveDetail.division_name`. */
 function useObjectiveCrumbs(objective: ObjectiveDetail): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
   const divisionArea = useDivisionArea();
   const area = i18n._(divisionArea.label);
   const year = objective.year !== currentYear() ? objective.year : undefined;
   const search = { division: objective.division_id, ...(year ? { year } : {}) };
-  // "My division" opens the division itself, so it is not a crumb of its own (F-r3-065: two
-  // segments to the same page).
   const divisionCrumb = {
     label: objective.division_name,
     link: { to: "/division", search },
@@ -76,8 +60,6 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
   const navigate = useNavigate();
   const crumbs = useObjectiveCrumbs(objective);
   const divisionArea = useDivisionArea();
-  // `ObjectiveDetail.permissions` (display hints). Still optional in the contract: a response
-  // without them shows no edit controls (fail closed).
   const perms = objective.permissions;
   const canEdit = perms?.can_edit === true;
   const canDelete = perms?.can_delete === true;
@@ -92,7 +74,6 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
   const peopleMounted = useMountAfterFirstOpen(peopleOpen);
   const del = useDeleteObjective();
   const [deleteOpen, setDeleteOpen] = useState(false);
-  // While the KPI weights are edited inline, "Save weights" is the one primary (W-31).
   const [editingWeights, setEditingWeights] = useState(false);
   const deleteMounted = useMountAfterFirstOpen(deleteOpen);
 
@@ -101,10 +82,8 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
   const name = objective.name;
   const year = objective.year;
   const kpiCount = objective.kpis.length;
-  const elapsed = format.percent(yearElapsedPercent(year));
+  const monitored = objective.kpis.filter((k) => k.monitoring).length;
 
-  // Delete: hidden for a role that can't delete; with KPIs it is blocked by state, so it stays
-  // listed, disabled, with the reason (the API answers 409 objective_has_kpis).
   const more: DetailAction[] = canDelete
     ? [
         {
@@ -125,14 +104,8 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
       recordId={objective.id}
       crumbs={crumbs}
       navArea={divisionArea.to}
-      // Risk, division · year, creator, ID: two lines on phones from the first paint (F-r8-010).
       metaLinesOnPhone={2}
-      status={
-        <span className="inline-flex items-center gap-1">
-          <RiskStatusBadge status={objective.risk_status} />
-          <RiskHelp />
-        </span>
-      }
+      status={<RiskStatusBadge status={objective.risk_status} />}
       meta={
         <>
           <span className="font-numeric tabular-nums">
@@ -163,34 +136,31 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
         {
           label: t`Achievement`,
           value: (
-            <span className="flex items-center gap-1">
-              <ProgressBar
-                value={objective.achievement}
-                label={t`Achievement`}
-                className="min-w-0 flex-1"
-              />
-              <CappedAchievementHelp />
+            <span className="grid gap-0.5">
+              <ProgressBar value={objective.achievement} label={t`Achievement`} />
+              <span className="text-xs text-muted-foreground">
+                {kpiCount > 0 ? <Coverage objective={objective} /> : t`No KPIs yet`}
+              </span>
             </span>
           ),
         },
         {
-          // Coverage (R2): the achievement counts measured scored KPIs only.
-          label: t`Achievement source`,
-          value: kpiCount > 0 ? <Coverage objective={objective} /> : t`No KPIs yet`,
-        },
-        {
-          // "n · text" of the objective's mission; an archived one is marked (owner decision
-          // 2026-12-12: objectives keep their mission when it is archived).
           label: t`Mission`,
           value: <MissionFact mission={objective.mission} />,
         },
         {
-          label: t`Year elapsed`,
-          value: <span className="font-numeric tabular-nums">{elapsed}</span>,
-        },
-        {
           label: t`KPIs`,
-          value: <span className="font-numeric tabular-nums">{format.number(kpiCount)}</span>,
+          value: (
+            <span className="font-numeric tabular-nums">
+              {format.number(kpiCount)}
+              {monitored > 0 ? (
+                <span className="text-muted-foreground">
+                  {" · "}
+                  {t`${monitored} monitoring`}
+                </span>
+              ) : null}
+            </span>
+          ),
         },
       ]}
       main={
@@ -212,13 +182,14 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
           />
         </>
       }
-      // Audit trail for callers with `view_audit` only (api-gaps F-r4-011). `activity_version`
-      // also moves when only a KPI changed (e.g. a new actual).
       activity={
-        <RecordActivitySlot type="objective" id={objective.id} version={objective.activity_version} />
+        <RecordActivityButton
+          type="objective"
+          id={objective.id}
+          version={objective.activity_version}
+          recordName={objective.name}
+        />
       }
-      // KPIs open the main column, beside the aside (D-4, F-r4-012); cards while the column is
-      // narrower than the table, so status and row actions stay visible (F-after-004).
       childList={<KpiSection objective={objective} onEditingWeightsChange={setEditingWeights} />}
       aside={
         <DetailSection
@@ -290,17 +261,12 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
 export function ObjectivePage() {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  // The link names its real destination (W-33): "Go to My division", "Go to Organization".
   const area = useDivisionArea();
   const areaName = i18n._(area.label);
   const { objectiveId } = routeApi.useParams();
-  // The owning nav entry comes from the route, not the loaded record: it is current while the
-  // objective loads too (F-r3-051).
   useSetOwnedNavArea(area.to);
   const query = useObjective(objectiveId);
-  // Header actions to reserve while loading (D-25, F-r6-007): a /me hint, display only.
   const perms = usePermissions();
-  // KPIs load in parallel with the objective (keyed by the route param), not after it.
   usePrefetchObjectiveKpis(objectiveId);
   if (query.data) return <ObjectiveView objective={query.data} />;
   return (
@@ -319,7 +285,6 @@ export function ObjectivePage() {
   );
 }
 
-/** "Measured n of m KPIs (weight x%)" (R2); "Monitoring only" when no KPI is scored. */
 function Coverage({ objective }: { objective: ObjectiveDetail }) {
   const { t } = useLingui();
   const format = useFormat();

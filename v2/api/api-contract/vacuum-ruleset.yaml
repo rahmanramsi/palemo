@@ -1,19 +1,13 @@
-# vacuum ruleset for openapi.yaml (PLAN §2c/§7). Run: make openapi-lint
-# vacuum is pinned in tools.mod (go tool -modfile=tools.mod vacuum). Errors fail
-# `make check`; warnings are reported (count printed by the target).
 extends: [[vacuum:oas, recommended], [vacuum:owasp, off]]
 rules:
-  # --- built-ins turned off on purpose -------------------------------------
-  camel-case-properties: off        # contract is snake_case (PLAN §2a)
-  oas3-missing-example: off         # examples are added where they clarify, not everywhere
-  description-duplication: off      # shared component descriptions are intentional
-  component-description: off        # schema names are self-describing; noise
-  # --- OWASP limits (spec 05 §3.4: every input has an explicit bound) ------
-  owasp-string-limit: error         # string → maxLength, enum or const
-  owasp-array-limit: error          # array → maxItems
-  owasp-integer-limit: error        # integer → minimum + maximum
-  owasp-integer-format: error       # integer → format int32/int64
-  # --- Palemo contract rules -------------------------------------------------
+  camel-case-properties: off
+  oas3-missing-example: off
+  description-duplication: off
+  component-description: off
+  owasp-string-limit: error
+  owasp-array-limit: error
+  owasp-integer-limit: error
+  owasp-integer-format: error
   palemo-operation-id-camel-case:
     description: operationId is camelCase (stable client function names).
     severity: error
@@ -26,7 +20,6 @@ rules:
     description: JSON request bodies reject unknown members (additionalProperties false; mass-assignment).
     severity: error
     resolved: true
-    # /webhooks/ecopa: the Ecopa envelope must tolerate unknown members (forward compatibility, ECOPA.md §7).
     given: $.paths[?(@property != '/webhooks/ecopa')][post,put,patch].requestBody.content['application/json'].schema
     then:
       - field: additionalProperties
@@ -57,7 +50,6 @@ rules:
   palemo-write-lock-timeout:
     description: Write operations document 409 (lock_timeout and other conflicts).
     severity: error
-    # /oidc/backchannel-logout: OIDC endpoint, transient DB errors answer 503 (never 409).
     given: $.paths[?(@property != '/livez' && @property != '/readyz' && @property != '/oidc/backchannel-logout')][put,post,patch,delete].responses
     then:
       field: "409"

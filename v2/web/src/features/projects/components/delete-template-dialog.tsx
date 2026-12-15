@@ -1,5 +1,3 @@
-// Lazy chunk: confirm deleting a project template (soft delete, manager/admin). DELETE with
-// If-Match from the known version; 412 offers "Load latest version" and the next try uses it.
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -29,7 +27,6 @@ export default function DeleteTemplateDialog({
   const queryClient = useQueryClient();
   const del = useDeleteTemplate();
   const [error, setError] = useState<unknown>(undefined);
-  // The version used for If-Match; refreshed by "Load latest version" after a 412.
   const [version, setVersion] = useState(template.version);
   const name = template.name;
 
@@ -42,7 +39,6 @@ export default function DeleteTemplateDialog({
       onDeleted(template.id);
       forgetTemplate(queryClient, template.id);
     } catch (e) {
-      // Already deleted elsewhere: refresh the lists so the row disappears.
       if (isNotFoundError(e)) void invalidateTemplateLists(queryClient);
       setError(e);
     }

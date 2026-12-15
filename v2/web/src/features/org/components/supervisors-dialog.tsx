@@ -1,5 +1,3 @@
-// Lazy chunk: "Edit supervisors" (D-7: one field → responsive dialog, URL `?supervisors=edit`).
-// PUT /divisions/{id}/supervisors with the complete set and If-Match from the division version.
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -18,9 +16,7 @@ import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { sameIds } from "@/shared/pickers/same-ids";
 
-/** Max supervisors per division (contract: DivisionSupervisorsPut.user_ids maxItems 50). */
 const MAX_SUPERVISORS = 50;
-/** `GET /people?role=supervisor`: only supervisors can supervise a division. */
 const supervisorFilters = { role: "supervisor" } as const;
 
 export default function SupervisorsDialog({
@@ -28,7 +24,6 @@ export default function SupervisorsDialog({
   open,
   onClose,
 }: {
-  /** Live record from the query cache. */
   division: Division;
   open: boolean;
   onClose: (options?: { force?: boolean }) => void;
@@ -36,16 +31,16 @@ export default function SupervisorsDialog({
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const supervisors = useSetDivisionSupervisors();
-  // Local edits; null = what the server has.
   const [draft, setDraft] = useState<UserSummary[] | null>(null);
   const [error, setError] = useState<unknown>(undefined);
-  // The version sent in If-Match: the one the user saw when the dialog opened, so a background
-  // refetch never hides someone else's save; replaced only by "Load latest version".
-  const [pinned, setPinned] = useState(() => ({ id: division.id, version: division.version }));
+  const [versionSeenAtOpen, setVersionSeenAtOpen] = useState(() => ({
+    id: division.id,
+    version: division.version,
+  }));
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setPinned({ id: division.id, version: division.version });
+    if (open) setVersionSeenAtOpen({ id: division.id, version: division.version });
   }
 
   const value = draft ?? division.supervisors;
@@ -58,7 +53,7 @@ export default function SupervisorsDialog({
     setError(undefined);
     try {
       await supervisors.save(
-        pinned,
+        versionSeenAtOpen,
         value.map((p) => p.id),
       );
       toast.add({ type: "success", title: t`Supervisors saved` });
@@ -84,9 +79,8 @@ export default function SupervisorsDialog({
             unmappedFieldErrors={isApiError(error) ? error.errors : []}
             onLoadLatest={() => {
               setError(undefined);
-              // Keep the user's selection; the next save uses the latest version.
               void fetchLatestDivision(queryClient, division.id).then(
-                (latest) => setPinned({ id: latest.id, version: latest.version }),
+                (latest) => setVersionSeenAtOpen({ id: latest.id, version: latest.version }),
                 () => undefined,
               );
             }}

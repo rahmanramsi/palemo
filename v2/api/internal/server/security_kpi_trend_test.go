@@ -26,20 +26,12 @@ type trendJSON struct {
 	Improving      *bool       `json:"improving"`
 }
 
-// trendFields is the part of Kpi / KpiSummary this test reads. The pointer
-// members must be present in the JSON (always sent, null when empty):
-// presence is checked through the raw map.
 type trendFields struct {
 	ID                string      `json:"id"`
 	Trend             *trendJSON  `json:"trend"`
 	LastCheckinPeriod *periodJSON `json:"last_checkin_period"`
 }
 
-// KPI trend (api-gaps-5 #1/#2) on every KPI surface — GET /kpis/{id},
-// GET /kpis (list), GET /objectives/{id} (KpiSummary cards) — and the check-in
-// activity (#3) with period and before/after values on the KPI and the
-// objective activity. A lower_is_better check-in KPI: a drop is an
-// improvement; a gap period is skipped; a non check-in KPI has null trend.
 func TestKpiTrendAndCheckinActivity(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -87,7 +79,6 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		return *p
 	}
 
-	// No check-in yet: trend and last_checkin_period are sent as null.
 	k, raw := getKpi()
 	for _, key := range []string{"trend", "last_checkin_period"} {
 		if v, ok := raw[key]; !ok || v != nil {
@@ -96,7 +87,7 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 	}
 
 	jan := post("2027-01-01", 8)
-	mar := post("2027-03-01", 6) // February skipped
+	mar := post("2027-03-01", 6)
 	k, _ = getKpi()
 	if k.Trend == nil || k.Trend.LastPeriod.Label != "2027-03" || k.Trend.LastValue != 6 ||
 		k.Trend.PreviousPeriod == nil || k.Trend.PreviousPeriod.Label != "2027-01" || f64(k.Trend.PreviousValue) != 8.0 ||
@@ -107,8 +98,6 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		t.Errorf("last_checkin_period = %+v, want 2027-03", k.LastCheckinPeriod)
 	}
 
-	// Same trend in the list (GET /kpis) and on the objective's KPI cards; the
-	// manual KPI has null trend / last_checkin_period in both.
 	w := do(h, req(http.MethodGet, "/api/v1/kpis?objective_id="+obj.String(), f.cookie, ""))
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /kpis = %d %s", w.Code, w.Body)
@@ -161,7 +150,6 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		}
 	}
 
-	// A rise of a lower_is_better KPI is not an improvement.
 	w = do(h, withIfMatch(http.MethodPatch, base+"/checkins/"+mar.ID, f.cookie, `{"value":9}`, strconv.Itoa(mar.Version)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("PATCH check-in = %d %s", w.Code, w.Body)
@@ -170,7 +158,6 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		t.Errorf("trend after Mar 6 → 9 = %+v, want delta 1, improving false", k.Trend)
 	}
 
-	// Only one check-in left: no previous period, delta, improving.
 	w = do(h, withIfMatch(http.MethodDelete, base+"/checkins/"+jan.ID, f.cookie, "", strconv.Itoa(jan.Version)))
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("DELETE check-in = %d %s", w.Code, w.Body)
@@ -180,9 +167,6 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		t.Errorf("trend with one check-in = %+v", k.Trend)
 	}
 
-	// Check-in activity: newest first — delete Jan (8 → null), update Mar
-	// (6 → 9), create Mar (null → 6), create Jan (null → 8); the same entries
-	// appear in the objective activity.
 	type entry struct {
 		Action  string `json:"action"`
 		Checkin *struct {
@@ -237,11 +221,6 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 	}
 }
 
-// api-gaps-5 #4 (JR5-04): a mission with one objective reports the same
-// achievement as that objective on every surface. The mission summary was
-// rounded to 1 decimal (61.45 → 61.5, shown "62%") while the objective was
-// sent raw (61.45, shown "61%"); every achievement is now rounded the same
-// way after aggregation.
 func TestMissionSummaryMatchesObjectiveAchievement(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -250,8 +229,6 @@ func TestMissionSummaryMatchesObjectiveAchievement(t *testing.T) {
 	div := f.seedDivision(t, f.tenant, "Ops")
 	year := progress.DateOf(time.Now(), progress.Location).Year()
 	obj := f.seedObjective(t, f.tenant, div, f.admin, year, "Reliable")
-	// Weighted 40/30/15/15 of 44.3636…, 64.4444…, 91.6666…, 70.8333… = 61.4537…
-	// (the Operations seed); plus a monitoring KPI that takes no part.
 	f.exec(t, f.tenant, `INSERT INTO kpis (tenant_id, division_id, objective_id, name, baseline, target, actual, actual_source,
 		weight, position, created_by, tracking_only) VALUES
 		($1, $2, $3, 'A', 70, 95, 81.0909, 'manual', 40, 0, $4, false),

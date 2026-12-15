@@ -1,17 +1,4 @@
--- 000016 down: River v0.51.2 migrations 008..002 (river migrate-get --all --exclude-version 1 --down).
--- River main migration 008 [down]
--- No-op. Postgres sequences already prevent automatically generated job IDs
--- from being reused.
 SELECT 1;
-
--- River main migration 007 [down]
---
--- SQL cleanup rollback.
---
-
---
--- Add back unused tables `river_client` and `river_client_queue`.
---
 
 CREATE UNLOGGED TABLE river_client (
     id text PRIMARY KEY NOT NULL,
@@ -37,35 +24,13 @@ CREATE UNLOGGED TABLE river_client_queue (
     CONSTRAINT num_jobs_running_zero_or_positive CHECK (num_jobs_running >= 0)
 );
 
---
--- Revert addition of `DEFAULT 25` to `river_job.max_attempts`.
---
-
 ALTER TABLE river_job
     ALTER COLUMN max_attempts DROP DEFAULT;
-
---
--- Changes `river_queue.updated_at` to revert the default of `CURRENT_TIMESTAMP`.
---
 
 ALTER TABLE river_queue
     ALTER COLUMN updated_at DROP DEFAULT;
 
---
--- SQLite JSONB conversion rollback.
---
--- No-op. Postgres already stores River JSON columns as jsonb.
-
---
--- Notification outbox rollback.
---
-
 DROP TABLE river_notification;
-
--- River main migration 006 [down]
---
--- Drop `river_job.unique_states` and its index.
---
 
 DROP INDEX river_job_unique_idx;
 
@@ -74,24 +39,11 @@ ALTER TABLE river_job
 
 CREATE UNIQUE INDEX IF NOT EXISTS river_job_kind_unique_key_idx ON river_job (kind, unique_key) WHERE unique_key IS NOT NULL;
 
---
--- Drop `river_job_state_in_bitmask` function.
---
 DROP FUNCTION river_job_state_in_bitmask;
-
--- River main migration 005 [down]
---
--- Revert to migration table based only on `(version)`.
---
--- If any non-main migrations are present, 005 is considered irreversible.
---
 
 DO
 $body$
 BEGIN
-    -- Tolerate users who may be using their own migration system rather than
-    -- River's. If they are, they will have skipped version 001 containing
-    -- `CREATE TABLE river_migration`, so this table won't exist.
     IF (SELECT to_regclass('river_migration') IS NOT NULL) THEN
         IF EXISTS (
             SELECT *
@@ -124,28 +76,16 @@ END;
 $body$
 LANGUAGE 'plpgsql'; 
 
---
--- Drop `river_job.unique_key`.
---
-
 ALTER TABLE river_job
     DROP COLUMN unique_key;
-
---
--- Drop `river_client` and derivative.
---
 
 DROP TABLE river_client_queue;
 DROP TABLE river_client;
 
--- River main migration 004 [down]
 ALTER TABLE river_job ALTER COLUMN args DROP NOT NULL;
 
 ALTER TABLE river_job ALTER COLUMN metadata DROP NOT NULL;
 ALTER TABLE river_job ALTER COLUMN metadata DROP DEFAULT;
-
--- It is not possible to safely remove 'pending' from the river_job_state enum,
--- so leave it in place.
 
 ALTER TABLE river_job DROP CONSTRAINT finalized_or_finalized_at_null;
 ALTER TABLE river_job ADD CONSTRAINT finalized_or_finalized_at_null CHECK (
@@ -159,8 +99,6 @@ DECLARE
   payload json;
 BEGIN
   IF NEW.state = 'available' THEN
-    -- Notify will coalesce duplicate notifications within a transaction, so
-    -- keep these payloads generalized:
     payload = json_build_object('queue', NEW.queue);
     PERFORM
       pg_notify('river_insert', payload::text);
@@ -182,12 +120,10 @@ ALTER TABLE river_leader
     DROP CONSTRAINT name_length,
     ADD CONSTRAINT name_length CHECK (char_length(name) > 0 AND char_length(name) < 128);
 
--- River main migration 003 [down]
 ALTER TABLE river_job
     ALTER COLUMN tags DROP NOT NULL,
     ALTER COLUMN tags DROP DEFAULT;
 
--- River main migration 002 [down]
 DROP TABLE river_job;
 DROP FUNCTION river_job_notify;
 DROP TYPE river_job_state;

@@ -3,44 +3,20 @@ package pagination
 import (
 	"slices"
 	"uuid"
+
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 )
 
-// Page is one page of a keyset-paginated list ({items, next_cursor, prev_cursor}).
 type Page[T any] struct {
 	Items      []T
 	NextCursor *string
 	PrevCursor *string
 }
 
-// KeysetFetch loads up to limit rows strictly after (forward, in list order)
-// or strictly before (backward, in REVERSED list order) the boundary. On the
-// first page after is nil (no boundary); otherwise after holds the boundary
-// row's sort values (as produced by the key function) and id its id.
 type KeysetFetch[R any] func(after []string, id uuid.UUID, limit int32, backward bool) ([]R, error)
 
-// KeysetResolve re-reads the sort values of boundary row id when they did
-// not fit in the cursor (any value > MaxValueLen bytes). It must apply the
-// same tenant + visibility predicate as the list and return
-// ErrInvalidCursor when the row is missing or not visible. May be nil when
-// every sort value is short (dates, numbers, ids, enums).
 type KeysetResolve func(id uuid.UUID) ([]string, error)
 
-// Keyset paginates rows ordered by a multi-column key plus id (the generic
-// form of org.PageByName, for orders such as `year DESC, name, id`,
-// `finish_date, id` or `due_date NULLS LAST, priority_rank, id`).
-//
-//   - cursor/limit: raw request values (limit already validated 1..MaxLimit
-//     by the handler; 0 → DefaultLimit).
-//   - filterHash: FilterHash(sort, filters) binding the cursor to the
-//     request (400 invalid_cursor on mismatch).
-//   - key: the boundary values of a row in sort order (canonical strings:
-//     dates "2006-01-02", ints strconv, NULL as "" with a separate flag
-//     value when the column is nullable) and its id. At most MaxSortValues.
-//
-// The fetch function translates (after, id, backward) into the SQL row
-// comparison; Keyset only handles limit+1 probing, reversing backward pages
-// and encoding next/prev cursors (same semantics as org.PageByName,
-// including the "rows vanished" back-link on an empty page).
 func Keyset[R any](cursor *string, limit int, filterHash string, key func(R) ([]string, uuid.UUID), resolve KeysetResolve, fetch KeysetFetch[R]) (Page[R], error) {
 	cur, err := Decode(cursor, filterHash)
 	if err != nil {
@@ -66,7 +42,7 @@ func Keyset[R any](cursor *string, limit int, filterHash string, key func(R) ([]
 		after, id = cur.Values, cur.ID
 	}
 	backward := cur.Dir == Prev
-	rows, err := fetch(after, id, int32(size+1), backward) //nolint:gosec // size <= MaxLimit
+	rows, err := fetch(after, id, intconv.SaturateInt32(size+1), backward)
 	if err != nil {
 		return Page[R]{}, err
 	}
@@ -78,11 +54,8 @@ func Keyset[R any](cursor *string, limit int, filterHash string, key func(R) ([]
 		slices.Reverse(rows)
 	}
 	encodeAt := func(dir Direction, vals []string, i uuid.UUID) (*string, error) {
-		for _, v := range vals {
-			if len(v) > MaxValueLen {
-				vals = nil // re-read by id (resolve)
-				break
-			}
+		if !valuesFitInCursor(vals) {
+			vals = nil
 		}
 		s, err := Encode(Cursor{Dir: dir, Values: vals, ID: i}, filterHash)
 		if err != nil {
@@ -129,7 +102,15 @@ func Keyset[R any](cursor *string, limit int, filterHash string, key func(R) ([]
 	return p, nil
 }
 
-// MapPage converts the items of a page.
+func valuesFitInCursor(vals []string) bool {
+	for _, v := range vals {
+		if len(v) > MaxValueLen {
+			return false
+		}
+	}
+	return true
+}
+
 func MapPage[R, T any](p Page[R], f func(R) T) Page[T] {
 	out := Page[T]{Items: make([]T, 0, len(p.Items)), NextCursor: p.NextCursor, PrevCursor: p.PrevCursor}
 	for _, r := range p.Items {

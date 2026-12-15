@@ -17,9 +17,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Problem codes (documented in openapi.yaml: Conflict/UnprocessableEntity
-// responses and the TaskCreate/TaskUpdate/ChecklistItemCreate/deleteTask
-// descriptions).
 const (
 	CodeTaskParentConflict      = "task_parent_conflict"
 	CodeParentDivisionMismatch  = "parent_division_mismatch"
@@ -32,14 +29,12 @@ const (
 	CodeProjectClosed           = "project_closed"
 )
 
-// Bounds (openapi.yaml).
 const (
-	MaxChecklistItems = 200 // per task (ChecklistItemCreate, TaskCreate.checklist)
+	MaxChecklistItems = 200
 	MaxTaskPosition   = 1000000
 	MaxItemPosition   = 1000
 )
 
-// Task statuses (EXECUTION.md: todo|in_progress|review|revision|done|rejected).
 const (
 	StatusTodo       = "todo"
 	StatusInProgress = "in_progress"
@@ -49,66 +44,55 @@ const (
 	StatusRejected   = "rejected"
 )
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements the task and checklist use cases. Tenant and actor
-// come only from the session principal in ctx.
 type Service struct {
-	InTx TxRunner
-	// Today returns the calendar date in the organization time zone
-	// (handlers.Deps.Today); used for due filters and the past-year rule.
+	InTx  TxRunner
 	Today func() time.Time
 }
 
-// Task is a task with its display context. Checklist is nil for list items.
 type Task struct {
-	ID            uuid.UUID
-	DivisionID    uuid.UUID
-	DivisionName  string
-	KpiID         *uuid.UUID
-	KpiName       *string
-	ObjectiveID   *uuid.UUID
-	ObjectiveName *string
-	ProjectID     *uuid.UUID
-	ProjectName   *string
-	// ProjectStatus is the parent project's status (nil without a project);
-	// read with the task (same JOIN) for the permission flags.
-	ProjectStatus  *string
-	Title          string
-	Description    *string
-	Status         string
-	Priority       string
-	AssigneeID     *uuid.UUID
-	Assignee       *org.Person
-	StartDate      *time.Time
-	DueDate        *time.Time
-	Position       int32
-	ChecklistTotal int32
-	ChecklistDone  int32
-	CompletedAt    *time.Time
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	Checklist      []ChecklistItem
-	// Kpi is the parent KPI rule deleteTask enforces (requireKpiTaskRemove);
-	// nil without a live KPI. Read with the task (same JOIN) for can_delete.
-	Kpi *KpiRule
-	// RelatedKnowledge is TaskDetail.related_knowledge (detail reads only;
-	// nil in lists): direct links plus the KPI's and project's, readable by
-	// the caller, in one query (knowledgelinks.RelatedForTask).
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	KpiID            *uuid.UUID
+	KpiName          *string
+	ObjectiveID      *uuid.UUID
+	ObjectiveName    *string
+	ProjectID        *uuid.UUID
+	ProjectName      *string
+	ProjectStatus    *string
+	Title            string
+	Description      *string
+	Status           string
+	Priority         string
+	AssigneeID       *uuid.UUID
+	Assignee         *org.Person
+	StartDate        *time.Time
+	DueDate          *time.Time
+	Position         int32
+	ChecklistTotal   int32
+	ChecklistDone    int32
+	CompletedAt      *time.Time
+	Version          int32
+	CreatedBy        uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Checklist        []ChecklistItem
+	Kpi              *KpiRule
 	RelatedKnowledge []knowledgelinks.Related
+	Assignees        []Assignee
+	Reviewers        []org.Person
+	ReviewerSource   string
 }
 
-// KpiRule is the Resource of the ActionKpiUpdateActual check on a task's KPI.
 type KpiRule struct {
 	DivisionID uuid.UUID
 	PicID      *uuid.UUID
+	PicIDs     []uuid.UUID
 	PastYear   bool
 }
 
-// ChecklistItem is one checklist entry of a task.
 type ChecklistItem struct {
 	ID        uuid.UUID
 	TaskID    uuid.UUID
@@ -122,10 +106,8 @@ type ChecklistItem struct {
 	UpdatedAt time.Time
 }
 
-// taskRow is the common shape of every task read (same column list).
 type taskRow = q.GetTaskRow
 
-// taskFrom maps a task row; the KPI past-year rule uses s.Today().
 func (s *Service) taskFrom(r taskRow) Task {
 	t := Task{
 		ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName,
@@ -141,7 +123,7 @@ func (s *Service) taskFrom(r taskRow) Task {
 		t.Assignee = &org.Person{ID: *r.AssigneeID, Name: r.AssigneeName.String, Role: r.AssigneeRole.String}
 	}
 	if r.KpiLive && r.KpiDivisionID != nil && r.KpiYear.Valid {
-		t.Kpi = &KpiRule{DivisionID: *r.KpiDivisionID, PicID: r.KpiPicID,
+		t.Kpi = &KpiRule{DivisionID: *r.KpiDivisionID, PicID: r.KpiPicID, PicIDs: r.KpiPicIds,
 			PastYear: progress.IsPastYear(int(r.KpiYear.Int16), s.Today())}
 	}
 	return t
@@ -222,13 +204,20 @@ func dateStr(t *time.Time) any {
 	return t.Format(time.DateOnly)
 }
 
-// loadDetail reads a task with its checklist (bounded) in tx.
 func (s *Service) loadDetail(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID) (Task, error) {
 	r, err := qq.GetTask(ctx, q.GetTaskParams{TenantID: tenantID, ID: id})
 	if err != nil {
 		return Task{}, notFoundIfNoRows(err)
 	}
 	t := s.taskFrom(r)
+	one := []Task{t}
+	if err := s.attachAssignees(ctx, qq, tenantID, one); err != nil {
+		return Task{}, err
+	}
+	t = one[0]
+	if err := s.loadReviewers(ctx, qq, tenantID, &t); err != nil {
+		return Task{}, err
+	}
 	items, err := qq.ListTaskChecklist(ctx, q.ListTaskChecklistParams{TenantID: tenantID, TaskID: id})
 	if err != nil {
 		return Task{}, err

@@ -1,5 +1,3 @@
-// Account sync (reconciliation): POST /platform/ecopa/reconcile (202 job id; 409
-// `reconcile_unavailable`) and the runs list (GET …/reconcile/runs, cursor pagination in the URL).
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Link } from "@tanstack/react-router";
@@ -33,7 +31,6 @@ function Count({ value }: { value: number | null }) {
   return <>{value === null ? "–" : format.number(value)}</>;
 }
 
-/** A run skipped because a prerequisite was unmet or another run covered it (`skip_reason`). */
 function isSkipped(run: EcopaReconcileRun): boolean {
   return run.state === "cancelled" && (run.skip_reason !== null || isSkipCode(run.error_code));
 }
@@ -42,7 +39,6 @@ function isSkipCode(code: string | null): boolean {
   return code === "prerequisites_not_met" || code === "run_in_progress";
 }
 
-/** Queued or running again after a failed attempt: `error_code` describes that earlier attempt. */
 function isRetrying(run: EcopaReconcileRun): boolean {
   return (
     run.state === "retryable" ||
@@ -53,10 +49,6 @@ function isRetrying(run: EcopaReconcileRun): boolean {
   );
 }
 
-/**
- * The first unmet sync prerequisite in the current configuration (F-r4-022, W-26): "API token not
- * set" rather than the whole list. Null when sync is available.
- */
 function useMissingPrerequisite(integration: EcopaIntegration): string | null {
   const { t } = useLingui();
   if (integration.reconcile_available) return null;
@@ -66,11 +58,6 @@ function useMissingPrerequisite(integration: EcopaIntegration): string | null {
   return t`Integration not ready`;
 }
 
-/**
- * Why a run was skipped or failed, from its codes (W-26): `skip_reason` / `error_code`, translated;
- * the raw job-queue text is never shown. Unknown (newer) codes get a generic label. A retry in
- * progress names the previous attempt's failure. Null when there is nothing to say.
- */
 function useRunReason(run: EcopaReconcileRun): { text: string; failed: boolean } | null {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -86,8 +73,6 @@ function useRunReason(run: EcopaReconcileRun): { text: string; failed: boolean }
       ? { text: t`Previous attempt: ${label}`, failed: false }
       : { text: label, failed: true };
   }
-  // Runs recorded before codes existed: the free text is not read (it may be a skip, not a
-  // failure), so only a run that ended as failed says so.
   if (run.error && run.state === "discarded") return { text: t`Failed`, failed: true };
   return null;
 }
@@ -147,12 +132,10 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
   const { i18n } = useLinguiRuntime();
   const runs = useReconcileRuns(true);
   const reconcile = useRunReconcile();
-  // A started run is announced as "Sync started" only: the job id is technical (F-r8-041, W-27).
   const [started, setStarted] = useState(false);
   const available = integration.reconcile_available;
   const missing = useMissingPrerequisite(integration);
   const unavailableReason = missing ?? "";
-  // Same order as useMissingPrerequisite: the token is the missing step.
   const missingToken =
     !available &&
     integration.integration_status === "on" &&
@@ -164,7 +147,7 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
     setStarted(false);
     reconcile.run().then(
       () => setStarted(true),
-      () => undefined, // shown by FormErrorAlert
+      () => undefined,
     );
   };
 
@@ -176,8 +159,6 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
             type="button"
             aria-disabled={!available || reconcile.isPending || undefined}
             aria-describedby={available ? undefined : "ecopa-reconcile-unavailable"}
-            // aria-disabled keeps the button focusable (the reason stays readable); it must also
-            // look unavailable, like `disabled` (F-before-049).
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             onClick={start}
           >
@@ -185,7 +166,6 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
             {reconcile.isPending ? t`Starting…` : t`Sync accounts now`}
           </Button>
           <LabelValue label={t`Schedule`} value={t`Daily`} />
-          {/* Disabled reason (W-5): read with the button, visible behind "?". */}
           {!available ? (
             <>
               <span id="ecopa-reconcile-unavailable" className="sr-only">
@@ -194,7 +174,6 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
               <HelpPopover label={t`Sync unavailable`} triggerLabel={t`Why sync is unavailable`}>
                 <span className="grid gap-2">
                   <span>{unavailableReason}</span>
-                  {/* The way to fix it (F-r8-028, W-26): the token is set on the integration page. */}
                   {missingToken ? (
                     <Link
                       to="/platform/ecopa"

@@ -17,12 +17,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Wave-4 audit view security tests (PLAN §7, lean): GET /audit is admin
-// only (403 for manager, supervisor and staff), never exposes IP / user
-// agent / token / email keys even when stored in before/after, and never
-// shows another tenant's events.
-
-// recordAudit writes one event through the audit package as actor in tenant.
 func (f *fixture) recordAudit(t *testing.T, tenant, actor uuid.UUID, ev audit.Event) {
 	t.Helper()
 	ctx := reqctx.WithActorID(reqctx.WithTenantID(reqctx.WithRequestID(context.Background(), "req-audit-test"), tenant), actor)
@@ -35,7 +29,6 @@ func TestAuditViewAdminOnlyNoSecretsNoCrossTenant(t *testing.T) {
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	ctx := context.Background()
 
-	// Non-admin roles → 403 (with and without filters).
 	for _, role := range []string{"manager", "supervisor", "staff"} {
 		u := f.addUser(t, f.tenant, role+"@acme.test", role)
 		c := f.login(t, u)
@@ -44,8 +37,6 @@ func TestAuditViewAdminOnlyNoSecretsNoCrossTenant(t *testing.T) {
 		}
 	}
 
-	// Own tenant: one event through the audit package with secret-like keys
-	// (top level and nested), one raw row carrying an email key.
 	entity := uuid.NewV7()
 	f.recordAudit(t, f.tenant, f.admin, audit.Event{Action: "task.update", EntityType: "task", EntityID: entity,
 		Before: audit.Fields{"title": "Old", "password": "LEAK-pw", "ip": "LEAK-ip", "user_agent": "LEAK-ua", "access_token": "LEAK-t1",
@@ -57,7 +48,6 @@ func TestAuditViewAdminOnlyNoSecretsNoCrossTenant(t *testing.T) {
 			f.tenant, f.admin)
 		return err
 	})
-	// Other tenant: events that must never appear.
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	f.recordAudit(t, other, otherAdmin, audit.Event{Action: "task.update", EntityType: "task", EntityID: entity,
@@ -115,8 +105,6 @@ func TestAuditViewAdminOnlyNoSecretsNoCrossTenant(t *testing.T) {
 	}
 }
 
-// getAuditEvent: admin only (403 for others), another tenant's event → 404,
-// the actor is {id, name} without email, before/after stripped like the list.
 func TestGetAuditEventAdminOnlyTenantScoped(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -158,8 +146,6 @@ func TestGetAuditEventAdminOnlyTenantScoped(t *testing.T) {
 	}
 }
 
-// sensitiveKey returns the first ip/user agent/token/email/secret-like key
-// found at any depth of v ("" when none).
 func sensitiveKey(v any) string {
 	switch t := v.(type) {
 	case map[string]any:

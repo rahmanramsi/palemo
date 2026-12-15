@@ -1,5 +1,3 @@
-// Divisions (managers, every division; W-15, IA-35): /division without `?division=`. One list with
-// search, cursor paging and summary columns; a row opens the division's objectives.
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -16,7 +14,6 @@ import { useRememberListSearch } from "@/shared/lib/list-memory";
 
 const title = msg`Divisions`;
 const routeApi = getRouteApi("/_app/division/");
-// The list's own params: the division's Objectives page shares /division (`division`, `year`).
 const LIST_PARAMS = ["q", "cursor", "limit"] as const;
 
 function DivisionLink({ division }: { division: Division }) {

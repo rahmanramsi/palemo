@@ -31,13 +31,11 @@ const (
 	token = "test-api-token-0123456789-SECRET"
 )
 
-// fakeEcopa serves the two Company API routes of contract #09 with a fixed
-// active list split into pages of perPage, and per-user accesses.
 type fakeEcopa struct {
 	mu        sync.Mutex
 	active    []string
 	perPage   int
-	failPage  int // page answering 500 (0 = none)
+	failPage  int
 	userCalls int
 	listCalls int
 	authBad   int
@@ -72,8 +70,6 @@ func (f *fakeEcopa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if data == nil {
 			data = []map[string]any{}
 		}
-		// per_page is reported as the page size actually used (fake pages are smaller
-		// than 200 to exercise pagination).
 		_ = json.MarshalWrite(w, map[string]any{"data": data,
 			"meta": map[string]any{"current_page": page, "last_page": last, "per_page": f.perPage, "total": len(f.active)}})
 	case strings.HasPrefix(r.URL.Path, "/api/users/") && strings.HasSuffix(r.URL.Path, "/app-accesses"):
@@ -122,7 +118,6 @@ func newEnv(t *testing.T, active []string) *env {
 		Logger: slog.New(slog.NewTextHandler(logs, nil)), HTTPClient: srv.Client()}}
 }
 
-// addUser inserts a linked user with a live session.
 func (e *env) addUser(t *testing.T, tenant uuid.UUID, sub, access string, eventAt *time.Time) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -140,7 +135,6 @@ func (e *env) addUser(t *testing.T, tenant uuid.UUID, sub, access string, eventA
 	return id
 }
 
-// link sets tenants.ecopa_organization_id (FORCE RLS: inside the tenant tx).
 func link(t *testing.T, d *testdb.DB, tenant uuid.UUID, org string) {
 	t.Helper()
 	d.Seed(t, tenant, func(tx pgx.Tx) error {
@@ -152,7 +146,6 @@ func link(t *testing.T, d *testdb.DB, tenant uuid.UUID, org string) {
 	})
 }
 
-// countIn counts in tenant's RLS scope.
 func (e *env) countIn(t *testing.T, tenant uuid.UUID, sql string, args ...any) int {
 	t.Helper()
 	var n int
@@ -187,10 +180,6 @@ func (e *env) count(t *testing.T, sql string, args ...any) int {
 	return n
 }
 
-// ECOPA §17 #25: a user missing from the active list is revoked with their
-// sessions; pagination is followed; a revoked user listed as active is
-// restored; a newer webhook event wins; roles never change; nothing is
-// created; another linked tenant is handled in its own transaction.
 func TestReconcileRevokesRestoresAndFollowsPagination(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, []string{"101", "102", "103", "104", "105"})
@@ -198,8 +187,8 @@ func TestReconcileRevokesRestoresAndFollowsPagination(t *testing.T) {
 	future := time.Now().Add(time.Hour)
 	keep := e.addUser(t, e.tenant, "101", "active", nil)
 	gone := e.addUser(t, e.tenant, "900", "active", nil)
-	back := e.addUser(t, e.tenant, "105", "revoked", nil)     // on page 3
-	newer := e.addUser(t, e.tenant, "901", "active", &future) // webhook newer than t0
+	restoredFromPage3 := e.addUser(t, e.tenant, "105", "revoked", nil)
+	webhookNewerThanRunStart := e.addUser(t, e.tenant, "901", "active", &future)
 	other := e.db.SeedTenant(t, "Other")
 	link(t, e.db, other, "org-2")
 	otherGone := e.addUser(t, other, "902", "active", nil)
@@ -212,11 +201,10 @@ func TestReconcileRevokesRestoresAndFollowsPagination(t *testing.T) {
 	if res.Pages != 3 || res.Active != 5 || res.Checked != 5 || res.Revoked != 2 || res.Restored != 1 {
 		t.Fatalf("result = %+v", res)
 	}
-	// 3 revocation candidates of 4 active > 20% → per-user re-check of each.
 	if e.fake.userCalls != 3 || res.Rechecks != 3 {
 		t.Fatalf("re-checks = %d/%d, want 3", e.fake.userCalls, res.Rechecks)
 	}
-	for id, want := range map[uuid.UUID]string{keep: "active", gone: "revoked", back: "active", newer: "active", otherGone: "revoked"} {
+	for id, want := range map[uuid.UUID]string{keep: "active", gone: "revoked", restoredFromPage3: "active", webhookNewerThanRunStart: "active", otherGone: "revoked"} {
 		s := e.state(t, id)
 		if s.access != want || s.role != "manager" {
 			t.Fatalf("user %s = %+v, want access %s role manager", id, s, want)
@@ -228,7 +216,7 @@ func TestReconcileRevokesRestoresAndFollowsPagination(t *testing.T) {
 	if s := e.state(t, keep); s.liveSessions != 1 || s.eventAt != nil {
 		t.Fatalf("unchanged user touched: %+v", s)
 	}
-	if s := e.state(t, newer); s.liveSessions != 1 || !s.eventAt.Equal(future.Truncate(time.Microsecond)) {
+	if s := e.state(t, webhookNewerThanRunStart); s.liveSessions != 1 || !s.eventAt.Equal(future.Truncate(time.Microsecond)) {
 		t.Fatalf("newer event overwritten: %+v", s)
 	}
 	if n := e.count(t, `SELECT count(*) FROM users`); n != usersBefore {
@@ -252,7 +240,6 @@ func TestReconcileRevokesRestoresAndFollowsPagination(t *testing.T) {
 	}
 }
 
-// An error in the middle of pagination fails the run without any change.
 func TestReconcileFailsWithoutChangesOnPaginationError(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, []string{"101", "102", "103"})
@@ -281,7 +268,6 @@ func TestReconcileFailsWithoutChangesOnPaginationError(t *testing.T) {
 	}
 }
 
-// Without the §11 prerequisites the run does nothing (job cancelled).
 func TestReconcileUnavailableWithoutToken(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)
@@ -295,11 +281,9 @@ func TestReconcileUnavailableWithoutToken(t *testing.T) {
 	if code, skip := reconcile.Classify(err); code != reconcile.CodePrerequisitesNotMet || skip != config.BlockerAPITokenMissing {
 		t.Fatalf("Classify = %q, %q; want prerequisites_not_met, api_token_missing", code, skip)
 	}
-	// The job error text stays the one operators know.
 	if err.Error() != reconcile.ErrUnavailable.Error() {
 		t.Fatalf("error text = %q", err)
 	}
-	// Integration off is reported first.
 	if err := e.deps.Config.Set(context.Background(), nil, config.KeyIntegrationStatus, config.StatusOff); err != nil {
 		t.Fatal(err)
 	}
@@ -312,8 +296,6 @@ func TestReconcileUnavailableWithoutToken(t *testing.T) {
 	}
 }
 
-// Error codes never depend on error text: unknown errors are internal,
-// unreachable Ecopa and an expired token have their own codes.
 func TestReconcileClassify(t *testing.T) {
 	t.Parallel()
 	if c, s := reconcile.Classify(nil); c != "" || s != "" {
@@ -327,7 +309,6 @@ func TestReconcileClassify(t *testing.T) {
 	}
 }
 
-// Unreachable Ecopa and a refused token are classified at the call site.
 func TestReconcileClassifyUpstream(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, []string{"101"})

@@ -1,23 +1,14 @@
-// Lazy chunk: the "Activity" section of a detail page (UX §18, D-13, D-14) for everyone who can
-// read the record: GET /{tasks|projects|objectives|kpis|divisions}/{id}/activity (the record's and
-// its children's changes, e.g. a task's checklist items and reviews, an objective's KPIs, a KPI's
-// check-ins and knowledge links, a division's teams). Newest first, cursor-paged ("Show older activity", 10 per page); consecutive events of
-// the same action by the same actor on the same item are merged into one row with a count. Each
-// row: what happened (and to which child), who, when, and the changed fields with readable
-// before → after values where the API gives them (never free text; ids as the record's or user's
-// name from `before_name` / `after_name`, e.g. `task_id`, `team_id`, `pic_id`; a knowledge link row
-// names the knowledge item from its `knowledge_id` change, never its id). Nothing renders until
-// the first page arrives (no placeholder that could collapse in view); empty: the section is left
-// out; a new record version keeps the shown entries until its first page replaces them. A failed
-// load shows an error with "Try again" in this section only.
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Plural, useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BotIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
 
+import {
+  getListKnowledgeActivityQueryKey,
+  listKnowledgeActivity,
+} from "@/api/generated/endpoints/knowledge/knowledge";
 import { getListKpiActivityQueryKey, listKpiActivity } from "@/api/generated/endpoints/kpis/kpis";
 import {
   getListObjectiveActivityQueryKey,
@@ -39,13 +30,16 @@ import type { ActivityChange } from "@/api/generated/model/activityChange";
 import type { ActivityCheckin } from "@/api/generated/model/activityCheckin";
 import type { ActivityEntry } from "@/api/generated/model/activityEntry";
 import type { ActivityList } from "@/api/generated/model/activityList";
+import type { ActivityPerson } from "@/api/generated/model/activityPerson";
 import { auditFieldLabels } from "@/features/audit/field-labels";
 import { actionLabel } from "@/features/audit/labels";
 import { enumLabels } from "@/features/audit/value-labels";
+import { peopleRoleLabels } from "@/features/objectives/labels";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { ErrorState } from "@/shared/async/error-state";
 import { flattenPages, LoadMoreButton, nextCursorParam } from "@/shared/data-table/load-more";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { EmptyState } from "@/shared/async/empty-state";
+import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { useFormat } from "@/shared/lib/format";
 import { usePermissions } from "@/shared/lib/permissions";
@@ -54,7 +48,8 @@ const PAGE = 10;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
-export type ActivityRecordType = "task" | "project" | "objective" | "kpi" | "division";
+export type ActivityRecordType =
+  "task" | "project" | "objective" | "kpi" | "division" | "knowledge";
 
 type Fetcher = (
   id: string,
@@ -71,16 +66,152 @@ const sources: Record<
   objective: { key: getListObjectiveActivityQueryKey, fetch: listObjectiveActivity },
   kpi: { key: getListKpiActivityQueryKey, fetch: listKpiActivity },
   division: { key: getListDivisionActivityQueryKey, fetch: listDivisionActivity },
+  knowledge: { key: getListKnowledgeActivityQueryKey, fetch: listKnowledgeActivity },
 };
 
 type Group = { first: ActivityEntry; count: number };
 
+const FREE_TEXT_CHANGE_FIELDS = new Set(["status_reason"]);
+const ID_LIST_CHANGE_FIELDS = new Set(["people", "supervisor_ids", "member_ids"]);
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === "string");
+}
+
+function listDiff(change: ActivityChange): { added: string[]; removed: string[] } {
+  const before = stringList(change.before);
+  const after = stringList(change.after);
+  return {
+    added: after.filter((v) => !before.includes(v)),
+    removed: before.filter((v) => !after.includes(v)),
+  };
+}
+
+function hasListDiff(change: ActivityChange): boolean {
+  const { added, removed } = listDiff(change);
+  return added.length + removed.length > 0;
+}
+
+interface PersonRoles {
+  userId: string;
+  name: string | null;
+  roles: string[];
+}
+
+function rolesByUser(people: readonly ActivityPerson[]): Map<string, PersonRoles> {
+  const byUser = new Map<string, PersonRoles>();
+  for (const person of people) {
+    const entry = byUser.get(person.user_id) ?? {
+      userId: person.user_id,
+      name: person.name,
+      roles: [],
+    };
+    if (!entry.roles.includes(person.role)) entry.roles.push(person.role);
+    entry.name ??= person.name;
+    byUser.set(person.user_id, entry);
+  }
+  return byUser;
+}
+
+interface PeopleDiff {
+  added: { person: PersonRoles; roles: string[] }[];
+  removed: { person: PersonRoles; roles: string[] }[];
+  roleChanged: { person: PersonRoles; before: string[]; after: string[] }[];
+}
+
+function peopleDiff(
+  beforePeople: readonly ActivityPerson[],
+  afterPeople: readonly ActivityPerson[],
+): PeopleDiff {
+  const before = rolesByUser(beforePeople);
+  const after = rolesByUser(afterPeople);
+  const diff: PeopleDiff = { added: [], removed: [], roleChanged: [] };
+  for (const [userId, now] of after) {
+    const was = before.get(userId);
+    const gained = now.roles.filter((role) => !was?.roles.includes(role));
+    const lost = was ? was.roles.filter((role) => !now.roles.includes(role)) : [];
+    if (!was) diff.added.push({ person: now, roles: now.roles });
+    else if (gained.length > 0 && lost.length > 0)
+      diff.roleChanged.push({ person: now, before: was.roles, after: now.roles });
+    else if (gained.length > 0) diff.added.push({ person: now, roles: gained });
+    else if (lost.length > 0) diff.removed.push({ person: now, roles: lost });
+  }
+  for (const [userId, was] of before) {
+    if (!after.has(userId)) diff.removed.push({ person: was, roles: was.roles });
+  }
+  return diff;
+}
+
+function hasPeopleDiff(diff: PeopleDiff): boolean {
+  return diff.added.length + diff.removed.length + diff.roleChanged.length > 0;
+}
+
+function peopleDiffOf(change: ActivityChange): PeopleDiff | null {
+  if (!change.before_people && !change.after_people) return null;
+  const diff = peopleDiff(change.before_people ?? [], change.after_people ?? []);
+  return hasPeopleDiff(diff) ? diff : null;
+}
+
+function NamedPeopleChange({ diff }: { diff: PeopleDiff }) {
+  const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
+  const roleText = (roles: readonly string[]) =>
+    roles
+      .map((role) => {
+        const label = peopleRoleLabels[role as keyof typeof peopleRoleLabels];
+        return label ? i18n._(label) : role;
+      })
+      .join(", ");
+  const personName = (person: PersonRoles) => person.name ?? t`Unknown user`;
+  const withRoles = (items: PeopleDiff["added"]) =>
+    items.map(({ person, roles }) => `${personName(person)} (${roleText(roles)})`).join(", ");
+  return (
+    <>
+      {diff.added.length > 0 ? (
+        <li className="[overflow-wrap:anywhere]">
+          {t`Added`} <span className="text-foreground">{withRoles(diff.added)}</span>
+        </li>
+      ) : null}
+      {diff.removed.length > 0 ? (
+        <li className="[overflow-wrap:anywhere]">
+          {t`Removed`} <span className="text-foreground">{withRoles(diff.removed)}</span>
+        </li>
+      ) : null}
+      {diff.roleChanged.map(({ person, before, after }) => (
+        <li key={person.userId} className="[overflow-wrap:anywhere]">
+          {t`Role`} <span className="text-foreground">{personName(person)}</span>{" "}
+          <span className="text-foreground">{roleText(before)}</span>
+          {" → "}
+          <span className="text-foreground">{roleText(after)}</span>
+        </li>
+      ))}
+    </>
+  );
+}
+
+function PeopleCountChange({ field, change }: { field: string; change: ActivityChange }) {
+  const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
+  const label = auditFieldLabels[field];
+  const name = label ? i18n._(label) : field;
+  const { added, removed } = listDiff(change);
+  const addedCount = added.length;
+  const removedCount = removed.length;
+  return (
+    <li className="[overflow-wrap:anywhere]">
+      {name}{" "}
+      <span className="text-foreground">
+        {addedCount > 0 ? t`${addedCount} added` : null}
+        {addedCount > 0 && removedCount > 0 ? " · " : null}
+        {removedCount > 0 ? t`${removedCount} removed` : null}
+      </span>
+    </li>
+  );
+}
+
 const KNOWLEDGE_LINK = /^knowledge_link\.(create|delete)$/u;
 
-/**
- * The knowledge item of a `knowledge_link.create` (after) / `knowledge_link.delete` (before)
- * entry: its id and title as the API sends them (title null: deleted or not readable).
- */
 function linkedKnowledge(entry: ActivityEntry): { id: string; name: string | null } | null {
   const match = KNOWLEDGE_LINK.exec(entry.action);
   if (!match) return null;
@@ -92,7 +223,6 @@ function linkedKnowledge(entry: ActivityEntry): { id: string; name: string | nul
   return { id, name: create ? change.after_name : change.before_name };
 }
 
-/** Consecutive events with the same action, actor and item become one row (D-13). */
 function groupEntries(entries: ActivityEntry[]): Group[] {
   const groups: Group[] = [];
   for (const entry of entries) {
@@ -102,9 +232,7 @@ function groupEntries(entries: ActivityEntry[]): Group[] {
       last.first.action === entry.action &&
       last.first.entity.id === entry.entity.id &&
       (last.first.actor?.id ?? null) === (entry.actor?.id ?? null) &&
-      // Each knowledge link keeps its own row: the row names the knowledge item.
       linkedKnowledge(last.first)?.id === linkedKnowledge(entry)?.id &&
-      // Each check-in change keeps its own row: the row names its period and values.
       last.first.checkin === null &&
       entry.checkin === null
     ) {
@@ -116,7 +244,6 @@ function groupEntries(entries: ActivityEntry[]): Group[] {
   return groups;
 }
 
-/** A readable value, or null when it is not shown (ids, lists, objects: the field name only). */
 function useValueText() {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -136,11 +263,6 @@ function useValueText() {
   };
 }
 
-/**
- * A KPI check-in change (`ActivityEntry.checkin`): its period (the API's period label, else the
- * period start date) and the value: saved → the new value; changed → old → new; deleted → the
- * old value. The check-in note is never shown (the API doesn't send it).
- */
 function CheckinChange({ checkin }: { checkin: ActivityCheckin }) {
   const { i18n } = useLinguiRuntime();
   const format = useFormat();
@@ -153,7 +275,6 @@ function CheckinChange({ checkin }: { checkin: ActivityCheckin }) {
     ? periodText(checkin.period.label, true)
     : format.date(checkin.period_start);
   const { value_before: before, value_after: after } = checkin;
-  // Saved: only the new value; deleted: only the old one.
   const only = after ?? before;
   const number = (value: number) => (
     <span className="font-numeric text-foreground tabular-nums">{format.number(value)}</span>
@@ -189,14 +310,10 @@ function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: strin
   const nameText = (value: unknown, name: string | null) =>
     value === null || value === undefined ? t`None` : name;
   const byField = new Map<string, ActivityChange>(entry.changes.map((c) => [c.field, c]));
-  // A child's reference to this record (a review's or checklist item's `task_id` on the task's
-  // page) says nothing new: left out.
   const self = (field: string) => {
     const c = byField.get(field);
     return c !== undefined && c.after === recordId && (c.before === null || c.before === recordId);
   };
-  // A knowledge link (on this record or, e.g. on an objective's page, on one of its KPIs): which
-  // knowledge item, by its title; deleted or not readable → "Not available", never the id.
   const knowledge = linkedKnowledge(entry);
   if (knowledge) {
     const label = auditFieldLabels.knowledge_id;
@@ -219,10 +336,8 @@ function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: strin
       </ul>
     );
   }
-  // Creates, deletes, archives and restores: the action says it all.
   if (entry.fields.length === 0 || /\.(create|delete|archive|unarchive)$/u.test(entry.action))
     return null;
-  // Who changed the status is the row's actor already.
   const fields = entry.fields.filter((field) => field !== "status_changed_by" && !self(field));
   if (fields.length === 0) return null;
   return (
@@ -232,9 +347,24 @@ function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: strin
         const name = label ? i18n._(label) : field;
         const change = byField.get(field);
         if (!change) return <li key={field}>{name}</li>;
+        const namedPeople = peopleDiffOf(change);
+        if (namedPeople) return <NamedPeopleChange key={field} diff={namedPeople} />;
+        if (ID_LIST_CHANGE_FIELDS.has(field) && hasListDiff(change))
+          return <PeopleCountChange key={field} field={field} change={change} />;
+        if (
+          FREE_TEXT_CHANGE_FIELDS.has(field) &&
+          typeof change.after === "string" &&
+          change.after.trim()
+        )
+          return (
+            <li
+              key={field}
+              className="line-clamp-3 w-full [overflow-wrap:anywhere] whitespace-pre-line"
+            >
+              {name} <span className="text-foreground">{change.after}</span>
+            </li>
+          );
         const labels = enumLabels(entry.entity.type, field);
-        // A single-id field (assignee, KPI, mission, …) carries the record's name from the API;
-        // an id without a name (deleted or not readable) leaves the field name only.
         const named = change.before_name !== null || change.after_name !== null;
         const before = named
           ? nameText(change.before, change.before_name)
@@ -259,18 +389,13 @@ export default function RecordActivity({
   type,
   id,
   version,
-  onFirstPage,
 }: {
   type: ActivityRecordType;
   id: string;
-  /** In the query key: a new version of the record starts the list again from the newest. */
   version: number;
-  /** Called once the first page has arrived (or failed). */
-  onFirstPage?: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  // The event itself opens in the audit log for whoever may read it (display only).
   const viewAudit = usePermissions()?.view_audit === true;
   const source = sources[type];
   const params = { limit: PAGE };
@@ -280,21 +405,15 @@ export default function RecordActivity({
       source.fetch(id, { ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
-    // Same record (the component is keyed by it), new version: keep the rows until the new ones.
     placeholderData: keepPreviousData,
   });
-  const settled = !query.isPending;
-  const onFirstPageRef = useRef(onFirstPage);
-  useEffect(() => {
-    onFirstPageRef.current = onFirstPage;
-  });
-  useEffect(() => {
-    if (settled) onFirstPageRef.current?.();
-  }, [settled]);
   const entries = flattenPages(query.data);
-  if (query.isPending || (query.isSuccess && entries.length === 0)) return null;
+  if (query.isPending) return <ActivitySkeleton />;
+  if (query.isSuccess && entries.length === 0) {
+    return <EmptyState title={t`No activity yet`} />;
+  }
   return (
-    <DetailSection id="record-activity-heading" title={t`Activity`}>
+    <div className="grid min-w-0 content-start gap-3">
       {query.isError && entries.length === 0 ? (
         <ErrorState
           title={t`Activity couldn’t be loaded`}
@@ -306,7 +425,6 @@ export default function RecordActivity({
           <ol className="grid gap-0 border-s ps-4">
             {groupEntries(entries).map(({ first, count }) => {
               const action = actionLabel(i18n, first.action);
-              // A child's change (checklist item, KPI, check-in, knowledge link, team): name the child.
               const child = first.entity.id !== id ? first.entity.name : null;
               return (
                 <li key={first.id} className="relative grid gap-0.5 py-2 text-sm">
@@ -363,6 +481,20 @@ export default function RecordActivity({
           </LoadMoreButton>
         </>
       )}
-    </DetailSection>
+    </div>
+  );
+}
+
+function ActivitySkeleton() {
+  return (
+    <div className="grid gap-4 border-s ps-4 pt-2">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div key={i} aria-hidden="true" className="grid gap-1.5">
+          <SkeletonText width="12rem" className="h-4" />
+          <SkeletonText width="8rem" className="h-4" />
+        </div>
+      ))}
+      <LoadingStatus />
+    </div>
   );
 }

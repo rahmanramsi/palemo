@@ -1,11 +1,3 @@
-// Division › Import objectives `/division/import?division=&year=` (PLAN §4, J-V0; contract-web.md
-// §C): template download, .xlsx upload (≤ 10 MiB, checked here before the upload), server preview
-// (dry run) per entity and row with status New/Updated/Unchanged/Error and issues (sheet/row/
-// column, the API's message as-is), the division named in the file (`file_division`; a
-// `division_mismatch` warning above the preview and in the confirmation, never blocking), changed
-// names as "previous → new" (`previous_name`), confirm (all or nothing, Idempotency-Key per file + params),
-// then Division › Objectives of that year. "Export Excel" is the page's header action. The route
-// component is code-split (autoCodeSplitting); nothing here parses xlsx on the client.
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
@@ -51,6 +43,7 @@ import {
   useLinkedObjectiveCounts,
   useReplacementLabels,
 } from "@/features/objective-import/components/replaced-statements";
+import { IssueText } from "@/features/objective-import/components/issue-text";
 import { useExportObjectivesFile } from "@/features/objective-import/export";
 import { useObjectiveAccess } from "@/features/objectives/access";
 import { useDivisionDetail } from "@/features/objectives/queries";
@@ -73,10 +66,8 @@ const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dial
 const routeApi = getRouteApi("/_app/division/import");
 const title = msg`Import objectives`;
 
-/** API limit of the upload (10 MiB). */
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** Rows shown at first and per "Show more" (the file may hold thousands). */
-const ROW_STEP = 100;
+const API_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const PREVIEW_ROWS_PER_REVEAL = 100;
 
 const entityLabels: Record<ImportEntity, MessageDescriptor> = {
   vision: msg`Vision`,
@@ -84,7 +75,7 @@ const entityLabels: Record<ImportEntity, MessageDescriptor> = {
   objective: msg`Objective`,
   kpi: msg`KPI`,
   task: msg`Task`,
-  checkin: msg`Check-in`,
+  checkin: msg`Period actual`,
 };
 
 const statusLabels: Record<ImportRowStatus, MessageDescriptor> = {
@@ -108,7 +99,6 @@ const statusIcon = {
   error: CircleAlertIcon,
 } as const;
 
-/** Upload problems found before sending (wrong type, too large). */
 type FileProblem = "type" | "size";
 
 type Selected = { file: File; seq: number };
@@ -123,7 +113,6 @@ function isXlsx(file: File) {
   return file.name.toLowerCase().endsWith(".xlsx");
 }
 
-/** Readable message for an upload/preview/commit failure (413/415 named for files). */
 function uploadErrorMessage(error: unknown): MessageDescriptor {
   if (isApiError(error) && error.status === 413) return msg`The file is larger than 10 MB.`;
   if (isApiError(error) && error.status === 415) return msg`Upload an .xlsx file.`;
@@ -150,7 +139,6 @@ function UploadError({ error, titleText }: { error: unknown; titleText: string }
   );
 }
 
-/** "Sheet KPI Detail · Row 5 · Column F" from whatever the API located. */
 function IssuePlace({ issue }: { issue: ImportIssue }) {
   const { t } = useLingui();
   const parts: string[] = [];
@@ -192,7 +180,7 @@ function IssueLine({ issue, showPlace = true }: { issue: ImportIssue; showPlace?
       <span className="grid min-w-0 gap-0.5">
         <span className="[overflow-wrap:anywhere]">
           <span className="sr-only">{error ? t`Error` : t`Warning`}: </span>
-          {issue.message}
+          <IssueText issue={issue} />
         </span>
         {showPlace ? <IssuePlace issue={issue} /> : null}
       </span>
@@ -200,7 +188,6 @@ function IssueLine({ issue, showPlace = true }: { issue: ImportIssue; showPlace?
   );
 }
 
-/** The row's record; a renamed one (`previous_name`, update rows) as "previous → new". */
 function RecordName({ row }: { row: ImportRow }) {
   const name = row.name || row.key;
   if (row.status !== "update" || !row.previous_name) {
@@ -217,14 +204,8 @@ function RecordName({ row }: { row: ImportRow }) {
   );
 }
 
-/** Code of the file-level warning: the file names another division (never blocks the commit). */
 const DIVISION_MISMATCH = "division_mismatch";
 
-/**
- * Warning for `division_mismatch`: the division named in the file and the target division.
- * `announce`: on the page it is an alert (appears with the preview); in the dialog it is part of
- * the dialog's content.
- */
 function DivisionMismatchAlert({
   fileDivision,
   targetDivision,
@@ -278,7 +259,6 @@ function StatusChip({ status }: { status: ImportRowStatus }) {
   );
 }
 
-/** Entity × status counts (`summary.entities`) as a small table. */
 function SummaryTable({ result }: { result: ObjectiveImport }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -336,7 +316,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
   const [filter, setFilter] = useState<RowFilter | undefined>(
     rows.some((r) => r.status === "error") ? "error" : undefined,
   );
-  const [shown, setShown] = useState(ROW_STEP);
+  const [shown, setShown] = useState(PREVIEW_ROWS_PER_REVEAL);
   const filtered = rows.filter((r) =>
     filter === undefined ? true : filter === "issues" ? r.issues.length > 0 : r.status === filter,
   );
@@ -396,7 +376,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
           options={options}
           onChange={(value) => {
             setFilter(value as RowFilter | undefined);
-            setShown(ROW_STEP);
+            setShown(PREVIEW_ROWS_PER_REVEAL);
           }}
         />
       </div>
@@ -406,7 +386,6 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
         </p>
       ) : (
         <>
-          {/* Phones: one card per row (UX §9.6); md+: the table. */}
           <ul className="grid gap-2 md:hidden">
             {visible.map((r) => (
               <li
@@ -483,7 +462,7 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
         <Button
           variant="outline"
           className="justify-self-center pointer-coarse:h-11"
-          onClick={() => setShown((n) => n + ROW_STEP)}
+          onClick={() => setShown((n) => n + PREVIEW_ROWS_PER_REVEAL)}
         >
           {t`Show more rows`}
         </Button>
@@ -511,7 +490,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   const year = search.year ?? thisYear;
   const exportFile = useExportObjectivesFile(divisionId, year);
   const canImport = access.canManage(division.data);
-  // "‹division› – Import objectives – ‹area›" like the other division pages (D-18).
   const areaLabel = useAreaLabel();
   useRecordPageDocumentTitle(
     division.data?.name,
@@ -529,10 +507,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   const [templatePending, setTemplatePending] = useState(false);
   const [commitError, setCommitError] = useState<unknown>(null);
   const [committing, setCommitting] = useState(false);
-  // The file's year differs from the chosen year: import stays blocked until the user picks one
-  // ("Use ‹file year›" or "Keep ‹year›"), so a 2027 plan is never imported into 2026 by one tap.
   const [keptYear, setKeptYear] = useState<string | null>(null);
-  // Vision/missions would be overwritten: "Import into ‹year›" asks first (F1).
   const [confirmOpen, setConfirmOpen] = useState(false);
   const replacementLabels = useReplacementLabels();
 
@@ -541,8 +516,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
     ...(monitoringNo !== undefined ? { monitoring_objective_no: monitoringNo } : {}),
   };
 
-  // Preview whenever the file or the parameters change (a dry run: safe to repeat). Its own key
-  // (not under /api/v1): the file is part of it through `seq`; never refetched in the background.
   const previewQuery = useQuery({
     queryKey: ["objective-import-preview", divisionId, selected?.seq ?? 0, year, monitoringNo],
     queryFn: ({ signal }) =>
@@ -564,7 +537,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
     preview.status === "done" ? replacementsOf(preview.result.rows, division.data) : [];
   const linkedCounts = useLinkedObjectiveCounts(divisionId, replacements);
 
-  // One Idempotency-Key per file + parameters (a new key when either changes).
   const commit = useIdempotentAction(
     (payload: { file: number; year: number; monitoring: number | null }, key: string) => {
       if (!selected) return Promise.reject(new Error("no file"));
@@ -578,7 +550,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
       setFileProblem("type");
       return;
     }
-    if (file.size > MAX_FILE_BYTES) {
+    if (file.size > API_MAX_UPLOAD_BYTES) {
       setFileProblem("size");
       return;
     }
@@ -619,8 +591,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
         year,
         monitoring: monitoringNo ?? null,
       });
-      // Everything under the division may have changed: objectives, KPIs, tasks, check-ins,
-      // missions, dashboards.
       await queryClient.invalidateQueries({
         predicate: (query) => {
           const key = query.queryKey[0];
@@ -630,8 +600,8 @@ function ImportContent({ divisionId }: { divisionId: string }) {
           );
         },
       });
-      const created = format.number(result.rows.filter((r) => r.status === "create").length);
-      const updated = format.number(result.rows.filter((r) => r.status === "update").length);
+      const created = format.number(result.summary.entities.reduce((n, e) => n + e.create, 0));
+      const updated = format.number(result.summary.entities.reduce((n, e) => n + e.update, 0));
       toast.add({
         type: "success",
         title: t`Import complete`,
@@ -643,7 +613,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
       });
     } catch (error) {
       setCommitError(error);
-      // The data may have changed since the preview (e.g. 422 import_has_errors): check again.
       if (isApiError(error) && error.status === 422) void previewQuery.refetch();
     } finally {
       setCommitting(false);
@@ -696,11 +665,9 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   }
 
   const result = preview.status === "done" ? preview.result : null;
-  // Objectives of the file in order: the choices of "Objective for unmatched KPIs" (R9).
   const fileObjectives = result
     ? result.rows.filter((r) => r.entity === "objective" && r.sheet === "Visi Misi Objective")
     : [];
-  // `division_mismatch` has its own warning above the preview.
   const divisionMismatch = result ? result.issues.some((i) => i.code === DIVISION_MISMATCH) : false;
   const fileDivision = result?.file_division ?? null;
   const fileIssues = result
@@ -710,7 +677,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   const yearMismatch = fileYear !== null && fileYear !== year;
   const yearChoiceKey = `${selected?.seq ?? 0}|${year}|${fileYear ?? ""}`;
   const yearUnconfirmed = yearMismatch && keptYear !== yearChoiceKey;
-  // Every row unchanged: confirming would write nothing.
   const noChanges = result
     ? result.summary.entities.every((e) => e.create === 0 && e.update === 0)
     : false;
@@ -1020,7 +986,6 @@ function ImportContent({ divisionId }: { divisionId: string }) {
                     else void confirm();
                   }}
                   disabled={!canCommit}
-                  // Blocked: a muted button, not a faded green one that still reads as active.
                   variant={canCommit ? "default" : "secondary"}
                   aria-busy={committing || undefined}
                   className="pointer-coarse:h-11"

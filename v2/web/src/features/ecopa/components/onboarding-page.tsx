@@ -1,8 +1,3 @@
-// Workspace onboarding, case 2 (W9, ECOPA.md §5): the Organization Owner of an Ecopa organization
-// without a workspace lands here after the callback, holding the HttpOnly single-use onboarding
-// cookie (15 min). Outside the `_app` guard (no session yet), so it provides its own <main>.
-// GET /auth/ecopa/onboarding → organization name; POST …/onboarding/workspace {name} with an
-// Idempotency-Key reused on retry → 201 Me + session → home.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
@@ -40,7 +35,6 @@ import { SubmitButton } from "@/shared/forms/submit-button";
 import { apiFormOptions, useApiFormErrors } from "@/shared/forms/use-api-form-errors";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
-/** Contract: EcopaWorkspaceCreate.name 1–200 (trimmed by the server too). */
 const NAME_MAX = 200;
 const workspaceSchema = z.object({ name: z.string().trim().min(1).max(NAME_MAX) });
 
@@ -52,7 +46,6 @@ export function OnboardingWorkspacePage() {
   });
   const expired = isUnauthenticatedError(onboarding.error);
 
-  // No (or an expired/used) onboarding cookie: back to sign-in with an explanation.
   useEffect(() => {
     if (expired)
       void navigate({ to: "/login", search: { error: "onboarding_expired" }, replace: true });
@@ -64,7 +57,6 @@ export function OnboardingWorkspacePage() {
         <LanguageMenu />
         <ThemeMenu />
       </div>
-      {/* Phones: card at the top, so a taller loaded state grows downward without moving it (CLS). */}
       <main
         id="main"
         className="grid items-start justify-items-center px-4 pt-4 pb-16 md:items-center md:pt-0"
@@ -106,7 +98,6 @@ function WorkspaceForm({ onboarding }: { onboarding: EcopaOnboarding }) {
   const router = useRouter();
   const errors = useApiFormErrors();
   const create = useCreateEcopaWorkspace();
-  // 403 workspace_not_ready / 409 workspace_already_linked: this setup can't continue; sign in again.
   const [blocked, setBlocked] = useState<unknown>(undefined);
   const submit = useIdempotentAction((name: string, key) =>
     create.mutateAsync({ data: { name }, headers: { "Idempotency-Key": key } }),
@@ -139,14 +130,14 @@ function WorkspaceForm({ onboarding }: { onboarding: EcopaOnboarding }) {
         errors.handleError(form, e);
         return;
       }
-      // The new session belongs to the new workspace: nothing cached before may survive. The
-      // onboarding query is still observed by this page and its one-time cookie is used up: removing
-      // it now would refetch → 401 → "expired" (W5 SSO E2E F1). Drop it after leaving the page.
-      const onboardingKey = getGetEcopaOnboardingQueryKey();
-      removeUserQueries(queryClient, [onboardingKey]);
+      const usedUpOnboardingKeyStillObservedByThisPage = getGetEcopaOnboardingQueryKey();
+      removeUserQueries(queryClient, [usedUpOnboardingKeyStillObservedByThisPage]);
       queryClient.setQueryData(meQueryOptions.queryKey, me);
       await router.navigate({ ...homeFor(me.role), replace: true });
-      queryClient.removeQueries({ queryKey: onboardingKey, exact: true });
+      queryClient.removeQueries({
+        queryKey: usedUpOnboardingKeyStillObservedByThisPage,
+        exact: true,
+      });
     },
   });
 

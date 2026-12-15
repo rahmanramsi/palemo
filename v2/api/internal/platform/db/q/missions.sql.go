@@ -155,14 +155,6 @@ type DivisionMissionSummaryRow struct {
 	MeasuredKpiCount int32
 }
 
-// Per-mission summary of one division for a year (GET /divisions/{id}/mission-summary): every
-// active mission, plus archived missions that still have objectives that year. Objective
-// achievement (R2) = sum(weight * capped) / sum(weight) over the measured scored KPIs (monitoring
-// KPIs, R3, excluded; NULL when none is measured); scored / measured KPI counts per mission (same SQL mirror of internal/progress as objectives.sql/dashboard.sql; kr.cach =
-// min(KPI achievement, @achievement_cap), progress.AchievementCapPercent); mission
-// achievement = avg over its objectives with an achievement (NULL when none). Risk counts use
-// progress_year_risk (migration 000026) like the dashboard, including not_measured. One
-// aggregate statement; bounded by row_limit.
 func (q *Queries) DivisionMissionSummary(ctx context.Context, arg DivisionMissionSummaryParams) ([]DivisionMissionSummaryRow, error) {
 	rows, err := q.db.Query(ctx, divisionMissionSummary,
 		arg.TenantID,
@@ -244,7 +236,6 @@ func (q *Queries) InsertMissions(ctx context.Context, arg InsertMissionsParams) 
 }
 
 const listActiveMissionsForDivisions = `-- name: ListActiveMissionsForDivisions :many
-
 SELECT id, division_id, position, text, archived_at
 FROM division_missions
 WHERE tenant_id = $1
@@ -266,12 +257,6 @@ type ListActiveMissionsForDivisionsRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// division_missions (migration 000024; PLAN §2b "Misi"). Rules: sqlc.yaml (WHERE tenant_id =
-// @tenant_id first, no OR, no block comments). RLS (tenant_id = app.tenant_id) is the second
-// layer. Missions are archived (archived_at), never deleted. The active list of a division is
-// ordered by position (1..n, rewritten by the list replacement under the division row lock) and
-// capped at 20 by the service. Mission.number = position while active, null once archived.
-// Active missions of a page of divisions (Division.missions), one query per page.
 func (q *Queries) ListActiveMissionsForDivisions(ctx context.Context, arg ListActiveMissionsForDivisionsParams) ([]ListActiveMissionsForDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, listActiveMissionsForDivisions, arg.TenantID, arg.DivisionIds)
 	if err != nil {
@@ -318,7 +303,6 @@ type ListMissionsByIDsRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Missions by id (Objective.mission for a page of objectives), active or archived.
 func (q *Queries) ListMissionsByIDs(ctx context.Context, arg ListMissionsByIDsParams) ([]ListMissionsByIDsRow, error) {
 	rows, err := q.db.Query(ctx, listMissionsByIDs, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -368,7 +352,6 @@ type LockActiveMissionsRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// Active missions of one division, row-locked for the list replacement (after LockDivision).
 func (q *Queries) LockActiveMissions(ctx context.Context, arg LockActiveMissionsParams) ([]LockActiveMissionsRow, error) {
 	rows, err := q.db.Query(ctx, lockActiveMissions, arg.TenantID, arg.DivisionID)
 	if err != nil {
@@ -415,8 +398,6 @@ type ShareMissionRow struct {
 	ArchivedAt pgtype.Timestamptz
 }
 
-// One mission for an objective create/update check (division and active state). FOR SHARE: a
-// concurrent list replacement cannot archive it until the objective write commits.
 func (q *Queries) ShareMission(ctx context.Context, arg ShareMissionParams) (ShareMissionRow, error) {
 	row := q.db.QueryRow(ctx, shareMission, arg.TenantID, arg.ID)
 	var i ShareMissionRow
@@ -454,8 +435,6 @@ type UpdateMissionsParams struct {
 	Texts      []string
 }
 
-// Rewrite position/text of kept active missions (positions are not unique, so one statement
-// can reorder the whole list). Unchanged rows are not touched (no version bump).
 func (q *Queries) UpdateMissions(ctx context.Context, arg UpdateMissionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateMissions,
 		arg.TenantID,

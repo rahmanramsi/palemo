@@ -1,9 +1,3 @@
-// KPI check-ins (contract-web.md §B; owner: B "KPI core"). `invalidateAfterCheckin` is part of the
-// contract (other areas rely on its key set); the mutation hooks are B's to implement.
-//
-// Endpoints: GET/POST /kpis/{kpi_id}/checkins (POST = upsert by `period_start`, Idempotency-Key,
-// 201 created / 200 replaced), PATCH/DELETE /kpis/{kpi_id}/checkins/{checkin_id} (If-Match =
-// the check-in's `version`; 428 without, 412 stale). Every write bumps the KPI `version`.
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 
@@ -31,17 +25,6 @@ import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 
 export type CheckinTarget = { id: string; objective_id: string; division_id: string };
 
-/**
- * After any check-in write (create, replace, edit, delete). Refetches:
- * - the KPI (`GET /kpis/{id}`: actual, achievement, periods, needs_checkin, version) and its
- *   check-in list;
- * - every `GET /kpis` list (prefix `/api/v1/kpis`: My work "KPIs to update", Division › KPIs in
- *   both views) — so list queries MUST use the generated `getListKpisQueryKey(params)` key (or a
- *   key that starts with it, e.g. `[...getListKpisQueryKey(p), "infinite"]`);
- * - the objective tree (detail, its KPI list, objective lists, mission summaries);
- * - the dashboard overview and this division's dashboard (`kpis_needing_checkin`);
- * - the objective's activity.
- */
 export function invalidateAfterCheckin(queryClient: QueryClient, kpi: CheckinTarget) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: getGetKpiQueryKey(kpi.id) }),
@@ -54,13 +37,6 @@ export function invalidateAfterCheckin(queryClient: QueryClient, kpi: CheckinTar
   ]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Mutations (used by the check-in dialog and KPI detail only).
-
-/**
- * POST /kpis/{id}/checkins (upsert by `period_start`) with an Idempotency-Key tied to the payload:
- * a retry with the same input reuses the key; a new value or period gets a new one.
- */
 export function useUpsertCheckin(kpi: CheckinTarget | undefined) {
   const queryClient = useQueryClient();
   const mutation = useUpsertKpiCheckin();
@@ -76,7 +52,6 @@ export function useUpsertCheckin(kpi: CheckinTarget | undefined) {
   });
 }
 
-/** PATCH /kpis/{id}/checkins/{checkin_id} with If-Match = the check-in's version (412 when stale). */
 export function useUpdateCheckin(kpi: CheckinTarget | undefined) {
   const queryClient = useQueryClient();
   const mutation = useUpdateKpiCheckin();
@@ -92,7 +67,6 @@ export function useUpdateCheckin(kpi: CheckinTarget | undefined) {
   };
 }
 
-/** DELETE /kpis/{id}/checkins/{checkin_id} with If-Match (412 when stale). */
 export function useDeleteCheckin(kpi: CheckinTarget | undefined) {
   const queryClient = useQueryClient();
   const mutation = useDeleteKpiCheckin();
@@ -108,11 +82,6 @@ export function useDeleteCheckin(kpi: CheckinTarget | undefined) {
     isPending: mutation.isPending,
   };
 }
-
-// ---------------------------------------------------------------------------------------------
-// URL state of the dialog (UX §8.2, contract-web.md §B2): `checkin` (new | edit | all) with `kpi`
-// (Objective detail, My work) and/or `period` (KPI detail). Opening pushes a history entry (Back
-// closes); closing removes all three params together.
 
 type CheckinSearch = { kpi?: string; checkin?: string; period?: string };
 

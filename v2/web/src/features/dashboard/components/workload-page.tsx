@@ -1,13 +1,11 @@
-// J-V3 weekly workload of one division (GET /dashboard/workload?division_id=&week=): per person the
-// tasks done in the week, open tasks due in the week and overdue open tasks. Numbers only, no red
-// flags (Q3, UX §7.6). Division and week live in the URL; the picker lists divisions with
-// `permissions.can_view_dashboard === true` and defaults to the last one picked here, else one the
-// user supervises or belongs to, else the first one (the API decides access). Without /me.permissions.view_dashboard → Forbidden.
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { Suspense, useRef } from "react";
 
+import { useListDivisions } from "@/api/generated/endpoints/organization/organization";
 import type { DashboardWorkloadPerson } from "@/api/generated/model/dashboardWorkloadPerson";
+import type { DivisionList } from "@/api/generated/model/divisionList";
 import { Forbidden } from "@/app/access-pages";
 import { useSession } from "@/app/session";
 import { isoWeekOf } from "@/features/dashboard/calendar";
@@ -26,30 +24,37 @@ import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
-import { divisionsWhere, useDivisionLookup } from "@/shared/lookups/divisions";
+import { divisionsWhere, LOOKUP_LIMIT, useDivisionLookup } from "@/shared/lookups/divisions";
 import { DivisionSelectField } from "@/shared/pickers/division-select";
+import { lazyWithRetry } from "@/shared/lib/lazy";
+import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
+
+const PersonTasksSheet = lazyWithRetry(
+  () => import("@/features/dashboard/components/workload-person-tasks"),
+);
 
 const title = msg`Workload`;
 const routeApi = getRouteApi("/_app/workload");
 
-// Last picked division (an id only, no record data; per browser). The API still decides access:
-// a remembered division that is no longer offered falls back to the defaults below.
-const LAST_DIVISION_KEY = "palemo:workload-division";
-function readLastDivision(): string | null {
+const lastDivisionKey = (userId: string) => `palemo:workload-division:${userId}`;
+function readLastDivision(userId: string | undefined): string | null {
+  if (!userId) return null;
   try {
-    return localStorage.getItem(LAST_DIVISION_KEY);
+    return localStorage.getItem(lastDivisionKey(userId));
   } catch {
     return null;
   }
 }
-function rememberDivision(id: string | undefined) {
+function rememberDivision(userId: string | undefined, divisionId: string) {
+  if (!userId) return;
   try {
-    if (id) localStorage.setItem(LAST_DIVISION_KEY, id);
-    else localStorage.removeItem(LAST_DIVISION_KEY);
-  } catch {
-    // Storage unavailable: the default division applies next time.
-  }
+    localStorage.setItem(lastDivisionKey(userId), divisionId);
+  } catch {}
 }
+
+const MEMBER_COUNTS_STALE_MS = 5 * 60_000;
+const selectMemberCounts = (page: DivisionList) =>
+  new Map(page.items.map((d) => [d.id, d.member_count]));
 
 export function DashboardWorkloadPage() {
   const { t } = useLingui();
@@ -57,33 +62,56 @@ export function DashboardWorkloadPage() {
   const search = routeApi.useSearch();
   const list = useListSearch();
   const { me } = useSession();
-  // Display only (the API decides): staff have no dashboard, so no picker of zero divisions.
   const allowed = me ? me.permissions.view_dashboard : true;
   const lookup = useDivisionLookup({ enabled: allowed });
-  // Only divisions whose dashboard the caller may open (display flag, fail closed; the API decides).
   const options = divisionsWhere(lookup.data?.options ?? [], "can_view_dashboard");
-  // Default: the division last picked here (this browser), else one the user supervises or
-  // belongs to, else the first by name.
-  const remembered = readLastDivision();
-  const own = new Set([...(me?.supervised_division_ids ?? []), ...(me?.member_division_ids ?? [])]);
-  const defaultId = (
-    options.find((d) => d.id === remembered) ??
-    options.find((d) => own.has(d.id)) ??
-    options[0]
-  )?.id;
+  const userId = me?.user.id;
+  const remembered = readLastDivision(userId);
+  const ownInPriority = [
+    me?.default_division_id,
+    ...(me?.supervised_division_ids ?? []),
+    ...(me?.member_division_ids ?? []),
+  ];
+  const memberCounts = useListDivisions(
+    { limit: LOOKUP_LIMIT },
+    { query: { enabled: allowed, staleTime: MEMBER_COUNTS_STALE_MS, select: selectMemberCounts } },
+  ).data;
+  const hasMembers = (id: string | undefined) =>
+    id !== undefined && (memberCounts ? (memberCounts.get(id) ?? 0) > 0 : true);
+  const largest = memberCounts
+    ? options.reduce<string | undefined>(
+        (best, d) =>
+          (memberCounts.get(d.id) ?? 0) > (best ? (memberCounts.get(best) ?? 0) : 0) ? d.id : best,
+        undefined,
+      )
+    : undefined;
+  const available = new Set(options.map((d) => d.id));
+  const defaultId = [remembered, ...ownInPriority.filter(hasMembers), largest, options[0]?.id].find(
+    (id): id is string => typeof id === "string" && available.has(id),
+  );
   const divisionId = search.division_id ?? (lookup.data ? defaultId : undefined);
   const currentWeek = isoWeekOf(todayInZone(format.timeZone));
   const week = search.week ?? currentWeek;
   const query = useDashboardWorkload(allowed ? divisionId : undefined, week);
   const data = query.data;
-  // The picker names the division whose numbers are shown: the lookup's name, else the response's.
   const shownName = data?.division.id === divisionId ? data?.division.name : undefined;
   const busy = query.isPlaceholderData;
   const noDivision = lookup.data !== undefined && divisionId === undefined;
-  // The lookup failed: without a division from the URL nothing can load, so show the error with
-  // retry (not endless skeletons). With one, the numbers still load; the picker names are unknown.
   const lookupFailed = lookup.isError && divisionId === undefined;
   const retryLookup = () => void lookup.refetch();
+  const personSheet = useOverlayParam("person");
+  const personSheetMounted = useMountAfterFirstOpen(personSheet.isOpen);
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const openPerson = (id: string, trigger: HTMLElement) => {
+    openedFrom.current = trigger;
+    personSheet.open(id);
+  };
+  const sheetPerson = personSheet.value
+    ? {
+        id: personSheet.value,
+        name: data?.people.find((p) => p.user.id === personSheet.value)?.user.name,
+      }
+    : undefined;
 
   const filters = (
     <div className="grid gap-4 md:grid-cols-[minmax(0,18rem)_auto] md:items-end">
@@ -92,11 +120,11 @@ export function DashboardWorkloadPage() {
         value={divisionId}
         knownLabel={shownName}
         permission="can_view_dashboard"
-        // The numbers always belong to one division: no clear button, and an emptied field keeps
-        // the shown division instead of leaving another division's numbers under it (F-r3-027).
         required
         onValueChange={(id) => {
-          if (id) list.setFilters({ division_id: id });
+          if (!id) return;
+          rememberDivision(userId, id);
+          list.setFilters({ division_id: id });
         }}
       />
       <WeekPicker
@@ -148,8 +176,6 @@ export function DashboardWorkloadPage() {
           />
         ) : (
           <>
-            {/* Same names as the per-person columns (W-15): one metric, one label; the week is the
-                filter's, the exact rule is in each tile's help. */}
             <div aria-busy={busy || undefined} className="grid grid-cols-3 gap-2 sm:gap-3">
               <StatTile
                 compactOnPhone
@@ -160,7 +186,7 @@ export function DashboardWorkloadPage() {
               />
               <StatTile
                 compactOnPhone
-                label={t`Open`}
+                label={t`Due this week`}
                 value={count(data?.totals.open)}
                 help={t`Open tasks due this week`}
                 busy={busy}
@@ -169,8 +195,6 @@ export function DashboardWorkloadPage() {
                 compactOnPhone
                 label={t`Overdue`}
                 value={count(data?.totals.overdue)}
-                // The API's window: open now, due before today and not after the week's Sunday (for
-                // the current week that is every overdue task).
                 help={
                   week === currentWeek
                     ? t`Open tasks with a due date before today`
@@ -198,10 +222,15 @@ export function DashboardWorkloadPage() {
                   header: t`Person`,
                   rowHeader: true,
                   className: "max-w-72 [overflow-wrap:anywhere]",
-                  cell: (p) => p.user.name,
+                  cell: (p) => <PersonButton person={p} onOpen={openPerson} />,
                 },
                 { id: "done", header: t`Done`, align: "end", cell: (p) => format.number(p.done) },
-                { id: "open", header: t`Open`, align: "end", cell: (p) => format.number(p.open) },
+                {
+                  id: "open",
+                  header: t`Due this week`,
+                  align: "end",
+                  cell: (p) => format.number(p.open),
+                },
                 {
                   id: "overdue",
                   header: t`Overdue`,
@@ -209,7 +238,7 @@ export function DashboardWorkloadPage() {
                   cell: (p) => format.number(p.overdue),
                 },
               ]}
-              renderCard={(p) => <PersonCard person={p} />}
+              renderCard={(p) => <PersonCard person={p} onOpen={openPerson} />}
               empty={
                 <EmptyState
                   title={t`No one to show this week`}
@@ -230,21 +259,61 @@ export function DashboardWorkloadPage() {
           </>
         )}
       </div>
+      {personSheetMounted ? (
+        <Suspense fallback={null}>
+          <PersonTasksSheet
+            open={personSheet.isOpen}
+            onClose={personSheet.close}
+            finalFocus={openedFrom}
+            divisionId={divisionId}
+            divisionName={shownName}
+            person={sheetPerson}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }
 
-function PersonCard({ person }: { person: DashboardWorkloadPerson }) {
+function PersonButton({
+  person,
+  onOpen,
+}: {
+  person: DashboardWorkloadPerson;
+  onOpen: (id: string, trigger: HTMLElement) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <button
+      type="button"
+      className="text-left font-medium [overflow-wrap:anywhere] underline decoration-muted-foreground/50 underline-offset-4 outline-none hover:decoration-foreground focus-visible:rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+      onClick={(e) => onOpen(person.user.id, e.currentTarget)}
+    >
+      {person.user.name}
+      <span className="sr-only">{t`, open tasks`}</span>
+    </button>
+  );
+}
+
+function PersonCard({
+  person,
+  onOpen,
+}: {
+  person: DashboardWorkloadPerson;
+  onOpen: (id: string, trigger: HTMLElement) => void;
+}) {
   const { t } = useLingui();
   const format = useFormat();
   const cells = [
     { key: "done", label: t`Done`, value: person.done },
-    { key: "open", label: t`Open`, value: person.open },
+    { key: "open", label: t`Due this week`, value: person.open },
     { key: "overdue", label: t`Overdue`, value: person.overdue },
   ];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 [overflow-wrap:anywhere]">
-      <span className="font-medium [overflow-wrap:anywhere]">{person.user.name}</span>
+      <span className="w-fit max-w-full">
+        <PersonButton person={person} onOpen={onOpen} />
+      </span>
       <dl className="grid grid-cols-3 gap-2 text-sm">
         {cells.map((c) => (
           <div key={c.key} className="grid gap-0.5">

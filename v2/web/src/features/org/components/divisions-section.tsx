@@ -39,7 +39,6 @@ const ArchiveDivisionDialog = lazyWithRetry(
   () => import("@/features/org/components/archive-division-dialog"),
 );
 
-/** Names of the supervisors, or a muted "No supervisor" (never an empty cell). */
 export function SupervisorNames({ people }: { people: readonly UserSummary[] }) {
   const { t } = useLingui();
   if (people.length === 0) return <span className="text-muted-foreground">{t`No supervisor`}</span>;
@@ -50,7 +49,6 @@ export function SupervisorNames({ people }: { people: readonly UserSummary[] }) 
   );
 }
 
-/** Opens the division's first sibling page, Objectives (F-r4-020); Members and Teams are linked there. */
 function DivisionLink({ division }: { division: Division }) {
   return (
     <Link
@@ -63,19 +61,12 @@ function DivisionLink({ division }: { division: Division }) {
   );
 }
 
-/** Display only (fail closed): `Division.permissions`, as the rename dialog itself; the API decides. */
 function canRename(division: Division) {
   return (
     division.permissions.can_edit === true && division.permissions.can_manage_supervisors === true
   );
 }
 
-/**
- * Row actions (UX §9.7, PLAN §4). Active division: a menu with "Rename division" (F-r4-039: opens
- * the rename dialog on the division's page) and "Archive division" (`can_archive`). Archived
- * division: a visible "Restore" (`can_archive`); every other flag is false while archived.
- * Display only; the API authorizes every call.
- */
 function DivisionRowActions({
   division,
   onArchive,
@@ -145,7 +136,6 @@ function DivisionRowActions({
           </DropdownMenuItem>
         ) : null}
         {canArchive ? (
-          // Not destructive (W-31): archiving can be undone.
           <DropdownMenuItem onClick={() => onArchive(division)}>
             <ArchiveIcon aria-hidden="true" />
             {t`Archive division`}
@@ -156,9 +146,6 @@ function DivisionRowActions({
   );
 }
 
-/** Divisions list (cards below md, table from md) and its "Create division" dialog. */
-/** "Create division" (`?new=division`): the page's primary action, in the PageHeader action slot. */
-/** `secondary`: inside an empty state, while the header keeps the view's one primary (W-31). */
 export function AddDivisionButton({ secondary = false }: { secondary?: boolean }) {
   const { t } = useLingui();
   const overlay = useOverlayParam("new");
@@ -179,15 +166,10 @@ type StatusFilter = "active" | "archived";
 
 const isShown = (el: HTMLElement) => el.getClientRects().length > 0;
 
-/** The visible row-action buttons of the list, in reading order (cards or table, not both). */
 function visibleRowActions(container: HTMLElement) {
   return [...container.querySelectorAll<HTMLElement>("[data-division-action]")].filter(isShown);
 }
 
-/**
- * The id of the row next to `id` (the following one, else the preceding one): where focus goes
- * once `id` leaves the list (ARCH-3).
- */
 function neighborOf(container: HTMLElement | null, id: string): string | null {
   if (!container) return null;
   const ids = visibleRowActions(container).map((el) => el.dataset.divisionAction ?? "");
@@ -196,11 +178,6 @@ function neighborOf(container: HTMLElement | null, id: string): string | null {
   return ids[i + 1] ?? ids[i - 1] ?? null;
 }
 
-/**
- * After row `removedId` left the list (archived or restored), move focus to the neighbor row's
- * action, else the first division link, else the list. Waits (a few frames) for the row to go and
- * for an open dialog to finish closing; leaves focus alone when the row stays (e.g. an error).
- */
 function focusAfterRemoval(
   container: HTMLElement | null,
   removedId: string,
@@ -218,7 +195,6 @@ function focusAfterRemoval(
       if (frames < 120) requestAnimationFrame(step);
       return;
     }
-    // Focus is still somewhere useful (the user moved on, e.g. to the toast): keep it.
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
     const next = neighborId
@@ -230,11 +206,6 @@ function focusAfterRemoval(
   requestAnimationFrame(step);
 }
 
-/**
- * Divisions list (cards below md, table from md): search, the "Active / Archived" filter
- * (`?archived=true`, sent as GET /divisions `archived=true`), row actions, and the "Create
- * division" and "Archive division" dialogs.
- */
 export function DivisionsSection({
   query,
   q,
@@ -242,9 +213,7 @@ export function DivisionsSection({
   canManage,
 }: {
   query: ListQueryState<Division>;
-  /** Current `?q=` (division name search). */
   q: string | undefined;
-  /** Current `?archived=true`: the list shows archived divisions. */
   archived: boolean;
   canManage: boolean;
 }) {
@@ -255,11 +224,8 @@ export function DivisionsSection({
   const open = overlay.value === "division";
   const mounted = useMountAfterFirstOpen(open);
   const addButton = canManage ? <AddDivisionButton secondary /> : null;
-  // Focus target once a row leaves the list (ARCH-3).
   const listRef = useRef<HTMLDivElement>(null);
 
-  // "Archive division" confirmation: not URL-driven (ConfirmDialog, UX §6.4); `seq` remounts it
-  // per opening so it starts from the row's version.
   const [archiveTarget, setArchiveTarget] = useState<{
     division: Division;
     seq: number;
@@ -272,7 +238,6 @@ export function DivisionsSection({
     setArchiveOpen(true);
   };
 
-  // "Restore": one request per row at a time (the button shows it is running).
   const restore = useRestoreDivision();
   const [restoringIds, setRestoringIds] = useState<ReadonlySet<string>>(() => new Set());
   const onRestore = (division: Division) => {
@@ -280,7 +245,6 @@ export function DivisionsSection({
     const neighborId = neighborOf(listRef.current, division.id);
     setRestoringIds((prev) => new Set(prev).add(division.id));
     void restore(division)
-      // Also after "already active": the row leaves either way (focusAfterRemoval waits for it).
       .then(() => focusAfterRemoval(listRef.current, division.id, neighborId))
       .finally(() =>
         setRestoringIds((prev) => {
@@ -309,7 +273,6 @@ export function DivisionsSection({
       id: "name",
       header: t`Name`,
       rowHeader: true,
-      // Bound the name column so a long name wraps instead of pushing the other columns away.
       cell: (d) => (
         <div className="max-w-96 min-w-40">
           <DivisionLink division={d} />
@@ -347,15 +310,12 @@ export function DivisionsSection({
       header: t`Actions`,
       headerHidden: true,
       align: "end",
-      // Archived rows carry a labelled "Restore" button; active rows a menu icon.
       className: archived ? "w-32" : "w-14",
       cell: actions,
     },
   ];
 
   return (
-    // The page h1 ("Organization") and the active section link already name this list: no
-    // second visible heading; the table caption stays for screen readers (W-4).
     <div ref={listRef} tabIndex={-1} className="grid gap-4 outline-none">
       <CollapsibleFilters
         label={t`Filter divisions`}
@@ -408,7 +368,6 @@ export function DivisionsSection({
           );
         }}
         cardSkeletonClassName={archived ? "h-34" : "h-26"}
-        // Appearance follows this list: reserve a typical tenant's few divisions, not a full page.
         skeletonRows={3}
         empty={
           q ? (

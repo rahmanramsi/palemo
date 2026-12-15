@@ -1,5 +1,3 @@
-// Lazy chunk: confirm deleting a knowledge item (soft delete). DELETE with If-Match from the known
-// version; 412 offers "Load latest version" and the next try uses it.
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -32,7 +30,6 @@ export default function DeleteKnowledgeDialog({
   const run = async () => {
     setError(undefined);
     try {
-      // `item` is the cached record: after "Load latest version" it carries the new version.
       await del.remove(item);
       toast.add({ type: "success", title: t`“${name}” deleted` });
       onOpenChange(false);
@@ -59,9 +56,9 @@ export default function DeleteKnowledgeDialog({
         if (!next) setError(undefined);
         onOpenChange(next);
       }}
-      title={t`Delete knowledge “${name}”?`}
+      title={t`Delete document “${name}”?`}
       description={t`This can’t be undone.`}
-      confirmLabel={t`Delete knowledge`}
+      confirmLabel={t`Delete document`}
       cancelLabel={t`Cancel`}
       destructive
       pending={del.isPending}

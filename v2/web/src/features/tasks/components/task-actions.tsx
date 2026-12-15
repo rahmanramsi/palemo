@@ -1,12 +1,3 @@
-// Task header actions (D-1, D-28): one primary business action: "Open review" while a pending
-// review waits for the caller's decision (IA-15, F-r5-032), "Assign task" for an unassigned open
-// task the caller may plan (F-r4-016), else "Submit for review", or "Move to In progress" when that
-// is the only step left (a status change, named apart from the aside's "Start timer"). Everything
-// else is in "More", in priority order: Move to In progress (when it is not primary), Edit details,
-// Edit assignee and dates (the one edit entry point each, F-after-053; left out while "Assign" opens
-// it), Move back to To do, Delete task. One button keeps the phone bar on one row (D-23). PATCH
-// status only offers `todo`/`in_progress` (contract TaskUpdate.status). Display only: the API
-// decides.
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -17,6 +8,7 @@ import {
   CircleDotIcon,
   PencilIcon,
   Trash2Icon,
+  UserCheckIcon,
   UserPlusIcon,
 } from "lucide-react";
 import { Suspense, useState } from "react";
@@ -24,7 +16,7 @@ import { Suspense, useState } from "react";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { TaskReviewAction } from "@/features/reviews";
+import { TaskReviewAction, useIsTaskAssignee, useSubmitOnBehalfAction } from "@/features/reviews";
 import { useTaskAccess } from "@/features/tasks/access";
 import { isClosedStatus, manualStatusTargets } from "@/features/tasks/labels";
 import { usePatchTask } from "@/features/tasks/mutations";
@@ -52,20 +44,14 @@ function useMoveStatus(task: TaskDetail) {
     try {
       await patch(task, { status });
     } catch (e) {
-      // 412: the task changed elsewhere; load it so the next try uses the new version.
       showError(e, () => fetchLatestTask(queryClient, task.id));
     }
   };
   return { move, isPending };
 }
 
-/**
- * Which action is primary: "Assign" (an open task without assignee that the caller may plan),
- * "Submit for review" or "Move to In progress". `any`: TaskPrimaryActions renders something.
- */
 export function useTaskPrimaryAvailability(task: TaskDetail) {
   const access = useTaskAccess(task);
-  // The pending submission the caller may decide (`Review.permissions.can_decide`, display only).
   const latest = task.reviews[0];
   const decidable =
     task.status === "review" &&
@@ -74,7 +60,8 @@ export function useTaskPrimaryAvailability(task: TaskDetail) {
       ? latest
       : null;
   const canAssign = access.canManage && !isClosedStatus(task.status) && !task.assignee;
-  const canSubmit = task.permissions?.can_submit === true;
+  const isAssignee = useIsTaskAssignee(task);
+  const canSubmit = task.permissions?.can_submit === true && isAssignee;
   const canStart = access.canWork && manualStatusTargets(task.status).includes("in_progress");
   const primary = decidable
     ? ("review" as const)
@@ -82,20 +69,18 @@ export function useTaskPrimaryAvailability(task: TaskDetail) {
       ? ("assign" as const)
       : canSubmit
         ? ("submit" as const)
-        : canStart
+        : canStart && isAssignee
           ? ("start" as const)
           : null;
   return { canAssign, canSubmit, canStart, decidable, primary, any: primary !== null };
 }
 
-/** The one primary action for the DetailPage header (and the phone bar). */
 export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const { move, isPending } = useMoveStatus(task);
   const overlay = useOverlayParam("edit");
   const { primary, decidable } = useTaskPrimaryAvailability(task);
   if (primary === "review" && decidable) {
-    // The decision lives on the review page (J-V2); the task links there directly (IA-15).
     return (
       <Link
         to="/reviews/$reviewId"
@@ -108,7 +93,6 @@ export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
     );
   }
   if (primary === "assign") {
-    // Opens the assignee and dates dialog (the one place the assignee is edited, F-after-053).
     return (
       <Button
         type="button"
@@ -135,7 +119,6 @@ export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
   );
 }
 
-/** "More" menu entries and the delete dialog they open. */
 export function useTaskOverflow(task: TaskDetail): {
   actions: DetailAction[];
   dialogs: React.ReactNode;
@@ -144,18 +127,21 @@ export function useTaskOverflow(task: TaskDetail): {
   const access = useTaskAccess(task);
   const { move } = useMoveStatus(task);
   const { canStart, primary } = useTaskPrimaryAvailability(task);
+  const submitOnBehalf = useSubmitOnBehalfAction(task);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteMounted, setDeleteMounted] = useState(false);
-  // `?edit=details|planning`: URL-driven dialogs (UX §8.2), only on an open task the caller may edit.
   const overlay = useOverlayParam("edit");
   const editable = access.canManage && !isClosedStatus(task.status);
   const detailsOpen = editable && overlay.value === "details";
-  const planningOpen = editable && overlay.value === "planning";
+  const canSetReviewers = task.permissions?.can_set_reviewers === true;
+  const inReview = task.status === "review";
+  const planningOpen =
+    (editable && !inReview && overlay.value === "planning") ||
+    (canSetReviewers && overlay.value === "reviewer");
   const detailsMounted = useMountAfterFirstOpen(detailsOpen);
   const planningMounted = useMountAfterFirstOpen(planningOpen);
   const actions: DetailAction[] = [];
-  // "Move to In progress" when another action is primary. "Submit for review" is only ever primary
-  // (TaskReviewAction holds its dialog); an unassigned task has nobody to submit it.
+  if (submitOnBehalf.action) actions.push(submitOnBehalf.action);
   if (canStart && primary !== "start") {
     actions.push({
       id: "start",
@@ -171,15 +157,22 @@ export function useTaskOverflow(task: TaskDetail): {
       icon: PencilIcon,
       onSelect: () => overlay.open("details"),
     });
-    // Unassigned: "Assign" (primary) opens the same dialog.
-    if (primary !== "assign") {
+    if (primary !== "assign" && !inReview) {
       actions.push({
         id: "planning",
-        label: t`Edit assignee and dates`,
+        label: canSetReviewers ? t`Edit PIC, reviewer and dates` : t`Edit PIC and dates`,
         icon: CalendarClockIcon,
         onSelect: () => overlay.open("planning"),
       });
     }
+  }
+  if (canSetReviewers && inReview) {
+    actions.push({
+      id: "reviewer",
+      label: t`Change reviewer`,
+      icon: UserCheckIcon,
+      onSelect: () => overlay.open("reviewer"),
+    });
   }
   if (access.canWork && manualStatusTargets(task.status).includes("todo")) {
     actions.push({
@@ -203,6 +196,7 @@ export function useTaskOverflow(task: TaskDetail): {
   }
   const dialogs = (
     <Suspense fallback={null}>
+      {submitOnBehalf.dialog}
       {deleteMounted ? (
         <DeleteTaskDialog task={task} open={deleteOpen} onOpenChange={setDeleteOpen} />
       ) : null}
@@ -210,19 +204,18 @@ export function useTaskOverflow(task: TaskDetail): {
         <TaskDetailsDialog task={task} open={detailsOpen} onClose={overlay.close} />
       ) : null}
       {planningMounted ? (
-        <TaskPlanningDialog task={task} open={planningOpen} onClose={overlay.close} />
+        <TaskPlanningDialog
+          task={task}
+          open={planningOpen}
+          reviewerOnly={overlay.value === "reviewer"}
+          onClose={overlay.close}
+        />
       ) : null}
     </Suspense>
   );
   return { actions, dialogs };
 }
 
-/**
- * Starting a timer on a To do / Revision task also starts the work (PATCH status in_progress), so
- * the badge, the header action and the running timer agree. POST /time-entries/start never changes the
- * task status (contract), so the web does it, only when the caller may change the status. A failed
- * PATCH leaves the timer running and shows the error (the user can still press "Move to In progress").
- */
 export function useStartWorkWithTimer(task: TaskDetail) {
   const { t } = useLingui();
   const showError = useActionErrorToast();
@@ -233,7 +226,6 @@ export function useStartWorkWithTimer(task: TaskDetail) {
   return async (): Promise<string | null> => {
     try {
       await patch(task, { status: "in_progress" });
-      // The whole announcement, replacing "Timer started" (W-18, F-r6-046: never two joined).
       return t`Timer started · Status: In progress`;
     } catch (e) {
       showError(e, () => fetchLatestTask(queryClient, task.id));

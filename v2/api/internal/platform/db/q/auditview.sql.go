@@ -61,10 +61,6 @@ type AuditRefNamesRow struct {
 	Name    string
 }
 
-// AuditEvent.refs (F-r8-011): names of the records referenced by id in a page of events'
-// before/after, in one query. Every arm is a primary-key lookup in the caller's tenant
-// (also under RLS) and includes soft-deleted rows (the audit trail outlives them). Users:
-// display name only, never email. The caller bounds @ids (≤ 50 per event, ≤ 100 events).
 func (q *Queries) AuditRefNames(ctx context.Context, arg AuditRefNamesParams) ([]AuditRefNamesRow, error) {
 	rows, err := q.db.Query(ctx, auditRefNames, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -112,7 +108,6 @@ type GetAuditEventRow struct {
 	ActorName  pgtype.Text
 }
 
-// One event (getAuditEvent, admin). Primary key + explicit tenant filter (+ RLS).
 func (q *Queries) GetAuditEvent(ctx context.Context, arg GetAuditEventParams) (GetAuditEventRow, error) {
 	row := q.db.QueryRow(ctx, getAuditEvent, arg.TenantID, arg.ID)
 	var i GetAuditEventRow
@@ -133,7 +128,6 @@ func (q *Queries) GetAuditEvent(ctx context.Context, arg GetAuditEventParams) (G
 }
 
 const listAuditEvents = `-- name: ListAuditEvents :many
-
 SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
        u.display_name AS actor_name
 FROM audit_events a
@@ -168,23 +162,6 @@ type ListAuditEventsRow struct {
 	ActorName  pgtype.Text
 }
 
-// auditview queries (wave 4). Owner: see handoff. Tenant rules: sqlc.yaml (WHERE tenant_id = $n first, no OR, no block comments).
-// Admin audit view (J-A3): newest first (created_at DESC, id DESC), one query per
-// filter shape so every shape is backed by its own index under RLS:
-//
-//	all        audit_events_tenant_created_idx (tenant_id, created_at DESC, id DESC)
-//	by type    audit_events_entity_type_idx    (tenant_id, entity_type, created_at DESC, id DESC)
-//	by entity  audit_events_entity_idx         (tenant_id, entity_type, entity_id, created_at DESC, id DESC)
-//	by actor   audit_events_actor_idx          (tenant_id, actor_id, created_at DESC, id DESC) WHERE actor_id IS NOT NULL
-//	actor+type audit_events_actor_type_idx     (tenant_id, actor_id, entity_type, created_at DESC, id DESC) (000012)
-//
-// The secondary filter actor on the entity shape is a residual filter (IS NOT DISTINCT FROM
-// coalesce: NULL = absent; bounded by one entity's history).
-// from/to are tightened to the cursor in Go (auditview.tighten) so pages never re-walk.
-// from/to default to -infinity/infinity. *Before variants walk backwards
-// (ascending) for prev cursors. Never select IP / user agent (not stored here).
-// actor_name: LEFT JOIN users on the (tenant_id, id) key for the page rows only (no N+1, no
-// email); NULL for system events or an unresolvable actor.
 func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error) {
 	rows, err := q.db.Query(ctx, listAuditEvents,
 		arg.TenantID,
@@ -491,8 +468,6 @@ type ListAuditEventsByActorTypeRow struct {
 	ActorName  pgtype.Text
 }
 
-// Actor + type: audit_events_actor_type_idx (000012), so a rare type of a busy actor does
-// not read the actor's whole history.
 func (q *Queries) ListAuditEventsByActorType(ctx context.Context, arg ListAuditEventsByActorTypeParams) ([]ListAuditEventsByActorTypeRow, error) {
 	rows, err := q.db.Query(ctx, listAuditEventsByActorType,
 		arg.TenantID,
@@ -911,6 +886,190 @@ func (q *Queries) ListAuditEventsByTypeBefore(ctx context.Context, arg ListAudit
 	items := []ListAuditEventsByTypeBeforeRow{}
 	for rows.Next() {
 		var i ListAuditEventsByTypeBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.ActorType,
+			&i.ActorID,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.RequestID,
+			&i.Before,
+			&i.After,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditEventsByUser = `-- name: ListAuditEventsByUser :many
+SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
+       u.display_name AS actor_name
+FROM (
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = $1
+       AND e.entity_type = 'user'
+       AND e.entity_id = $2::uuid
+       AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
+       AND (e.created_at, e.id) < ($5::timestamptz, $6::uuid)
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT $7)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = $1
+       AND e.actor_id = $2::uuid
+       AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
+       AND (e.created_at, e.id) < ($5::timestamptz, $6::uuid)
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT $7)
+) a
+LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $7
+`
+
+type ListAuditEventsByUserParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	FromAt   pgtype.Timestamptz
+	ToAt     pgtype.Timestamptz
+	AfterAt  pgtype.Timestamptz
+	AfterID  uuid.UUID
+	RowLimit int32
+}
+
+type ListAuditEventsByUserRow struct {
+	ID         uuid.UUID
+	CreatedAt  pgtype.Timestamptz
+	ActorType  string
+	ActorID    *uuid.UUID
+	Action     string
+	EntityType string
+	EntityID   *uuid.UUID
+	RequestID  pgtype.Text
+	Before     []byte
+	After      []byte
+	ActorName  pgtype.Text
+}
+
+func (q *Queries) ListAuditEventsByUser(ctx context.Context, arg ListAuditEventsByUserParams) ([]ListAuditEventsByUserRow, error) {
+	rows, err := q.db.Query(ctx, listAuditEventsByUser,
+		arg.TenantID,
+		arg.UserID,
+		arg.FromAt,
+		arg.ToAt,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditEventsByUserRow{}
+	for rows.Next() {
+		var i ListAuditEventsByUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.ActorType,
+			&i.ActorID,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.RequestID,
+			&i.Before,
+			&i.After,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditEventsByUserBefore = `-- name: ListAuditEventsByUserBefore :many
+SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
+       u.display_name AS actor_name
+FROM (
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = $1
+       AND e.entity_type = 'user'
+       AND e.entity_id = $2::uuid
+       AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
+       AND (e.created_at, e.id) > ($5::timestamptz, $6::uuid)
+     ORDER BY e.created_at, e.id
+     LIMIT $7)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = $1
+       AND e.actor_id = $2::uuid
+       AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
+       AND (e.created_at, e.id) > ($5::timestamptz, $6::uuid)
+     ORDER BY e.created_at, e.id
+     LIMIT $7)
+) a
+LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
+ORDER BY a.created_at, a.id
+LIMIT $7
+`
+
+type ListAuditEventsByUserBeforeParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	FromAt   pgtype.Timestamptz
+	ToAt     pgtype.Timestamptz
+	BeforeAt pgtype.Timestamptz
+	BeforeID uuid.UUID
+	RowLimit int32
+}
+
+type ListAuditEventsByUserBeforeRow struct {
+	ID         uuid.UUID
+	CreatedAt  pgtype.Timestamptz
+	ActorType  string
+	ActorID    *uuid.UUID
+	Action     string
+	EntityType string
+	EntityID   *uuid.UUID
+	RequestID  pgtype.Text
+	Before     []byte
+	After      []byte
+	ActorName  pgtype.Text
+}
+
+func (q *Queries) ListAuditEventsByUserBefore(ctx context.Context, arg ListAuditEventsByUserBeforeParams) ([]ListAuditEventsByUserBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listAuditEventsByUserBefore,
+		arg.TenantID,
+		arg.UserID,
+		arg.FromAt,
+		arg.ToAt,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditEventsByUserBeforeRow{}
+	for rows.Next() {
+		var i ListAuditEventsByUserBeforeRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,

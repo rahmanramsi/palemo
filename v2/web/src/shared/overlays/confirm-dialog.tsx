@@ -1,7 +1,6 @@
-// Lazy-load this module (see responsive-dialog.tsx).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Loader2Icon, XIcon } from "lucide-react";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 
 import {
   AlertDialog,
@@ -13,34 +12,23 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
+type AlertDialogContentProps = ComponentProps<typeof AlertDialogContent>;
+
 export type ConfirmDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Names the object and the outcome, e.g. "Change Rina's role to Manager?". */
   title: ReactNode;
-  /** The impact, e.g. "She will see every division's KPIs." */
   description?: ReactNode;
-  /** Says the result ("Reject work", "Delete division"), never "Yes"/"OK". */
   confirmLabel: ReactNode;
-  /** Defaults to "Cancel" / "Batal" (W-28); keep the default for dismissing. */
   cancelLabel?: ReactNode;
   onConfirm: () => void;
   destructive?: boolean;
-  /** The confirmed action is running: confirm shows a spinner and repeated clicks are ignored. */
   pending?: boolean;
-  /** Error from the action (e.g. `<FormErrorAlert error={…} />`), shown above the buttons. */
   children?: ReactNode;
-  /**
-   * A required field in `children` (e.g. a reason): focus starts there instead of on Cancel, since
-   * the action can't be confirmed without it.
-   */
   initialFocus?: RefObject<HTMLElement | null>;
+  finalFocus?: AlertDialogContentProps["finalFocus"];
 };
 
-/**
- * Confirmation for irreversible or high-impact actions (UX §6.4): delete user/division, change a
- * role, reject work. Initial focus is on the safe Cancel button (APG alert dialog). Not URL-driven.
- */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -53,6 +41,7 @@ export function ConfirmDialog({
   pending = false,
   children,
   initialFocus,
+  finalFocus,
 }: ConfirmDialogProps) {
   const { t } = useLingui();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -60,10 +49,9 @@ export function ConfirmDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
         initialFocus={initialFocus ?? cancelRef}
-        // One width and footer for every dialog (F-r8-014): as wide as ResponsiveDialog from sm.
+        {...(finalFocus !== undefined ? { finalFocus } : {})}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:sm:max-w-lg"
       >
-        {/* Header X like every dialog (IA-27); focus still starts on Cancel. */}
         <Button
           type="button"
           variant="ghost"

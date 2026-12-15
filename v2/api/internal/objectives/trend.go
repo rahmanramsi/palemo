@@ -1,42 +1,27 @@
 package objectives
 
 import (
+	"time"
+
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 )
 
-// Trend is the change between the latest check-in of a check-in KPI and the
-// check-in before it (contract KpiTrend). It is derived from the check-in
-// values every KPI read already loads (one lateral aggregate per statement),
-// never from an extra query per KPI.
 type Trend struct {
-	// Last is the period of the latest check-in, LastValue its value.
-	Last      kpiperiod.Period
-	LastValue float64
-	// Previous is the period of the latest check-in before Last (not
-	// necessarily the adjacent period); nil with a single check-in.
+	Last          kpiperiod.Period
+	LastValue     float64
 	Previous      *kpiperiod.Period
 	PreviousValue *float64
-	// Delta is LastValue − PreviousValue rounded to 4 decimals (the
-	// numeric(18,4) scale); nil without a previous check-in.
-	Delta *float64
-	// Improving is direction-aware: higher_is_better → Delta > 0;
-	// lower_is_better → Delta < 0. nil without a previous check-in or when
-	// the value did not change.
-	Improving *bool
+	Delta         *float64
+	Improving     *bool
 }
 
-// TrendOf returns the trend of a check-in KPI of frequency f and direction
-// dir from its check-in values (any order; values whose start is not a
-// period start of f are ignored); nil without such values or when f is
-// invalid. Monitoring KPIs get a trend too (their direction still says
-// which way is better).
 func TrendOf(f kpiperiod.Frequency, dir progress.Direction, vals []kpiperiod.Value) *Trend {
 	var last, prev *kpiperiod.Value
 	for i := range vals {
 		v := &vals[i]
-		if p, ok := kpiperiod.PeriodOf(f, v.Start); !ok || !p.Start.Equal(v.Start) {
-			continue // not a period start of f (cannot happen: ParseStart validates writes)
+		if !isPeriodStartOf(f, v.Start) {
+			continue
 		}
 		switch {
 		case last == nil || v.Start.After(last.Start):
@@ -65,4 +50,9 @@ func TrendOf(f kpiperiod.Frequency, dir progress.Direction, vals []kpiperiod.Val
 		t.Improving = &up
 	}
 	return t
+}
+
+func isPeriodStartOf(f kpiperiod.Frequency, d time.Time) bool {
+	p, ok := kpiperiod.PeriodOf(f, d)
+	return ok && p.Start.Equal(d)
 }

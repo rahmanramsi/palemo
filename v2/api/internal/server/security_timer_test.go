@@ -18,10 +18,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
 
-// Wave-4 timer security tests (PLAN §7, lean): one running timer per user
-// (API 409 + concurrent starts + the unique partial index itself), and
-// tenant isolation of time entries (404 / invisible / untouched).
-
 func startTimerReq(cookie string, task uuid.UUID) *http.Request {
 	return withIdemKey(req(http.MethodPost, "/api/v1/time-entries/start", cookie, `{"task_id":"`+task.String()+`"}`))
 }
@@ -47,14 +43,12 @@ func TestTimerOneActivePerUser(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &e); err != nil || e.TaskID != t1.String() || e.Duration != nil {
 		t.Fatalf("start body: %v %s", err, w.Body)
 	}
-	// A second start (other task or same task) never stops the running timer silently.
 	problemOf(t, do(h, startTimerReq(f.cookie, t2)), http.StatusConflict, timetracking.CodeTimerAlreadyRunning)
 	problemOf(t, do(h, startTimerReq(f.cookie, t1)), http.StatusConflict, timetracking.CodeTimerAlreadyRunning)
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM time_entries WHERE user_id = $1 AND ended_at IS NULL AND task_id = $2`, f.admin, t1); n != 1 {
 		t.Fatalf("running entries on t1 = %d, want 1", n)
 	}
 
-	// The unique partial index rejects a direct second running row (runtime role, RLS tx).
 	err := pgx.BeginFunc(context.Background(), f.db.App, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(context.Background(), `SELECT set_config('app.tenant_id', $1, true)`, f.tenant.String()); err != nil {
 			return err
@@ -66,13 +60,11 @@ func TestTimerOneActivePerUser(t *testing.T) {
 		t.Fatalf("direct second insert: %v, want unique violation on time_entries_one_active_uidx", err)
 	}
 
-	// Stop: server-computed duration; stopping again → 409 timer_not_running.
 	if w := do(h, withIdemKey(req(http.MethodPost, "/api/v1/time-entries/stop", f.cookie, ""))); w.Code != http.StatusOK {
 		t.Fatalf("stop = %d %s", w.Code, w.Body)
 	}
 	problemOf(t, do(h, withIdemKey(req(http.MethodPost, "/api/v1/time-entries/stop", f.cookie, ""))), http.StatusConflict, timetracking.CodeTimerNotRunning)
 
-	// Concurrent starts with distinct keys: exactly one wins, the rest get 409.
 	const n = 3
 	codes := make([]int, n)
 	var wg sync.WaitGroup
@@ -102,7 +94,6 @@ func TestTimerOneActivePerUser(t *testing.T) {
 		t.Fatalf("running entries = %d, want 1", c)
 	}
 
-	// Lazy 12 h auto-close on read: closed at started_at + 12h, audited as system.
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE time_entries SET ended_at = started_at + interval '1 second' WHERE user_id = $1 AND ended_at IS NULL`, f.admin)
 		if err != nil {
@@ -130,8 +121,6 @@ func TestTimerOneActivePerUser(t *testing.T) {
 	}
 }
 
-// Another tenant's task and entries: start → 404, lists/active never show
-// them, stop never touches them.
 func TestTimerCrossTenantIsolation(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

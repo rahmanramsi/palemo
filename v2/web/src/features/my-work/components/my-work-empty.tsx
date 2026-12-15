@@ -7,10 +7,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { DueFilter } from "@/features/my-work/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 
-/**
- * Empty state per due filter (UX §7.1) with one next step: another filter, or "Create task" when
- * no open task is left at all (W-24, F-r7-032; outline, the header keeps the filled primary).
- */
 export function MyWorkEmpty({ due, onCreate }: { due: DueFilter; onCreate: () => void }) {
   const { t } = useLingui();
   const weekLink = (
@@ -39,18 +35,18 @@ export function MyWorkEmpty({ due, onCreate }: { due: DueFilter; onCreate: () =>
       {t`Create task`}
     </Button>
   );
-  // One action per empty state (W-24).
   const content: Record<DueFilter, { title: string; next: ReactNode }> = {
     today: { title: t`No open tasks due today`, next: weekLink },
     overdue: { title: t`No overdue tasks`, next: allLink },
     week: { title: t`No open tasks due this week`, next: allLink },
     all: { title: t`No open tasks`, next: createButton },
+    closed: { title: t`No done or rejected tasks`, next: allLink },
   };
   const c = content[due];
   return (
     <EmptyState
       icon={
-        due === "all" ? (
+        due === "all" || due === "closed" ? (
           <PartyPopperIcon aria-hidden="true" className="size-5" />
         ) : (
           <CalendarCheckIcon aria-hidden="true" className="size-5" />

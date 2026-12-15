@@ -54,6 +54,11 @@ export interface Me {
      * @maxItems 100
      */
   member_division_ids: string[];
+  /**
+     * The user's home division for screens that open on one division (e.g. Workload, My division) when no division was chosen yet: the division the user was first made supervisor of (supervisors), else the division of the team the user joined first. Archived and deleted divisions are skipped. Null when the user supervises and belongs to no division (admins and managers usually; they pick one).
+     * @nullable
+     */
+  default_division_id: string | null;
   /** Instance administrator (from Ecopa). Display only; grants no tenant data access. */
   platform_admin: boolean;
   identity_provider: IdentityProvider;

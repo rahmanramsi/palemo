@@ -1,5 +1,3 @@
-// Integration status card (GET /platform/ecopa): non-secret settings and whether each secret is
-// set (`has_*`). Secret values never reach the browser.
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
@@ -17,8 +15,6 @@ import {
 import { CopyButton } from "@/shared/display/copy-button";
 import { StatusBadge } from "@/shared/display/status-badge";
 
-// Columns = SettingsSummary's (14rem label column, gap-x-6), so the Status and API token cards put
-// their values on one vertical line (IA-28, F-r7-028).
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid min-h-9 gap-1 py-2 sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-center sm:gap-x-6">
@@ -48,7 +44,6 @@ export function SecretFlag({ set }: { set: boolean }) {
   );
 }
 
-/** Same rows as IntegrationStatus (12), so nothing shifts when the data arrives. */
 export function IntegrationStatusSkeleton() {
   return (
     <div>
@@ -68,11 +63,6 @@ export function IntegrationStatusSkeleton() {
   );
 }
 
-/**
- * The registration message as its stable code (`registration_message_code`), translated; the free
- * text `registration_message` is for operators and logs and is never shown. Unknown (newer) codes
- * get a generic label; null shows nothing.
- */
 function RegistrationMessage({ code }: { code: string }) {
   const { i18n } = useLinguiRuntime();
   return <>{i18n._(codeLabel(registrationMessageLabels, code, msg`Registration updated`))}</>;

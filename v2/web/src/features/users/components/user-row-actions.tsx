@@ -1,5 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
+import { useNavigate } from "@tanstack/react-router";
 import {
+  CopyIcon,
+  HistoryIcon,
   LinkIcon,
   LogOutIcon,
   MoreHorizontalIcon,
@@ -19,14 +22,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast-manager";
 import { isEcopaLinked } from "@/features/users/ecopa-link";
 
 export type UserActionKind = "name" | "role" | "status" | "ecopa" | "sessions";
 
-/**
- * Row actions (UX §9.7). Changing your own role or status is hidden-by-disabling here and rejected
- * by the API (422 `cannot_modify_self`); the UI state is cosmetic only.
- */
 export function UserRowActions({
   user,
   isSelf,
@@ -37,8 +37,20 @@ export function UserRowActions({
   onAction: (kind: UserActionKind, user: User) => void;
 }) {
   const { t } = useLingui();
+  const navigate = useNavigate();
   const name = user.name;
   const active = user.status === "active";
+  const copyEmail = () => {
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    if (!clipboard) {
+      toast.add({ type: "error", title: t`Email not copied` });
+      return;
+    }
+    void clipboard.writeText(user.email).then(
+      () => toast.add({ type: "success", title: t`Email copied` }),
+      () => toast.add({ type: "error", title: t`Email not copied` }),
+    );
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -74,6 +86,16 @@ export function UserRowActions({
           <DropdownMenuItem onClick={() => onAction("ecopa", user)}>
             <LinkIcon aria-hidden="true" />
             {isEcopaLinked(user) ? t`Edit Ecopa link` : t`Link Ecopa account`}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={copyEmail}>
+            <CopyIcon aria-hidden="true" />
+            {t`Copy email`}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => void navigate({ to: "/audit", search: { user_id: user.id } })}
+          >
+            <HistoryIcon aria-hidden="true" />
+            {t`Activity`}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

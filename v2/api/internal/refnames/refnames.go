@@ -1,14 +1,3 @@
-// Package refnames resolves display names of records referenced by id for a
-// whole response at once: ActivityChange.before_name/after_name and
-// WorkspaceTabs.titles. One statement per record type (db/queries/refs.sql),
-// never one per id.
-//
-// A name is returned only when the caller may read the record under the same
-// rule as the record's own GET (authz.Can with the same Resource), and only
-// for live records; otherwise the id is simply absent from the result, so a
-// name never reveals that an unreadable record exists. User display names
-// are tenant-wide (as activity actors) and are resolved for any user id of
-// the tenant.
 package refnames
 
 import (
@@ -24,7 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/reviews"
 )
 
-// Kind is a referenced record type.
 type Kind string
 
 const (
@@ -41,24 +29,17 @@ const (
 	Knowledge Kind = "knowledge"
 )
 
-// MaxName bounds every returned name (contract maxLength 200). Record names
-// and titles are already ≤ 200 characters; mission texts are cut.
 const MaxName = 200
 
-// maxIDs bounds one lookup (an activity page has at most 50 entries with a
-// handful of id fields each; tabs at most 8).
-const maxIDs = 1000
+const maxIDsPerKindLookup = 1000
 
-// Ref is a referenced record.
 type Ref struct {
 	Kind Kind
 	ID   uuid.UUID
 }
 
-// Set collects references, deduplicated per kind.
 type Set map[Kind][]uuid.UUID
 
-// Add records a reference (zero ids are ignored).
 func (s Set) Add(k Kind, id uuid.UUID) {
 	if id == (uuid.UUID{}) || slices.Contains(s[k], id) {
 		return
@@ -66,11 +47,8 @@ func (s Set) Add(k Kind, id uuid.UUID) {
 	s[k] = append(s[k], id)
 }
 
-// Names maps a readable, live reference to its display name.
 type Names map[Ref]string
 
-// Get returns the name of (k, id), or nil when it is unknown, deleted or not
-// readable by the caller.
 func (n Names) Get(k Kind, id uuid.UUID) *string {
 	if v, ok := n[Ref{k, id}]; ok {
 		return &v
@@ -78,8 +56,6 @@ func (n Names) Get(k Kind, id uuid.UUID) *string {
 	return nil
 }
 
-// Resolve loads the names of every reference in s that p may read. It runs
-// in the caller's tenant transaction (qq).
 func Resolve(ctx context.Context, qq *q.Queries, p authz.Principal, s Set) (Names, error) {
 	out := Names{}
 	t := p.TenantID
@@ -87,10 +63,10 @@ func Resolve(ctx context.Context, qq *q.Queries, p authz.Principal, s Set) (Name
 		if len(ids) == 0 {
 			continue
 		}
-		if len(ids) > maxIDs {
-			ids = ids[:maxIDs]
+		if len(ids) > maxIDsPerKindLookup {
+			ids = ids[:maxIDsPerKindLookup]
 		}
-		put := func(id uuid.UUID, name string) { out[Ref{k, id}] = cut(name) }
+		put := func(id uuid.UUID, name string) { out[Ref{k, id}] = truncateToMaxName(name) }
 		switch k {
 		case User:
 			rows, err := qq.UserNamesByIDs(ctx, q.UserNamesByIDsParams{TenantID: t, Ids: ids})
@@ -226,7 +202,7 @@ func Resolve(ctx context.Context, qq *q.Queries, p authz.Principal, s Set) (Name
 				for _, tm := range r.ShareTeamIds {
 					shares = append(shares, knowledge.Share{Type: knowledge.ShareTeam, ID: tm})
 				}
-				res, err := knowledge.ReadResource(p, r.DivisionID, r.AuthorID, shares, myTeams)
+				res, err := knowledge.ReadResource(p, r.DivisionID, r.AuthorID, r.Status, shares, myTeams)
 				if err != nil {
 					return nil, err
 				}
@@ -239,8 +215,7 @@ func Resolve(ctx context.Context, qq *q.Queries, p authz.Principal, s Set) (Name
 	return out, nil
 }
 
-// cut shortens s to MaxName characters (runes), ending with "…" when cut.
-func cut(s string) string {
+func truncateToMaxName(s string) string {
 	if utf8.RuneCountInString(s) <= MaxName {
 		return s
 	}

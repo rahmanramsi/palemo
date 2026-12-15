@@ -1,12 +1,3 @@
-// The ONE check-in dialog (contract-web.md §B2; responsive dialog, UX §8.2), used by Objective
-// detail (`?kpi=<id>&checkin=new`), KPI detail (`?checkin=new|edit` + `period`) and My work
-// (`?kpi=<id>&checkin=new`, "Fill all (n)": `?checkin=all`, owner C). Always lazy:
-//   const CheckinDialog = lazyWithRetry(() => import("@/features/objectives/components/checkin-dialog"));
-// The dialog loads GET /kpis/{kpiId} itself (periods, unit, permissions.can_checkin,
-// due_period_start), writes through src/features/objectives/checkins.ts (POST upsert with
-// Idempotency-Key; PATCH/DELETE with If-Match = the check-in version, 412 → "Load latest version"
-// keeps the input) and invalidates with invalidateAfterCheckin(). Callers only control open/close
-// and, in sequence mode, the next KPI.
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,7 +21,7 @@ import {
 import { KpiValue } from "@/features/objectives/components/kpi-cells";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { fetchLatestKpi } from "@/features/objectives/queries";
-import { decimalText } from "@/features/objectives/schemas";
+import { decimalText, kpiTakesNegativeValues } from "@/features/objectives/schemas";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { ApiForm } from "@/shared/forms/api-form";
@@ -48,35 +39,21 @@ import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { useOpening } from "@/shared/overlays/use-opening";
 
-/** Contract `KpiCheckinUpsert.note` maxLength. */
 const NOTE_MAX = 1000;
 
 export interface CheckinDialogProps {
   open: boolean;
-  /** Close (Esc, X, Cancel, after save outside sequence mode). Callers remove the URL params. */
   onClose: (options?: { force?: boolean }) => void;
-  /** The KPI; undefined while the caller is still resolving it (dialog shows its skeleton). */
   kpiId: string | undefined;
-  /**
-   * Period to add/edit (`KpiPeriod.start`, YYYY-MM-DD). Default: `due_period_start`, else
-   * `current_period.start`, else the last period that is not in the future.
-   */
   periodStart?: string | undefined;
-  /** `edit`: the period's existing check-in (PATCH/DELETE with If-Match). Default `new` (upsert). */
   mode?: "new" | "edit";
-  /** After a successful save or delete (`checkin` null after delete). */
   onSaved?: (result: { kpiId: string; checkin: KpiCheckin | null }) => void;
-  /**
-   * "Fill all (n)" (My work): shows "‹position› of ‹total›" and a Skip action; after save the
-   * dialog stays open and the caller passes the next `kpiId`.
-   */
   sequence?: { position: number; total: number; onSkip: () => void } | undefined;
 }
 
 type Close = CheckinDialogProps["onClose"];
 
-/** Periods that have started (the API rejects future ones: 422 `period_start` `out_of_range`). */
-function openPeriods(kpi: Kpi, today: string): KpiPeriodValue[] {
+function startedPeriods(kpi: Kpi, today: string): KpiPeriodValue[] {
   return (kpi.periods ?? []).filter((p) => p.period.start <= today);
 }
 
@@ -107,7 +84,7 @@ function CheckinForm({
   sequence: CheckinDialogProps["sequence"];
 }) {
   const { t } = useLingui();
-  const deleteTitle = (period: string) => t`Delete the check-in for ${period}?`;
+  const deleteTitle = (period: string) => t`Delete the actual for ${period}?`;
   const format = useFormat();
   const { locale } = format;
   const periodText = usePeriodText();
@@ -120,11 +97,10 @@ function CheckinForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<unknown>(undefined);
 
-  const periods = openPeriods(kpi, todayInZone(format.timeZone));
+  const periods = startedPeriods(kpi, todayInZone(format.timeZone));
   const startPeriod = initialPeriod(kpi, periods, wantedPeriod);
   const periodOf = (start: string) => periods.find((p) => p.period.start === start);
   const startCheckin = periodOf(startPeriod)?.checkin ?? null;
-  // Edit mode needs an existing check-in; when it is gone (deleted elsewhere) the save is a new one.
   const editing = mode === "edit" && startCheckin !== null;
 
   const form = useForm({
@@ -146,7 +122,6 @@ function CheckinForm({
       errors.clear();
       const number = parseDecimal(locale, value.value) ?? 0;
       const note = value.note.trim() === "" ? null : value.note.trim();
-      // Always the latest record's check-in (its version for If-Match after "Load latest").
       const existing = periodOf(value.period_start)?.checkin ?? null;
       try {
         const checkin =
@@ -159,7 +134,7 @@ function CheckinForm({
                 note,
               });
         const label = periodText(checkin.period.label, true);
-        toast.add({ type: "success", title: t`Check-in for ${label} saved` });
+        toast.add({ type: "success", title: t`Actual for ${label} saved` });
         onSaved?.({ kpiId: kpi.id, checkin });
         if (!sequence) onClose({ force: true });
       } catch (e) {
@@ -218,8 +193,6 @@ function CheckinForm({
           <form.Field
             name="period_start"
             listeners={{
-              // Choosing a period that already has a value shows that value (saving replaces it),
-              // unless a value was typed already.
               onChange: ({ value }) => {
                 if (form.getFieldMeta("value")?.isDirty) return;
                 const existing = periodOf(value)?.checkin ?? null;
@@ -270,7 +243,7 @@ function CheckinForm({
               {(control) => (
                 <NumberInput
                   {...control}
-                  allowNegative
+                  allowNegative={kpiTakesNegativeValues(kpi)}
                   enterKeyHint="next"
                   suffix={unit || undefined}
                   value={field.state.value}
@@ -315,7 +288,7 @@ function CheckinForm({
             }}
           >
             <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-            {t`Delete check-in`}
+            {t`Delete actual`}
           </Button>
         ) : null}
         {sequence ? (
@@ -328,7 +301,7 @@ function CheckinForm({
           </Button>
         )}
         <SubmitButton form={form} pendingLabel={t`Saving…`}>
-          {t`Save check-in`}
+          {t`Save actual`}
         </SubmitButton>
       </OverlayFooter>
       {editing && selectedCheckin ? (
@@ -338,15 +311,14 @@ function CheckinForm({
           destructive
           pending={del.isPending}
           title={deleteTitle(periodText(selectedCheckin.period.label, true))}
-          description={t`The actual is recalculated. This can’t be undone.`}
-          confirmLabel={t`Delete check-in`}
+          description={t`The actual to date is recalculated. This can’t be undone.`}
+          confirmLabel={t`Delete actual`}
           onConfirm={() => {
-            // The latest record's check-in carries the version for If-Match.
             const latest = periodOf(selected)?.checkin ?? selectedCheckin;
             del.remove(latest).then(
               () => {
                 setConfirmDelete(false);
-                toast.add({ type: "success", title: t`Check-in deleted` });
+                toast.add({ type: "success", title: t`Actual deleted` });
                 onSaved?.({ kpiId: kpi.id, checkin: null });
                 onClose({ force: true });
               },
@@ -388,7 +360,6 @@ export default function CheckinDialog({
 }: CheckinDialogProps) {
   const { t } = useLingui();
   const { dirty, setDirty, opening } = useOpening(open);
-  // Keep the KPI while the dialog animates closed (the caller clears the URL param first).
   const [shownId, setShownId] = useState(kpiId);
   if (kpiId && kpiId !== shownId) setShownId(kpiId);
   const query = useGetKpi(shownId ?? "", { query: { enabled: Boolean(shownId) } });
@@ -418,7 +389,7 @@ export default function CheckinDialog({
           <p className="text-sm text-muted-foreground">
             {kpi.actual_source_v2 === "checkins"
               ? t`View only`
-              : t`This KPI’s actual doesn’t come from check-ins.`}
+              : t`This KPI doesn’t use period actuals.`}
           </p>
         </OverlayBody>
         <OverlayFooter>
@@ -453,7 +424,7 @@ export default function CheckinDialog({
     <ResponsiveDialog
       open={open}
       onClose={() => onClose()}
-      title={editing ? t`Edit check-in` : t`Add check-in`}
+      title={editing ? t`Edit actual` : t`Record actual`}
       description={
         kpi || sequence ? (
           <span className="grid gap-0.5">

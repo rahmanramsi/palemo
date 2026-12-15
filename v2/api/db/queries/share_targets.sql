@@ -1,13 +1,3 @@
--- share targets (wave-4 follow-up, listShareTargets). Tenant rules: sqlc.yaml (WHERE tenant_id = $n first, no OR, no block comments).
--- Tenant-wide picker of non-deleted divisions and teams (NOT limited by division visibility):
--- names only. Keyset (name, id) per branch over divisions_tenant_name_id_idx /
--- teams_tenant_name_id_idx (000006), each branch LIMITed, merged and LIMITed again (no OR).
--- with_divisions / with_teams select the branches (?type); by_text + q is the word-prefix name
--- filter (app_prefix_tsquery, 000014; evaluated once as an InitPlan) on the index-ordered walk,
--- bounded by the organization's divisions/teams. Same deleted rule as the share validation
--- (KnowledgeExistingDivisions / KnowledgeExistingTeams). Archived divisions and their teams are
--- left out (migration 000034; existing shares are kept).
-
 -- name: ListShareTargets :many
 SELECT b.type, b.id, b.name, b.division_id
 FROM (
@@ -64,7 +54,6 @@ FROM (
 ORDER BY b.name DESC, b.id DESC
 LIMIT @row_limit;
 
--- Boundary name of a long-name cursor (pagination.KeysetResolve): same tenant + deleted rule.
 -- name: ShareTargetName :one
 SELECT b.name
 FROM (

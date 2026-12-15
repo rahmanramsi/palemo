@@ -1,8 +1,3 @@
-// Stat tiles (dataviz: KPI row; UX §7.6). Fixed geometry: the tile has the same height loading and
-// loaded (the value line is replaced by a same-height skeleton, and a note always reserves its two
-// lines), so nothing shifts (CLS 0). Rows are minimums, not fixed heights: user text spacing
-// (WCAG 1.4.12, line-height 1.5) grows the tile instead of cutting the label or the note. Tiles in one grid row stretch to the tallest. Values
-// are the API's numbers through useFormat only; Manrope tabular numerals (K-UX2).
 import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 
@@ -10,7 +5,6 @@ import { SkeletonText } from "@/shared/async/skeletons";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { cn } from "@/shared/lib/utils";
 
-/** One headline number with a label and an optional note (up to two lines, never cut mid-word). */
 export function StatTile({
   label,
   value,
@@ -21,17 +15,10 @@ export function StatTile({
   className,
 }: {
   label: string;
-  /**
-   * Below `sm`: a short tile (smaller value, no note) for a strip of three in one row, so the
-   * table under it starts on the first screen (IA-30, F-r4-068).
-   */
   compactOnPhone?: boolean;
-  /** Definition of the number behind a "?" popover next to the label (W-5), not a caption. */
   help?: ReactNode;
-  /** Formatted value; undefined while loading (skeleton of the same height). */
   value: ReactNode | undefined;
   note?: ReactNode;
-  /** Previous data shown while the next loads. */
   busy?: boolean;
   className?: string;
 }) {
@@ -82,7 +69,6 @@ export function StatTile({
   );
 }
 
-/** "–" for a percentage the API reports as null (nothing measured yet), with a spoken label. */
 export function NotMeasured() {
   const { t } = useLingui();
   return (

@@ -18,18 +18,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// Title search (listTasks / listMyTasks q, migration 000014).
 const (
-	// MaxQuery bounds q (characters, after trimming).
-	MaxQuery = 200
-	// SearchCandidateCap bounds the GIN candidate ids of one search
-	// (task_search_ids); at the cap the lists fall back to the row filter.
+	MaxQuery           = 200
 	SearchCandidateCap = 1000
 )
 
-// titleSearch is a resolved q: off (no q), byIDs (candidate ids under the
-// cap: the Search* queries drive from them by primary key) or text (cap
-// reached, dense term: the keyset queries apply the by_text row filter).
 type titleSearch struct {
 	q     string
 	byIDs bool
@@ -61,7 +54,6 @@ func derefStr(s *string) string {
 	return *s
 }
 
-// Due filters of listMyTasks.
 const (
 	DueToday   = "today"
 	DueOverdue = "overdue"
@@ -75,8 +67,6 @@ var (
 
 func pgDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
 
-// dueKey encodes a nullable due date for a cursor ("" = no due date, which
-// sorts last as 'infinity').
 func dueKey(d pgtype.Date) string {
 	if !d.Valid || d.InfinityModifier != pgtype.Finite {
 		return ""
@@ -103,8 +93,6 @@ func parseInt(s string, bits int) (int64, error) {
 	return n, nil
 }
 
-// dueRange maps the listMyTasks due filter to [from, to] over
-// due_sort = coalesce(due_date, 'infinity'); week is the ISO week (Monday..Sunday) of today.
 func dueRange(due string, today time.Time) (pgtype.Date, pgtype.Date) {
 	switch due {
 	case DueToday:
@@ -112,16 +100,13 @@ func dueRange(due string, today time.Time) (pgtype.Date, pgtype.Date) {
 	case DueOverdue:
 		return negInf, pgDate(today.AddDate(0, 0, -1))
 	case DueWeek:
-		wd := (int(today.Weekday()) + 6) % 7 // Monday = 0
+		wd := (int(today.Weekday()) + 6) % 7
 		mon := today.AddDate(0, 0, -wd)
 		return pgDate(mon), pgDate(mon.AddDate(0, 0, 6))
 	}
 	return negInf, posInf
 }
 
-// ListMine lists the caller's open tasks of every division (J-S1): due
-// NULLS LAST, priority urgent first, id. due is "", today, overdue or week;
-// query is the validated title search (nil = none).
 func (s *Service) ListMine(ctx context.Context, due string, query *string, lq org.ListQuery) (pagination.Page[Task], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -132,7 +117,6 @@ func (s *Service) ListMine(ctx context.Context, due string, query *string, lq or
 	}
 	today := s.Today()
 	from, to := dueRange(due, today)
-	// "today" moves: bind the resolved range, not only the filter name.
 	fh := pagination.FilterHash("my_tasks:due_priority_id", pagination.Filters{
 		"due": due, "from": dueKey(from), "to": dueKey(to), "q": derefStr(query)})
 	me := p.UserID
@@ -162,19 +146,19 @@ func (s *Service) ListMine(ctx context.Context, due string, query *string, lq or
 			}
 			switch {
 			case ts.byIDs && !backward:
-				rs, err := qq.SearchMyTasks(ctx, q.SearchMyTasksParams{TenantID: p.TenantID, MatchIds: ts.ids, AssigneeID: &me,
+				rs, err := qq.SearchMyTasks(ctx, q.SearchMyTasksParams{TenantID: p.TenantID, MatchIds: ts.ids, AssigneeID: me,
 					DueFrom: from, DueTo: to, AfterDue: d, AfterRank: int16(rank), AfterID: id, RowLimit: limit})
 				return convRows(rs, func(r q.SearchMyTasksRow) taskRow { return taskRow(r) }), err
 			case ts.byIDs:
-				rs, err := qq.SearchMyTasksBefore(ctx, q.SearchMyTasksBeforeParams{TenantID: p.TenantID, MatchIds: ts.ids, AssigneeID: &me,
+				rs, err := qq.SearchMyTasksBefore(ctx, q.SearchMyTasksBeforeParams{TenantID: p.TenantID, MatchIds: ts.ids, AssigneeID: me,
 					DueFrom: from, DueTo: to, BeforeDue: d, BeforeRank: int16(rank), BeforeID: id, RowLimit: limit})
 				return convRows(rs, func(r q.SearchMyTasksBeforeRow) taskRow { return taskRow(r) }), err
 			case !backward:
-				rs, err := qq.ListMyTasks(ctx, q.ListMyTasksParams{TenantID: p.TenantID, AssigneeID: &me, DueFrom: from, DueTo: to,
+				rs, err := qq.ListMyTasks(ctx, q.ListMyTasksParams{TenantID: p.TenantID, AssigneeID: me, DueFrom: from, DueTo: to,
 					ByText: ts.text, Q: ts.q, AfterDue: d, AfterRank: int16(rank), AfterID: id, RowLimit: limit})
 				return convRows(rs, func(r q.ListMyTasksRow) taskRow { return taskRow(r) }), err
 			}
-			rs, err := qq.ListMyTasksBefore(ctx, q.ListMyTasksBeforeParams{TenantID: p.TenantID, AssigneeID: &me, DueFrom: from, DueTo: to,
+			rs, err := qq.ListMyTasksBefore(ctx, q.ListMyTasksBeforeParams{TenantID: p.TenantID, AssigneeID: me, DueFrom: from, DueTo: to,
 				ByText: ts.text, Q: ts.q, BeforeDue: d, BeforeRank: int16(rank), BeforeID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListMyTasksBeforeRow) taskRow { return taskRow(r) }), err
 		}
@@ -183,17 +167,61 @@ func (s *Service) ListMine(ctx context.Context, due string, query *string, lq or
 			return err
 		}
 		out = pagination.MapPage(page, s.taskFrom)
-		return nil
+		return s.attachAssignees(ctx, qq, p.TenantID, out.Items)
+	})
+	return out, err
+}
+
+func (s *Service) ListMineClosed(ctx context.Context, query *string, lq org.ListQuery) (pagination.Page[Task], error) {
+	p, err := authz.MustPrincipal(ctx)
+	if err != nil {
+		return pagination.Page[Task]{}, err
+	}
+	if err := authz.Require(ctx, authz.ActionMyTasks, authz.Resource{}); err != nil {
+		return pagination.Page[Task]{}, err
+	}
+	fh := pagination.FilterHash("my_tasks:updated_desc_id", pagination.Filters{"state": "closed", "q": derefStr(query)})
+	me := p.UserID
+	newestFirst := pagination.Sort{Key: "updated_at", Desc: true}
+	var out pagination.Page[Task]
+	err = s.InTx(ctx, func(tx pgx.Tx) error {
+		qq := q.New(tx)
+		ts, err := resolveSearch(ctx, qq, p.TenantID, query)
+		if err != nil {
+			return err
+		}
+		key := func(r taskRow) ([]string, uuid.UUID) {
+			return []string{pagination.TimeValue(r.UpdatedAt)}, r.ID
+		}
+		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]taskRow, error) {
+			shape := newestFirst.ShapeOf(after == nil, backward)
+			at, err := pagination.TimeBound(after, shape)
+			if err != nil {
+				return nil, err
+			}
+			if shape == pagination.After {
+				rs, err := qq.ListMyClosedTasksAfter(ctx, q.ListMyClosedTasksAfterParams{TenantID: p.TenantID, AssigneeID: me,
+					ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q, BoundAt: at, BoundID: id, RowLimit: limit})
+				return convRows(rs, func(r q.ListMyClosedTasksAfterRow) taskRow { return taskRow(r) }), err
+			}
+			rs, err := qq.ListMyClosedTasks(ctx, q.ListMyClosedTasksParams{TenantID: p.TenantID, AssigneeID: me,
+				ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q, BoundAt: at, BoundID: id, RowLimit: limit})
+			return convRows(rs, func(r q.ListMyClosedTasksRow) taskRow { return taskRow(r) }), err
+		}
+		page, err := pagination.Keyset(lq.Cursor, lq.Limit, fh, key, nil, fetch)
+		if err != nil {
+			return err
+		}
+		out = pagination.MapPage(page, s.taskFrom)
+		return s.attachAssignees(ctx, qq, p.TenantID, out.Items)
 	})
 	return out, err
 }
 
 var allStatuses = []string{StatusTodo, StatusInProgress, StatusReview, StatusRevision, StatusDone, StatusRejected}
 
-// openStatuses are the statuses of an open task (overdue filter, dashboard).
 var openStatuses = []string{StatusTodo, StatusInProgress, StatusReview, StatusRevision}
 
-// ListFilter holds the listTasks query filters (nil = absent).
 type ListFilter struct {
 	DivisionID *uuid.UUID
 	KpiID      *uuid.UUID
@@ -201,10 +229,9 @@ type ListFilter struct {
 	AssigneeID *uuid.UUID
 	Status     *string
 	Standalone *bool
-	Q          *string // validated title search
-	// Overdue: only open tasks with due_date before today (organization
-	// time zone), due order. The handler rejects it with kpi_id/project_id.
-	Overdue bool
+	Q          *string
+	Overdue    bool
+	Open       bool
 }
 
 func optID(id *uuid.UUID) string {
@@ -214,9 +241,6 @@ func optID(id *uuid.UUID) string {
 	return id.String()
 }
 
-// List lists tasks of the divisions the caller may read (PLAN §2c G2,
-// filtered in SQL). With kpi_id or project_id the order is position, id;
-// otherwise due date (NULLS LAST), id.
 func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pagination.Page[Task], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -227,14 +251,12 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	}
 	vis := authz.ReadableDivisions(p)
 	if f.DivisionID != nil {
-		// An unreadable ?division_id= is 404, like the division's own GET
-		// (unknown and other-tenant ids are checked in the transaction).
 		var ok bool
 		if vis, ok = vis.Intersect(*f.DivisionID); !ok {
 			return pagination.Page[Task]{}, apperr.ErrNotFound
 		}
 	}
-	var divIDs []uuid.UUID // nil = every division
+	var divIDs []uuid.UUID
 	visKey := "all"
 	if !vis.All {
 		divIDs = slices.Clone(vis.IDs)
@@ -268,22 +290,21 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	if f.Q != nil {
 		filters["q"] = *f.Q
 	}
-	dueTo := posInf // no bound: NULL due dates sort as 'infinity' and stay in the list
+	dueTo := posInf
 	if f.Overdue {
-		// "today" moves: bind the resolved bound, not only the flag (as ListMine).
 		dueTo = pgDate(s.Today().AddDate(0, 0, -1))
 		filters["overdue"] = "true"
 		filters["due_to"] = dueKey(dueTo)
 	}
+	if f.Open {
+		filters["open"] = "true"
+	}
 	fh := pagination.FilterHash("tasks:"+order, filters)
-	// Archived divisions (000034) are hidden unless the list is scoped to one
-	// division, KPI or project.
 	hide := f.DivisionID == nil && f.KpiID == nil && f.ProjectID == nil
-	// Contradictory filters or no readable division: always empty.
 	empty := (divIDs != nil && len(divIDs) == 0) ||
 		(f.KpiID != nil && f.ProjectID != nil) ||
 		(f.Standalone != nil && *f.Standalone && (f.KpiID != nil || f.ProjectID != nil)) ||
-		(f.Overdue && f.Status != nil && !slices.Contains(openStatuses, *f.Status))
+		((f.Overdue || f.Open) && f.Status != nil && !slices.Contains(openStatuses, *f.Status))
 	if empty && f.DivisionID == nil {
 		if _, err := pagination.Decode(lq.Cursor, fh); err != nil {
 			return pagination.Page[Task]{}, err
@@ -291,10 +312,11 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 		return pagination.Page[Task]{Items: []Task{}}, nil
 	}
 	status := ptrText(f.Status)
-	filtered := f.AssigneeID != nil || f.Status != nil || f.Standalone != nil || f.Overdue
+	filtered := f.AssigneeID != nil || f.Status != nil || f.Standalone != nil || f.Overdue || f.Open
+	openWork := f.Overdue || f.Open
 	standalone := f.Standalone != nil && *f.Standalone
-	statuses := allStatuses // due-order queries: status = ANY (leakproof, index-friendly)
-	if f.Overdue {
+	statuses := allStatuses
+	if openWork {
 		statuses = openStatuses
 	}
 	if f.Status != nil {
@@ -321,7 +343,6 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 		if err != nil {
 			return err
 		}
-		// A dense term (cap reached) uses the filtered queries' row filter.
 		filtered := filtered || ts.text
 		var key func(r taskRow) ([]string, uuid.UUID)
 		var fetch pagination.KeysetFetch[taskRow]
@@ -338,37 +359,35 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 						return nil, err
 					}
 				}
-				// Hot shapes without optional filters use dedicated queries (no
-				// catch-all predicates) so the planner walks the due indexes.
 				switch {
 				case ts.byIDs && !backward:
 					rs, err := qq.SearchTasksByDue(ctx, q.SearchTasksByDueParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, MatchIds: ts.ids,
-						ByDivision: byDivision, DivisionIds: divParam, Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
+						ByDivision: byDivision, DivisionIds: divParam, Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						ByStandalone: f.Standalone != nil, Standalone: standalone, AfterDue: d, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.SearchTasksByDueRow) taskRow { return taskRow(r) }), err
 				case ts.byIDs:
 					rs, err := qq.SearchTasksByDueBefore(ctx, q.SearchTasksByDueBeforeParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, MatchIds: ts.ids,
-						ByDivision: byDivision, DivisionIds: divParam, Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
+						ByDivision: byDivision, DivisionIds: divParam, Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						ByStandalone: f.Standalone != nil, Standalone: standalone, BeforeDue: d, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.SearchTasksByDueBeforeRow) taskRow { return taskRow(r) }), err
 				case filtered && divIDs != nil && !backward:
 					rs, err := qq.ListTasksByDueFilteredInDivisions(ctx, q.ListTasksByDueFilteredInDivisionsParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q, DivisionIds: divIDs,
-						Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						AfterDue: d, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueFilteredInDivisionsRow) taskRow { return taskRow(r) }), err
 				case filtered && divIDs != nil:
 					rs, err := qq.ListTasksByDueFilteredInDivisionsBefore(ctx, q.ListTasksByDueFilteredInDivisionsBeforeParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q, DivisionIds: divIDs,
-						Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						BeforeDue: d, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueFilteredInDivisionsBeforeRow) taskRow { return taskRow(r) }), err
 				case filtered && !backward:
 					rs, err := qq.ListTasksByDueFiltered(ctx, q.ListTasksByDueFilteredParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q,
-						Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						AfterDue: d, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueFilteredRow) taskRow { return taskRow(r) }), err
 				case filtered:
 					rs, err := qq.ListTasksByDueFilteredBefore(ctx, q.ListTasksByDueFilteredBeforeParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q,
-						Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						BeforeDue: d, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueFilteredBeforeRow) taskRow { return taskRow(r) }), err
 				case divIDs != nil && !backward:
@@ -438,13 +457,11 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 			return err
 		}
 		out = pagination.MapPage(page, s.taskFrom)
-		return nil
+		return s.attachAssignees(ctx, qq, p.TenantID, out.Items)
 	})
 	return out, err
 }
 
-// liveDivision is 404 unless id is a live division of the tenant (a
-// ?division_id= of a readable-all caller may still be unknown).
 func liveDivision(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID) error {
 	rows, err := qq.RefDivisions(ctx, q.RefDivisionsParams{TenantID: tenantID, Ids: []uuid.UUID{id}})
 	if err != nil {

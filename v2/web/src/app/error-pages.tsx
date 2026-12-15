@@ -10,8 +10,6 @@ import { problemMessage } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
 import { meQueryOptions } from "@/app/session";
 
-// Not-found / 403 pages are rare: loaded on demand (access-pages.tsx). The generic error UI below
-// stays in the initial bundle because it must render even when a chunk fails to load.
 const loadAccessPages = () => import("@/app/access-pages");
 const LazyForbidden = lazyWithRetry(() =>
   loadAccessPages().then((m) => ({ default: m.Forbidden })),
@@ -26,7 +24,6 @@ export function NotFound() {
   );
 }
 
-/** Unknown path inside the signed-in layout: rendered in the shell's <main> (nav stays usable). */
 export function AppNotFound() {
   return (
     <Suspense fallback={null}>
@@ -42,10 +39,8 @@ export function Centered({
 }: {
   icon: ReactNode;
   children: ReactNode;
-  /** Rendered inside the app shell's <main>: no second main landmark / #main id / full height. */
   embedded?: boolean;
 }) {
-  // Error UI renders once per failure: compiler memoization would only add entry chunk bytes.
   "use no memo";
   const content = (
     <div className="grid max-w-md justify-items-center gap-3 text-center">
@@ -66,12 +61,7 @@ export function Centered({
   );
 }
 
-/**
- * Error boundary of the signed-in layout (`/_app`): its guard loads /me first, so a failure there
- * names what failed, "Profile couldn’t be loaded" (W-26, F-r7-049), not a generic page error.
- */
 export function AppLayoutError(props: ErrorComponentProps) {
-  // Error UI renders once per failure: compiler memoization would only add entry chunk bytes.
   "use no memo";
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -81,9 +71,7 @@ export function AppLayoutError(props: ErrorComponentProps) {
   );
 }
 
-/** Error UI for the signed-in layout itself (full page): 403 → Forbidden, else → RouteError. */
 export function AppRouteError(props: ErrorComponentProps & { embedded?: boolean; title?: string }) {
-  // Error UI renders once per failure: compiler memoization would only add entry chunk bytes.
   "use no memo";
   if (isForbiddenError(props.error)) {
     return (
@@ -106,26 +94,18 @@ export function RequestId({ requestId }: { requestId: string | undefined }) {
   );
 }
 
-/**
- * The router's `defaultErrorComponent`: the boundary of every route without its own. A screen of
- * the signed-in layout fails inside the app shell (sidebar, top bar and navigation stay usable);
- * any other route fails full page. 403 → Forbidden.
- */
 export function DefaultRouteError(props: ErrorComponentProps) {
-  // Error UI renders once per failure: compiler memoization would only add entry chunk bytes.
   "use no memo";
   const embedded = useMatch({ from: "/_app", shouldThrow: false }) !== undefined;
   return <AppRouteError {...props} embedded={embedded} />;
 }
 
-/** Route error boundary UI. Reporting happens in the router's defaultOnCatch. */
 export function RouteError({
   error,
   reset,
   embedded = false,
   title,
 }: ErrorComponentProps & { embedded?: boolean; title?: string }) {
-  // Error UI renders once per failure: compiler memoization would only add entry chunk bytes.
   "use no memo";
   const router = useRouter();
   return (
@@ -149,12 +129,9 @@ export function ErrorFallback({
 }: {
   error: unknown;
   onRetry: () => void;
-  /** What failed (W-26); default "Page couldn’t be loaded". */
   title?: string;
-  /** Inside the app shell's <main> (see Centered). */
   embedded?: boolean;
 }) {
-  // Error UI renders once per failure: compiler memoization would only add entry chunk bytes.
   "use no memo";
   const { t, i18n } = useLingui();
   const api = isApiError(error);
@@ -170,7 +147,6 @@ export function ErrorFallback({
       <Button
         className="mt-2"
         onClick={() => {
-          // A failed component chunk stays failed until reset (see lazyWithRetry).
           resetFailedLazyImports();
           onRetry();
         }}

@@ -18,96 +18,101 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
 
-// Problem codes emitted by this package (documented in openapi.yaml).
 const (
-	// CodeDateRangeInvalid: finish_date before start_date (422).
-	CodeDateRangeInvalid = "date_range_invalid"
-	// CodeProjectHasTasks: delete refused while tasks exist (409).
-	CodeProjectHasTasks = "project_has_tasks"
-	// CodeProjectClosed: edit of a completed/cancelled project (409).
-	CodeProjectClosed = "project_closed"
-	// CodeProjectHasPendingReviews: closing a project while one of its tasks
-	// has a pending review (409); nothing is changed.
+	CodeDateRangeInvalid         = "date_range_invalid"
+	CodeProjectHasTasks          = "project_has_tasks"
+	CodeProjectClosed            = "project_closed"
 	CodeProjectHasPendingReviews = "project_has_pending_reviews"
-	// CodeProjectHasOpenTasks: completing a project while one of its live
-	// tasks is not done or rejected (409); nothing is changed.
-	CodeProjectHasOpenTasks = "project_has_open_tasks"
+	CodeProjectHasOpenTasks      = "project_has_open_tasks"
 )
 
-// Project statuses (contract ProjectStatus).
 const (
 	StatusActive    = "active"
 	StatusCompleted = "completed"
 	StatusCancelled = "cancelled"
 )
 
-// MaxPeople bounds the people set of a project (PeoplePut maxItems).
 const MaxPeople = 200
 
-// MaxStatusReason bounds ProjectUpdate.status_reason (characters, 000027 CHECK).
 const MaxStatusReason = 500
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx:
-// reuses the idempotency transaction when there is one).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements project template, project and project people use
-// cases. Today is the organization calendar date (handlers.Deps.Today).
 type Service struct {
 	InTx  TxRunner
 	Today func() time.Time
 }
 
-// Person is one project assignment (PersonAssignment).
 type Person struct {
 	UserID   uuid.UUID
 	Name     string
 	UserRole string
-	Role     string // member | reviewer
+	Role     string
+	IsPIC    bool
 }
 
-// Project with computed progress and risk. People is nil for list items.
 type Project struct {
-	ID          uuid.UUID
-	DivisionID  uuid.UUID
-	Name        string
-	Description *string
-	ProjectType *string
-	Status      string
-	StartDate   time.Time
-	FinishDate  time.Time
-	TemplateID  *uuid.UUID
-	TasksTotal  int32
-	TasksDone   int32
-	Progress    float64
-	Risk        progress.Risk
-	CompletedAt *time.Time
-	// CompletionBlocked: a live task is open (not done/rejected) or has a
-	// pending review, so PATCH status completed would be refused (409).
-	// Loaded with one aggregate per read (ProjectsCompletionBlockers);
-	// only meaningful for active projects.
-	CompletionBlocked bool
-	Version           int32
-	CreatedBy         uuid.UUID
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	People            []Person
-	// Status who/when/why and creator name (000027), loaded for a whole page
-	// with one statement (ProjectsStatusMeta). CreatedByName/StatusChangedByName
-	// are nil when the user no longer resolves.
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	Name                string
+	Description         *string
+	ProjectType         *string
+	Status              string
+	StartDate           time.Time
+	FinishDate          time.Time
+	TemplateID          *uuid.UUID
+	TasksTotal          int32
+	TasksDone           int32
+	Progress            float64
+	Risk                progress.Risk
+	CompletedAt         *time.Time
+	CompletionBlocked   bool
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	People              []Person
 	CreatedByName       *string
 	StatusChangedAt     *time.Time
 	StatusChangedBy     *uuid.UUID
 	StatusChangedByName *string
 	StatusReason        *string
-	// KnowledgeLinks are the direct knowledge links the caller may read
-	// (detail responses only; nil in lists).
-	KnowledgeLinks []knowledgelinks.Link
+	KnowledgeLinks      []knowledgelinks.Link
+	PICs                []Person
+}
+
+func decorateProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
+	if err := loadCompletionBlockers(ctx, qq, tenantID, ps); err != nil {
+		return err
+	}
+	if len(ps) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(ps))
+	for _, p := range ps {
+		ids = append(ids, p.ID)
+	}
+	rows, err := qq.ProjectPicsFor(ctx, q.ProjectPicsForParams{TenantID: tenantID, ProjectIds: ids})
+	if err != nil {
+		return err
+	}
+	by := make(map[uuid.UUID][]Person, len(ps))
+	for _, r := range rows {
+		by[r.ProjectID] = append(by[r.ProjectID], Person{UserID: r.UserID, Name: r.DisplayName, UserRole: r.Role, Role: "member", IsPIC: true})
+	}
+	for i := range ps {
+		ps[i].PICs = by[ps[i].ID]
+		if ps[i].PICs == nil {
+			ps[i].PICs = []Person{}
+		}
+	}
+	return nil
 }
 
 var errVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
@@ -115,8 +120,6 @@ var errVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMis
 
 var errDateRange = apperr.New(apperr.ErrValidation, CodeDateRangeInvalid,
 	"finish_date must be on or after start_date.")
-
-// ---- conversions ------------------------------------------------------
 
 func notFoundIfNoRows(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -193,13 +196,8 @@ func idOrNil(id *uuid.UUID) any {
 	return id.String()
 }
 
-// projectRow is the common shape of the project reads (GetProject; list
-// rows convert to it).
 type projectRow = q.GetProjectRow
 
-// today is the calendar date in the caller's tenant time zone: handlers
-// bind Today to the request (Deps.TodayFor(ctx), tenants.timezone); the
-// fallback (no Today) is the default organization zone.
 func (s *Service) today() time.Time {
 	if s.Today != nil {
 		return s.Today()
@@ -207,8 +205,6 @@ func (s *Service) today() time.Time {
 	return progress.DateOf(time.Now(), progress.Location)
 }
 
-// projectFrom maps a row and computes progress and risk (internal/progress
-// is the reference; a project that is not active is on_track).
 func projectFrom(r projectRow, today time.Time) Project {
 	start, finish := dateOf(r.StartDate), dateOf(r.FinishDate)
 	risk := progress.OnTrack
@@ -232,12 +228,11 @@ func loadPeople(ctx context.Context, qq *q.Queries, tenantID, projectID uuid.UUI
 	}
 	out := make([]Person, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Person{UserID: r.UserID, Name: r.DisplayName, UserRole: r.UserRole, Role: r.Role})
+		out = append(out, Person{UserID: r.UserID, Name: r.DisplayName, UserRole: r.UserRole, Role: r.Role, IsPIC: r.IsPic})
 	}
 	return out, nil
 }
 
-// loadProject reads a project with counts and people (no authorization).
 func (s *Service) loadProject(ctx context.Context, qq *q.Queries, tenantID, id uuid.UUID) (Project, error) {
 	r, err := qq.GetProject(ctx, q.GetProjectParams{TenantID: tenantID, ID: id})
 	if err != nil {
@@ -248,7 +243,7 @@ func (s *Service) loadProject(ctx context.Context, qq *q.Queries, tenantID, id u
 		return Project{}, err
 	}
 	ps := []Project{p}
-	if err := loadCompletionBlockers(ctx, qq, tenantID, ps); err != nil {
+	if err := decorateProjects(ctx, qq, tenantID, ps); err != nil {
 		return Project{}, err
 	}
 	if err := loadStatusMeta(ctx, qq, tenantID, ps); err != nil {
@@ -260,8 +255,6 @@ func (s *Service) loadProject(ctx context.Context, qq *q.Queries, tenantID, id u
 	return ps[0], nil
 }
 
-// linksOf lists the direct knowledge links of project id readable by the
-// caller (one bounded query; empty without a principal).
 func linksOf(ctx context.Context, qq *q.Queries, id uuid.UUID) ([]knowledgelinks.Link, error) {
 	p, ok := authz.PrincipalFrom(ctx)
 	if !ok {
@@ -270,8 +263,6 @@ func linksOf(ctx context.Context, qq *q.Queries, id uuid.UUID) ([]knowledgelinks
 	return knowledgelinks.ListForTarget(ctx, qq, p, knowledgelinks.Target{Type: knowledgelinks.TargetProject, ID: id})
 }
 
-// loadStatusMeta sets the status who/when/why and the creator name on ps
-// with ONE statement for the whole slice (no per-row query).
 func loadStatusMeta(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
 	if len(ps) == 0 {
 		return nil
@@ -302,8 +293,6 @@ func loadStatusMeta(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps [
 	return nil
 }
 
-// completionBlockers reads, for the given projects, whether a live task is
-// open and whether one has a pending review (one aggregate statement).
 func completionBlockers(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]q.ProjectsCompletionBlockersRow, error) {
 	rows, err := qq.ProjectsCompletionBlockers(ctx, q.ProjectsCompletionBlockersParams{TenantID: tenantID, ProjectIds: ids})
 	if err != nil {
@@ -316,8 +305,6 @@ func completionBlockers(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, 
 	return out, nil
 }
 
-// loadCompletionBlockers sets CompletionBlocked on the active projects of ps
-// with one query for the whole slice (none when no project is active).
 func loadCompletionBlockers(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
 	ids := make([]uuid.UUID, 0, len(ps))
 	for _, p := range ps {
@@ -339,22 +326,16 @@ func loadCompletionBlockers(ctx context.Context, qq *q.Queries, tenantID uuid.UU
 	return nil
 }
 
-// ---- list ---------------------------------------------------------------
-
-// ListFilter is the validated listProjects query.
 type ListFilter struct {
 	DivisionID *uuid.UUID
 	Status     *string
 	Risk       *string
-	Q          string          // lower-cased trimmed name substring ("" = none)
-	Sort       pagination.Sort // ProjectSort (default finish_date)
+	Q          string
+	Sort       pagination.Sort
 	Cursor     *string
 	Limit      int
 }
 
-// ListProjects lists readable projects filtered by f.Q and ordered by f.Sort
-// (finish_date, start_date, name or created_at, then id), with progress and
-// risk computed in the same statement (no per-row query).
 func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Page[Project], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -368,10 +349,10 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 	}
 	vis := authz.ReadableDivisions(p)
 	if f.DivisionID != nil {
-		vis, _ = vis.Intersect(*f.DivisionID) // not readable → empty IDs → empty page
+		vis, _ = vis.Intersect(*f.DivisionID)
 	}
 	empty := !vis.All && len(vis.IDs) == 0
-	var divs []uuid.UUID // nil = every division (admin/manager without filter)
+	var divs []uuid.UUID
 	if !vis.All {
 		divs = slices.Clone(vis.IDs)
 		slices.SortFunc(divs, uuid.UUID.Compare)
@@ -385,12 +366,11 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 	var out pagination.Page[Project]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		if empty {
-			_, err := pagination.Decode(f.Cursor, fh) // still reject a bad cursor
+			_, err := pagination.Decode(f.Cursor, fh)
 			out = pagination.Page[Project]{Items: []Project{}}
 			return err
 		}
 		qq := q.New(tx)
-		// Archived divisions (000034) are hidden unless ?division_id= scopes the list.
 		base := projListArgs{today: pgDate(today), tenant: p.TenantID, divs: divs, status: ptrText(f.Status), risk: ptrText(f.Risk), q: f.Q,
 			hide: f.DivisionID == nil}
 		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]projectListRow, error) {
@@ -409,17 +389,13 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 			if err != nil {
 				return nil, err
 			}
-			// Dates and timestamps serve a descending first page with a
-			// +infinity Before bound; only text needs the Last query.
 			if shape == pagination.Last && f.Sort.Key != "name" {
 				shape = pagination.Before
 			}
 			return listProjectRows(ctx, qq, f.Sort.Key, shape, f.Risk != nil, a)
 		}
 		key := func(r projectListRow) ([]string, uuid.UUID) { return projectSortValues(f.Sort.Key, r), r.ID }
-		// A boundary name too long for the cursor is re-read by id with the
-		// same tenant + division visibility as the list (unsigned cursor).
-		resolve := func(id uuid.UUID) ([]string, error) {
+		resolveBoundaryWithListVisibility := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetProject(ctx, q.GetProjectParams{TenantID: p.TenantID, ID: id})
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && divs != nil && !slices.Contains(divs, r.DivisionID) {
 				return nil, pagination.ErrInvalidCursor
@@ -429,7 +405,7 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 			}
 			return projectSortValues(f.Sort.Key, projectListRow{Name: r.Name, StartDate: r.StartDate, FinishDate: r.FinishDate, CreatedAt: r.CreatedAt}), nil
 		}
-		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, key, resolve, fetch)
+		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, key, resolveBoundaryWithListVisibility, fetch)
 		if err != nil {
 			return err
 		}
@@ -441,7 +417,7 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 				UpdatedAt: r.UpdatedAt, TasksTotal: r.TasksTotal, TasksDone: r.TasksDone,
 			}, today)
 		})
-		if err := loadCompletionBlockers(ctx, qq, p.TenantID, out.Items); err != nil {
+		if err := decorateProjects(ctx, qq, p.TenantID, out.Items); err != nil {
 			return err
 		}
 		return loadStatusMeta(ctx, qq, p.TenantID, out.Items)
@@ -449,7 +425,6 @@ func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Pa
 	return out, err
 }
 
-// projectSortValues is the cursor value of r for the sort key.
 func projectSortValues(key string, r projectListRow) []string {
 	switch key {
 	case "name":
@@ -463,7 +438,6 @@ func projectSortValues(key string, r projectListRow) []string {
 	}
 }
 
-// projListArgs are the shared parameters of the projects list queries.
 type projListArgs struct {
 	today  pgtype.Date
 	tenant uuid.UUID
@@ -476,12 +450,9 @@ type projListArgs struct {
 	name   string
 	id     uuid.UUID
 	limit  int32
-	hide   bool // leave archived divisions out (000034)
+	hide   bool
 }
 
-// listProjectRows runs the list query for (sort key, shape, ?risk= set):
-// one index-ordered query per combination (projects.sql). Without ?risk= the
-// page is taken first and counts/risk are computed for that page only.
 func listProjectRows(ctx context.Context, qq *q.Queries, key string, shape pagination.Shape, withRisk bool, a projListArgs) ([]projectListRow, error) {
 	type k struct {
 		key   string
@@ -576,9 +547,6 @@ func convRows[A, B any](in []A, f func(A) B) []B {
 	return out
 }
 
-// ---- get ------------------------------------------------------------------
-
-// GetProject returns a readable project with its people (unreadable → 404).
 func (s *Service) GetProject(ctx context.Context, id uuid.UUID) (Project, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -599,7 +567,7 @@ func (s *Service) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 			return err
 		}
 		ps := []Project{out}
-		if err := loadCompletionBlockers(ctx, qq, p.TenantID, ps); err != nil {
+		if err := decorateProjects(ctx, qq, p.TenantID, ps); err != nil {
 			return err
 		}
 		if err := loadStatusMeta(ctx, qq, p.TenantID, ps); err != nil {
@@ -613,9 +581,6 @@ func (s *Service) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 	return out, err
 }
 
-// ---- create ---------------------------------------------------------------
-
-// CreateInput is a validated createProject body.
 type CreateInput struct {
 	DivisionID  uuid.UUID
 	Name        string
@@ -626,20 +591,12 @@ type CreateInput struct {
 	TemplateID  *uuid.UUID
 }
 
-// CreateProject creates a project (any division member, supervisor,
-// manager; not admins, owner decision 2026-12-13). With TemplateID the
-// template's tasks, checklist items and task knowledge links are copied in
-// the same transaction, task dates = start_date + offsets.
-// Idempotency (the middleware's transaction) makes a replay return the
-// stored response without creating anything again.
 func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Project{}, err
 	}
 	if err := authz.Require(ctx, authz.ActionProjectCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
-		// createProject has no 404: an unreadable division is reported like a
-		// missing one (same as createObjective), whatever the caller's role.
 		if errors.Is(err, apperr.ErrNotFound) {
 			v := &apperr.ValidationError{}
 			v.Add("division_id", "not_found", "Division not found.")
@@ -714,9 +671,6 @@ func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, e
 	return out, err
 }
 
-// insertTemplateTasks copies the template structure (two statements for
-// the whole structure). It returns the number of checklist items and the new
-// task ids in template task order (ordered[i] = task of template task i).
 func insertTemplateTasks(ctx context.Context, qq *q.Queries, tenantID, divisionID, projectID, actor uuid.UUID, start time.Time, st Structure) (items int, ordered []uuid.UUID, err error) {
 	if len(st.Tasks) == 0 {
 		return 0, nil, nil
@@ -730,7 +684,7 @@ func insertTemplateTasks(ctx context.Context, qq *q.Queries, tenantID, divisionI
 		descs = append(descs, deref(t.Description))
 		starts = append(starts, pgDate(start.AddDate(0, 0, int(t.OffsetStartDays))))
 		dues = append(dues, pgDate(start.AddDate(0, 0, int(t.OffsetDueDays))))
-		positions = append(positions, int32(i)) //nolint:gosec // bounded by MaxTemplateTasks
+		positions = append(positions, intconv.SaturateInt32(i))
 	}
 	pid := projectID
 	rows, err := qq.InsertProjectTasks(ctx, q.InsertProjectTasksParams{
@@ -749,16 +703,16 @@ func insertTemplateTasks(ctx context.Context, qq *q.Queries, tenantID, divisionI
 	}
 	ordered = make([]uuid.UUID, n)
 	for i := range ordered {
-		ordered[i] = byPos[int32(i)] //nolint:gosec // bounded by MaxTemplateTasks
+		ordered[i] = byPos[intconv.SaturateInt32(i)]
 	}
 	var taskIDs []uuid.UUID
 	var itemTitles []string
 	var itemPos []int32
 	for i, t := range st.Tasks {
 		for j, c := range t.Checklist {
-			taskIDs = append(taskIDs, byPos[int32(i)]) //nolint:gosec // bounded
+			taskIDs = append(taskIDs, byPos[intconv.SaturateInt32(i)])
 			itemTitles = append(itemTitles, c)
-			itemPos = append(itemPos, int32(j)) //nolint:gosec // bounded
+			itemPos = append(itemPos, intconv.SaturateInt32(j))
 		}
 	}
 	if len(taskIDs) == 0 {
@@ -772,10 +726,6 @@ func insertTemplateTasks(ctx context.Context, qq *q.Queries, tenantID, divisionI
 	return len(taskIDs), ordered, nil
 }
 
-// ---- update ---------------------------------------------------------------
-
-// Patch is a validated updateProject body. nil pointers = unchanged;
-// Set* = write the nullable member (nil clears it).
 type Patch struct {
 	Name           *string
 	SetDescription bool
@@ -784,26 +734,14 @@ type Patch struct {
 	ProjectType    *string
 	StartDate      *time.Time
 	FinishDate     *time.Time
-	Status         *string // active | completed | cancelled
-	// StatusReason: trimmed cancel reason (1..500); the handler accepts it
-	// only together with Status = cancelled.
-	StatusReason *string
+	Status         *string
+	StatusReason   *string
 }
 
 func (in Patch) touchesFields() bool {
 	return in.Name != nil || in.SetDescription || in.SetType || in.StartDate != nil || in.FinishDate != nil
 }
 
-// UpdateProject applies a PATCH with If-Match (admin, manager, supervisor of
-// the division, creator). A completed or cancelled project only accepts a
-// status change (409 project_closed otherwise, unless reopened to active in
-// the same request).
-//
-// Completing (→ completed) requires, under the project row lock, no pending
-// review (409 project_has_pending_reviews) and every live task done or
-// rejected (409 project_has_open_tasks); a project without tasks may be
-// completed. Leaving completed (reopen → active, or → cancelled) is admin or
-// manager only (403 forbidden). completed_at comes from the database clock.
 func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32, in Patch) (Project, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -824,8 +762,6 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		if version != cur.Version {
 			return errVersionMismatch
 		}
-		// Leaving completed undoes a completion (completed_at, durations):
-		// admin or manager only (ActionProjectReopen; 403 forbidden).
 		if cur.Status == StatusCompleted && in.Status != nil && *in.Status != StatusCompleted {
 			if err := authz.Require(ctx, authz.ActionProjectReopen, authz.Resource{DivisionID: cur.DivisionID}); err != nil {
 				return err
@@ -845,12 +781,6 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		if finish.Before(start) {
 			return errDateRange
 		}
-		// Closing (active → completed|cancelled): refused while a task has a
-		// pending review (decisions are blocked on closed projects); running
-		// timers on its tasks are stopped in the same transaction.
-		// Completing (from active or cancelled) additionally needs every live
-		// task done or rejected. Task create/update/submit hold FOR SHARE on
-		// the project row, so the check and the update are atomic.
 		closing := in.Status != nil && *in.Status != StatusActive && cur.Status == StatusActive
 		completing := in.Status != nil && *in.Status == StatusCompleted && cur.Status != StatusCompleted
 		if closing || completing {
@@ -868,10 +798,6 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 					"Some tasks of this project are not done or rejected yet. Finish them before completing the project.")
 			}
 		}
-		// Status who/when/why (F-before-060): a real status change records
-		// the actor and the database clock; the reason is kept only while the
-		// project is cancelled (given → stored, otherwise cleared on entering
-		// cancelled; leaving cancelled clears it).
 		newStatus := cur.Status
 		if in.Status != nil {
 			newStatus = *in.Status
@@ -931,10 +857,6 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 	return out, err
 }
 
-// ---- delete ---------------------------------------------------------------
-
-// DeleteProject soft-deletes a project without tasks (409
-// project_has_tasks otherwise). version nil = no If-Match.
 func (s *Service) DeleteProject(ctx context.Context, id uuid.UUID, version *int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -951,8 +873,6 @@ func (s *Service) DeleteProject(ctx context.Context, id uuid.UUID, version *int3
 		}); err != nil {
 			return err
 		}
-		// Deleting a completed project removes its completion from the
-		// dashboards: same rule as leaving completed (admin, manager).
 		if cur.Status == StatusCompleted {
 			if err := authz.Require(ctx, authz.ActionProjectReopen, authz.Resource{DivisionID: cur.DivisionID}); err != nil {
 				return err
@@ -980,21 +900,12 @@ func (s *Service) DeleteProject(ctx context.Context, id uuid.UUID, version *int3
 	})
 }
 
-// ---- people ---------------------------------------------------------------
-
-// Assignment is one validated PeoplePut item.
 type Assignment struct {
 	UserID uuid.UUID
-	Role   string // member | reviewer
+	Role   string
+	IsPIC  bool
 }
 
-// SetProjectPeople replaces the members and reviewers of a project
-// (division supervisor, manager, admin; not the creator alone — reviewers
-// approve the project's tasks in phase 3)
-// (If-Match on the project; bumps its version; audited). Every user must be
-// active and assignable to the project's division (team member or
-// supervisor of the division, or a manager/admin); otherwise 422 with
-// people[i].user_id not_allowed.
 func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version int32, people []Assignment) (Project, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -1015,9 +926,11 @@ func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version in
 		}
 		ids := make([]uuid.UUID, 0, len(people))
 		roles := make([]string, 0, len(people))
+		pics := make([]bool, 0, len(people))
 		for _, a := range people {
 			ids = append(ids, a.UserID)
 			roles = append(roles, a.Role)
+			pics = append(pics, a.IsPIC)
 		}
 		if len(ids) > 0 {
 			ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: p.TenantID, UserIds: ids, DivisionID: cur.DivisionID})
@@ -1040,7 +953,7 @@ func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version in
 			return err
 		}
 		if len(ids) > 0 {
-			if _, err := qq.InsertProjectPeople(ctx, q.InsertProjectPeopleParams{TenantID: p.TenantID, ProjectID: id, UserIds: ids, Roles: roles}); err != nil {
+			if _, err := qq.InsertProjectPeople(ctx, q.InsertProjectPeopleParams{TenantID: p.TenantID, ProjectID: id, UserIds: ids, Roles: roles, IsPics: pics}); err != nil {
 				return err
 			}
 		}
@@ -1053,11 +966,11 @@ func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version in
 		}
 		prev := make([]string, 0, len(before))
 		for _, b := range before {
-			prev = append(prev, b.UserID.String()+":"+b.Role)
+			prev = append(prev, b.UserID.String()+":"+b.Role+picSuffix(b.IsPic))
 		}
 		next := make([]string, 0, len(people))
 		for _, a := range people {
-			next = append(next, a.UserID.String()+":"+a.Role)
+			next = append(next, a.UserID.String()+":"+a.Role+picSuffix(a.IsPIC))
 		}
 		slices.Sort(prev)
 		slices.Sort(next)
@@ -1068,4 +981,11 @@ func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version in
 		})
 	})
 	return out, err
+}
+
+func picSuffix(pic bool) string {
+	if pic {
+		return ":pic"
+	}
+	return ""
 }

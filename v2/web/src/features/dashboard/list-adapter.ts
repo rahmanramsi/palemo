@@ -1,6 +1,3 @@
-// Dashboard responses are bounded arrays, not cursor pages. This adapts one array of a query result
-// to the DataTable's ListQueryState. Without `page` there are no cursors (no pagination is rendered);
-// with `page` the array is paged on the client: the cursor is the row offset as text (IA-26).
 import type { ListQueryState } from "@/shared/data-table/types";
 
 type QueryLike<D> = {
@@ -11,7 +8,6 @@ type QueryLike<D> = {
   refetch: () => unknown;
 };
 
-/** One client-side page of `items`; an unreadable or out-of-range cursor means the first page. */
 function clientPage<T>(
   items: T[],
   page: { cursor: string | undefined; limit: number } | undefined,

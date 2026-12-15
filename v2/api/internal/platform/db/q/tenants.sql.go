@@ -13,7 +13,6 @@ import (
 )
 
 const getTenant = `-- name: GetTenant :one
-
 SELECT id, name, tone, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
 FROM tenants
 WHERE id = $1
@@ -31,7 +30,6 @@ type GetTenantRow struct {
 	Version             int32
 }
 
-// Tenant-scoped queries for the tenants table (RLS: id = app.tenant_id).
 func (q *Queries) GetTenant(ctx context.Context, tenantID uuid.UUID) (GetTenantRow, error) {
 	row := q.db.QueryRow(ctx, getTenant, tenantID)
 	var i GetTenantRow
@@ -79,9 +77,6 @@ type UpdateTenantRow struct {
 	Version             int32
 }
 
-// Optimistic update (If-Match). NULL arguments leave the column unchanged.
-// Zero rows (pgx.ErrNoRows) = stale version (the tenant itself always exists
-// for a valid session); the caller maps it to 412 version_mismatch.
 func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (UpdateTenantRow, error) {
 	row := q.db.QueryRow(ctx, updateTenant,
 		arg.Name,
@@ -129,9 +124,6 @@ type UpdateTenantTimezoneRow struct {
 	Version             int32
 }
 
-// Organization time zone (PATCH /tenant timezone, validated by tz.Valid). Run after
-// UpdateTenant in the same transaction (which already checked and bumped the version).
-// Separate statement: palemo_app needs the column grant UPDATE (timezone) ON tenants.
 func (q *Queries) UpdateTenantTimezone(ctx context.Context, arg UpdateTenantTimezoneParams) (UpdateTenantTimezoneRow, error) {
 	row := q.db.QueryRow(ctx, updateTenantTimezone, arg.Timezone, arg.TenantID)
 	var i UpdateTenantTimezoneRow

@@ -12,9 +12,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// api-gaps-3 review fixes: KnowledgeItem.display_version in the list
-// (PC-3/CONTRACT-2) and Clear-Site-Data on sign-out (SEC-1 mitigation).
-
 func TestGaps3KnowledgeListDisplayVersion(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -63,7 +60,6 @@ func TestGaps3KnowledgeListDisplayVersion(t *testing.T) {
 	if w := do(h, putDoc(item+"/document", c, "1", docx.MediaDocx, dt.Minimal("one"))); w.Code != http.StatusOK {
 		t.Fatalf("upload: %d %s", w.Code, w.Body)
 	}
-	// Same numbers as the detail: version 2 (ETag), display 1.
 	if v, d := list(); v != 2 || d != 1 {
 		t.Fatalf("after first upload: version %d display %d, want 2/1", v, d)
 	}

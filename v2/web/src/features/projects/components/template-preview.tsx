@@ -1,6 +1,3 @@
-// Preview of a template's tasks with the dates they will get: start_date + the template's day
-// offsets (contract: "Task dates of projects created from the template are start_date + offsets").
-// Display only: the server copies the tasks and computes the real dates when the project is created.
 import { BookOpenIcon } from "lucide-react";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
@@ -48,13 +45,9 @@ export function TemplatePreview({
   viewAll,
 }: {
   templateId: string;
-  /** `YYYY-MM-DD` or "" (then offsets are shown as "Day n"). */
   startDate: string;
-  /** Where the start date is chosen: "form" (a date field on this screen) or "elsewhere". */
   startDateSource?: "form" | "elsewhere";
-  /** Show the first `limit` tasks only (detail page, D-12); the read itself is capped at 100. */
   limit?: number | undefined;
-  /** "View all tasks (n)" link, shown when `limit` hides tasks. */
   viewAll?: ((total: number) => ReactNode) | undefined;
 }) {
   const { t } = useLingui();
@@ -87,7 +80,6 @@ export function TemplatePreview({
   return (
     <section aria-labelledby="template-preview-heading" className="grid gap-2">
       <h2 id="template-preview-heading" className="font-heading text-base font-semibold">
-        {/* Noun heading with the count (W-4), not a predictive sentence. */}
         <Trans>
           Tasks <span className="font-numeric tabular-nums">({formattedCount})</span>
         </Trans>

@@ -17,24 +17,12 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// EcopaAuthHandlers implements getAuthConfig, getEcopaOnboarding and
-// createEcopaWorkspace (ECOPA.md §5/§6). Owner: ecopa-sso (wave 5).
-//
-// All three are Auth: AuthNone (no session is resolved). The onboarding
-// operations authenticate with the __Host-palemo_onboarding cookie
-// (RequestFrom(ctx)); createEcopaWorkspace declares Idempotency-Key but the
-// idempotency middleware passes AuthNone operations without a principal
-// through, so the handler enforces the key itself (oidc_pending_onboardings
-// .idempotency_key_hash). Use h.Ecopa (EcopaDeps) and h.Sessions.CreateSession.
 type EcopaAuthHandlers struct{ *Deps }
 
 func (h *EcopaAuthHandlers) onboarding() *onboarding.Service {
 	return &onboarding.Service{Pool: h.Pool, Sessions: h.Sessions, Now: h.Now}
 }
 
-// GetAuthConfig returns the sign-in options (public). ecopa_logout_url is
-// the discovery end_session_endpoint when available (cached; a discovery
-// failure only nulls the link).
 func (h *EcopaAuthHandlers) GetAuthConfig(ctx context.Context, _ gen.GetAuthConfigRequestObject) (gen.GetAuthConfigResponseObject, error) {
 	out := gen.AuthConfig{
 		DevLoginEnabled: auth.DevLoginCompiled && h.Config != nil && h.Config.Env == config.EnvDevelopment,
@@ -62,8 +50,6 @@ func (h *EcopaAuthHandlers) onboardingToken(ctx context.Context) string {
 	return h.onboarding().TokenFrom(r)
 }
 
-// GetEcopaOnboarding returns the pending workspace onboarding of the
-// __Host-palemo_onboarding cookie (401 when absent, expired or used).
 func (h *EcopaAuthHandlers) GetEcopaOnboarding(ctx context.Context, _ gen.GetEcopaOnboardingRequestObject) (gen.GetEcopaOnboardingResponseObject, error) {
 	p, err := h.onboarding().Get(ctx, h.onboardingToken(ctx))
 	if err != nil {
@@ -75,8 +61,6 @@ func (h *EcopaAuthHandlers) GetEcopaOnboarding(ctx context.Context, _ gen.GetEco
 	}, nil
 }
 
-// CreateEcopaWorkspace creates the organization workspace (case 2) and
-// signs the owner in: 201 Me + Location /api/v1/me + session cookie.
 func (h *EcopaAuthHandlers) CreateEcopaWorkspace(ctx context.Context, req gen.CreateEcopaWorkspaceRequestObject) (gen.CreateEcopaWorkspaceResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -113,25 +97,15 @@ func (h *EcopaAuthHandlers) CreateEcopaWorkspace(ctx context.Context, req gen.Cr
 		ClearOnboarding: h.onboarding().ClearCookie()}, nil
 }
 
-// EcopaWorkspaceCreated is the 201 of createEcopaWorkspace: the generated
-// response (session cookie) plus a second Set-Cookie that clears the
-// onboarding cookie, so the browser cannot replay the completed onboarding
-// later (e.g. after a back-channel logout) to mint a new session. A lost
-// 201 can still be retried: the browser never received the clearing header.
 type EcopaWorkspaceCreated struct {
 	gen.CreateEcopaWorkspace201JSONResponse
-	// ClearOnboarding is the Set-Cookie value deleting the onboarding cookie
-	// (from the shared cookie policy).
 	ClearOnboarding string
 }
 
-// VisitCreateEcopaWorkspaceResponse implements gen.CreateEcopaWorkspaceResponseObject.
 func (r EcopaWorkspaceCreated) VisitCreateEcopaWorkspaceResponse(w http.ResponseWriter) error {
 	return r.CreateEcopaWorkspace201JSONResponse.VisitCreateEcopaWorkspaceResponse(clearOnboardingWriter{w, r.ClearOnboarding})
 }
 
-// clearOnboardingWriter appends the onboarding clear cookie just before the
-// status line (the generated code Sets the session Set-Cookie first).
 type clearOnboardingWriter struct {
 	http.ResponseWriter
 	clear string

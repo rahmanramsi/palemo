@@ -1,5 +1,3 @@
-// Description (plain text, never HTML) of the task page. Title, description and priority are edited
-// in one dialog opened from the header's "More" menu (F-after-053: one edit entry point).
 import { useLingui } from "@lingui/react/macro";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";

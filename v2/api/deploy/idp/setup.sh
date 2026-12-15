@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Generates DEVELOPMENT-ONLY secrets for the local Keycloak into deploy/idp/.env (gitignored).
-# Idempotent: an existing .env is kept (delete it and recreate the container to rotate).
-# Prints no secret values; read them from .env when needed.
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077

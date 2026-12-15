@@ -15,11 +15,9 @@ const defaultValues: TemplateFormValues = {
 
 const duplicateName = msg`A template with this name already exists. Choose another name.`;
 
-/** The template builder's form; typed so the task editor components share one form type. */
 export function useTemplateForm(
   errors: ApiFormErrors,
   onSubmit: (value: TemplateFormValues, formApi: AnyFormApi) => Promise<void>,
-  /** Edit route: the saved template's values. */
   initialValues: TemplateFormValues = defaultValues,
 ) {
   return useForm({
@@ -33,10 +31,8 @@ export function useTemplateForm(
 
 export type TemplateForm = ReturnType<typeof useTemplateForm>;
 
-/** Create/update failure: a duplicate name (409 `conflict`) on the name field, the rest mapped. */
 export function handleTemplateSaveError(errors: ApiFormErrors, formApi: AnyFormApi, e: unknown) {
   if (isProblem(e, "conflict", 409)) {
-    // Duplicate name (contract: unique per tenant, case-insensitive).
     formApi.setFieldMeta("name", (prev) => ({
       ...prev,
       errorMap: { ...prev.errorMap, onServer: duplicateName },

@@ -16,30 +16,20 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 )
 
-// Parser limits. The request body is already capped at MaxFileBytes (413);
-// these bound what a small compressed file may expand to and how much work
-// and memory reading it may cost. The reader is a streaming XML reader over
-// the parts it needs (workbook, relationships, shared strings, styles and
-// the wanted worksheets): formulas are never evaluated (cells give their
-// cached value), macros and every other part are ignored, cells right of
-// maxCols are never materialised.
 const (
 	maxZipEntries         = 2000
-	maxUnzippedBytes      = 64 << 20 // all parts together
-	maxSharedStringsBytes = 16 << 20 // xl/sharedStrings.xml
+	maxUnzippedBytes      = 64 << 20
+	maxSharedStringsBytes = 16 << 20
 	maxSheets             = 50
-	maxCols               = 40     // columns read per row (A..AN); the rest is ignored
-	maxScanRows           = 100000 // highest row number / row elements walked per sheet
-	// maxCellBytes caps one kept cell value (no imported field allows more
-	// than ~20 000 characters: 100 key activities × 200).
-	maxCellBytes = 32 << 10
-	// maxKeptBytes caps the sum of the kept cell values of the whole read
-	// (shared strings are referenced, not copied, but a cell grid repeating
-	// one long string would otherwise be unbounded for the parser's users).
-	maxKeptBytes = 16 << 20
-	// ctxCheckRows: the request deadline is checked every this many rows.
-	ctxCheckRows = 256
+	maxCols               = 40
+	maxScanRows           = 100000
+	maxCellBytes          = 32 << 10
+	maxKeptBytes          = 16 << 20
+	ctxCheckRows          = 256
+	maxHeaderAndTitleRows = 20
 )
+
+var encryptedOrLegacyXLSMagic = []byte{0xD0, 0xCF, 0x11, 0xE0}
 
 var (
 	errFileInvalid = apperr.New(apperr.ErrValidation, CodeImportFileInvalid,
@@ -50,9 +40,6 @@ var (
 		"The workbook is too large when unpacked.")
 )
 
-// cell is one cell: raw is the stored (cached) value; pct is set for a
-// numeric cell whose number format shows it as a percentage (raw 0.8 shown
-// "80%").
 type cell struct {
 	raw string
 	pct bool
@@ -60,21 +47,17 @@ type cell struct {
 
 func (c cell) blank() bool { return strings.TrimSpace(c.raw) == "" }
 
-// percentFormatted: the cell shows its number as a percentage (raw 0.8,
-// shown "80.0%").
 func (c cell) percentFormatted() bool {
 	return c.pct && !strings.HasSuffix(strings.TrimSpace(c.raw), "%")
 }
 
-// sheet is the cell grid of one worksheet (rows[i] is Excel row i+1).
 type sheet struct {
-	name string
-	rows [][]cell
-	// overflow: more than MaxRowsPerSheet non-blank rows (the rest is not read).
+	name     string
+	rows     [][]cell
 	overflow bool
 }
 
-func (s *sheet) at(row, col int) cell { // 0-based
+func (s *sheet) at(row, col int) cell {
 	if row < 0 || row >= len(s.rows) || col < 0 || col >= len(s.rows[row]) {
 		return cell{}
 	}
@@ -93,17 +76,13 @@ func (s *sheet) blankRow(row int) bool {
 	return true
 }
 
-// workbook holds the sheets the import reads, keyed by canonical name.
 type workbook struct {
 	sheets map[string]*sheet
 }
 
-// precheck validates the zip container before it is read: entry count,
-// total and shared-string sizes (Go's archive/zip also fails reads that
-// exceed an entry's declared size), and the workbook part.
 func precheck(b []byte) (*zip.Reader, error) {
-	if bytes.HasPrefix(b, []byte{0xD0, 0xCF, 0x11, 0xE0}) {
-		return nil, errFileEncrypted // OLE container: encrypted OOXML or legacy .xls
+	if bytes.HasPrefix(b, encryptedOrLegacyXLSMagic) {
+		return nil, errFileEncrypted
 	}
 	if !bytes.HasPrefix(b, []byte("PK\x03\x04")) {
 		return nil, errFileInvalid
@@ -138,18 +117,13 @@ func precheck(b []byte) (*zip.Reader, error) {
 	return zr, nil
 }
 
-// xlsxReader reads the parts of one validated package.
 type xlsxReader struct {
-	files    map[string]*zip.File // lower-cased part name
+	files    map[string]*zip.File
 	sst      []string
-	pctStyle []bool // cellXfs index → percent number format
-	kept     int    // bytes of kept cell values (maxKeptBytes)
+	pctStyle []bool
+	kept     int
 }
 
-// readWorkbook parses the sheets named in want (matched case-insensitively,
-// spaces trimmed) from an .xlsx. Macro-enabled workbooks are read like any
-// other (macros are never run). Errors are apperr 422 import_file_invalid,
-// or ctx.Err() when the request deadline passes while reading.
 func readWorkbook(ctx context.Context, b []byte, want ...string) (*workbook, error) {
 	zr, err := precheck(b)
 	if err != nil {
@@ -199,8 +173,6 @@ func readWorkbook(ctx context.Context, b []byte, want ...string) (*workbook, err
 	return wb, nil
 }
 
-// open returns a reader of part name (lower-cased), bounded by the declared
-// size (archive/zip fails a part that inflates beyond it).
 func (r *xlsxReader) open(name string) (io.ReadCloser, error) {
 	f := r.files[name]
 	if f == nil {
@@ -213,8 +185,6 @@ func (r *xlsxReader) open(name string) (io.ReadCloser, error) {
 	return rc, nil
 }
 
-// decoder: no DTD/entity expansion beyond the XML predefined entities
-// (encoding/xml never resolves external entities).
 func decoder(rd io.Reader) *xml.Decoder {
 	d := xml.NewDecoder(rd)
 	d.Strict = true
@@ -232,7 +202,6 @@ func attr(se xml.StartElement, local string) (string, bool) {
 
 type sheetRef struct{ name, rid string }
 
-// sheetList reads the sheet names and relationship ids of xl/workbook.xml.
 func (r *xlsxReader) sheetList() ([]sheetRef, error) {
 	rc, err := r.open("xl/workbook.xml")
 	if err != nil {
@@ -269,7 +238,6 @@ func (r *xlsxReader) sheetList() ([]sheetRef, error) {
 
 type relTarget struct{ path, typ string }
 
-// relationships maps relationship id → resolved (lower-cased) part path.
 func (r *xlsxReader) relationships(name string) (map[string]relTarget, error) {
 	out := map[string]relTarget{}
 	if r.files[name] == nil {
@@ -312,8 +280,6 @@ func (r *xlsxReader) relationships(name string) (map[string]relTarget, error) {
 	}
 }
 
-// relPart returns the part of the relationship whose type ends in suffix,
-// else the conventional fallback (when it exists), else "".
 func (r *xlsxReader) relPart(rels map[string]relTarget, suffix, fallback string) string {
 	for _, t := range rels {
 		if strings.HasSuffix(t.typ, suffix) && r.files[t.path] != nil {
@@ -326,7 +292,6 @@ func (r *xlsxReader) relPart(rels map[string]relTarget, suffix, fallback string)
 	return ""
 }
 
-// textBuf accumulates character data up to maxCellBytes.
 type textBuf struct{ b []byte }
 
 func (t *textBuf) add(p []byte) {
@@ -339,8 +304,6 @@ func (t *textBuf) String() string { return capBytes(string(t.b)) }
 
 func (t *textBuf) reset() { t.b = t.b[:0] }
 
-// loadSharedStrings reads the shared string table (rich-text runs joined,
-// phonetic runs skipped, Excel's _xHHHH_ escapes decoded).
 func (r *xlsxReader) loadSharedStrings(rels map[string]relTarget) error {
 	name := r.relPart(rels, "/sharedStrings", "xl/sharedstrings.xml")
 	if name == "" {
@@ -394,9 +357,6 @@ func (r *xlsxReader) loadSharedStrings(rels map[string]relTarget) error {
 	}
 }
 
-// loadStyles marks the cell formats (cellXfs) whose number format is a
-// percentage: built-in 9 ("0%") and 10 ("0.00%"), or a custom format whose
-// first section has an unquoted, unescaped "%".
 func (r *xlsxReader) loadStyles(rels map[string]relTarget) error {
 	name := r.relPart(rels, "/styles", "xl/styles.xml")
 	if name == "" {
@@ -461,9 +421,9 @@ func percentCode(code string) bool {
 			quoted = !quoted
 		case quoted:
 		case c == '\\':
-			i++ // escaped literal
+			i++
 		case c == ';':
-			return false // only the first (positive) section
+			return false
 		case c == '%':
 			return true
 		}
@@ -471,12 +431,10 @@ func percentCode(code string) bool {
 	return false
 }
 
-// colIndex returns the 1-based column of a cell reference ("AB12" → 28);
-// 0 when there are no column letters.
 func colIndex(ref string) int {
 	n := 0
 	for i := 0; i < len(ref); i++ {
-		c := ref[i] | 0x20 // lower-case letters
+		c := ref[i] | 0x20
 		if c < 'a' || c > 'z' {
 			break
 		}
@@ -488,10 +446,6 @@ func colIndex(ref string) int {
 	return n
 }
 
-// readSheet streams one worksheet: at most maxCols columns per row are kept,
-// at most MaxRowsPerSheet+20 rows with content (anywhere in the row) and row
-// numbers up to maxScanRows are read (overflow otherwise), and the kept
-// values of the whole read are capped at maxKeptBytes.
 func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error) {
 	rc, err := r.open(name)
 	if err != nil {
@@ -501,27 +455,26 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 	d := decoder(rc)
 	s := &sheet{}
 	var (
-		row          []cell // current row (kept columns)
-		rowNum       int    // current Excel row number
-		rowContent   bool   // current row has a value in any column
+		row          []cell
+		rowNum       int
+		rowContent   bool
 		contentRows  int
 		visited      int
 		inRow        bool
-		col          int // current cell column (1-based)
+		col          int
 		cellType     string
 		cellPct      bool
-		inValue      bool // inside <v> or <is><t> of the current cell
+		inValue      bool
 		inInline     bool
 		phonetic     int
 		val          textBuf
 		cellHasValue bool
 	)
-	finishRow := func() bool { // false: stop reading (overflow)
+	finishRow := func() bool {
 		inRow = false
 		if rowContent {
 			contentRows++
-			// Header and title rows (≤ 20) on top of the data rows.
-			if contentRows > MaxRowsPerSheet+20 {
+			if contentRows > MaxRowsPerSheet+maxHeaderAndTitleRows {
 				s.overflow = true
 				return false
 			}
@@ -535,7 +488,7 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 		return true
 	}
 	for {
-		tok, err := d.RawToken() // hot path: no namespace translation
+		tok, err := d.RawToken()
 		if errors.Is(err, io.EOF) {
 			break
 		}
@@ -613,7 +566,7 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 					continue
 				}
 				if col > maxCols {
-					rowContent = true // counted, never materialised
+					rowContent = true
 					continue
 				}
 				c, err := r.cellValue(cellType, val.String(), cellPct)
@@ -644,8 +597,6 @@ func (r *xlsxReader) readSheet(ctx context.Context, name string) (*sheet, error)
 	return s, nil
 }
 
-// cellValue resolves a cell's stored value: shared-string index, inline or
-// formula string, boolean ("1"/"0"), date, error or number text as stored.
 func (r *xlsxReader) cellValue(typ, v string, pct bool) (cell, error) {
 	var out cell
 	switch typ {
@@ -659,7 +610,7 @@ func (r *xlsxReader) cellValue(typ, v string, pct bool) (cell, error) {
 		out.raw = unescapeBstr(v)
 	case "", "n":
 		out.raw, out.pct = v, pct
-	default: // str, b, d, e
+	default:
 		out.raw = v
 	}
 	r.kept += len(out.raw)
@@ -675,7 +626,6 @@ func trimTrailingBlank(s *sheet) {
 	}
 }
 
-// capBytes cuts v to at most maxCellBytes on a rune boundary (no copy).
 func capBytes(v string) string {
 	if len(v) <= maxCellBytes {
 		return v
@@ -689,15 +639,13 @@ func capBytes(v string) string {
 
 var bstrEscape = regexp.MustCompile(`_x[0-9A-Fa-f]{4}_`)
 
-// unescapeBstr decodes Excel's _xHHHH_ escapes (e.g. _x000D_ for CR,
-// _x005F_ for a literal underscore), like excelize.
 func unescapeBstr(v string) string {
 	if !strings.Contains(v, "_x") {
 		return v
 	}
 	return bstrEscape.ReplaceAllStringFunc(v, func(m string) string {
 		var r rune
-		for _, c := range m[2:6] { // four hex digits (regexp)
+		for _, c := range m[2:6] {
 			switch {
 			case c >= '0' && c <= '9':
 				r = r<<4 | (c - '0')

@@ -20,13 +20,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Division mission list and objective → mission (PLAN §2b, migration 000024):
-// mission list replacement needs If-Match (428/412) and the vision/mission
-// right; ids of another division or archived missions are rejected; objectives
-// must point at an active mission of their own division (create and change),
-// a later-archived mission stays valid; another tenant's missions are never
-// readable or referable; every list change is audited.
-
 type missionJSON struct {
 	ID         string  `json:"id"`
 	Number     *int    `json:"number"`
@@ -90,19 +83,16 @@ func TestDivisionMissionListReplacement(t *testing.T) {
 	supAC, supBC, staffC := f.login(t, supA), f.login(t, supB), f.login(t, staff)
 	path := "/api/v1/divisions/" + divA.String()
 
-	// If-Match is required (428) and must be current (412); nothing changes.
 	if w := do(h, req(http.MethodPatch, path, supAC, `{"missions":[{"text":"One"}]}`)); w.Code != http.StatusPreconditionRequired {
 		t.Fatalf("no If-Match = %d %s; want 428", w.Code, w.Body)
 	}
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, supAC, `{"missions":[{"text":"One"}]}`, "99")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
-	// Roles without the vision/mission right: staff member 403, supervisor of another division 404.
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, staffC, `{"missions":[{"text":"One"}]}`, "1")), http.StatusForbidden, authz.CodeForbidden)
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, path, supBC, `{"missions":[{"text":"One"}]}`, "1")), http.StatusNotFound, httpx.CodeNotFound)
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_missions WHERE division_id = $1`, divA); n != 0 {
 		t.Fatalf("rejected requests wrote %d missions", n)
 	}
 
-	// The division supervisor sets the list; the version (ETag) increments.
 	w := do(h, withIfMatch(http.MethodPatch, path, supAC, `{"missions":[{"text":" One "},{"text":"Two"}]}`, "1"))
 	d := decodeJSON[divisionJSON](t, w, http.StatusOK)
 	if len(d.Missions) != 2 || d.Missions[0].Text != "One" || *d.Missions[0].Number != 1 || *d.Missions[1].Number != 2 ||
@@ -111,13 +101,11 @@ func TestDivisionMissionListReplacement(t *testing.T) {
 	}
 	one, two := d.Missions[0].ID, d.Missions[1].ID
 
-	// Ids of another division's or an unknown mission are rejected (422), nothing changes.
 	for _, id := range []string{missionB.String(), uuid.NewV7().String()} {
 		fieldCode(t, do(h, withIfMatch(http.MethodPatch, path, supAC, `{"missions":[{"id":"`+id+`","text":"X"}]}`, "2")), "missions[0].id", "not_found")
 	}
 	fieldCode(t, do(h, withIfMatch(http.MethodPatch, path, supAC, `{"missions":[],"mission":"x"}`, "2")), "mission", "not_allowed")
 
-	// Reorder, edit, add; the unlisted mission is archived (not deleted).
 	w = do(h, withIfMatch(http.MethodPatch, path, supAC, `{"missions":[{"id":"`+two+`","text":"Two!"},{"text":"Three"}]}`, "2"))
 	d = decodeJSON[divisionJSON](t, w, http.StatusOK)
 	if len(d.Missions) != 2 || d.Missions[0].ID != two || d.Missions[0].Text != "Two!" || *d.Missions[1].Number != 2 || d.Version != 3 {
@@ -126,10 +114,8 @@ func TestDivisionMissionListReplacement(t *testing.T) {
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_missions WHERE id = $1 AND archived_at IS NOT NULL`, one); n != 1 {
 		t.Fatal("unlisted mission not archived")
 	}
-	// An archived mission cannot be kept by id.
 	fieldCode(t, do(h, withIfMatch(http.MethodPatch, path, supAC, `{"missions":[{"id":"`+one+`","text":"One"}]}`, "3")), "missions[0].id", "not_found")
 
-	// Deprecated text: a line equal to an active mission keeps it.
 	w = do(h, withIfMatch(http.MethodPatch, path, f.cookie, `{"mission":"1. Three\n- Four"}`, "3"))
 	d = decodeJSON[divisionJSON](t, w, http.StatusOK)
 	if len(d.Missions) != 2 || d.Missions[0].Text != "Three" || d.Missions[1].Text != "Four" {
@@ -139,7 +125,6 @@ func TestDivisionMissionListReplacement(t *testing.T) {
 		t.Fatal("legacy text duplicated an existing mission instead of keeping it")
 	}
 
-	// One audit event per change, with the before/after mission lists (no free text).
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE action = 'division.update' AND entity_id = $1
 		AND jsonb_typeof(before->'missions') = 'array' AND jsonb_typeof(after->'missions') = 'array'
 		AND NOT (after::text LIKE '%Three%')`, divA); n != 3 {
@@ -179,9 +164,9 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 	fieldCode(t, create(divEmpty, ""), "mission_id", objectives.CodeDivisionHasNoMissions)
 	fieldCode(t, create(divEmpty, m1.String()), "mission_id", objectives.CodeDivisionHasNoMissions)
 	fieldCode(t, create(divA, ""), "mission_id", "required")
-	fieldCode(t, create(divA, mB.String()), "mission_id", "not_found")           // other division
-	fieldCode(t, create(divA, otherMission.String()), "mission_id", "not_found") // other tenant
-	fieldCode(t, create(divA, archivedA.String()), "mission_id", "not_allowed")  // archived
+	fieldCode(t, create(divA, mB.String()), "mission_id", "not_found")
+	fieldCode(t, create(divA, otherMission.String()), "mission_id", "not_found")
+	fieldCode(t, create(divA, archivedA.String()), "mission_id", "not_allowed")
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM objectives`); n != 0 {
 		t.Fatalf("rejected creates wrote %d objectives", n)
 	}
@@ -200,7 +185,6 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 		t.Fatal("objective.create audit lacks mission_id")
 	}
 
-	// Changing the mission: same rules; the current version is "1".
 	for _, c := range []struct{ id, code string }{
 		{mB.String(), "not_found"}, {otherMission.String(), "not_found"}, {archivedA.String(), "not_allowed"},
 	} {
@@ -211,7 +195,6 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 		t.Fatalf("mission not changed: %+v", o.Mission)
 	}
 
-	// Archiving the objective's mission keeps the objective valid and editable.
 	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/divisions/"+divA.String(), f.cookie, `{"missions":[{"id":"`+m1.String()+`","text":"First"}]}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("archive m2 = %d %s", w.Code, w.Body)
 	}
@@ -223,7 +206,6 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 		t.Fatalf("edit with archived current mission = %d %s", w.Code, w.Body)
 	}
 
-	// ?mission_id= filters; another tenant's mission id matches nothing.
 	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?mission_id="+m2.String(), f.cookie, ""))); !slices.Equal(ids, []string{o.ID}) {
 		t.Fatalf("mission filter = %v", ids)
 	}
@@ -233,8 +215,6 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 		}
 	}
 
-	// Mission summary: readable division only; active missions in order, then
-	// the archived mission that still has an objective this year.
 	type summaryJSON struct {
 		Items []struct {
 			Mission        missionJSON `json:"mission"`
@@ -250,6 +230,5 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 	}
 	problemOf(t, do(h, req(http.MethodGet, sp, supBC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+otherDiv.String()+"/mission-summary", f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-	// Another tenant's division (and its missions) is never readable.
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+otherDiv.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 }

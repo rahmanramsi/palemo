@@ -1,5 +1,3 @@
-// Lazy chunk: delete confirmation for an objective or a KPI (UX §6.4, not URL-driven). Shows API
-// errors in place (409 `objective_has_kpis` / `kpi_has_tasks`, 412, 403 `objective_year_closed`).
 import { useLingui } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 
@@ -21,14 +19,12 @@ export default function DeleteDialog({
   title: ReactNode;
   description: ReactNode;
   confirmLabel: ReactNode;
-  /** Resolves after the delete succeeded (the dialog then closes). */
   onConfirm: () => Promise<unknown>;
 }) {
   const { t } = useLingui();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
 
-  // A promise chain, not try/finally: the React Compiler skips components with `finally`.
   const confirm = () => {
     if (pending) return;
     setPending(true);

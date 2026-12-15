@@ -4,11 +4,6 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 
-/**
- * Primary submit button (UX §6.3): while submitting it shows `pendingLabel` ("Saving…") and a
- * spinner that fades in only after 300 ms; it stays focusable and uses `aria-disabled`, and
- * repeated clicks are ignored (the Idempotency-Key also dedupes them).
- */
 export function SubmitButton({
   form,
   children,

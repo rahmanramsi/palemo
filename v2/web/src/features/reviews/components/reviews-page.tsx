@@ -1,6 +1,3 @@
-// Review queue (J-V1, J-M3): GET /me/reviews. "Waiting for me" lists reviews I may decide now,
-// oldest first, including shared queues (all division supervisors / all managers / admins);
-// "Decided by me" lists my past decisions, newest first. Rows open /reviews/$reviewId.
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi } from "@tanstack/react-router";
@@ -18,10 +15,12 @@ import {
 } from "@/features/reviews/components/review-meta";
 import {
   AssigneeName,
+  ResubmissionNo,
+  ReviewParent,
   ReviewQueueCard,
+  ReviewRowMenu,
   ReviewTaskLink,
   ScopeBadge,
-  SubmissionNo,
   WaitingTime,
 } from "@/features/reviews/components/review-queue-cells";
 import { ReviewQueueFilter } from "@/features/reviews/components/review-queue-filter";
@@ -31,7 +30,6 @@ import { PageHeader } from "@/shared/components/page";
 import { DataTable } from "@/shared/data-table/data-table";
 import type { DataTableColumn } from "@/shared/data-table/types";
 import { HelpPopover } from "@/shared/display/help-popover";
-import { TaskParent } from "@/shared/display/task-parent";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 
 const routeApi = getRouteApi("/_app/reviews/");
@@ -47,50 +45,42 @@ export function ReviewsPage() {
 
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;
-  // PLAN §4: the queue belongs to reviewers (`review_tasks`). Without the flag the page is "not
-  // available" like any route the role has no entry for (F-r3-068); display only, the API decides.
   if (me && me.permissions.review_tasks !== true) return <Forbidden embedded />;
 
   const pending = status === "pending";
+  const items = query.data?.items ?? [];
+  const showScope =
+    pending && items.some((r) => r.reviewer_scope !== "division_supervisors");
   const columns: DataTableColumn<ReviewQueueItem>[] = [
     {
-      // No width: the title takes the space left (at least 11rem), so the row fits at 1280 and
-      // the Queue column is never cut at the edge (F-r3-046).
       id: "task",
       header: t`Task`,
       minWidth: "11rem",
       rowHeader: true,
-      cell: (r) => <ReviewTaskLink item={r} />,
+      cell: (r) => (
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <ReviewTaskLink item={r} />
+          <ResubmissionNo item={r} />
+        </span>
+      ),
     },
     {
       id: "parent",
       header: t`Part of`,
-      width: "10rem",
+      width: "11rem",
       skeletonWidth: "8rem",
-      cell: (r) => <TaskParent context={r.task.context} compact />,
+      cell: (r) => <ReviewParent item={r} />,
     },
     {
       id: "assignee",
-      header: t`Assignee`,
-      // Wide enough for a typical full name (F-r4-065); long names still truncate with a title.
-      width: "10rem",
+      header: t`PIC`,
+      width: "9rem",
       skeletonWidth: "6rem",
       cell: (r) => <AssigneeName item={r} />,
-    },
-    {
-      id: "submission",
-      // "Submission" / "Pengajuan" over "#2" / "ke-2" (one ICU string per cell, W-18, F-r5-028).
-      // 6rem: "Pengajuan" is one word that can't wrap (F-r8-004); the title gives up the 1rem.
-      header: t`Submission`,
-      width: "6rem",
-      align: "end",
-      skeletonWidth: "2rem",
-      cell: (r) => <SubmissionNo item={r} />,
     },
     pending
       ? {
           id: "waiting",
-          // The long-wait mark's threshold is published here (W-36, F-r7-061), not judged.
           header: (
             <span className="inline-flex items-center gap-0.5">
               {t`Waiting`}
@@ -99,7 +89,7 @@ export function ReviewsPage() {
               </HelpPopover>
             </span>
           ),
-          width: "8rem",
+          width: "7rem",
           align: "end",
           skeletonWidth: "4rem",
           cell: (r) => <WaitingTime item={r} />,
@@ -111,32 +101,45 @@ export function ReviewsPage() {
           skeletonWidth: "8rem",
           cell: (r) => (r.decided_at ? <When timestamp={r.decided_at} /> : null),
         },
-    pending
-      ? {
-          id: "scope",
-          header: t`Queue`,
-          width: "11rem",
-          skeletonWidth: "7rem",
-          cell: (r) => <ScopeBadge item={r} />,
-        }
-      : {
-          id: "result",
-          header: t`Decision`,
-          width: "9rem",
-          skeletonWidth: "6rem",
-          cell: (r) => <ReviewStatusBadge status={r.status} />,
-        },
+    ...(pending
+      ? showScope
+        ? [
+            {
+              id: "scope",
+              header: t`Queue`,
+              width: "11rem",
+              skeletonWidth: "7rem",
+              cell: (r: ReviewQueueItem) => <ScopeBadge item={r} />,
+            },
+          ]
+        : []
+      : [
+          {
+            id: "result",
+            header: t`Decision`,
+            width: "9rem",
+            skeletonWidth: "6rem",
+            cell: (r: ReviewQueueItem) => <ReviewStatusBadge status={r.status} />,
+          },
+        ]),
+    {
+      id: "actions",
+      header: t`Actions`,
+      width: "3.5rem",
+      headerHidden: true,
+      align: "end",
+      skeletonWidth: "2rem",
+      cell: (r) => <ReviewRowMenu item={r} />,
+    },
   ];
 
   return (
     <>
       <PageHeader title={title} />
       <div className="grid gap-4">
-        {/* "<decision>. 0 remaining." after the last pending review was decided. */}
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div className="flex items-end gap-2">
             <ReviewQueueFilter current={status} />
-            {/* Shared-queue rule behind "?" (W-5), next to the filter so phones reach it too. */}
             {pending && role !== "staff" ? (
               <span className="flex h-9 items-center pointer-coarse:h-11">
                 <SharedQueueHelp />
@@ -152,7 +155,7 @@ export function ReviewsPage() {
           getRowKey={(r) => r.id}
           paginationLabel={t`Review pages`}
           columns={columns}
-          renderCard={(r) => <ReviewQueueCard item={r} />}
+          renderCard={(r) => <ReviewQueueCard item={r} showScope={showScope} />}
           cardSkeletonClassName="h-[6.5rem]"
           empty={
             <EmptyState

@@ -1,12 +1,3 @@
-// Cross-tab sync and the 12-hour auto-stop notice (J-S3). Installed by the shell timer displays
-// while the app shell is mounted (ref-counted: ShellTimer and TimerBar both use it); torn down when
-// the last one unmounts (sign-out → /login), so the channel is closed and no entry id carries over
-// to the next signed-in user.
-// - BroadcastChannel "palemo-timer": after a start/stop in this tab, other tabs refetch. The
-//   message is only an event type (no ids, no user data). Without BroadcastChannel, other tabs
-//   catch up on focus/visibility (refetchOnWindowFocus) and reconnect.
-// - Auto-stop: when the active entry disappears without a stop from this tab, the latest entries
-//   are checked; if that entry was closed by the server after 12 h a one-time toast tells the user.
 import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { hashKey, type QueryClient } from "@tanstack/react-query";
@@ -17,35 +8,30 @@ import { toast } from "@/components/ui/toast-manager";
 import { activeTimerKey, invalidateTimerQueries } from "@/features/time-tracking/queries";
 
 const CHANNEL = "palemo-timer";
+const RECENT_ENTRIES_CHECKED_FOR_AUTO_STOP = 5;
 type TimerMessage = { type: "timer-changed" };
 
 let channel: BroadcastChannel | null = null;
 let unsubscribeCache: (() => void) | null = null;
-let users = 0;
+let mountedTimerDisplays = 0;
 let lastEntryId: string | null = null;
-/** Entries whose disappearance is explained (stopped here) or already announced. */
-const handled = new Set<string>();
+const entryIdsStoppedHereOrAnnounced = new Set<string>();
 const announced = new Set<string>();
 
 const autoStopMessage = msg`Your timer stopped automatically after 12 hours.`;
 
-/** Tell other tabs that the timer changed (call after a successful start/stop). */
 export function notifyTimerChanged() {
   try {
     channel?.postMessage({ type: "timer-changed" } satisfies TimerMessage);
-  } catch {
-    // Channel closed (page unloading): other tabs still refetch on focus.
-  }
+  } catch {}
 }
 
-/** This tab stopped `entryId`: don't treat its disappearance as an auto-stop. */
 export function markEntryStopped(entryId: string) {
-  handled.add(entryId);
+  entryIdsStoppedHereOrAnnounced.add(entryId);
 }
 
-/** Show the auto-stop notice once per entry. */
 export function announceAutoStop(entryId: string) {
-  handled.add(entryId);
+  entryIdsStoppedHereOrAnnounced.add(entryId);
   if (announced.has(entryId)) return;
   announced.add(entryId);
   toast.add({ id: `timer-auto-stop-${entryId}`, type: "info", title: i18n._(autoStopMessage) });
@@ -53,25 +39,19 @@ export function announceAutoStop(entryId: string) {
 
 async function checkAutoStopped(entryId: string) {
   try {
-    const page = await listMyTimeEntries({ limit: 5 });
+    const page = await listMyTimeEntries({ limit: RECENT_ENTRIES_CHECKED_FOR_AUTO_STOP });
     const entry = page.items.find((e) => e.id === entryId);
     if (entry?.auto_closed) announceAutoStop(entryId);
-  } catch {
-    // Best effort: the time log still shows the "stopped automatically" flag.
-  }
+  } catch {}
 }
 
-/**
- * Wires the channel and the auto-stop watcher to `queryClient` (once, however many callers).
- * Returns the caller's release function: use it as the `useEffect` cleanup.
- */
 export function ensureTimerSync(queryClient: QueryClient): () => void {
-  if (users++ === 0) install(queryClient);
+  if (mountedTimerDisplays++ === 0) install(queryClient);
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    if (--users === 0) teardown();
+    if (--mountedTimerDisplays === 0) teardown();
   };
 }
 
@@ -100,8 +80,8 @@ function install(queryClient: QueryClient) {
     const entry = (event.query.state.data as ActiveTimeEntry | undefined)?.entry ?? null;
     const previous = lastEntryId;
     lastEntryId = entry?.id ?? null;
-    if (previous && previous !== lastEntryId && !handled.has(previous)) {
-      handled.add(previous);
+    if (previous && previous !== lastEntryId && !entryIdsStoppedHereOrAnnounced.has(previous)) {
+      entryIdsStoppedHereOrAnnounced.add(previous);
       void checkAutoStopped(previous);
     }
   });

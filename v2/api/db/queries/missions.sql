@@ -1,10 +1,3 @@
--- division_missions (migration 000024; PLAN §2b "Misi"). Rules: sqlc.yaml (WHERE tenant_id =
--- @tenant_id first, no OR, no block comments). RLS (tenant_id = app.tenant_id) is the second
--- layer. Missions are archived (archived_at), never deleted. The active list of a division is
--- ordered by position (1..n, rewritten by the list replacement under the division row lock) and
--- capped at 20 by the service. Mission.number = position while active, null once archived.
-
--- Active missions of a page of divisions (Division.missions), one query per page.
 -- name: ListActiveMissionsForDivisions :many
 SELECT id, division_id, position, text, archived_at
 FROM division_missions
@@ -13,7 +6,6 @@ WHERE tenant_id = @tenant_id
   AND archived_at IS NULL
 ORDER BY division_id, position, id;
 
--- Active missions of one division, row-locked for the list replacement (after LockDivision).
 -- name: LockActiveMissions :many
 SELECT id, division_id, position, text, archived_at
 FROM division_missions
@@ -23,15 +15,12 @@ WHERE tenant_id = @tenant_id
 ORDER BY position, id
 FOR UPDATE;
 
--- Missions by id (Objective.mission for a page of objectives), active or archived.
 -- name: ListMissionsByIDs :many
 SELECT id, division_id, position, text, archived_at
 FROM division_missions
 WHERE tenant_id = @tenant_id
   AND id = ANY(@ids::uuid[]);
 
--- One mission for an objective create/update check (division and active state). FOR SHARE: a
--- concurrent list replacement cannot archive it until the objective write commits.
 -- name: ShareMission :one
 SELECT id, division_id, position, text, archived_at
 FROM division_missions
@@ -53,8 +42,6 @@ WHERE tenant_id = @tenant_id
   AND id = ANY(@ids::uuid[])
   AND archived_at IS NULL;
 
--- Rewrite position/text of kept active missions (positions are not unique, so one statement
--- can reorder the whole list). Unchanged rows are not touched (no version bump).
 -- name: UpdateMissions :execrows
 UPDATE division_missions m
 SET position = v.position, text = v.text, version = m.version + 1
@@ -77,14 +64,6 @@ FROM unnest(@positions::integer[]) WITH ORDINALITY AS p(position, n)
 JOIN unnest(@texts::text[]) WITH ORDINALITY AS x(text, n) ON x.n = p.n
 RETURNING id;
 
--- Per-mission summary of one division for a year (GET /divisions/{id}/mission-summary): every
--- active mission, plus archived missions that still have objectives that year. Objective
--- achievement (R2) = sum(weight * capped) / sum(weight) over the measured scored KPIs (monitoring
--- KPIs, R3, excluded; NULL when none is measured); scored / measured KPI counts per mission (same SQL mirror of internal/progress as objectives.sql/dashboard.sql; kr.cach =
--- min(KPI achievement, @achievement_cap), progress.AchievementCapPercent); mission
--- achievement = avg over its objectives with an achievement (NULL when none). Risk counts use
--- progress_year_risk (migration 000026) like the dashboard, including not_measured. One
--- aggregate statement; bounded by row_limit.
 -- name: DivisionMissionSummary :many
 WITH kr AS (
     SELECT k.objective_id, k.weight::float8 AS weight,

@@ -107,7 +107,6 @@ func (q *Queries) ImportCreateObjective(ctx context.Context, arg ImportCreateObj
 }
 
 const importGetDivision = `-- name: ImportGetDivision :one
-
 SELECT id, name, vision, version
 FROM divisions
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -125,9 +124,6 @@ type ImportGetDivisionRow struct {
 	Version int32
 }
 
-// Excel import/export of a division's missions, objectives, KPIs, tasks and check-ins
-// (package 5 R8/R9; internal/kpiimport). Every read is bounded (LIMIT = contract cap + 1 so
-// the service can report an overflow) and filtered by tenant first; RLS is the second layer.
 func (q *Queries) ImportGetDivision(ctx context.Context, arg ImportGetDivisionParams) (ImportGetDivisionRow, error) {
 	row := q.db.QueryRow(ctx, importGetDivision, arg.TenantID, arg.ID)
 	var i ImportGetDivisionRow
@@ -231,7 +227,6 @@ type ImportListCheckinsRow struct {
 	Note        pgtype.Text
 }
 
-// Check-ins of a set of KPIs (≤ 12 per KPI by the period rule).
 func (q *Queries) ImportListCheckins(ctx context.Context, arg ImportListCheckinsParams) ([]ImportListCheckinsRow, error) {
 	rows, err := q.db.Query(ctx, importListCheckins, arg.TenantID, arg.KpiIds)
 	if err != nil {
@@ -287,7 +282,6 @@ type ImportListDivisionPeopleRow struct {
 	DisplayName string
 }
 
-// Active members (team members) and supervisors of a division: PIC candidates.
 func (q *Queries) ImportListDivisionPeople(ctx context.Context, arg ImportListDivisionPeopleParams) ([]ImportListDivisionPeopleRow, error) {
 	rows, err := q.db.Query(ctx, importListDivisionPeople, arg.TenantID, arg.DivisionID)
 	if err != nil {
@@ -345,8 +339,6 @@ type ImportListKpisRow struct {
 	PicName      pgtype.Text
 }
 
-// KPIs of a set of objectives (≤ 50 per objective). baseline/target/actual stay numeric
-// (nullable since migration 000031).
 func (q *Queries) ImportListKpis(ctx context.Context, arg ImportListKpisParams) ([]ImportListKpisRow, error) {
 	rows, err := q.db.Query(ctx, importListKpis, arg.TenantID, arg.ObjectiveIds)
 	if err != nil {
@@ -412,8 +404,6 @@ type ImportListObjectivesRow struct {
 	MissionPosition int32
 }
 
-// Objectives of a division and year (natural key division + year + name), creation order
-// (the export numbers them "1. ", "2. ", ... in this order).
 func (q *Queries) ImportListObjectives(ctx context.Context, arg ImportListObjectivesParams) ([]ImportListObjectivesRow, error) {
 	rows, err := q.db.Query(ctx, importListObjectives, arg.TenantID, arg.DivisionID, arg.Year)
 	if err != nil {
@@ -462,7 +452,6 @@ type ImportListTasksRow struct {
 	Position int32
 }
 
-// Tasks (key activities) of a set of KPIs.
 func (q *Queries) ImportListTasks(ctx context.Context, arg ImportListTasksParams) ([]ImportListTasksRow, error) {
 	rows, err := q.db.Query(ctx, importListTasks, arg.TenantID, arg.KpiIds)
 	if err != nil {
@@ -507,8 +496,6 @@ type ImportLockDivisionRow struct {
 	Version int32
 }
 
-// Commit: serializes imports and mission-list edits of one division (UpdateDivision takes the
-// same row lock first).
 func (q *Queries) ImportLockDivision(ctx context.Context, arg ImportLockDivisionParams) (ImportLockDivisionRow, error) {
 	row := q.db.QueryRow(ctx, importLockDivision, arg.TenantID, arg.ID)
 	var i ImportLockDivisionRow
@@ -536,8 +523,6 @@ type ImportLockObjectivesParams struct {
 	Year       int16
 }
 
-// Commit: lock the objectives of the year (KPI create/weights hold the objective row lock, as
-// objectives.CreateKPI does). Lock order: division, then objectives by id.
 func (q *Queries) ImportLockObjectives(ctx context.Context, arg ImportLockObjectivesParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, importLockObjectives, arg.TenantID, arg.DivisionID, arg.Year)
 	if err != nil {
@@ -605,7 +590,6 @@ type ImportUpdateKpiParams struct {
 	ID           uuid.UUID
 }
 
-// Full replacement of the importable fields (the service merged the file over the locked row).
 func (q *Queries) ImportUpdateKpi(ctx context.Context, arg ImportUpdateKpiParams) (int64, error) {
 	result, err := q.db.Exec(ctx, importUpdateKpi,
 		arg.Name,

@@ -6,7 +6,6 @@ import (
 	"uuid"
 )
 
-// visionSheet builds a "Visi Misi Objective" sheet from rows of cells.
 func visionSheet(rows ...[]string) *workbook {
 	s := &sheet{name: SheetObjectives}
 	for _, r := range rows {
@@ -74,9 +73,9 @@ func TestMissionMatchingTextThenNumber(t *testing.T) {
 	}
 	wb := visionSheet(
 		[]string{"Bagian", "Pernyataan"},
-		[]string{"Misi 1: Kapabilitas", "menyiapkan   ORANG"},    // text of mission 2 → matched by text, unchanged
-		[]string{"Misi 2: Budaya", "Menanamkan cara pikir baru"}, // title of mission 1 → update
-		[]string{"Misi 3: Baru", "Teks baru"},                    // number 3 → update with previous text
+		[]string{"Misi 1: Kapabilitas", "menyiapkan   ORANG"},
+		[]string{"Misi 2: Budaya", "Menanamkan cara pikir baru"},
+		[]string{"Misi 3: Baru", "Teks baru"},
 	)
 	res := planFor(t, "D", stored, wb)
 	got := map[string]Row{}
@@ -84,7 +83,6 @@ func TestMissionMatchingTextThenNumber(t *testing.T) {
 		got[r.Key] = r
 	}
 	if r := got["mission:1"]; r.ID == nil || *r.ID != b || r.Status != StatusUpdate || r.PreviousName == nil {
-		// normalized text equal → matched; stored spacing/case differs → text update
 		t.Fatalf("mission 1: %+v", r)
 	}
 	if r := got["mission:2"]; r.ID == nil || *r.ID != a || r.Status != StatusUpdate || r.PreviousName == nil || *r.PreviousName != stored[0].text {
@@ -93,15 +91,12 @@ func TestMissionMatchingTextThenNumber(t *testing.T) {
 	if r := got["mission:3"]; r.ID == nil || *r.ID != c || r.Status != StatusUpdate || r.PreviousName == nil || *r.PreviousName != "Lama: teks lama" || r.Name != "Baru: Teks baru" {
 		t.Fatalf("mission 3: %+v", r)
 	}
-	// Exact text → unchanged, no previous name.
 	res = planFor(t, "D", stored[:1], visionSheet([]string{"Bagian", "Pernyataan"}, []string{"Misi 1: Budaya", "Menanamkan cara pikir"}))
 	if r := res.Rows[0]; r.Status != StatusUnchanged || r.PreviousName != nil {
 		t.Fatalf("unchanged: %+v", r)
 	}
 }
 
-// F1: a vision or mission filled into a division that had none is a create,
-// not an update; changing a stored vision stays an update.
 func TestEmptyVisionAndMissionsAreCreated(t *testing.T) {
 	wb := func() *workbook {
 		return visionSheet(
@@ -137,7 +132,6 @@ func TestEmptyVisionAndMissionsAreCreated(t *testing.T) {
 				t.Fatalf("vision count: %+v", e)
 			}
 		}
-		// After a commit the row names the division.
 		if r := rowsOf(pl.result(false, true))["vision"]; r.ID == nil || *r.ID != pl.st.divisionID || r.Status != StatusCreate {
 			t.Fatalf("committed vision: %+v", r)
 		}

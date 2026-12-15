@@ -28,8 +28,6 @@ type CreateEcopaUserParams struct {
 	PlatformAdmin bool
 }
 
-// Case 1 first login: create the user (role per §3a). ON CONFLICT covers two
-// concurrent first logins (no row returned → read again).
 func (q *Queries) CreateEcopaUser(ctx context.Context, arg CreateEcopaUserParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createEcopaUser,
 		arg.TenantID,
@@ -67,7 +65,6 @@ type GetUserByEcopaSubRow struct {
 	Deactivated     bool
 }
 
-// Case 1 (§5): the linked user of this Ecopa subject in the tenant.
 func (q *Queries) GetUserByEcopaSub(ctx context.Context, arg GetUserByEcopaSubParams) (GetUserByEcopaSubRow, error) {
 	row := q.db.QueryRow(ctx, getUserByEcopaSub, arg.TenantID, arg.EcopaSub)
 	var i GetUserByEcopaSubRow
@@ -102,8 +99,6 @@ type GlobalConsumeOIDCLoginStateRow struct {
 	CodeVerifier pgtype.Text
 }
 
-// Atomic single-use consume bound to the browser cookie (§6 step 2), BEFORE
-// the code exchange. No row = missing, expired, used or other browser.
 func (q *Queries) GlobalConsumeOIDCLoginState(ctx context.Context, arg GlobalConsumeOIDCLoginStateParams) (GlobalConsumeOIDCLoginStateRow, error) {
 	row := q.db.QueryRow(ctx, globalConsumeOIDCLoginState, arg.StateHash, arg.BindingHash)
 	var i GlobalConsumeOIDCLoginStateRow
@@ -132,8 +127,6 @@ type GlobalConsumePendingOnboardingRow struct {
 	PlatformAdmin       bool
 }
 
-// Atomic consume for POST …/onboarding/workspace; records the
-// Idempotency-Key hash so a retry with the same key can be answered.
 func (q *Queries) GlobalConsumePendingOnboarding(ctx context.Context, arg GlobalConsumePendingOnboardingParams) (GlobalConsumePendingOnboardingRow, error) {
 	row := q.db.QueryRow(ctx, globalConsumePendingOnboarding, arg.IdempotencyKeyHash, arg.TokenHash)
 	var i GlobalConsumePendingOnboardingRow
@@ -165,8 +158,6 @@ type GlobalGetCompletedPendingOnboardingRow struct {
 	ResultUserID   *uuid.UUID
 }
 
-// Replay of a completed onboarding with the same cookie and Idempotency-Key
-// (only while the record is within its 15-minute lifetime).
 func (q *Queries) GlobalGetCompletedPendingOnboarding(ctx context.Context, arg GlobalGetCompletedPendingOnboardingParams) (GlobalGetCompletedPendingOnboardingRow, error) {
 	row := q.db.QueryRow(ctx, globalGetCompletedPendingOnboarding, arg.TokenHash, arg.IdempotencyKeyHash)
 	var i GlobalGetCompletedPendingOnboardingRow
@@ -193,7 +184,6 @@ func (q *Queries) GlobalGetPendingOnboarding(ctx context.Context, tokenHash []by
 }
 
 const globalInsertOIDCLoginState = `-- name: GlobalInsertOIDCLoginState :exec
-
 INSERT INTO oidc_login_states (state_hash, binding_hash, return_to, code_verifier, expires_at)
 VALUES ($1, $2, $3, $4, $5)
 `
@@ -206,13 +196,6 @@ type GlobalInsertOIDCLoginStateParams struct {
 	ExpiresAt    pgtype.Timestamptz
 }
 
-// Wave 5 queries owned by the 'ecopa-sso' agent (internal/platform/db/q/ecopa_sso.sql.go after make sqlc-generate).
-// Tenant rules: sqlc.yaml (tenant_id = $n first predicate; Global* only for reviewed instance/pre-tenant queries).
-//
-// Global* here touch only the instance-level tables oidc_login_states and
-// oidc_pending_onboardings (no tenant, no RLS; ECOPA.md §10) or call the
-// reviewed SECURITY DEFINER functions of 000001/000015.
-// One row per GET /auth/ecopa/redirect (ECOPA.md §6): hashes only.
 func (q *Queries) GlobalInsertOIDCLoginState(ctx context.Context, arg GlobalInsertOIDCLoginStateParams) error {
 	_, err := q.db.Exec(ctx, globalInsertOIDCLoginState,
 		arg.StateHash,
@@ -243,7 +226,6 @@ type GlobalInsertPendingOnboardingParams struct {
 	ExpiresAt           pgtype.Timestamptz
 }
 
-// Case 2 (§5): verified identity of an Organization Owner, 15 min, single use.
 func (q *Queries) GlobalInsertPendingOnboarding(ctx context.Context, arg GlobalInsertPendingOnboardingParams) error {
 	_, err := q.db.Exec(ctx, globalInsertPendingOnboarding,
 		arg.TokenHash,
@@ -271,9 +253,6 @@ type GlobalInvalidatePendingOnboardingsBySubParams struct {
 	PlatformAdmin pgtype.Bool
 }
 
-// Ecopa revoked/disabled/deleted/logged out the subject, or changed its platform_admin
-// (AUTHN-1): open onboardings of the subject can no longer be consumed (→ 401, sign in
-// again). @platform_admin NULL = every open row; otherwise only rows whose stored flag differs.
 func (q *Queries) GlobalInvalidatePendingOnboardingsBySub(ctx context.Context, arg GlobalInvalidatePendingOnboardingsBySubParams) (int64, error) {
 	result, err := q.db.Exec(ctx, globalInvalidatePendingOnboardingsBySub, arg.EcopaSub, arg.PlatformAdmin)
 	if err != nil {
@@ -294,7 +273,6 @@ type GlobalPendingOnboardingStateRow struct {
 	Live               bool
 }
 
-// Why a pending record cannot be consumed: exists at all / wizard allowed.
 func (q *Queries) GlobalPendingOnboardingState(ctx context.Context, tokenHash []byte) (GlobalPendingOnboardingStateRow, error) {
 	row := q.db.QueryRow(ctx, globalPendingOnboardingState, tokenHash)
 	var i GlobalPendingOnboardingStateRow
@@ -323,8 +301,6 @@ type GlobalProvisionTenantForEcopaOrgRow struct {
 	Outcome  string
 }
 
-// Case 2 provisioning (definer, 000015): creates tenant + admin, or returns
-// 'already_linked' (user_id = nil uuid) without effect. Leaves app.tenant_id set to the new tenant.
 func (q *Queries) GlobalProvisionTenantForEcopaOrg(ctx context.Context, arg GlobalProvisionTenantForEcopaOrgParams) (GlobalProvisionTenantForEcopaOrgRow, error) {
 	row := q.db.QueryRow(ctx, globalProvisionTenantForEcopaOrg,
 		arg.OrganizationID,
@@ -360,7 +336,6 @@ const globalSetTenantContext = `-- name: GlobalSetTenantContext :exec
 SELECT set_config('app.tenant_id', $1::text, true)
 `
 
-// Point the transaction at a tenant (after 'already_linked'); RLS second layer.
 func (q *Queries) GlobalSetTenantContext(ctx context.Context, tenantID string) error {
 	_, err := q.db.Exec(ctx, globalSetTenantContext, tenantID)
 	return err
@@ -370,7 +345,6 @@ const globalTenantIDByEcopaOrg = `-- name: GlobalTenantIDByEcopaOrg :one
 SELECT coalesce(auth_tenant_id_by_ecopa_org($1::text), '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS tenant_id
 `
 
-// Tenant of an Ecopa organization (definer lookup, 000001). Nil uuid = none.
 func (q *Queries) GlobalTenantIDByEcopaOrg(ctx context.Context, organizationID string) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, globalTenantIDByEcopaOrg, organizationID)
 	var tenant_id uuid.UUID
@@ -397,8 +371,6 @@ type SyncEcopaUserParams struct {
 	ID            uuid.UUID
 }
 
-// Case 1 sync of the mutable attributes from the verified token. The
-// version (ETag) moves only when a visible field changes.
 func (q *Queries) SyncEcopaUser(ctx context.Context, arg SyncEcopaUserParams) error {
 	_, err := q.db.Exec(ctx, syncEcopaUser,
 		arg.Email,

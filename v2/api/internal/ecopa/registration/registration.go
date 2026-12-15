@@ -1,15 +1,3 @@
-// Package registration is the Ecopa self-registration client (contract
-// #02/#04, ECOPA.md §4): POST {ecopa_url}/api/app-registration-requests with
-// the registration code in X-Ecopa-Registration-Token.
-//
-// Transport rules: total timeout 15 s, redirects are never followed, and a
-// request is never retried automatically (Ecopa rotates the code after it
-// creates a request, so a replay after a lost response is unsafe). Error
-// values carry only the HTTP status, a classification and validation field
-// NAMES — never the code, the webhook secret, the request body or response
-// values. Used by the `palemo-api ecopa register` CLI.
-//
-// Owner: ecopa-core.
 package registration
 
 import (
@@ -29,16 +17,12 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/secretbox"
 )
 
-// Path is the Ecopa registration endpoint (relative to the Ecopa origin).
 const Path = "/api/app-registration-requests"
 
-// Timeout is the total timeout of one registration request.
 const Timeout = 15 * time.Second
 
-// maxResponse bounds how much of a response body is read.
 const maxResponse = 64 << 10
 
-// Field limits from the standard (contract #04).
 var (
 	SlugRe   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	CodeRe   = regexp.MustCompile(`^[A-Za-z0-9]{16,128}$`)
@@ -47,50 +31,36 @@ var (
 	fieldRe  = regexp.MustCompile(`^[A-Za-z0-9_.]{1,64}$`)
 )
 
-// Request is one registration submission.
 type Request struct {
 	Name          string
 	Slug          string
-	BaseURL       string           // origin only
-	WebhookSecret secretbox.Secret // 64 lowercase hex characters (key_integration)
+	BaseURL       string
+	WebhookSecret secretbox.Secret
 }
 
-// Result is a 202 Accepted response.
 type Result struct {
-	RequestID string // data.id as a decimal/opaque string
-	Status    string // data.status ("pending")
+	RequestID string
+	Status    string
 }
 
-// Kind classifies a failed submission (ECOPA.md §4 step 7).
 type Kind string
 
 const (
-	// KindUnauthorized (401): code missing, invalid or already rotated.
 	KindUnauthorized Kind = "unauthorized"
-	// KindConflict (409): an active or pending request already uses the slug.
-	KindConflict Kind = "conflict"
-	// KindValidation (422): fields failed validation (Fields lists names).
-	KindValidation Kind = "validation"
-	// KindRateLimited (429): stop, do not retry automatically.
-	KindRateLimited Kind = "rate_limited"
-	// KindUnavailable (503): Ecopa has no registration code yet.
-	KindUnavailable Kind = "unavailable"
-	// KindRejected: another 4xx; the request was not created.
-	KindRejected Kind = "rejected"
-	// KindUnknown: timeout, transport error, redirect, 5xx other than 503
-	// or an unreadable 2xx — the request MAY have been created.
-	KindUnknown Kind = "unknown"
+	KindConflict     Kind = "conflict"
+	KindValidation   Kind = "validation"
+	KindRateLimited  Kind = "rate_limited"
+	KindUnavailable  Kind = "unavailable"
+	KindRejected     Kind = "rejected"
+	KindUnknown      Kind = "unknown"
 )
 
-// Error is a failed submission. Its message never contains secrets.
 type Error struct {
 	Kind       Kind
-	HTTPStatus int      // 0 for transport errors
-	Fields     []string // KindValidation: invalid field names (sorted, no values)
+	HTTPStatus int
+	Fields     []string
 }
 
-// Definitive reports whether Ecopa certainly did NOT create a request, so
-// the operator may submit again (with a new code where needed).
 func (e *Error) Definitive() bool { return e.Kind != KindUnknown }
 
 func (e *Error) Error() string {
@@ -118,26 +88,21 @@ func (e *Error) Error() string {
 	}
 }
 
-// Client submits registration requests.
 type Client struct {
 	HTTP *http.Client
 }
 
-// New returns a client with the standard transport rules (15 s total
-// timeout, redirects refused, no retries).
 func New() *Client { return &Client{HTTP: NewHTTPClient(Timeout)} }
 
-// NewHTTPClient returns an http.Client that never follows redirects.
 func NewHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse // the 3xx itself is returned (→ KindUnknown)
+			return http.ErrUseLastResponse
 		},
 	}
 }
 
-// ValidateRequest checks the request fields against the standard.
 func ValidateRequest(r Request) error {
 	switch {
 	case strings.TrimSpace(r.Name) == "" || len([]rune(r.Name)) > 255:
@@ -152,8 +117,6 @@ func ValidateRequest(r Request) error {
 	return nil
 }
 
-// Submit sends exactly one registration request. ecopaURL is the validated
-// Ecopa origin; code is the operator-entered registration code.
 func (c *Client) Submit(ctx context.Context, ecopaURL string, code secretbox.Secret, r Request) (Result, error) {
 	if err := ValidateRequest(r); err != nil {
 		return Result{}, err
@@ -185,8 +148,6 @@ func (c *Client) Submit(ctx context.Context, ecopaURL string, code secretbox.Sec
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		// Transport error or timeout: the request may have reached Ecopa.
-		// The error text is not included (it may embed the URL; never the code).
 		return Result{}, &Error{Kind: KindUnknown}
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -211,7 +172,7 @@ func (c *Client) Submit(ctx context.Context, ecopaURL string, code secretbox.Sec
 		return Result{}, &Error{Kind: KindUnavailable, HTTPStatus: st}
 	case st >= 400 && st < 500:
 		return Result{}, &Error{Kind: KindRejected, HTTPStatus: st}
-	default: // 1xx/3xx/5xx/other 2xx
+	default:
 		return Result{}, &Error{Kind: KindUnknown, HTTPStatus: st}
 	}
 }
@@ -259,8 +220,6 @@ func parseAccepted(raw []byte) (Result, bool) {
 	return Result{RequestID: id, Status: st}, true
 }
 
-// fieldNames returns the validation field names of a Laravel-style 422 body
-// ({"errors": {"field": [...]}}): names only, sanitized, at most 20.
 func fieldNames(raw []byte) []string {
 	var env struct {
 		Errors map[string]json.RawMessage `json:"errors"`

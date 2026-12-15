@@ -15,13 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Contract gaps (thr_4hyaunfgyy), lean security tests: an unreadable,
-// unknown or other-tenant ?division_id= on GET /tasks and GET /kpis is 404;
-// activity id changes carry names only for records the caller may read;
-// workspace tab titles follow each record's read rule and are never stored;
-// nullable "always sent" fields are sent as null; objective
-// activity_version moves with KPI-only changes.
-
 func TestListDivisionFilterNotFound(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -41,18 +34,15 @@ func TestListDivisionFilterNotFound(t *testing.T) {
 	sc := f.login(t, staff)
 	lists := []string{"/api/v1/tasks?division_id=", "/api/v1/tasks?overdue=true&division_id=", "/api/v1/kpis?division_id="}
 	for _, l := range lists {
-		// Readable division: 200 (staff and admin).
 		for _, c := range []string{sc, f.cookie} {
 			if w := do(h, req(http.MethodGet, l+divA.String(), c, "")); w.Code != http.StatusOK {
 				t.Errorf("%s readable = %d %s", l, w.Code, w.Body)
 			}
 		}
-		// Another division for staff, another tenant / unknown / deleted for admin: 404.
 		problemOf(t, do(h, req(http.MethodGet, l+divB.String(), sc, "")), http.StatusNotFound, httpx.CodeNotFound)
 		for _, d := range []uuid.UUID{oDiv, uuid.NewV7(), gone} {
 			problemOf(t, do(h, req(http.MethodGet, l+d.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		}
-		// Contradictory filters on a readable division stay an empty 200.
 	}
 	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&status=done&division_id="+divA.String(), sc, ""))); len(ids) != 0 {
 		t.Errorf("overdue+done = %v", ids)
@@ -148,17 +138,14 @@ func TestActivityRefNamesFollowReadRules(t *testing.T) {
 				}
 			}
 			page := decodeJSON[namedActivity](t, w, http.StatusOK)
-			// Users: tenant-wide display names; another tenant's user → null.
 			if ch := changeOf(t, page, "task.update", "assignee_id"); ch.BeforeName == nil || ch.AfterName != nil {
 				t.Errorf("assignee names = %s → %s", strOf(ch.BeforeName), strOf(ch.AfterName))
 			}
-			// KPI of another division: name only for a caller who reads it.
 			ch := changeOf(t, page, "task.update", "kpi_id")
 			wantB := map[string]string{"staff": "<nil>", "admin": "Hidden KPI"}[role]
 			if strOf(ch.BeforeName) != wantB || strOf(ch.AfterName) != "K" {
 				t.Errorf("kpi names = %s → %s", strOf(ch.BeforeName), strOf(ch.AfterName))
 			}
-			// Another tenant's project is never named.
 			if ch := changeOf(t, page, "task.update", "project_id"); ch.BeforeName != nil || strOf(ch.AfterName) != "P" {
 				t.Errorf("project names = %s → %s", strOf(ch.BeforeName), strOf(ch.AfterName))
 			}
@@ -173,7 +160,6 @@ func TestActivityRefNamesFollowReadRules(t *testing.T) {
 			if strOf(ch.BeforeName) != wantM || ch.AfterName == nil || len([]rune(*ch.AfterName)) != 200 {
 				t.Errorf("mission names = %s → %q", strOf(ch.BeforeName), strOf(ch.AfterName))
 			}
-			// Deleted objective → null; null id → null; user → name.
 			ch = changeOf(t, page, "kpi.update", "objective_id")
 			if ch.BeforeName != nil || strOf(ch.AfterName) != "O" {
 				t.Errorf("objective names = %s → %s", strOf(ch.BeforeName), strOf(ch.AfterName))
@@ -183,7 +169,6 @@ func TestActivityRefNamesFollowReadRules(t *testing.T) {
 			}
 		})
 	}
-	// Non-id fields always carry both keys as null.
 	ev("task.update", audit.EntityTask, a.task, audit.Fields{"status": "todo"}, audit.Fields{"status": "done"})
 	w := do(h, req(http.MethodGet, taskPath+"?limit=1", f.cookie, ""))
 	if !strings.Contains(w.Body.String(), `"before_name":null`) || !strings.Contains(w.Body.String(), `"after_name":null`) {
@@ -203,8 +188,8 @@ func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	teamA := f.seedTeam(t, f.tenant, divA, "Ops Team", staff)
 	a := f.seedTaskWork(t, f.tenant, divA, f.admin, nil)
-	b := f.seedTaskWork(t, f.tenant, divB, f.admin, nil)        // unreadable for staff
-	bMine := f.seedTaskWork(t, f.tenant, divB, f.admin, &staff) // readable as assignee only
+	b := f.seedTaskWork(t, f.tenant, divB, f.admin, nil)
+	bMine := f.seedTaskWork(t, f.tenant, divB, f.admin, &staff)
 	kShared, kHidden, kGone := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	reviewA, reviewB := uuid.NewV7(), uuid.NewV7()
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
@@ -249,7 +234,6 @@ func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
 	add("/_app/knowledge/$id/edit", p("id", kHidden), "<nil>")
 	add("/_app/reviews/$reviewId", p("reviewId", reviewA), "Secret task")
 	add("/_app/org/divisions/$divisionId/", p("divisionId", divB), "<nil>")
-	// Still 8 tabs max: deleted and other-tenant records are checked in a second state.
 	var parts []string
 	for id, tb := range tabs {
 		parts = append(parts, wtTab(id, tb.route, tb.params, `{}`))
@@ -273,12 +257,10 @@ func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
 			t.Errorf("tabs leak %q", leak)
 		}
 	}
-	// WT-7: titles are never stored.
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM user_workspace_tabs WHERE state::text LIKE '%Shared guide%' OR state::text LIKE '%titles%'`); n != 0 {
 		t.Errorf("titles stored (%d rows)", n)
 	}
 
-	// Deleted, other-tenant and unreadable-review records, plus a route without a record → null.
 	ids := []uuid.UUID{uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()}
 	body := wtState("null",
 		wtTab(ids[0], "/_app/knowledge/$id/", p("id", kGone), `{}`),
@@ -290,7 +272,6 @@ func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
 			`{"objectiveId":"`+bMine.objective.String()+`","kpiId":"`+bMine.kpi.String()+`"}`, `{}`))
 	w = do(h, withIfMatch(http.MethodPut, wtPath, sc, body, "1"))
 	res := decodeJSON[wtTitles](t, w, http.StatusOK)
-	// The KPI's PIC reads it outside its division (like getKpi).
 	if !strings.Contains(w.Body.String(), `"My KPI in B"`) {
 		t.Errorf("PIC's KPI tab has no title: %s", w.Body)
 	}
@@ -302,7 +283,6 @@ func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
 	if strings.Contains(w.Body.String(), "Secret task") || strings.Contains(w.Body.String(), "Deleted guide") {
 		t.Errorf("tabs leak a hidden title: %s", w.Body)
 	}
-	// The admin reads the review and the division.
 	ac := f.cookie
 	w = do(h, withIfMatch(http.MethodPut, wtPath, ac, wtState("null",
 		wtTab(ids[2], "/_app/reviews/$reviewId", p("reviewId", reviewB), `{}`),

@@ -1,8 +1,3 @@
-// Route `/projects/$projectId/edit` (UX §8.2: name, description, type, dates: five fields with a
-// long text → own route, F-r3-029). PATCH /projects/{id} with If-Match from the version the form
-// was filled from (a background refetch never hides someone else's save); only changed fields are
-// sent. 412 offers "Load latest version" and keeps the input.
-// Unsaved-changes guard (§8.5: router blocker + beforeunload).
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -67,7 +62,6 @@ function toValues(p: ProjectDetail): Values {
   };
 }
 
-/** Changed fields only (the PATCH needs at least one). */
 function diff(project: ProjectDetail, v: Values): Partial<ProjectUpdate> {
   const out: Partial<ProjectUpdate> = {};
   const name = v.name.trim();
@@ -93,12 +87,11 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
     void navigate({ to: "/projects/$projectId", params: { projectId } });
   };
 
-  // What the user saw when the form opened: after a 412 and "Load latest version" the untouched
-  // fields still hold the old values and must not overwrite someone else's change.
-  const [baseline] = useState(() => toValues(project));
-  // The version sent in If-Match: pinned when the form opened; replaced only by "Load latest
-  // version" (as on the template edit page).
-  const [pinned, setPinned] = useState(() => ({ id: project.id, version: project.version }));
+  const [valuesWhenOpened] = useState(() => toValues(project));
+  const [ifMatchTarget, setIfMatchTarget] = useState(() => ({
+    id: project.id,
+    version: project.version,
+  }));
   const form = useForm({
     ...apiFormOptions,
     defaultValues: toValues(project),
@@ -108,14 +101,14 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
       errors.clear();
       const changes = diff(project, value);
       for (const key of Object.keys(changes) as (keyof Values)[]) {
-        if (value[key] === baseline[key]) delete changes[key];
+        if (value[key] === valuesWhenOpened[key]) delete changes[key];
       }
       if (Object.keys(changes).length === 0) {
         backToProject();
         return;
       }
       try {
-        await update.save(pinned, changes as ProjectUpdate);
+        await update.save(ifMatchTarget, changes as ProjectUpdate);
         toast.add({ type: "success", title: t`Project saved` });
         backToProject();
       } catch (e) {
@@ -134,9 +127,8 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
         unmappedFieldErrors={errors.unmappedFieldErrors}
         onLoadLatest={() => {
           errors.clear();
-          // Keep the user's input; the refetched record supplies the version for the next save.
           void fetchLatestProject(queryClient, projectId).then(
-            (latest) => setPinned({ id: latest.id, version: latest.version }),
+            (latest) => setIfMatchTarget({ id: latest.id, version: latest.version }),
             () => undefined,
           );
         }}
@@ -184,13 +176,8 @@ export function EditProjectPage() {
   const query = useProject(projectId);
   const access = useProjectAccess();
   useRecordPageDocumentTitle(query.data?.name, t`Edit`, t`Projects`);
-  // The record the form was filled from, pinned once loaded: a background refetch (other status,
-  // lost permission, an error) never swaps the mounted form for another state and drops the
-  // user's input; the API answers on save (403/409/412 → FormErrorAlert).
   const [opened, setOpened] = useState<ProjectDetail | undefined>(undefined);
   const record = opened?.id === projectId ? opened : undefined;
-  // Display only (fail closed): `project.permissions` and an active project, as on the project
-  // page's "Edit project"; checked before the form mounts, the API decides on save.
   const openable = (p: ProjectDetail) => access.canManage(p) && p.status === "active";
   if (!record && query.data?.id === projectId && openable(query.data)) setOpened(query.data);
 
@@ -206,7 +193,6 @@ export function EditProjectPage() {
     );
   }
 
-  // 404, 403 and a malformed id look the same as on the project page (D-26).
   if (!isRecordId(projectId) || isUnavailableError(query.error)) {
     return (
       <DetailUnavailable
@@ -224,7 +210,6 @@ export function EditProjectPage() {
   return (
     <div>
       <BackLink to="/projects/$projectId" params={{ projectId }}>
-        {/* One nowrap, truncated line; while pending a skeleton holds its place (D-25). */}
         {query.isPending ? (
           <>
             <span className="sr-only">{t`Project`}</span>
@@ -243,7 +228,6 @@ export function EditProjectPage() {
           <LoadingStatus />
         </div>
       ) : project ? (
-        // Shown for one render only: the record is pinned above and the form mounts from it.
         <ProjectForm key={project.id} project={project} />
       ) : (
         <ErrorState

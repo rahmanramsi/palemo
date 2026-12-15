@@ -28,14 +28,11 @@ func TestRejects(t *testing.T) {
 	t.Parallel()
 	doctype := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Part{Name: "word/document.xml", Data: []byte(
 		`<?xml version="1.0"?><!DOCTYPE w:document [<!ENTITY x SYSTEM "file:///etc/passwd">]><w:document><w:body>&x;</w:body></w:document>`)})
-	// A DTD in an unknown part is rejected as well (byte scan, case-insensitive).
-	unknown := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("ok")),
+	lowercaseDoctypeInUnknownPart := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("ok")),
 		dt.Part{Name: "customXml/item1.xml", Data: []byte(`<?xml version="1.0"?><!doctype a [<!entity b "c">]><a/>`)})
-	// The pattern split across two read chunks is still found.
-	split := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("ok")),
+	doctypeSplitAcrossReadChunks := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("ok")),
 		dt.Part{Name: "word/x.xml", Data: append(bytes.Repeat([]byte(" "), 32<<10-4), []byte("<!DOCTYPE a><a/>")...)})
-	// Declared uncompressed total above 500 MiB (zip bomb): 600 MiB of zeros deflates to ~600 KiB.
-	bomb := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("ok")),
+	declaredUncompressedAbove500MiB := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("ok")),
 		dt.Part{Name: "word/media/zeros.bin", Reader: &zeros{n: 600 << 20}})
 	for name, tc := range map[string]struct {
 		data []byte
@@ -45,9 +42,9 @@ func TestRejects(t *testing.T) {
 		"not a zip":        {[]byte("this is not a zip file at all"), docx.ErrInvalid},
 		"truncated zip":    {dt.Minimal("hello")[:40], docx.ErrInvalid},
 		"doctype entity":   {doctype, docx.ErrUnsafe},
-		"doctype unknown":  {unknown, docx.ErrUnsafe},
-		"doctype at chunk": {split, docx.ErrUnsafe},
-		"zip bomb":         {bomb, docx.ErrUnsafe},
+		"doctype unknown":  {lowercaseDoctypeInUnknownPart, docx.ErrUnsafe},
+		"doctype at chunk": {doctypeSplitAcrossReadChunks, docx.ErrUnsafe},
+		"zip bomb":         {declaredUncompressedAbove500MiB, docx.ErrUnsafe},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -73,23 +70,19 @@ func (z *zeros) Read(b []byte) (int, error) {
 
 func TestAcceptsLenient(t *testing.T) {
 	t.Parallel()
-	// .docm with vbaProject.bin: accepted, detected as macro-enabled.
 	res := inspect(t, dt.Docm("macro doc"))
 	if res.MediaType != docx.MediaDocm || res.Status != docx.StatusOK || res.Text != "macro doc" {
 		t.Fatalf("docm: %+v", res)
 	}
-	// Unknown parts, malformed unknown XML, no styles/numbering: accepted.
 	res = inspect(t, dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("x")),
 		dt.Part{Name: "custom/thing.xml", Data: []byte("<a><b></a>")}, dt.Part{Name: "custom/blob.dat", Data: []byte{1, 2, 3}}))
 	if res.MediaType != docx.MediaDocx || res.Status != docx.StatusOK {
 		t.Fatalf("unknown parts: %+v", res)
 	}
-	// Malformed main part: stored with status failed, no text, no reading.
 	res = inspect(t, dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Part{Name: "word/document.xml", Data: []byte("<w:document><w:body>")}))
 	if res.Status != docx.StatusFailed || res.Text != "" || res.Reading != nil || res.Err == nil {
 		t.Fatalf("malformed: %+v", res)
 	}
-	// No main part at all (any readable zip): failed, not rejected.
 	res = inspect(t, dt.Zip(dt.Part{Name: "a.txt", Data: []byte("x")}))
 	if res.Status != docx.StatusFailed || res.MediaType != "" {
 		t.Fatalf("no main part: %+v", res)
@@ -202,7 +195,6 @@ func TestReadingStructure(t *testing.T) {
 
 func TestBoundsPartial(t *testing.T) {
 	t.Parallel()
-	// 6000 paragraphs of ~60 bytes: more than MaxBlocks; text > 256 KiB.
 	var b strings.Builder
 	line := strings.Repeat("word ", 12)
 	for range 6000 {
@@ -215,7 +207,6 @@ func TestBoundsPartial(t *testing.T) {
 	if len(res.Text) > docx.MaxTextBytes {
 		t.Fatalf("text %d bytes", len(res.Text))
 	}
-	// One huge run: inline split at MaxInlineRunes.
 	res = inspect(t, dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para(strings.Repeat("é", 25000)))))
 	in := res.Reading.Blocks[0].Inlines
 	if len(in) != 3 || len([]rune(in[0].Text)) != docx.MaxInlineRunes {
@@ -238,7 +229,6 @@ func FuzzInspect(f *testing.F) {
 	})
 }
 
-// repeat streams s n times (large generated XML without holding it).
 type repeat struct {
 	s   string
 	n   int
@@ -266,7 +256,6 @@ func xmlPart(name, head, item string, n int, tail string) dt.Part {
 	return dt.Part{Name: name, Reader: io.MultiReader(strings.NewReader(head), &repeat{s: item, n: n}, strings.NewReader(tail))}
 }
 
-// peakHeap runs fn and samples the live heap; it returns the peak growth.
 func peakHeap(fn func()) uint64 {
 	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	runtime.GC()
@@ -296,10 +285,6 @@ func peakHeap(fn func()) uint64 {
 	return peak - min(base, peak)
 }
 
-// TestBoundedMemory: XML shapes that make encoding/xml allocate per element
-// (zip bombs of tiny elements) must not grow the heap with the input
-// (review SEC-1: 33M <Relationship/> in _rels/.rels took ~8 GB). Not
-// parallel: it measures the process heap.
 func TestBoundedMemory(t *testing.T) {
 	rootRel := `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>`
 	relsHead := `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
@@ -311,11 +296,9 @@ func TestBoundedMemory(t *testing.T) {
 		parts      []dt.Part
 		wantStatus string
 	}{
-		// 64 MiB of relationships (above the structural cap): ignored.
 		"huge root rels": {[]dt.Part{dt.ContentTypes(false),
 			xmlPart("_rels/.rels", relsHead+rootRel, `<Relationship Id="x" Type="t" Target="t"/>`, 1_600_000, `</Relationships>`),
 			dt.Document(dt.Para("hello"))}, docx.StatusOK},
-		// Just under the cap: streamed, at most maxRels kept.
 		"big document rels": {[]dt.Part{dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("hello")),
 			xmlPart("word/_rels/document.xml.rels", relsHead, `<Relationship Id="x" Type="t" Target="t"/>`, 190_000, `</Relationships>`)}, docx.StatusOK},
 		"big content types": {[]dt.Part{dt.RootRels(), dt.Document(dt.Para("hello")),
@@ -323,10 +306,8 @@ func TestBoundedMemory(t *testing.T) {
 		"many numbering levels": {[]dt.Part{dt.ContentTypes(false), dt.RootRels(), dt.Document(dt.Para("hello")),
 			xmlPart("word/numbering.xml", `<?xml version="1.0"?><w:numbering `+nsW+`><w:abstractNum w:abstractNumId="1">`,
 				`<w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl>`, 150_000, `</w:abstractNum></w:numbering>`)}, docx.StatusOK},
-		// Unclosed complex fields in the main part.
 		"field begins": {[]dt.Part{dt.ContentTypes(false), dt.RootRels(),
 			xmlPart("word/document.xml", docHead+`<w:p>`, `<w:fldChar w:fldCharType="begin"/>`, 2_000_000, `</w:p>`+docTail)}, docx.StatusPartial},
-		// Deep nesting in the main part.
 		"deep nesting": {[]dt.Part{dt.ContentTypes(false), dt.RootRels(),
 			xmlPart("word/document.xml", docHead, `<w:sdt>`, 3_000_000, docTail)}, docx.StatusPartial},
 	} {

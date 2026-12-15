@@ -10,9 +10,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 )
 
-// TestWorkspaceTabRoutesMatchContract: the server allowlist and the
-// WorkspaceTabRouteId enum in openapi.yaml list the same route ids, and every
-// route's search table is documented in replaceWorkspaceTabs.
 func TestWorkspaceTabRoutesMatchContract(t *testing.T) {
 	t.Parallel()
 	f, err := os.Open("../../../openapi.yaml")
@@ -58,8 +55,6 @@ func TestWorkspaceTabRoutesMatchContract(t *testing.T) {
 	}
 }
 
-// TestWorkspaceTabRecordParams: every route with path parameters names its
-// record (titles), so a new route cannot silently lose its title.
 func TestWorkspaceTabRecordParams(t *testing.T) {
 	t.Parallel()
 	for id, r := range workspaceTabRoutes {

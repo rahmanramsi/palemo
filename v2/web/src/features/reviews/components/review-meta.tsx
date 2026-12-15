@@ -1,5 +1,3 @@
-// Building blocks shared by the task panel and the review page: timestamps, the "who can review"
-// text for a reviewer scope, and the append-only review history.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 
@@ -14,7 +12,6 @@ import { StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
-/** Relative time; the exact time opens on tap, hover or keyboard (W-12, UX §10). */
 export function When({ timestamp }: { timestamp: string }) {
   return <RelativeTime timestamp={timestamp} className="text-xs text-muted-foreground" />;
 }
@@ -28,10 +25,6 @@ export function ReviewStatusBadge({ status }: { status: Review["status"] }) {
   );
 }
 
-/**
- * Who may decide a pending review (contract ReviewerScope, PLAN §2b) as label + value (W-1). The
- * shared-queue rule (first decision wins, J-M3) sits in a "?" popover (W-5).
- */
 export function ReviewerScopeText({
   scope,
   reviewers,
@@ -53,7 +46,6 @@ export function ReviewerScopeText({
       value = names || t`Assigned reviewers`;
       break;
     }
-    // One glossary term for the default reviewer on objective, project and task (F-r8-008).
     case "division_supervisors":
       value = t`Division supervisors (default)`;
       break;
@@ -73,7 +65,6 @@ export function ReviewerScopeText({
   );
 }
 
-/** "?" popover with the shared-queue rule (W-5). */
 export function SharedQueueHelp() {
   const { t } = useLingui();
   return (
@@ -100,7 +91,9 @@ function ReviewEntry({
   return (
     <li className="grid gap-2 rounded-xl border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-numeric text-sm font-medium tabular-nums">{t`Submission #${no}`}</span>
+        <span className="font-numeric text-sm font-medium tabular-nums">
+          {no > 1 ? t`Submission #${no}` : t`Submission`}
+        </span>
         <ReviewStatusBadge status={review.status} />
       </div>
       <div className="grid gap-1 text-sm">
@@ -141,16 +134,13 @@ function ReviewEntry({
   );
 }
 
-/** Every submission, newest first (the API order). Never edited, only appended. */
 export function ReviewHistory({
   reviews,
   highlightRevision = false,
   showScope = true,
 }: {
   reviews: readonly Review[];
-  /** Assignee view: make revision reasons stand out (J-S6). */
   highlightRevision?: boolean;
-  /** Reviewer of a pending entry; off where the page already shows it (review detail). */
   showScope?: boolean;
 }) {
   return (

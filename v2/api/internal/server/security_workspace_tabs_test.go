@@ -15,10 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Workspace tabs (WT-6) core security tests: the scope is the session's
-// (tenant, user) and never the request; If-Match is required (428/412); the
-// route/params/search allowlist and the 8-tab limit are enforced with 422.
-
 const wtPath = "/api/v1/me/workspace-tabs"
 
 type wtBody struct {
@@ -69,7 +65,6 @@ func TestWorkspaceTabsScopedToSessionUser(t *testing.T) {
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 
-	// Empty singleton before the first write: 200, version 0, ETag "0".
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req(http.MethodGet, wtPath, f.cookie, ""))
 	if w.Code != http.StatusOK || w.Header().Get("ETag") != `"0"` {
@@ -79,7 +74,6 @@ func TestWorkspaceTabsScopedToSessionUser(t *testing.T) {
 		t.Fatalf("initial body = %+v", b)
 	}
 
-	// Admin of tenant A writes one tab.
 	tab, proj := uuid.NewV7(), uuid.NewV7()
 	body := wtState(`"`+tab.String()+`"`, wtTab(tab, "/_app/projects/$projectId", `{"projectId":"`+proj.String()+`"}`, `{"new":"task","limit":50}`))
 	w = httptest.NewRecorder()
@@ -91,8 +85,6 @@ func TestWorkspaceTabsScopedToSessionUser(t *testing.T) {
 		t.Fatalf("workspace tabs must not be audited (WT-6); got %d audit rows", n)
 	}
 
-	// Another user of the same tenant and a user of another tenant see only
-	// their own (empty) state and their writes never touch A's row.
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	other := f.db.SeedTenant(t, "Other")
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
@@ -102,7 +94,6 @@ func TestWorkspaceTabsScopedToSessionUser(t *testing.T) {
 		if b := wtDecode(t, w); w.Code != http.StatusOK || len(b.Tabs) != 0 || b.Version != 0 {
 			t.Fatalf("other user GET = %d %s (must not see A's tabs)", w.Code, w.Body)
 		}
-		// A's current version "1" is stale for them (their row does not exist).
 		w = httptest.NewRecorder()
 		h.ServeHTTP(w, withIfMatch(http.MethodPut, wtPath, c, wtState("null"), "1"))
 		if w.Code != http.StatusPreconditionFailed {
@@ -114,7 +105,6 @@ func TestWorkspaceTabsScopedToSessionUser(t *testing.T) {
 			t.Fatalf("other user own first PUT = %d %s", w.Code, w.Body)
 		}
 	}
-	// Identity members in the body are unknown fields (scope is never client-supplied).
 	for _, extra := range []string{`"user_id":"` + staff.String() + `"`, `"tenant_id":"` + other.String() + `"`} {
 		w = httptest.NewRecorder()
 		h.ServeHTTP(w, withIfMatch(http.MethodPut, wtPath, f.cookie, `{"tabs":[],"active_tab_id":null,`+extra+`}`, "1"))
@@ -123,7 +113,6 @@ func TestWorkspaceTabsScopedToSessionUser(t *testing.T) {
 		}
 	}
 
-	// A still has exactly its own tab, version 1.
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, req(http.MethodGet, wtPath, f.cookie, ""))
 	b := wtDecode(t, w)
@@ -144,13 +133,11 @@ func TestWorkspaceTabsPreconditions(t *testing.T) {
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 
-	// Missing If-Match → 428.
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req(http.MethodPut, wtPath, f.cookie, wtState("null")))
 	if w.Code != http.StatusPreconditionRequired {
 		t.Fatalf("no If-Match = %d %s; want 428", w.Code, w.Body)
 	}
-	// Malformed If-Match → 400.
 	r := req(http.MethodPut, wtPath, f.cookie, wtState("null"))
 	r.Header.Set("If-Match", "*")
 	w = httptest.NewRecorder()
@@ -158,7 +145,6 @@ func TestWorkspaceTabsPreconditions(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("If-Match * = %d %s; want 400", w.Code, w.Body)
 	}
-	// First write needs "0"; any other version is stale.
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, withIfMatch(http.MethodPut, wtPath, f.cookie, wtState("null"), "1"))
 	if w.Code != http.StatusPreconditionFailed {
@@ -171,7 +157,6 @@ func TestWorkspaceTabsPreconditions(t *testing.T) {
 			t.Fatalf("PUT If-Match %s = %d etag %q %s", want, w.Code, w.Header().Get("ETag"), w.Body)
 		}
 	}
-	// Stale (a second window still holding "1", or "0" once the row exists) → 412.
 	for _, stale := range []string{"0", "1"} {
 		w = httptest.NewRecorder()
 		h.ServeHTTP(w, withIfMatch(http.MethodPut, wtPath, f.cookie, wtState("null"), stale))
@@ -252,14 +237,12 @@ func TestWorkspaceTabsValidation(t *testing.T) {
 		t.Fatalf("rejected PUTs wrote %d rows", n)
 	}
 
-	// Body over the limit → 413 (the global JSON body limit; 64 KiB in production).
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, withIfMatch(http.MethodPut, wtPath, f.cookie, `{"tabs":[],"active_tab_id":null,"x":"`+strings.Repeat("a", maxBody)+`"}`, "0"))
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("oversized PUT = %d; want 413", w.Code)
 	}
 
-	// The full 8 tabs with every value form are accepted and returned as sent.
 	tabs8 := []string{
 		wtTab(uuid.NewV7(), "/_app/", `{}`, `{}`),
 		wtTab(uuid.NewV7(), "/_app/my-work", `{}`, `{"due":"week","division_id":"`+ent.String()+`"}`),
@@ -279,8 +262,6 @@ func TestWorkspaceTabsValidation(t *testing.T) {
 	if len(b.Tabs) != 8 || b.Tabs[3].Search["year"] != float64(2026) || b.Tabs[4].Search["ecopa_linked"] != true || b.Version != 1 {
 		t.Fatalf("8 tabs body = %s", w.Body)
 	}
-	// Route ids added for the IA changes (and the legacy /_app/platform/ecopa) are accepted
-	// with their params and search keys.
 	tabsIA := []string{
 		wtTab(uuid.NewV7(), "/_app/settings", `{}`, `{}`),
 		wtTab(uuid.NewV7(), "/_app/org/settings", `{}`, `{}`),

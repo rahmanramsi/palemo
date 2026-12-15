@@ -28,20 +28,18 @@ import (
 	platformconfig "github.com/palemo/palemo/v2/api/internal/platform/config"
 )
 
-// fakeIDP imitates Ecopa's quirks (issuer "ecopa", client_secret_post, no
-// code_challenge_methods_supported unless pkce is set).
 type fakeIDP struct {
 	srv       *httptest.Server
 	key       *rsa.PrivateKey
 	kid       string
 	pkce      bool
 	jwksHits  atomic.Int32
-	jwksFail  atomic.Bool  // JWKS answers 500
-	jwksCC    atomic.Value // string: JWKS Cache-Control header
+	jwksFail  atomic.Bool
+	jwksCC    atomic.Value
 	tokenHits atomic.Int32
 	mu        sync.Mutex
 	lastForm  url.Values
-	idToken   string // returned by /token
+	idToken   string
 	extraDisc map[string]any
 }
 
@@ -157,7 +155,6 @@ func (f *fakeIDP) sign(t *testing.T, kid string, claims map[string]any) string {
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
-// unsigned builds alg "none" and HS256-with-public-key tokens.
 func (f *fakeIDP) forged(t *testing.T, alg string, claims map[string]any) string {
 	h, _ := json.Marshal(map[string]any{"alg": alg, "kid": f.kid, "typ": "JWT"})
 	p, _ := json.Marshal(claims)
@@ -207,9 +204,6 @@ func TestIDTokenVerification(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrInvalidToken", name, err)
 		}
 	}
-	// Unknown kid: inside the 60 s refresh window it may be a key rotated in
-	// after the last fetch → unavailable (retryable, no fetch); right after a
-	// refresh that still lacks it → invalid.
 	unknown := f.sign(t, "other", f.claims(now))
 	if _, err := rp.VerifyIDToken(ctx, unknown); !errors.Is(err, ErrKeySetUnavailable) {
 		t.Errorf("unknown kid inside refresh window: err = %v, want ErrKeySetUnavailable", err)
@@ -218,7 +212,6 @@ func TestIDTokenVerification(t *testing.T) {
 	if _, err := rp.VerifyIDToken(ctx, unknown); !errors.Is(err, ErrInvalidToken) {
 		t.Errorf("unknown kid after refresh: err = %v, want ErrInvalidToken", err)
 	}
-	// organization null → accepted, nil (caller answers ecopa_no_organization).
 	noOrg, err := rp.VerifyIDToken(ctx, f.sign(t, f.kid, mod(func(m map[string]any) { m["organization"] = nil })))
 	if err != nil || noOrg.Organization != nil {
 		t.Fatalf("null organization: %+v %v", noOrg, err)
@@ -236,8 +229,6 @@ func TestBoundedJWKSRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := f.jwksHits.Load()
-	// A burst of random kids within the first 60 s after the last fetch:
-	// no fetch at all (the initial fetch used this window).
 	for i := range 50 {
 		_, _ = rp.VerifyIDToken(ctx, f.sign(t, fmt.Sprintf("rnd-%d", i), f.claims(c.now())))
 	}
@@ -251,7 +242,6 @@ func TestBoundedJWKSRefresh(t *testing.T) {
 	if n := f.jwksHits.Load() - base; n != 1 {
 		t.Fatalf("JWKS fetched %d times in the next window, want 1", n)
 	}
-	// Key rotation: a new kid is picked up once the window allows.
 	k2, _ := rsa.GenerateKey(rand.Reader, 2048)
 	f.key, f.kid = k2, "k2"
 	c.add(61 * time.Second)
@@ -260,10 +250,7 @@ func TestBoundedJWKSRefresh(t *testing.T) {
 	}
 }
 
-// AUTHN-2: a kid Ecopa removed from its JWKS stops verifying once the
-// cached set is older than its max age (one refetch within the 60 s
-// budget); a failed refetch keeps serving the stale keys.
-func TestJWKSRemovedKeyExpires(t *testing.T) {
+func TestJWKSKeyRemovedByEcopaStopsVerifyingAfterMaxAge(t *testing.T) {
 	f := newFakeIDP(t)
 	rp, c, _ := newTestRP(t, f, platformconfig.PKCEAuto)
 	ctx := context.Background()
@@ -271,7 +258,6 @@ func TestJWKSRemovedKeyExpires(t *testing.T) {
 	if _, err := rp.VerifyIDToken(ctx, f.sign(t, "k1", f.claims(c.now()))); err != nil {
 		t.Fatalf("k1 rejected: %v", err)
 	}
-	// Ecopa rotates k1 out.
 	k2, _ := rsa.GenerateKey(rand.Reader, 2048)
 	f.key, f.kid = k2, "k2"
 	signK1 := func() string {
@@ -350,7 +336,7 @@ func TestLogoutKeySetUnavailable(t *testing.T) {
 	if _, err := rp.Discovery(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	f.srv.Close() // JWKS unreachable, nothing cached
+	f.srv.Close()
 	if _, err := rp.VerifyLogout(context.Background(), tok); !errors.Is(err, ErrKeySetUnavailable) {
 		t.Fatalf("err = %v, want ErrKeySetUnavailable", err)
 	}
@@ -415,9 +401,6 @@ func TestExchangeClientSecretPost(t *testing.T) {
 	}
 }
 
-// Stale-on-failure is bounded: while the JWKS fetch keeps failing, cached
-// keys serve up to jwksStaleLimit past max age, then every kid fails closed
-// as unavailable (503, retryable) until a fetch succeeds again.
 func TestJWKSStaleLimit(t *testing.T) {
 	f := newFakeIDP(t)
 	rp, c, _ := newTestRP(t, f, platformconfig.PKCEAuto)
@@ -435,20 +418,17 @@ func TestJWKSStaleLimit(t *testing.T) {
 	if err := verify(); !errors.Is(err, ErrKeySetUnavailable) {
 		t.Fatalf("stale k1 past the stale limit: err = %v, want ErrKeySetUnavailable", err)
 	}
-	// Inside the retry gap: still closed, no fetch.
 	hits := f.jwksHits.Load()
 	if err := verify(); !errors.Is(err, ErrKeySetUnavailable) || f.jwksHits.Load() != hits {
 		t.Fatalf("past the stale limit inside the retry gap: err = %v, fetches %d → %d", err, hits, f.jwksHits.Load())
 	}
 	f.jwksFail.Store(false)
-	c.add(jwksEmptyRetry)
+	c.add(jwksRetryWhileNoKeyFetched)
 	if err := verify(); err != nil {
 		t.Fatalf("k1 after JWKS recovered: %v", err)
 	}
 }
 
-// no-store / no-cache / max-age=0 floor to jwksMinMaxAge: a known kid does
-// not trigger a synchronous JWKS fetch on every verification.
 func TestJWKSNoStoreFloor(t *testing.T) {
 	f := newFakeIDP(t)
 	f.jwksCC.Store("no-store")

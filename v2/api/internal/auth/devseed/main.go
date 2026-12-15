@@ -1,12 +1,3 @@
-// Command devseed creates an idempotent development fixture: one tenant
-// ("Palemo Dev"), one user per role, one division supervised by the
-// supervisor and one team whose member is the staff user. It connects as
-// the schema owner (MIGRATE_DATABASE_URL) because the runtime role cannot
-// create tenants. Operations also gets check-in KPIs for the current and next
-// year (checkins.go). Run with `make seed-dev`; refuses APP_ENV=production.
-//
-// Logins (dev login, `make run`): admin@palemo.test, manager@palemo.test,
-// supervisor@palemo.test, staff@palemo.test.
 package main
 
 import (
@@ -37,7 +28,7 @@ const (
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "devseed:", err) // never prints the URL
+		fmt.Fprintln(os.Stderr, "devseed:", err)
 		os.Exit(1)
 	}
 }
@@ -59,14 +50,11 @@ func run() error {
 	defer conn.Close(ctx)
 
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		// FORCE RLS applies to the owner too: scope the transaction to the tenant.
 		stmts := []struct {
 			sql  string
 			args []any
 		}{
 			{`SELECT set_config('app.tenant_id', $1, true)`, []any{tenantID}},
-			// Dev only: the dev login lookup is not executable by the runtime
-			// role after migrations (000007); development opts in here.
 			{auth.DevLoginGrantSQL, nil},
 			{`INSERT INTO tenants (id, name) VALUES ($1, 'Palemo Dev') ON CONFLICT (id) DO NOTHING`, []any{tenantID}},
 		}

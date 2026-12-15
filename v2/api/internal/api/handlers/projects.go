@@ -15,12 +15,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/projects"
 )
 
-// ProjectHandlers implements project templates, projects and project people
-// (PLAN phase 2: J-M2, J-V5): listProjectTemplates, getProjectTemplate,
-// createProjectTemplate, deleteProjectTemplate, listProjects, createProject
-// (optionally from a template), getProject, updateProject, deleteProject,
-// setProjectPeople. Service layer: internal/projects. Owner: wave-3
-// projects agent (this file and projects_*.go only).
 type ProjectHandlers struct {
 	*Deps
 }
@@ -29,15 +23,12 @@ func (h *ProjectHandlers) projSvc(ctx context.Context) *projects.Service {
 	return &projects.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }}
 }
 
-// Contract limits (openapi.yaml Project*, ProjectTemplate*).
 const (
 	projMaxDescription     = 4000
 	projMaxTypeLen         = 64
 	projMaxTaskDescription = 10000
 	projMaxChecklistTitle  = 500
 )
-
-// ---- mapping ----------------------------------------------------------
 
 func projOut(p projects.Project) gen.Project {
 	return gen.Project{
@@ -46,7 +37,7 @@ func projOut(p projects.Project) gen.Project {
 		StartDate: dateOut(p.StartDate), FinishDate: dateOut(p.FinishDate), TemplateId: nullableOf(p.TemplateID),
 		TasksTotal: p.TasksTotal, TasksDone: p.TasksDone, Progress: p.Progress, Risk: gen.Risk(p.Risk),
 		CompletedAt: nullableTimeOut(p.CompletedAt), Version: p.Version, CreatedBy: p.CreatedBy,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Pics: projPicsOut(p.PICs),
 		CreatedByUser:   userRefOut(&p.CreatedBy, p.CreatedByName),
 		StatusChangedAt: nullableTimeOut(p.StatusChangedAt),
 		StatusChangedBy: userRefOut(p.StatusChangedBy, p.StatusChangedByName),
@@ -54,8 +45,19 @@ func projOut(p projects.Project) gen.Project {
 	}
 }
 
-// userRefOut is a nullable {id, name} user reference: null when the id is
-// absent or the user's name did not resolve (user no longer exists).
+func projPicsOut(ps []projects.Person) []gen.UserSummary {
+	out := make([]gen.UserSummary, 0, len(ps))
+	for _, x := range ps {
+		s := gen.UserSummary{Id: x.UserID, Name: x.Name}
+		if x.UserRole != "" {
+			r := gen.Role(x.UserRole)
+			s.Role = &r
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 func userRefOut(id *uuid.UUID, name *string) nullable.Nullable[gen.UserSummary] {
 	if id == nil || name == nil {
 		return nullable.NewNullNullable[gen.UserSummary]()
@@ -63,8 +65,6 @@ func userRefOut(id *uuid.UUID, name *string) nullable.Nullable[gen.UserSummary] 
 	return nullable.NewNullableWithValue(gen.UserSummary{Id: *id, Name: *name})
 }
 
-// projItemsOut maps a page of projects for GET /projects, with per-row
-// Project.permissions computed from the row only (no extra query).
 func projItemsOut(ctx context.Context, items []projects.Project) []gen.Project {
 	out := mapItems(items, projOut)
 	if pr, ok := caller(ctx); ok {
@@ -84,14 +84,15 @@ func projDetailOut(ctx context.Context, p projects.Project) gen.ProjectDetail {
 			r := gen.Role(x.UserRole)
 			s.Role = &r
 		}
-		people = append(people, gen.PersonAssignment{User: s, Role: gen.PeopleRole(x.Role)})
+		pic := x.IsPIC
+		people = append(people, gen.PersonAssignment{User: s, Role: gen.PeopleRole(x.Role), IsPic: &pic})
 	}
 	d := gen.ProjectDetail{
 		Id: b.Id, DivisionId: b.DivisionId, Name: b.Name, Description: b.Description, ProjectType: b.ProjectType,
 		Status: b.Status, StartDate: b.StartDate, FinishDate: b.FinishDate, TemplateId: b.TemplateId,
 		TasksTotal: b.TasksTotal, TasksDone: b.TasksDone, Progress: b.Progress, Risk: b.Risk,
 		CompletedAt: b.CompletedAt, Version: b.Version, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt,
-		UpdatedAt: b.UpdatedAt, People: people,
+		UpdatedAt: b.UpdatedAt, People: people, Pics: b.Pics,
 		CreatedByUser: b.CreatedByUser, StatusChangedAt: b.StatusChangedAt, StatusChangedBy: b.StatusChangedBy,
 		StatusReason: b.StatusReason, KnowledgeLinks: knowledgeLinksOut(p.KnowledgeLinks),
 	}
@@ -124,10 +125,6 @@ func projTemplateDetailOut(t projects.Template) gen.ProjectTemplateDetail {
 	}
 }
 
-// ---- validation -------------------------------------------------------
-
-// projLabel validates an optional single-line label (project_type): a
-// blank string or null clears it.
 func projLabel(v *apperr.ValidationError, field string, n nullable.Nullable[string], maxLen int) (val *string, set bool) {
 	val, set = optionalText(v, field, n, maxLen)
 	if val != nil && strings.ContainsAny(*val, "\r\n\t") {
@@ -211,9 +208,6 @@ func projIfMatchOptional(v *gen.IfMatchOptional) (*int32, error) {
 	return &n, nil
 }
 
-// projStatusReason validates ProjectUpdate.status_reason: only together
-// with status cancelled (422 not_allowed otherwise), trimmed, 1..500
-// characters, no control characters except line breaks.
 func projStatusReason(v *apperr.ValidationError, raw string, status *gen.ProjectUpdateStatus) *string {
 	if status == nil || *status != gen.ProjectUpdateStatus(projects.StatusCancelled) {
 		v.Add("status_reason", "not_allowed", "A reason can only be given when cancelling (status cancelled).")
@@ -231,9 +225,6 @@ func projStatusReason(v *apperr.ValidationError, raw string, status *gen.Project
 	return &s
 }
 
-// ---- templates --------------------------------------------------------
-
-// ListProjectTemplates lists the tenant's templates (q, sort; default name, id).
 func (h *ProjectHandlers) ListProjectTemplates(ctx context.Context, req gen.ListProjectTemplatesRequestObject) (gen.ListProjectTemplatesResponseObject, error) {
 	nl, err := nameList(req.Params.Q, req.Params.Sort)
 	if err != nil {
@@ -253,7 +244,6 @@ func (h *ProjectHandlers) ListProjectTemplates(ctx context.Context, req gen.List
 	}, Headers: gen.ListProjectTemplates200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetProjectTemplate returns a template with its task structure.
 func (h *ProjectHandlers) GetProjectTemplate(ctx context.Context, req gen.GetProjectTemplateRequestObject) (gen.GetProjectTemplateResponseObject, error) {
 	t, err := h.projSvc(ctx).GetTemplate(ctx, req.TemplateId)
 	if err != nil {
@@ -263,7 +253,6 @@ func (h *ProjectHandlers) GetProjectTemplate(ctx context.Context, req gen.GetPro
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateProjectTemplate creates a template (manager, admin; idempotent).
 func (h *ProjectHandlers) CreateProjectTemplate(ctx context.Context, req gen.CreateProjectTemplateRequestObject) (gen.CreateProjectTemplateResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -285,9 +274,6 @@ func (h *ProjectHandlers) CreateProjectTemplate(ctx context.Context, req gen.Cre
 		ETag: ETag(t.Version), Location: apiBase + "/project-templates/" + t.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateProjectTemplate applies a PATCH with If-Match (manager, admin).
-// Validation matches createProjectTemplate; tasks, when present, replace
-// the whole list atomically.
 func (h *ProjectHandlers) UpdateProjectTemplate(ctx context.Context, req gen.UpdateProjectTemplateRequestObject) (gen.UpdateProjectTemplateResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -323,7 +309,6 @@ func (h *ProjectHandlers) UpdateProjectTemplate(ctx context.Context, req gen.Upd
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteProjectTemplate soft-deletes a template (manager, admin).
 func (h *ProjectHandlers) DeleteProjectTemplate(ctx context.Context, req gen.DeleteProjectTemplateRequestObject) (gen.DeleteProjectTemplateResponseObject, error) {
 	version, err := projIfMatchOptional(req.Params.IfMatch)
 	if err != nil {
@@ -335,9 +320,6 @@ func (h *ProjectHandlers) DeleteProjectTemplate(ctx context.Context, req gen.Del
 	return gen.DeleteProjectTemplate204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ---- projects ---------------------------------------------------------
-
-// ListProjects lists readable projects with progress and risk.
 func (h *ProjectHandlers) ListProjects(ctx context.Context, req gen.ListProjectsRequestObject) (gen.ListProjectsResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
@@ -370,7 +352,6 @@ func (h *ProjectHandlers) ListProjects(ctx context.Context, req gen.ListProjects
 	}, Headers: gen.ListProjects200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateProject creates a project, optionally from a template (idempotent).
 func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProjectRequestObject) (gen.CreateProjectResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -407,7 +388,6 @@ func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProje
 		ETag: ETag(p.Version), Location: apiBase + "/projects/" + p.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetProject returns a readable project with its people.
 func (h *ProjectHandlers) GetProject(ctx context.Context, req gen.GetProjectRequestObject) (gen.GetProjectResponseObject, error) {
 	p, err := h.projSvc(ctx).GetProject(ctx, req.ProjectId)
 	if err != nil {
@@ -417,7 +397,6 @@ func (h *ProjectHandlers) GetProject(ctx context.Context, req gen.GetProjectRequ
 		ETag: ETag(p.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateProject changes a project (If-Match).
 func (h *ProjectHandlers) UpdateProject(ctx context.Context, req gen.UpdateProjectRequestObject) (gen.UpdateProjectResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -471,7 +450,6 @@ func (h *ProjectHandlers) UpdateProject(ctx context.Context, req gen.UpdateProje
 		ETag: ETag(p.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// DeleteProject soft-deletes a project without tasks.
 func (h *ProjectHandlers) DeleteProject(ctx context.Context, req gen.DeleteProjectRequestObject) (gen.DeleteProjectResponseObject, error) {
 	version, err := projIfMatchOptional(req.Params.IfMatch)
 	if err != nil {
@@ -483,7 +461,6 @@ func (h *ProjectHandlers) DeleteProject(ctx context.Context, req gen.DeleteProje
 	return gen.DeleteProject204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// SetProjectPeople replaces the project's members and reviewers (If-Match).
 func (h *ProjectHandlers) SetProjectPeople(ctx context.Context, req gen.SetProjectPeopleRequestObject) (gen.SetProjectPeopleResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -504,8 +481,6 @@ func (h *ProjectHandlers) SetProjectPeople(ctx context.Context, req gen.SetProje
 		ETag: ETag(p.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// projPeopleIn validates a PeoplePut set: at most 200, each user once,
-// role member|reviewer.
 func projPeopleIn(in []gen.PersonAssignmentInput) ([]projects.Assignment, error) {
 	v := &apperr.ValidationError{}
 	if in == nil {
@@ -527,7 +502,11 @@ func projPeopleIn(in []gen.PersonAssignmentInput) ([]projects.Assignment, error)
 		if !a.Role.Valid() {
 			v.Add(f+".role", "not_allowed", "Unknown role.")
 		}
-		out = append(out, projects.Assignment{UserID: a.UserId, Role: string(a.Role)})
+		pic := a.IsPic != nil && *a.IsPic
+		if pic && a.Role != gen.PeopleRoleMember {
+			v.Add(f+".is_pic", "not_allowed", "Only a member can be a PIC.")
+		}
+		out = append(out, projects.Assignment{UserID: a.UserId, Role: string(a.Role), IsPIC: pic})
 	}
 	return out, v.OrNil()
 }

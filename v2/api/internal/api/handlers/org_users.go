@@ -13,7 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/users"
 )
 
-// maxCreateAssignments is the contract maxItems of UserCreate.division_ids/team_ids.
 const maxCreateAssignments = 50
 
 func (h *OrgHandlers) usersSvc() *users.Service { return &users.Service{InTx: h.InTx} }
@@ -27,7 +26,6 @@ func userOut(u users.User) gen.User {
 	}
 }
 
-// ListUsers lists users (admin only).
 func (h *OrgHandlers) ListUsers(ctx context.Context, req gen.ListUsersRequestObject) (gen.ListUsersResponseObject, error) {
 	var f users.ListFilter
 	if r := req.Params.Role; r != nil {
@@ -66,7 +64,6 @@ func (h *OrgHandlers) ListUsers(ctx context.Context, req gen.ListUsersRequestObj
 	}, Headers: gen.ListUsers200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// CreateUser creates a local user (admin, idempotent).
 func (h *OrgHandlers) CreateUser(ctx context.Context, req gen.CreateUserRequestObject) (gen.CreateUserResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -74,10 +71,9 @@ func (h *OrgHandlers) CreateUser(ctx context.Context, req gen.CreateUserRequestO
 	b := req.Body
 	v := &apperr.ValidationError{}
 	in := users.CreateInput{
-		Email: normalizeEmail(v, "email", string(b.Email)),
-		Name:  requiredName(v, "name", b.Name, maxNameLen),
-		Role:  string(b.Role),
-		// Default locale `en` (contract Locale default).
+		Email:  normalizeEmail(v, "email", string(b.Email)),
+		Name:   requiredName(v, "name", b.Name, maxNameLen),
+		Role:   string(b.Role),
 		Locale: string(gen.En),
 	}
 	if !b.Role.Valid() {
@@ -92,7 +88,6 @@ func (h *OrgHandlers) CreateUser(ctx context.Context, req gen.CreateUserRequestO
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
-	// Optional create-time assignments (contract UserCreate, max 50 each).
 	if b.DivisionIds != nil {
 		if err := uniqueIDs("division_ids", *b.DivisionIds, maxCreateAssignments); err != nil {
 			return nil, err
@@ -117,7 +112,6 @@ func (h *OrgHandlers) CreateUser(ctx context.Context, req gen.CreateUserRequestO
 		ETag: ETag(u.Version), Location: apiBase + "/users/" + u.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// GetUser returns a user (admin, or the user themself).
 func (h *OrgHandlers) GetUser(ctx context.Context, req gen.GetUserRequestObject) (gen.GetUserResponseObject, error) {
 	u, err := h.usersSvc().Get(ctx, req.UserId)
 	if err != nil {
@@ -127,7 +121,6 @@ func (h *OrgHandlers) GetUser(ctx context.Context, req gen.GetUserRequestObject)
 		ETag: ETag(u.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// UpdateUser changes name, role or status (admin, If-Match).
 func (h *OrgHandlers) UpdateUser(ctx context.Context, req gen.UpdateUserRequestObject) (gen.UpdateUserResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -163,17 +156,16 @@ func (h *OrgHandlers) UpdateUser(ctx context.Context, req gen.UpdateUserRequestO
 	if b.EcopaSub.IsSpecified() {
 		in.EcopaSubSet = true
 		if !b.EcopaSub.IsNull() {
-			// Opaque Ecopa subject: not trimmed or case-folded.
-			sub := b.EcopaSub.MustGet()
+			opaqueSub := b.EcopaSub.MustGet()
 			switch {
-			case sub == "":
+			case opaqueSub == "":
 				v.Add("ecopa_sub", "required", "Must not be empty; send null to unlink.")
-			case utf8.RuneCountInString(sub) > 255:
+			case utf8.RuneCountInString(opaqueSub) > 255:
 				v.Add("ecopa_sub", "too_long", "Too long.")
-			case !utf8.ValidString(sub) || hasControl(sub) || strings.ContainsAny(sub, " \r\n\t"):
+			case !utf8.ValidString(opaqueSub) || hasControl(opaqueSub) || strings.ContainsAny(opaqueSub, " \r\n\t"):
 				v.Add("ecopa_sub", "invalid_format", "Must be a single token without spaces.")
 			}
-			in.EcopaSub = &sub
+			in.EcopaSub = &opaqueSub
 		}
 	}
 	if err := v.OrNil(); err != nil {
@@ -187,7 +179,6 @@ func (h *OrgHandlers) UpdateUser(ctx context.Context, req gen.UpdateUserRequestO
 		ETag: ETag(u.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListPeople lists active people for pickers (any authenticated user).
 func (h *OrgHandlers) ListPeople(ctx context.Context, req gen.ListPeopleRequestObject) (gen.ListPeopleResponseObject, error) {
 	qp, err := searchPrefix(req.Params.Q)
 	if err != nil {

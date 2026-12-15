@@ -14,7 +14,7 @@ Rincian per temuan:
 - API: `/Users/vantage/.bb/thread-storage/thr_uvqhdr6fge/final/findings.json` dan `checklist.json`
   (checklist specs/05 §5).
 - Web: `/Users/vantage/.bb/thread-storage/thr_dkgy6cqydv/findings-table.md` dan `verify/final/`
-  (checklist UX §12, jurnal per role).
+  (checklist [UX: Checklist review](web/UX-GUIDELINES.md#checklist-review), jurnal per role).
 
 ## Sisa risiko
 1. **Skala:** pencarian dan filter task serta filter `?risk=` makin lambat seiring jumlah task di

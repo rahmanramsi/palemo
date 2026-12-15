@@ -24,24 +24,19 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// CodeReconcileUnavailable is the code of POST /platform/ecopa/reconcile while the §11
-// prerequisites are missing (409).
 const CodeReconcileUnavailable = "reconcile_unavailable"
 
-// API token bounds (EcopaApiTokenPut).
 const (
 	TokenMin = 16
 	TokenMax = 512
 )
 
-// Platform audit actions (never carry the token value).
 const (
-	ActionAPITokenSet        = "ecopa.api_token_set"     //nolint:gosec // audit action name, not a credential
-	ActionAPITokenDeleted    = "ecopa.api_token_deleted" //nolint:gosec // audit action name, not a credential
+	ActionAPITokenSet        = "ecopa.api_token_set"     //nolint:gosec
+	ActionAPITokenDeleted    = "ecopa.api_token_deleted" //nolint:gosec
 	ActionReconcileRequested = "ecopa.reconcile_requested"
 )
 
-// maxErrorLen bounds the error text of a run in responses.
 const maxErrorLen = 500
 
 var (
@@ -53,21 +48,16 @@ var (
 		"The Ecopa integration is not configured on this server.")
 )
 
-// Service implements the platform admin operations. Store and Jobs may be
-// nil (integration not wired): reads answer "off", writes 503.
 type Service struct {
 	Store *config.Store
 	Jobs  *jobs.Client
-	DB    q.DBTX // pool for the runs list (instance-level River rows)
+	DB    q.DBTX
 }
 
-// require re-checks platform_admin (defense in depth; the route policy
-// already decided before the handler).
 func require(ctx context.Context, a authz.Action) error {
 	return authz.Require(ctx, a, authz.Resource{})
 }
 
-// Integration returns the non-secret settings and has_* flags.
 func (s *Service) Integration(ctx context.Context, tx pgx.Tx) (config.Values, error) {
 	if err := require(ctx, authz.ActionPlatformRead); err != nil {
 		return config.Values{}, err
@@ -83,8 +73,6 @@ func (s *Service) Integration(ctx context.Context, tx pgx.Tx) (config.Values, er
 	return v, err
 }
 
-// ValidateToken checks the write-only API token: 16–512 characters of
-// printable ASCII without spaces (it is sent as an HTTP header value).
 func ValidateToken(tok *string) error {
 	v := &apperr.ValidationError{}
 	switch {
@@ -105,7 +93,6 @@ func ValidateToken(tok *string) error {
 	return v.OrNil()
 }
 
-// SetAPIToken stores the token encrypted and audits without the value.
 func (s *Service) SetAPIToken(ctx context.Context, tx pgx.Tx, tok *string) error {
 	if err := require(ctx, authz.ActionPlatformWrite); err != nil {
 		return err
@@ -131,8 +118,6 @@ func (s *Service) SetAPIToken(ctx context.Context, tx pgx.Tx, tok *string) error
 		After:  audit.Fields{"has_api_token": true, "replaced": before.Has[config.KeyAPIToken]}})
 }
 
-// DeleteAPIToken removes the token (idempotent; audited only when a token
-// was stored).
 func (s *Service) DeleteAPIToken(ctx context.Context, tx pgx.Tx) error {
 	if err := require(ctx, authz.ActionPlatformWrite); err != nil {
 		return err
@@ -147,7 +132,6 @@ func (s *Service) DeleteAPIToken(ctx context.Context, tx pgx.Tx) error {
 	if !before.Has[config.KeyAPIToken] {
 		return nil
 	}
-	// Stored as NULL (palemo_app has no DELETE on ecopa_config_integration).
 	if err := s.Store.SetSecret(ctx, tx, config.KeyAPIToken, nil); err != nil {
 		return err
 	}
@@ -155,8 +139,6 @@ func (s *Service) DeleteAPIToken(ctx context.Context, tx pgx.Tx) error {
 		Before: audit.Fields{"has_api_token": true}, After: audit.Fields{"has_api_token": false}})
 }
 
-// StartReconcile enqueues a manual run in tx (with its audit event) and
-// returns the job id. 409 reconcile_unavailable when not ready.
 func (s *Service) StartReconcile(ctx context.Context, tx pgx.Tx) (int64, error) {
 	if err := require(ctx, authz.ActionPlatformWrite); err != nil {
 		return 0, err
@@ -180,7 +162,6 @@ func (s *Service) StartReconcile(ctx context.Context, tx pgx.Tx) (int64, error) 
 	}
 	after := audit.Fields{"job_id": res.Job.ID}
 	if res.UniqueSkippedAsDuplicate {
-		// A manual run is already queued or running: answer its id.
 		after["already_queued"] = true
 	}
 	if err := audit.RecordPlatform(ctx, tx, audit.PlatformEvent{Action: ActionReconcileRequested, ActorType: audit.PlatformActorUser,
@@ -190,40 +171,32 @@ func (s *Service) StartReconcile(ctx context.Context, tx pgx.Tx) (int64, error) 
 	return res.Job.ID, nil
 }
 
-// Run is one reconciliation run (EcopaReconcileRun).
 type Run struct {
-	ID          int64
-	State       string
-	Trigger     string
-	Attempt     int32
-	CreatedAt   time.Time
-	AttemptedAt *time.Time
-	FinishedAt  *time.Time
-	// Output is the summary of a completed run (nil otherwise).
-	Output *reconcile.Result
-	Error  *string
-	// ErrorCode / SkipReason: stable codes recorded by the worker with a
-	// failed or skipped attempt ("" = none, or recorded before codes). River
-	// keeps the last attempt's output while a retry is queued or running, so
-	// the code then describes the previous attempt (as Error does).
+	ID                    int64
+	State                 string
+	Trigger               string
+	Attempt               int32
+	CreatedAt             time.Time
+	AttemptedAt           *time.Time
+	FinishedAt            *time.Time
+	Output                *reconcile.Result
+	Error                 *string
 	ErrorCode, SkipReason string
 }
 
-// runRow is the common shape of the two keyset queries.
 type runRow = q.GlobalReconcileRunsBeforeRow
 
-// idUUID encodes a River job id as the cursor's row id (pagination cursors
-// carry a non-nil UUID; River ids are bigint).
+const nonNilCursorIDMarker = 0x01
+
 func idUUID(id int64) uuid.UUID {
 	var u uuid.UUID
-	u[0] = 0x01                                   // never nil
-	binary.BigEndian.PutUint64(u[8:], uint64(id)) //nolint:gosec // ids are positive
+	u[0] = nonNilCursorIDMarker
+	binary.BigEndian.PutUint64(u[8:], uint64(id)) //nolint:gosec
 	return u
 }
 
 const runsSort = "id_desc"
 
-// ListRuns lists reconcile runs, newest first (keyset by job id).
 func (s *Service) ListRuns(ctx context.Context, cursor *string, limit int) (pagination.Page[Run], error) {
 	if err := require(ctx, authz.ActionPlatformRead); err != nil {
 		return pagination.Page[Run]{}, err
@@ -280,7 +253,6 @@ func runOf(r runRow) Run {
 			if r.State == "completed" {
 				out.Output = &res
 			} else {
-				// Failed/skipped attempts record only codes; counts stay null.
 				out.ErrorCode, out.SkipReason = res.ErrorCode, res.SkipReason
 			}
 		}

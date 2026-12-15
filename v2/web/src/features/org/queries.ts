@@ -47,7 +47,6 @@ export function useDivisionsList(
     cursor?: string | undefined;
     limit: PageSize;
     q?: string | undefined;
-    /** `?archived=true`: only archived divisions (admin only). Omitted: active divisions. */
     archived?: boolean | undefined;
   },
   enabled = true,
@@ -84,13 +83,8 @@ export function useDivisionTeams(divisionId: string, search: TeamsSearch) {
   });
 }
 
-/**
- * Start GET /teams from the route params while GET /divisions/{id} is still loading (no waterfall).
- * Same query key as useDivisionTeams, so the section reuses the response. No subscription here.
- */
 export function usePrefetchDivisionTeams(divisionId: string, search: TeamsSearch) {
   const { queryKey, queryFn } = getListTeamsQueryOptions(teamsParams(divisionId, search));
-  // The generated options type allows `skipToken`; these options never use it.
   usePrefetchQuery({ queryKey, queryFn: queryFn as Exclude<typeof queryFn, typeof skipToken> });
 }
 
@@ -98,20 +92,13 @@ export function useTeam(teamId: string | undefined) {
   return useGetTeam(teamId ?? "", { query: { enabled: Boolean(teamId) } });
 }
 
-// ---------------------------------------------------------------------------------------------
-// Tenant (organization settings). `Tenant.version` is the If-Match source for `PATCH /tenant`.
-
 export function useTenant() {
   return useGetTenant();
 }
 
-/** Store a fresh tenant (PATCH response) so the next save uses its version. */
 export function storeTenant(queryClient: QueryClient, tenant: Tenant) {
   queryClient.setQueryData(getGetTenantQueryKey(), tenant);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Cache helpers used by mutations.
 
 export function invalidateDivisionLists(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: getListDivisionsQueryKey() });
@@ -121,26 +108,20 @@ export function invalidateTeamLists(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: getListTeamsQueryKey() });
 }
 
-/** Store a fresh division (mutation response) and refresh the divisions list. */
 export function storeDivision(queryClient: QueryClient, division: Division) {
   queryClient.setQueryData(getGetDivisionQueryKey(division.id), division);
   return invalidateDivisionLists(queryClient);
 }
 
-/** Store a fresh team (mutation response) and refresh team lists (name, member count). */
 export function storeTeam(queryClient: QueryClient, team: TeamDetail) {
   queryClient.setQueryData(getGetTeamQueryKey(team.id), team);
-  return invalidateTeamLists(queryClient);
+  return Promise.all([
+    invalidateTeamLists(queryClient),
+    queryClient.invalidateQueries({ queryKey: getGetDivisionQueryKey(team.division_id) }),
+    invalidateDivisionLists(queryClient),
+  ]);
 }
 
-/**
- * After archive/unarchive (contract: lists, dashboard and work lists change content; every
- * permission flag of the division and its records changes). The fresh division is stored; every
- * cached query is marked stale without fetching (record pages refetch when opened again), and the
- * queries that list or count divisions refetch now if they are on screen: division lists and
- * pickers, /me (supervised/member division ids), dashboard, teams, people, users, share targets,
- * objectives, KPIs, projects, tasks, knowledge and the personal task/review lists.
- */
 export async function refreshAfterArchiveChange(queryClient: QueryClient, division: Division) {
   await queryClient.cancelQueries({ queryKey: getGetDivisionQueryKey(division.id) });
   queryClient.setQueryData(getGetDivisionQueryKey(division.id), division);
@@ -170,7 +151,6 @@ export async function refreshAfterArchiveChange(queryClient: QueryClient, divisi
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
-/** Refetch one division after 412: returns the latest record (new version for If-Match). */
 export function fetchLatestDivision(queryClient: QueryClient, divisionId: string) {
   return queryClient.fetchQuery({
     queryKey: getGetDivisionQueryKey(divisionId),
@@ -179,7 +159,6 @@ export function fetchLatestDivision(queryClient: QueryClient, divisionId: string
   });
 }
 
-/** Refetch one team after 412. */
 export function fetchLatestTeam(queryClient: QueryClient, teamId: string) {
   return queryClient.fetchQuery({
     queryKey: getGetTeamQueryKey(teamId),

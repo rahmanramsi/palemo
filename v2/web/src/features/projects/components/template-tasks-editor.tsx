@@ -1,6 +1,3 @@
-// Ordered task list of the template builder (contract: at most 100 tasks; order = position).
-// Add, remove and move up/down; focus follows the moved/added row and a polite live region
-// announces the change (UX §8, keyboard + screen reader).
 import { Plural, useLingui } from "@lingui/react/macro";
 import { useStore } from "@tanstack/react-form";
 import { PlusIcon } from "lucide-react";
@@ -30,9 +27,10 @@ function focusIn(rowKey: string, selector: string) {
 export function TemplateTasksEditor({ form }: { form: TemplateForm }) {
   const { t } = useLingui();
   const [announcement, setAnnouncement] = useState("");
-  // Subscribe to the row keys only, so typing in one task does not re-render the whole list.
-  const keyList = useStore(form.store, (s) => s.values.tasks.map((task) => task.key).join("|"));
-  const keys = keyList ? keyList.split("|") : [];
+  const joinedRowKeysOnly = useStore(form.store, (s) =>
+    s.values.tasks.map((task) => task.key).join("|"),
+  );
+  const keys = joinedRowKeysOnly ? joinedRowKeysOnly.split("|") : [];
   const duration = useStore(form.store, (s) => templateDuration(s.values.tasks));
   const count = keys.length;
   const full = count >= TEMPLATE_TASKS_MAX;
@@ -93,8 +91,6 @@ export function TemplateTasksEditor({ form }: { form: TemplateForm }) {
       ) : (
         <ol className="grid gap-3">
           {keys.map((key, i) => (
-            // Keyed by position: field names carry the index (`tasks[i].title`), and the form moves
-            // values and field state with moveFieldValues/removeFieldValue.
             <TemplateTaskRow
               key={i}
               form={form}

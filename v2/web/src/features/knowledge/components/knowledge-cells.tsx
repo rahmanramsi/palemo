@@ -15,12 +15,18 @@ export function KindBadge({ kind }: { kind: KnowledgeKind }) {
   return <Badge variant="secondary">{i18n._(knowledgeKindLabels[kind])}</Badge>;
 }
 
-/** Relative "updated" time; the exact date-time opens on tap, hover or keyboard (W-12). */
 export function UpdatedAt({ value, className }: { value: string; className?: string }) {
   return <RelativeTime timestamp={value} {...(className ? { className } : {})} />;
 }
 
-/** `stretched`: on a phone card the link's ::after covers the whole card (one target). */
+export function DraftBadge() {
+  return (
+    <Badge variant="outline">
+      <Trans>Draft</Trans>
+    </Badge>
+  );
+}
+
 export function KnowledgeLink({
   item,
   stretched = false,
@@ -32,7 +38,6 @@ export function KnowledgeLink({
     <Link
       to="/knowledge/$id"
       params={{ id: item.id }}
-      // Intent preloads the route chunk; warm the Markdown renderer at the same moment.
       onPointerEnter={preloadSafeMarkdown}
       onFocus={preloadSafeMarkdown}
       title={item.title}
@@ -46,10 +51,6 @@ export function KnowledgeLink({
   );
 }
 
-/**
- * Who can read it, from `KnowledgeItem.shares_count` (extra divisions + teams; the owning division
- * always can, as the detail's "Everyone in …" says): "Division only" or "Division + N more".
- */
 export function SharedCount({ count }: { count: number }) {
   if (count === 0) {
     return (

@@ -1,7 +1,3 @@
-// SafeMarkdown (PLAN W9): the ONE renderer for user-written Markdown (knowledge bodies, task
-// descriptions). Raw HTML is never rendered (`skipHtml`, no rehype-raw), there is no
-// dangerouslySetInnerHTML, and every URL goes through an allowlist. Heavy (react-markdown + GFM):
-// import it only through `LazySafeMarkdown` (src/shared/lib/lazy-safe-markdown.tsx).
 import { useLingui } from "@lingui/react/macro";
 import type { ComponentPropsWithoutRef } from "react";
 import Markdown, { type Components } from "react-markdown";
@@ -9,22 +5,18 @@ import remarkGfm from "remark-gfm";
 
 import { cn } from "@/shared/lib/utils";
 
-/**
- * URL allowlist: http(s), mailto and relative URLs (path, `#hash`, `?query`). Everything else
- * (javascript:, data:, vbscript:, file:, …) becomes "" and the link/image is rendered as text.
- * Control characters and whitespace are stripped first so "java\tscript:" can't sneak through.
- */
 export function safeUrl(url: string): string {
-  const value = url.replace(/[\u0000- \u007f-\u009f]/g, "");
-  const colon = value.indexOf(":");
-  const firstDelimiter = value.search(/[/?#]/);
-  // No scheme (no colon, or the colon comes after a path/query/hash delimiter): relative.
-  if (colon === -1 || (firstDelimiter !== -1 && colon > firstDelimiter)) return value;
-  const scheme = value.slice(0, colon).toLowerCase();
-  return scheme === "http" || scheme === "https" || scheme === "mailto" ? value : "";
+  const withoutControlCharsAndWhitespace = url.replace(/[\u0000- \u007f-\u009f]/g, "");
+  const colon = withoutControlCharsAndWhitespace.indexOf(":");
+  const firstDelimiter = withoutControlCharsAndWhitespace.search(/[/?#]/);
+  const isRelativeWithoutScheme = colon === -1 || (firstDelimiter !== -1 && colon > firstDelimiter);
+  if (isRelativeWithoutScheme) return withoutControlCharsAndWhitespace;
+  const scheme = withoutControlCharsAndWhitespace.slice(0, colon).toLowerCase();
+  return scheme === "http" || scheme === "https" || scheme === "mailto"
+    ? withoutControlCharsAndWhitespace
+    : "";
 }
 
-/** Same-origin path ("/files/x.png", "img.png"), not protocol-relative ("//host"). */
 function isSameOriginPath(url: string): boolean {
   return url !== "" && !url.startsWith("//") && !/^[a-z][a-z0-9+.-]*:/i.test(url);
 }
@@ -43,10 +35,6 @@ const headingClass = [
 
 const headingCache = new Map<number, Components>();
 
-/**
- * Headings shift down by `offset` (default 1: a Markdown "#" becomes <h2> under the page <h1>).
- * Cached per offset so component identities are stable across renders (no remounts).
- */
 function headingComponents(offset: number): Components {
   const cached = headingCache.get(offset);
   if (cached) return cached;
@@ -81,8 +69,8 @@ function MarkdownLink({ node: _node, href = "", children, ...props }: Props<"a">
 function MarkdownImage({ node: _node, src, alt = "" }: Props<"img">) {
   const { t } = useLingui();
   const url = typeof src === "string" ? src : "";
-  // Only same-origin images load (CSP img-src 'self'); others become a plain link, never a request.
-  if (!isSameOriginPath(url)) {
+  const blockedByCspImgSrcSelf = !isSameOriginPath(url);
+  if (blockedByCspImgSrcSelf) {
     const label = alt || t`Image`;
     return url ? (
       <MarkdownLink href={url}>{t`Image: ${label}`}</MarkdownLink>
@@ -104,7 +92,6 @@ function MarkdownImage({ node: _node, src, alt = "" }: Props<"img">) {
 
 function MarkdownTable({ node: _node, ...props }: Props<"table">) {
   const { t } = useLingui();
-  // Wide tables scroll inside their own focusable region (keyboard scrolling, WCAG 2.1.1).
   return (
     <div
       role="region"
@@ -136,7 +123,6 @@ const staticComponents: Components = {
   ),
   li: ({ node: _node, ...props }) => <li {...props} className="ps-1" />,
   input: ({ node: _node, ...props }) => (
-    // GFM task list items: read-only checkboxes.
     <input {...props} disabled className="me-2 size-4 translate-y-0.5 accent-primary" />
   ),
   blockquote: ({ node: _node, ...props }) => (
@@ -162,9 +148,7 @@ const staticComponents: Components = {
 const remarkPlugins = [remarkGfm];
 
 export interface SafeMarkdownProps {
-  /** Raw Markdown from the API (never HTML). */
   children: string;
-  /** Levels to shift headings by (default 1: "#" renders as <h2>). */
   headingOffset?: number;
   className?: string;
 }

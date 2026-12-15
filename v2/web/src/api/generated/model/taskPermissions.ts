@@ -29,6 +29,8 @@
  * Display-only hints for this task (same rules as the mutations, including the task state where noted).
  */
 export interface TaskPermissions {
+  /** `PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers. */
+  can_set_reviewers: boolean;
   /** `PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. */
   can_edit: boolean;
   /** `PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. */

@@ -1,33 +1,106 @@
-// Route `/knowledge` (journeys J-S6, J-V2): readable items, newest update first; full-text `q`,
-// kind and division filters in the URL; cursor pages; cards below md.
 import { msg } from "@lingui/core/macro";
+import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { ChevronDownIcon, FileTextIcon, PlusIcon } from "lucide-react";
 
 import { isForbiddenError } from "@/api/client";
 import type { KnowledgeItem } from "@/api/generated/model/knowledgeItem";
 import { Forbidden } from "@/app/access-pages";
-import { buttonVariants } from "@/components/ui/button";
-import { useKnowledgeAccess } from "@/features/knowledge/access";
+import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useKnowledgeAccess } from "@/features/knowledge/access";
+import { OpenCommentsBadge } from "@/features/knowledge/components/comment-list";
+import {
+  DraftBadge,
   KindBadge,
   SharedCount,
   KnowledgeLink,
   UpdatedAt,
 } from "@/features/knowledge/components/knowledge-cells";
+import { documentTemplates, templateLabels } from "@/features/knowledge/editor/templates";
+import { useNewDocument } from "@/features/knowledge/editor/use-new-document";
 import {
   knowledgeFilterKeys,
   KnowledgeFilters,
 } from "@/features/knowledge/components/knowledge-filters";
-import { useKnowledgeList } from "@/features/knowledge/queries";
+import { useKnowledgeList, useRecentKnowledge } from "@/features/knowledge/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { PageHeader } from "@/shared/components/page";
+import { ListOriginBreadcrumb } from "@/shared/detail/list-origin-breadcrumb";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 
 const title = msg`Knowledge`;
+
+function NewDocumentButton() {
+  const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
+  const { start, pending } = useNewDocument();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button className="pointer-coarse:h-11" aria-disabled={pending !== null || undefined} />
+        }
+      >
+        <PlusIcon aria-hidden="true" data-icon="inline-start" />
+        {pending ? t`Creating…` : t`New document`}
+        <ChevronDownIcon aria-hidden="true" data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {documentTemplates.map((template) => (
+          <DropdownMenuItem key={template} onClick={() => void start(template)}>
+            <FileTextIcon aria-hidden="true" />
+            {i18n._(templateLabels[template])}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function RecentDocuments() {
+  const { t } = useLingui();
+  const query = useRecentKnowledge();
+  const items = query.data?.items ?? [];
+  if (query.isSuccess && items.length === 0) return null;
+  if (query.isError) return null;
+  return (
+    <section aria-labelledby="knowledge-recent-heading" className="grid gap-2">
+      <h2 id="knowledge-recent-heading" className="font-heading text-base font-semibold">
+        {t`Recently opened`}
+      </h2>
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        {query.isPending
+          ? Array.from({ length: 3 }, (_, i) => (
+              <li key={i} aria-hidden="true">
+                <Skeleton className="h-[4.5rem] rounded-xl" />
+              </li>
+            ))
+          : items.map((k) => (
+              <li
+                key={k.id}
+                className="relative grid min-h-[4.5rem] content-between gap-1 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
+              >
+                <KnowledgeLink item={k} stretched />
+                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  {k.status === "draft" ? <DraftBadge /> : null}
+                  <UpdatedAt value={k.updated_at} className="truncate" />
+                </span>
+              </li>
+            ))}
+      </ul>
+    </section>
+  );
+}
 
 export function KnowledgeListPage() {
   const { t } = useLingui();
@@ -35,24 +108,23 @@ export function KnowledgeListPage() {
   const list = useListSearch();
   useRememberListSearch();
   const { search, query } = useKnowledgeList();
-  // Rows are keyed per result set, not only per id: when a filter or page swaps the list, an item
-  // present in both results must not keep its DOM node and jump to a new position (CLS 0.16–0.36
-  // on phone when changing the kind filter). New nodes appearing in place are not a layout shift.
-  // While the previous result is shown dimmed (placeholder), keep a separate generation so the
-  // arriving result never reuses those nodes either. Focus is on the filter or pager, not in a row.
-  const rowGeneration = query.isPlaceholderData
+  const rowKeyResultSet = query.isPlaceholderData
     ? "previous"
-    : [search.q, search.kind, search.division_id, search.cursor, search.limit].join("|");
+    : [
+        search.q,
+        search.kind,
+        search.division_id,
+        search.status,
+        search.comments,
+        search.cursor,
+        search.limit,
+      ].join("|");
+  const drafts = search.status === "draft";
 
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;
 
-  const writeButton = (
-    <Link to="/knowledge/new" className={buttonVariants({ className: "pointer-coarse:h-11" })}>
-      <PlusIcon aria-hidden="true" data-icon="inline-start" />
-      {t`Create knowledge`}
-    </Link>
-  );
+  const writeButton = <NewDocumentButton />;
   const q = search.q;
   const empty = q ? (
     <EmptyState
@@ -60,8 +132,14 @@ export function KnowledgeListPage() {
       title={t`No results for “${q}”`}
       onClearFilters={() => list.clearFilters(knowledgeFilterKeys)}
     />
-  ) : search.kind || search.division_id ? (
+  ) : search.kind || search.division_id || search.comments || (drafts && !access.canWrite) ? (
     <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(knowledgeFilterKeys)} />
+  ) : drafts ? (
+    <EmptyState
+      kind="no-data"
+      title={t`No drafts`}
+      action={access.canWrite ? writeButton : undefined}
+    />
   ) : (
     <EmptyState
       kind="no-data"
@@ -72,26 +150,34 @@ export function KnowledgeListPage() {
 
   return (
     <>
-      <PageHeader title={title} actions={access.canWrite ? writeButton : undefined} />
+      <PageHeader
+        title={title}
+        breadcrumb={<ListOriginBreadcrumb listArea="/knowledge" current={t`Knowledge`} />}
+        actions={access.canWrite ? writeButton : undefined}
+      />
 
       <div className="grid gap-4">
-        <KnowledgeFilters />
+        {search.q || search.cursor || drafts ? null : <RecentDocuments />}
+        <KnowledgeFilters showDrafts={access.canWrite} />
         <DataTable<KnowledgeItem>
           caption={t`Knowledge`}
           errorTitle={t`Knowledge couldn’t be loaded`}
           query={query}
-          getRowKey={(k) => `${rowGeneration}:${k.id}`}
+          getRowKey={(k) => `${rowKeyResultSet}:${k.id}`}
           paginationLabel={t`Knowledge pages`}
-          // Fixed widths (xl+, where the title keeps room) for the short columns, so a filter that
-          // changes the rows does not re-flow the auto-layout table and move the headers (desktop
-          // CLS); the title takes the rest.
           columns={[
             {
               id: "title",
               header: t`Title`,
               rowHeader: true,
               className: "min-w-48 md:min-w-64 max-w-96",
-              cell: (k) => <KnowledgeLink item={k} />,
+              cell: (k) => (
+                <span className="flex min-w-0 items-start gap-2">
+                  <KnowledgeLink item={k} />
+                  {k.status === "draft" ? <DraftBadge /> : null}
+                  <OpenCommentsBadge count={k.open_comment_count} />
+                </span>
+              ),
             },
             {
               id: "kind",
@@ -103,7 +189,6 @@ export function KnowledgeListPage() {
             {
               id: "division",
               header: t`Division`,
-              // Wraps instead of truncating: the full name is never hover-only (UX §6.5).
               className: "max-w-48 wrap-anywhere xl:w-48",
               skeletonWidth: "6rem",
               cell: (k) => <span dir="auto">{k.division_name}</span>,
@@ -136,14 +221,17 @@ export function KnowledgeListPage() {
                 <div className="min-w-0">
                   <KnowledgeLink item={k} stretched />
                 </div>
-                <KindBadge kind={k.kind} />
+                <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                  {k.status === "draft" ? <DraftBadge /> : null}
+                  <OpenCommentsBadge count={k.open_comment_count} />
+                  <KindBadge kind={k.kind} />
+                </span>
               </div>
               <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
                 <span className="min-w-0 truncate">
                   {k.division_name} · {k.author.name}
                 </span>
                 <SharedCount count={k.shares_count} />
-                {/* Above the stretched card link, so the exact time stays reachable. */}
                 <UpdatedAt value={k.updated_at} className="relative z-10" />
               </p>
             </div>

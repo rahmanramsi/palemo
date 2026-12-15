@@ -10,9 +10,7 @@ import (
 	"testing"
 )
 
-// Security guards for SPA serving: no file outside dist, no dotfiles, no
-// directory listings, /api never answered with index.html, strict CSP.
-func TestSPASecurity(t *testing.T) {
+func TestSPANeverServesOutsideDistDotfilesListingsOrAPIPathsAsIndex(t *testing.T) {
 	base := t.TempDir()
 	dist := filepath.Join(base, "dist")
 	must(t, os.MkdirAll(filepath.Join(dist, "assets"), 0o755))
@@ -28,7 +26,7 @@ func TestSPASecurity(t *testing.T) {
 
 	get := func(p, accept string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
-		r.URL.Path = p // bypass client-side cleaning
+		r.URL.Path = p
 		r.Header.Set("Accept", accept)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -39,14 +37,11 @@ func TestSPASecurity(t *testing.T) {
 			t.Errorf("%s: status %d body %q, want 404", p, w.Code, w.Body.String())
 		}
 	}
-	// The assets directory and missing assets never get index.html.
 	for _, p := range []string{"/assets", "/assets/", "/assets/missing.js"} {
 		if w := get(p, "text/html"); w.Code != http.StatusNotFound {
 			t.Errorf("%s (text/html): status %d, want 404", p, w.Code)
 		}
 	}
-	// Server-owned root paths (unknown sub-paths, wrong methods: the router
-	// answers) never get index.html, also via unclean paths.
 	for _, p := range []string{"/api", "/api/v1/unknown", "/api/x", "/auth/unknown", "/auth", "/oidc/x",
 		"/webhooks/ecopa", "/livez", "//auth/x", "/tasks/../auth/x"} {
 		if w := get(p, "text/html"); w.Code != http.StatusTeapot {
@@ -58,8 +53,8 @@ func TestSPASecurity(t *testing.T) {
 		t.Fatalf("SPA fallback: status %d", w.Code)
 	}
 	csp := w.Header().Get("Content-Security-Policy")
-	for _, want := range []string{"script-src 'self' 'sha256-", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'",
-		"img-src 'self' data: blob:"} { // reading-view pictures are same-origin (api-gaps-3 item 8) {
+	for _, want := range []string{"script-src 'self' 'sha256-", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'none'",
+		"img-src 'self';", "worker-src 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP %q lacks %q", csp, want)
 		}

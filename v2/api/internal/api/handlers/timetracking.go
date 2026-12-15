@@ -12,10 +12,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
 
-// TimeHandlers implements time tracking (PLAN phase 4: J-S3): startTimer,
-// stopTimer, getMyActiveTimeEntry, listMyTimeEntries. Service layer:
-// internal/timetracking. Owner: wave-4 timer agent (this file and
-// timetracking_*.go only).
 type TimeHandlers struct {
 	*Deps
 }
@@ -32,9 +28,8 @@ func timeEntryOut(e timetracking.Entry) gen.TimeEntry {
 	}
 }
 
-// GetMyActiveTimeEntry returns the caller's running timer or null (always 200).
 func (h *TimeHandlers) GetMyActiveTimeEntry(ctx context.Context, _ gen.GetMyActiveTimeEntryRequestObject) (gen.GetMyActiveTimeEntryResponseObject, error) {
-	e, now, err := h.timeSvc().Active(ctx)
+	e, dbClockNow, err := h.timeSvc().Active(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -42,14 +37,13 @@ func (h *TimeHandlers) GetMyActiveTimeEntry(ctx context.Context, _ gen.GetMyActi
 	if e != nil {
 		body.Entry = nullable.NewNullableWithValue(timeEntryOut(*e))
 	}
-	if now != nil { // DB clock, the same clock as started_at
-		body.ServerTime = *now
+	if dbClockNow != nil {
+		body.ServerTime = *dbClockNow
 	}
 	return gen.GetMyActiveTimeEntry200JSONResponse{Body: body,
 		Headers: gen.GetMyActiveTimeEntry200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListMyTimeEntries lists the caller's time entries, newest first.
 func (h *TimeHandlers) ListMyTimeEntries(ctx context.Context, req gen.ListMyTimeEntriesRequestObject) (gen.ListMyTimeEntriesResponseObject, error) {
 	pr := req.Params
 	lq, err := listQuery(pr.Cursor, pr.Limit)
@@ -94,7 +88,6 @@ func (h *TimeHandlers) ListMyTimeEntries(ctx context.Context, req gen.ListMyTime
 		Headers: gen.ListMyTimeEntries200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// StartTimer starts the caller's timer on a task (idempotent action, 200).
 func (h *TimeHandlers) StartTimer(ctx context.Context, req gen.StartTimerRequestObject) (gen.StartTimerResponseObject, error) {
 	if req.Body == nil {
 		return nil, errEmptyBody
@@ -112,7 +105,6 @@ func (h *TimeHandlers) StartTimer(ctx context.Context, req gen.StartTimerRequest
 		Headers: gen.StartTimer200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// StopTimer stops the caller's running timer (idempotent action, 200).
 func (h *TimeHandlers) StopTimer(ctx context.Context, _ gen.StopTimerRequestObject) (gen.StopTimerResponseObject, error) {
 	e, err := h.timeSvc().Stop(ctx)
 	if err != nil {

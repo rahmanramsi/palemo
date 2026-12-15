@@ -1,7 +1,3 @@
-// Package users is the service layer for user administration (J-A2) and
-// the people picker. Same layering as internal/org: handlers validate,
-// the service authorizes, runs in the tenant transaction, applies rules and
-// audits in the same transaction.
 package users
 
 import (
@@ -25,7 +21,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
 
-// Problem codes documented in openapi.yaml (Conflict, UserUpdate).
 const (
 	CodeEmailTaken       = "email_taken"
 	CodeCannotModifySelf = "cannot_modify_self"
@@ -33,38 +28,30 @@ const (
 	CodeLastAdmin        = "last_admin"
 )
 
-// Status values (contract UserStatus).
 const (
 	StatusActive   = "active"
 	StatusDisabled = "disabled"
 )
 
-// Service implements user administration and people.
 type Service struct {
 	InTx org.TxRunner
 }
 
-// User is the full admin view of a user.
 type User struct {
-	ID     uuid.UUID
-	Email  string
-	Name   string
-	Role   string
-	Status string
-	Locale string
-	// DivisionIDs: team-member or supervised divisions (never nil).
-	DivisionIDs []uuid.UUID
-	// EcopaLinked: users.ecopa_sub IS NOT NULL. The subject itself is
-	// never returned to clients (coordinator decision, wave 5).
-	EcopaLinked bool
-	// PlatformAdmin: users.platform_admin (granted by Ecopa; read-only here).
+	ID            uuid.UUID
+	Email         string
+	Name          string
+	Role          string
+	Status        string
+	Locale        string
+	DivisionIDs   []uuid.UUID
+	EcopaLinked   bool
 	PlatformAdmin bool
 	Version       int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
 
-// userRow is the common shape of every users query row.
 type userRow = q.GetUserRow
 
 func userFrom(r userRow) User {
@@ -80,10 +67,6 @@ func userFrom(r userRow) User {
 	}
 }
 
-// withDivisions fills User.DivisionIDs for a page of users in one query
-// (admin view: every division, no visibility filter). Archived divisions
-// (000034) are left out except keep (the explicit ?division_id=; nil uuid =
-// none).
 func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []User, keep uuid.UUID) error {
 	if len(us) == 0 {
 		return nil
@@ -110,13 +93,11 @@ func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []
 	return nil
 }
 
-// ListFilter is a validated listUsers filter (nil = no filter; Q lower-cased).
 type ListFilter struct {
-	Role       *string
-	Status     *string
-	Q          *string
-	DivisionID *uuid.UUID
-	// EcopaLinked filters on ecopa_sub IS [NOT] NULL (nil = no filter).
+	Role        *string
+	Status      *string
+	Q           *string
+	DivisionID  *uuid.UUID
 	EcopaLinked *bool
 }
 
@@ -134,7 +115,6 @@ func text(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
-// List lists users of the tenant (admin only), ordered by name, then id.
 func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (org.Page[User], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -148,8 +128,6 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (org
 	}
 	var linked pgtype.Bool
 	if f.EcopaLinked != nil {
-		// Only present when set, so cursors issued before this filter
-		// existed keep their hash.
 		filters["ecopa_linked"] = strconv.FormatBool(*f.EcopaLinked)
 		linked = pgtype.Bool{Bool: *f.EcopaLinked, Valid: true}
 	}
@@ -189,7 +167,6 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (org
 	return out, err
 }
 
-// Get returns a user (admin, or the user themself; other tenant → 404).
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -217,14 +194,11 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 	return u, err
 }
 
-// CreateInput is a validated createUser body (email normalized).
 type CreateInput struct {
-	Email  string
-	Name   string
-	Role   string
-	Locale string
-	// DivisionIDs: supervised divisions (role supervisor only; validated by
-	// the handler). TeamIDs: team memberships. Both deduplicated, may be nil.
+	Email       string
+	Name        string
+	Role        string
+	Locale      string
 	DivisionIDs []uuid.UUID
 	TeamIDs     []uuid.UUID
 }
@@ -236,7 +210,6 @@ var errEcopaSubTaken = apperr.New(apperr.ErrConflict, CodeEcopaSubTaken,
 
 func samePtr(a, b pgtype.Text) bool { return a.Valid == b.Valid && a.String == b.String }
 
-// Create adds a local user (admin; audited without email/name).
 func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -247,8 +220,6 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 	}
 	var u User
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		// Archive guard: no new supervisor or team member in an archived
-		// division (409 division_archived; locks the divisions FOR KEY SHARE).
 		if err := org.RequireActiveDivisions(ctx, tx, p.TenantID, in.DivisionIDs, in.TeamIDs); err != nil {
 			return err
 		}
@@ -307,27 +278,14 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 	return u, err
 }
 
-// Patch is a validated updateUser body (nil = unchanged).
 type Patch struct {
-	Name   *string
-	Role   *string
-	Status *string
-	// EcopaSubSet: ecopa_sub was sent; EcopaSub nil = unlink (ECOPA.md §5
-	// case 1: explicit admin link, never matched by email).
+	Name        *string
+	Role        *string
+	Status      *string
 	EcopaSubSet bool
 	EcopaSub    *string
 }
 
-// Update changes name/role/status with If-Match (admin; audited). A role
-// change or deactivation revokes every session of the user in the same
-// transaction (PLAN §2c); leaving the supervisor role or deactivation removes
-// the user's division supervisor assignments, and deactivation removes the
-// user's team memberships (affected division/team versions are bumped). Admins cannot demote or disable
-// themselves (422 cannot_modify_self). Any demotion or deactivation of an
-// active admin is refused when no other active admin would remain (422
-// last_admin), checked under a lock on the tenant's active admin rows so two
-// admins demoting each other concurrently cannot both succeed. Deactivation
-// also stops the user's running timer (time_entry.system_stop).
 func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Patch) (User, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -343,16 +301,12 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 	var u User
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		// Lock before reading the target so the admin check below sees the
-		// state committed by any concurrent demotion.
-		var admins []uuid.UUID
+		var adminsLockedBeforeTargetRead []uuid.UUID
 		if mayDemote(in) {
-			if admins, err = qq.LockActiveAdmins(ctx, p.TenantID); err != nil {
+			if adminsLockedBeforeTargetRead, err = qq.LockActiveAdmins(ctx, p.TenantID); err != nil {
 				return err
 			}
-			// The principal was read before this lock: an admin demoted or
-			// deactivated a moment ago must not still demote others.
-			if len(admins) < maxLockedAdmins && !slices.Contains(admins, p.UserID) {
+			if actorLostAdminBeforeLock(adminsLockedBeforeTargetRead, p.UserID) {
 				return apperr.ErrForbidden
 			}
 		}
@@ -366,7 +320,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		if err := org.CheckVersion(version, cur.Version); err != nil {
 			return err
 		}
-		if mayDemote(in) && !keepsAdmin(admins, cur, id) {
+		if mayDemote(in) && !keepsAdmin(adminsLockedBeforeTargetRead, cur, id) {
 			return errLastAdmin
 		}
 		var active pgtype.Bool
@@ -384,16 +338,12 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			return err
 		}
 		if in.EcopaSubSet {
-			// Separate statement: only an explicit (un)link touches the
-			// unique key column and takes the key-strength row lock.
 			lr, err := qq.UpdateUserEcopaLink(ctx, q.UpdateUserEcopaLinkParams{
 				EcopaSub: text(in.EcopaSub), TenantID: p.TenantID, ID: id})
 			if org.IsUniqueViolation(err, "users_tenant_id_ecopa_sub_key") {
 				return errEcopaSubTaken
 			}
 			if org.IsUniqueViolation(err, "users_local_email_uq") {
-				// Unlinking makes the account local again: its email must be
-				// unique among local accounts.
 				return errEmailTaken
 			}
 			if err != nil {
@@ -407,8 +357,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		roleChanged := before.Role != after.Role
 		ecopaChanged := !samePtr(cur.EcopaSub, r.EcopaSub)
 		if ecopaChanged {
-			// ecopa_sub itself is personal data (dropped by audit.Diff):
-			// record only whether the account is linked.
 			bf["ecopa_linked"] = cur.EcopaSub.Valid
 			af["ecopa_linked"] = r.EcopaSub.Valid
 			af["ecopa_sub_changed"] = true
@@ -427,7 +375,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 				return err
 			}
 			if len(divs) > 0 {
-				// Division.supervisors changed: bump the divisions' strong ETag.
 				if err := qq.BumpDivisionVersions(ctx, q.BumpDivisionVersionsParams{TenantID: p.TenantID, Ids: divs}); err != nil {
 					return err
 				}
@@ -436,8 +383,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			}
 		}
 		if deactivated {
-			// A disabled user can no longer stop their timer and the lazy
-			// auto-close only runs for its owner: stop it now.
 			n, err := timetracking.StopUserTimer(ctx, tx, p.TenantID, id, timetracking.ReasonUserDeactivated)
 			if err != nil {
 				return err
@@ -445,8 +390,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			if n > 0 {
 				af["time_entries_stopped"] = n
 			}
-			// A disabled user leaves every team, so member lists never show
-			// them and re-sending a listed member set stays valid.
 			teams, err := qq.DeleteUserTeamMemberships(ctx, q.DeleteUserTeamMembershipsParams{TenantID: p.TenantID, UserID: id})
 			if err != nil {
 				return err
@@ -474,21 +417,19 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 var errLastAdmin = apperr.New(apperr.ErrValidation, CodeLastAdmin,
 	"The organization must keep at least one active admin.")
 
-// mayDemote: the patch could remove a user's admin role or deactivate them.
 func mayDemote(in Patch) bool {
 	return (in.Role != nil && *in.Role != string(authz.RoleAdmin)) || (in.Status != nil && *in.Status != StatusActive)
 }
 
-// maxLockedAdmins is the LIMIT of LockActiveAdmins.
 const maxLockedAdmins = 1000
 
-// keepsAdmin reports whether demoting/deactivating user id (current row cur)
-// leaves the tenant an active admin. admins are the tenant's active admin
-// ids, locked FOR NO KEY UPDATE by the caller (LockActiveAdmins) before cur
-// was read.
+func actorLostAdminBeforeLock(lockedActiveAdmins []uuid.UUID, actorID uuid.UUID) bool {
+	return len(lockedActiveAdmins) < maxLockedAdmins && !slices.Contains(lockedActiveAdmins, actorID)
+}
+
 func keepsAdmin(admins []uuid.UUID, cur userRow, id uuid.UUID) bool {
 	if cur.Role != string(authz.RoleAdmin) || cur.DeactivatedAt.Valid {
-		return true // target is not an active admin: nothing to keep
+		return true
 	}
 	return slices.ContainsFunc(admins, func(a uuid.UUID) bool { return a != id })
 }
@@ -517,7 +458,6 @@ func uuidStr(id *uuid.UUID) string {
 	return id.String()
 }
 
-// fieldErr is a single-field 422 validation error.
 func fieldErr(field, code, msg string) error {
 	v := &apperr.ValidationError{}
 	v.Add(field, code, msg)

@@ -7,10 +7,8 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="color-scheme" content="light dark" />
-    <!-- Updated by theme-init.js and the theme preference; matches --background. -->
     <meta name="theme-color" content="#f3f5f1" />
     <title>Palemo</title>
-    <!-- Must stay the first script: sets .dark / data-tone / lang before the first paint. -->
     <script src="/theme-init.js"></script>
     <link
       rel="preload"
@@ -29,14 +27,9 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Static shell while the app and GET /me load (base.css; hidden once #root renders): the
-         real chrome (logo, collapse control) with skeleton nav rows and a route-shaped page. Its text
-         comes from CSS `content` and base.css shows the icons: nothing paints without it. -->
     <div id="boot-shell" aria-hidden="true">
       <div class="boot-side">
         <div class="boot-brand"><span class="boot-mark"></span><span class="boot-name"></span></div>
-        <!-- Nav groups as in SidebarNavLists; the counts of the last session (data-boot-p/s/i)
-             show the real rows, otherwise four rows of the first group. -->
         <div class="boot-nav">
           <div class="bn-1">
             <span><i></i><b></b></span><span><i></i><b></b></span><span><i></i><b></b></span>
@@ -80,7 +73,6 @@
             </svg>
           </span>
         </div>
-        <!-- Account row at the bottom of the sidebar (avatar; name and role from lg). -->
         <div class="boot-account"><i></i><b></b></div>
       </div>
       <div class="boot-top">
@@ -93,7 +85,6 @@
           <span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span
           ><span><i></i><i></i></span>
         </div>
-        <!-- Division pages: vision/mission and sibling links; overview: controls, cards, heading. -->
         <i class="b-statements"></i>
         <div class="b-tabs"><i></i><i></i></div>
         <i class="b-controls"></i>

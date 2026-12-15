@@ -544,7 +544,7 @@ export const getGetDashboardWorkloadUrl = (params: GetDashboardWorkloadParams,) 
 }
 
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Numbers only, no red flags (Q3).
+ * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
  * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
@@ -594,7 +594,7 @@ export type GetDashboardWorkloadQueryError = ErrorType<InvalidCursorResponse | U
 
 
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Numbers only, no red flags (Q3).
+ * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
  * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
@@ -610,7 +610,7 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Numbers only, no red flags (Q3).
+ * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
  * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
@@ -626,7 +626,7 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Numbers only, no red flags (Q3).
+ * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
  * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
@@ -636,7 +636,7 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Numbers only, no red flags (Q3).
+ * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
  * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)

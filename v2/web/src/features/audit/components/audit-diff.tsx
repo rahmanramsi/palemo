@@ -1,10 +1,3 @@
-// Readable before/after of an audit event. Values are rendered as plain text (JSON for objects)
-// inside <pre>; never as HTML. Keys that look secret are masked here too — the API already drops
-// them (defense in depth) — and very long values are cut with "Show more". Keys get translated
-// labels, dates and booleans are formatted per locale, and a create (or delete) event shows only
-// the side that exists (F-after-012). Ids of users, divisions and named records (task, project, …)
-// show the name from `AuditEvent.refs` (resolved by the API with the page, no request per id),
-// otherwise a short id: never a raw UUID (F-r8-011).
 import type { MessageDescriptor } from "@lingui/core";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
@@ -31,21 +24,20 @@ const PREVIEW_CHARS = 600;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const HIDDEN = "[hidden]";
+const MAX_REDACT_DEPTH = 8;
 type Side = Record<string, unknown> | null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** First 8 characters of an id: enough to tell records apart, without a raw UUID (F-r8-011). */
 function shortId(id: string): string {
   return UUID.test(id) ? id.slice(0, 8) : id;
 }
 
-/** Deep copy with secret-looking keys replaced by "[hidden]" (depth-limited). */
-function redact(value: unknown, depth = 0): unknown {
-  if (depth > 8 || value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
+function redactSecretLookingKeys(value: unknown, depth = 0): unknown {
+  if (depth > MAX_REDACT_DEPTH || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((v) => redactSecretLookingKeys(v, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {
-    out[k] = isSensitiveKey(k) ? HIDDEN : redact(v, depth + 1);
+    out[k] = isSensitiveKey(k) ? HIDDEN : redactSecretLookingKeys(v, depth + 1);
   }
   return out;
 }
@@ -59,14 +51,12 @@ function toText(value: unknown): string {
   }
 }
 
-/** Names for an id (or ids) value, a short id where a name is unknown; null when not ids. */
 function idsText(value: unknown, nameOf: (id: string) => string | undefined): string | null {
   const ids = Array.isArray(value) ? value : [value];
   if (!ids.every((id): id is string => typeof id === "string")) return null;
   return ids.map((id) => nameOf(id) ?? shortId(id)).join(", ");
 }
 
-/** `people` entries (`"<user id>:<role>"`) as "Name (Role)", one per line. */
 function peopleText(
   value: unknown,
   names: ReadonlyMap<string, string>,
@@ -81,13 +71,7 @@ function peopleText(
     .join("\n");
 }
 
-/**
- * Keys whose value is one nested record, shown as its own fields: a KPI check-in event records
- * `{checkin: {period_start, value, frequency, note_bytes, note_sha256}}` → Period, Value,
- * Frequency and a Note "Changed"/"Unchanged" row (the note itself is never recorded).
- */
 const NESTED_KEYS = ["checkin"] as const;
-/** Plain numbers formatted per locale (a check-in value): never a raw float. */
 const NUMBER_KEYS = new Set(["value"]);
 
 function flattenNested(side: Side): Side {
@@ -98,18 +82,11 @@ function flattenNested(side: Side): Side {
     if (nested === null || typeof nested !== "object" || Array.isArray(nested)) continue;
     out ??= { ...side };
     delete out[key];
-    // A top-level key of the same name wins (never seen; defensive).
     for (const [k, v] of Object.entries(nested)) if (!Object.hasOwn(out, k)) out[k] = v;
   }
   return out ?? side;
 }
 
-/**
- * The canonical period label (`2026-12`, `2026-Q4`, `2026`, the API's KpiPeriod.label format) of a
- * check-in's `period_start` under the `frequency` recorded with it, so the audit sheet names the
- * period like the Activity list and the period table ("Dec 2026", BR5-03). Null when the date is
- * not a start of that frequency's period: the date is shown then.
- */
 function periodLabel(side: Side): string | null {
   const start = side?.["period_start"];
   const frequency = side?.["frequency"];
@@ -123,13 +100,11 @@ function periodLabel(side: Side): string | null {
   return null;
 }
 
-/** Same value on both sides of a change (compared as JSON; key order is the API's, stable). */
 function sameValue(before: Side, after: Side, key: string): boolean {
   if (!before || !after || !Object.hasOwn(before, key) || !Object.hasOwn(after, key)) return false;
   return JSON.stringify(before[key]) === JSON.stringify(after[key]);
 }
 
-/** Text fields are audited as a byte count + digest: one "Changed"/"Unchanged" row (F-r4-021). */
 function DigestText({ before, after }: { before: Side; after: Side }) {
   const { t } = useLingui();
   const digest = (side: Side) => side?.["sha256"];
@@ -155,18 +130,13 @@ function ValueText({
   numeric,
   display,
 }: {
-  /** Ready display text (a check-in's period label); wins over every other format. */
   display?: string | null | undefined;
   value: unknown;
   present: boolean;
   labels?: Record<string, MessageDescriptor> | undefined;
-  /** Set for keys holding ids of users, divisions or named records (`AuditEvent.refs`). */
   names?: ReadonlyMap<string, string> | undefined;
-  /** Set for `people` (user id + role entries); resolves names through `names`. */
   people?: boolean;
-  /** The key holds an id (`…_id`, `…_ids`): unknown ids show short. */
   idKey?: boolean;
-  /** A plain number formatted per locale. */
   numeric?: boolean;
 }) {
   const { t } = useLingui();
@@ -219,7 +189,7 @@ function ValueText({
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded ? t`Hide full text` : t`Show full text (${text.length} characters)`}
+          {expanded ? t`Show less` : t`Show more`}
         </Button>
       ) : null}
     </div>
@@ -234,7 +204,6 @@ export function AuditDiff({ event }: { event: AuditEvent }) {
   const after: Side = flattenNested(event.after);
   const entityType = normalizeEntityType(event.entity_type);
   const rawKeys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])];
-  // `<base>_bytes` + `<base>_sha256` pairs collapse into one `<base>` digest row.
   const digestBases = new Set(
     rawKeys
       .filter((k) => k.endsWith("_sha256"))
@@ -246,13 +215,9 @@ export function AuditDiff({ event }: { event: AuditEvent }) {
       (suffix) => k.endsWith(suffix) && digestBases.has(k.slice(0, -suffix.length)),
     );
   const keys = [...rawKeys.filter((k) => !isDigestPart(k)), ...digestBases].sort();
-  // Names of the ids in before/after, resolved by the API (at most 50 per event; deleted or
-  // unresolvable ids are absent and show short).
   const refNames = new Map(Object.entries(event.refs ?? {}).map(([id, ref]) => [id, ref.name]));
   const digestSide = (side: Side, base: string): Side =>
     side === null ? null : { sha256: side[`${base}_sha256`] };
-  // A create has no "before" and a delete no "after": show only the side that exists. The lone
-  // "before" of a delete is labelled as the state before deletion (F-r8-011).
   const deleted = before !== null && after === null;
   const sides = [
     ...(before !== null ? [{ id: "before", label: t`Before`, data: before }] : []),
@@ -279,8 +244,6 @@ export function AuditDiff({ event }: { event: AuditEvent }) {
           const hidden = isSensitiveKey(key);
           const labels = hidden ? undefined : enumLabels(entityType, key);
           const fieldLabel = auditFieldLabels[key];
-          // Unchanged in an update (e.g. a check-in's period and frequency): one value, without
-          // a Before/After pair, so the changed rows stand out (BR5-03).
           const shown = !hidden && sameValue(before, after, key) ? sides.slice(-1) : sides;
           return (
             <div key={key} className="grid gap-1.5 border-b pb-4 last:border-b-0">
@@ -305,7 +268,7 @@ export function AuditDiff({ event }: { event: AuditEvent }) {
                         </span>
                       ) : null}
                       <ValueText
-                        value={hidden ? HIDDEN : redact(side.data[key])}
+                        value={hidden ? HIDDEN : redactSecretLookingKeys(side.data[key])}
                         present={Object.hasOwn(side.data, key)}
                         labels={labels}
                         names={

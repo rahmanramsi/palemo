@@ -1,10 +1,5 @@
 package onboarding_test
 
-// Ecopa SSO core security tests (ECOPA.md §17 items 10, 13–16 and the
-// onboarding parts of 15) through the real root handlers, the real
-// oidcrp RP (config store on a fresh test database, palemo_app role, RLS
-// on) and a minimal in-process fake Ecopa (issuer "ecopa", client_secret_post).
-
 import (
 	"bytes"
 	"context"
@@ -46,7 +41,7 @@ type fake struct {
 	srv       *httptest.Server
 	key       *rsa.PrivateKey
 	tokenHits atomic.Int32
-	next      atomic.Value // map[string]any claims for the next /oauth/token
+	next      atomic.Value
 }
 
 func newFake(t *testing.T) *fake {
@@ -149,7 +144,6 @@ func cookieFrom(resp *http.Response, name string) *http.Cookie {
 	return nil
 }
 
-// start runs /auth/ecopa/redirect and returns state + binding cookie.
 func (e *env) start(returnTo string) (string, *http.Cookie) {
 	e.t.Helper()
 	w := httptest.NewRecorder()
@@ -169,7 +163,6 @@ func (e *env) start(returnTo string) (string, *http.Cookie) {
 	return u.Query().Get("state"), b
 }
 
-// callback runs /auth/ecopa/callback and returns the response.
 func (e *env) callback(state string, binding *http.Cookie, c map[string]any) *http.Response {
 	e.t.Helper()
 	e.fake.next.Store(c)
@@ -191,7 +184,6 @@ func (e *env) login(returnTo string, c map[string]any) *http.Response {
 	return e.callback(state, b, c)
 }
 
-// identity resolves the session cookie of resp.
 func (e *env) identity(resp *http.Response) auth.Identity {
 	e.t.Helper()
 	sc := cookieFrom(resp, auth.CookieName)
@@ -237,7 +229,6 @@ func TestStateRejectedBeforeExchange(t *testing.T) {
 	if n := e.fake.tokenHits.Load(); n != 0 {
 		t.Fatalf("token endpoint called %d times before state validation", n)
 	}
-	// Expired state.
 	st2, b2 := e.start("/")
 	if _, err := e.db.Owner.Exec(context.Background(), `UPDATE oidc_login_states SET created_at = now() - interval '20 minutes', expires_at = now() - interval '1 minute' WHERE state_hash = sha256(convert_to($1, 'UTF8'))`, st2); err != nil {
 		t.Fatal(err)
@@ -248,14 +239,12 @@ func TestStateRejectedBeforeExchange(t *testing.T) {
 	if n := e.fake.tokenHits.Load(); n != 0 {
 		t.Fatalf("token endpoint called %d times", n)
 	}
-	// The original state still works once, then is consumed.
 	if l := loc(e.callback(state, b, c)); l != "/" {
 		t.Fatalf("valid state: %s", l)
 	}
 	if l := loc(e.callback(state, b, c)); l != "/login?error=ecopa_state_invalid" {
 		t.Fatalf("replayed state: %s", l)
 	}
-	// IdP error: never reflected.
 	w := httptest.NewRecorder()
 	e.root.EcopaLoginCallback(w, httptest.NewRequest("GET", "/auth/ecopa/callback?error=access_denied&error_description=%3Cscript%3E", nil))
 	if l := w.Result().Header.Get("Location"); l != "/login?error=ecopa_denied" {
@@ -289,13 +278,11 @@ func TestCase1LinkedTenant(t *testing.T) {
 	ctx := context.Background()
 	tenantA := seedOrgTenant(t, e.db, "org-a")
 	tenantB := seedOrgTenant(t, e.db, "org-b")
-	// A local (non-Ecopa) account with the same email must not be merged.
 	e.db.Seed(t, tenantA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO users (tenant_id, email, display_name, role) VALUES ($1, 'clash@example.com', 'Local', 'admin')`, tenantA)
 		return err
 	})
 
-	// app_role=admin and role=admin claims do not grant tenant admin (§17 #16).
 	resp := e.login("/tasks", claims("sub-1", "org-a", "admin", "clash@example.com"))
 	if l := resp.Header.Get("Location"); l != "/tasks" {
 		t.Fatalf("Location %s", l)
@@ -311,17 +298,14 @@ func TestCase1LinkedTenant(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("email clash merged accounts: %d rows", n)
 	}
-	// Email change → same user (matched by sub, §17 #14).
 	id2 := e.identity(e.login("/", claims("sub-1", "org-a", "user", "new@example.com")))
 	if id2.Principal.UserID != id.Principal.UserID || id2.Email != "new@example.com" {
 		t.Fatalf("email change created another user: %v vs %v", id2.Principal.UserID, id.Principal.UserID)
 	}
-	// Same person signing in for org B lands in tenant B only (§17 #15).
 	id3 := e.identity(e.login("/", claims("sub-1", "org-b", "user", "new@example.com")))
 	if id3.Principal.TenantID != tenantB || id3.Principal.UserID == id.Principal.UserID {
 		t.Fatalf("cross-tenant: %+v", id3.Principal)
 	}
-	// Revoked App Access is not restored by a login (E16).
 	e.db.Seed(t, tenantA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE users SET app_access_status = 'revoked' WHERE tenant_id = $1 AND id = $2`, tenantA, id.Principal.UserID)
 		return err
@@ -330,13 +314,11 @@ func TestCase1LinkedTenant(t *testing.T) {
 	if l := resp.Header.Get("Location"); l != "/login?error=app_access_revoked" || cookieFrom(resp, auth.CookieName) != nil {
 		t.Fatalf("revoked user: %s", l)
 	}
-	// No organization.
 	if l := e.login("/", claims("sub-9", "", "admin", "x@example.com")).Header.Get("Location"); l != "/login?error=ecopa_no_organization" {
 		t.Fatalf("no org: %s", l)
 	}
 }
 
-// strict calls a strict handler with the request in ctx (WithRequest).
 func strict[T any](r *http.Request, fn func(ctx context.Context) (T, error)) (T, error) {
 	var out T
 	var err error
@@ -359,12 +341,10 @@ func TestCase2And3Onboarding(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 
-	// Case 3: member of an organization without workspace → no wizard.
 	resp := e.login("/", claims("member-1", "org-new", "user", "m@example.com"))
 	if l := resp.Header.Get("Location"); l != "/login?error=workspace_not_ready" || cookieFrom(resp, "__Host-palemo_onboarding") != nil {
 		t.Fatalf("case 3: %s", l)
 	}
-	// POST without a valid pending record → rejected (401), nothing created.
 	create := func(c *http.Cookie, key, name string) (gen.CreateEcopaWorkspaceResponseObject, error) {
 		return strict(onboardingRequest(c), func(ctx context.Context) (gen.CreateEcopaWorkspaceResponseObject, error) {
 			return e.api.CreateEcopaWorkspace(ctx, gen.CreateEcopaWorkspaceRequestObject{
@@ -379,7 +359,6 @@ func TestCase2And3Onboarding(t *testing.T) {
 		}
 	}
 
-	// Case 2: two owners of the same new organization start the wizard.
 	r1 := e.login("/", claims("owner-1", "org-new", "admin", "o1@example.com"))
 	r2 := e.login("/", claims("owner-2", "org-new", "admin", "o2@example.com"))
 	c1, c2 := cookieFrom(r1, "__Host-palemo_onboarding"), cookieFrom(r2, "__Host-palemo_onboarding")
@@ -403,7 +382,6 @@ func TestCase2And3Onboarding(t *testing.T) {
 	if ok.Body.Role != "admin" || ok.Headers.Location != "/api/v1/me" || ok.Headers.SetCookie == nil {
 		t.Fatalf("201: %+v", ok)
 	}
-	// The 201 also clears the onboarding cookie (no later replay from the browser).
 	rec := httptest.NewRecorder()
 	if err := ok.VisitCreateEcopaWorkspaceResponse(rec); err != nil {
 		t.Fatal(err)
@@ -411,16 +389,13 @@ func TestCase2And3Onboarding(t *testing.T) {
 	if sc := rec.Result().Cookies(); len(sc) != 2 || sc[1].Name != "__Host-palemo_onboarding" || sc[1].MaxAge >= 0 {
 		t.Fatalf("201 cookies: %v", rec.Header().Values("Set-Cookie"))
 	}
-	// Retry with the same key → same user, no second tenant.
 	again, err := create(c1, "k-0000000001", "New Org")
 	if a201, isOK := again.(handlers.EcopaWorkspaceCreated); err != nil || !isOK || a201.Body.User.Id != ok.Body.User.Id {
 		t.Fatalf("replay: %v", err)
 	}
-	// Another key with the consumed cookie → 401.
 	if _, err := create(c1, "k-0000000002", "New Org"); !isKind(err, apperr.ErrUnauthenticated) {
 		t.Fatalf("reuse: %v", err)
 	}
-	// Second owner: already linked → case 1 as staff, same tenant, no new tenant.
 	out2, err := create(c2, "k-0000000003", "Other Name")
 	if err != nil {
 		t.Fatalf("second owner: %v", err)
@@ -440,7 +415,6 @@ func TestCase2And3Onboarding(t *testing.T) {
 	if tenants != 1 || audits != 1 {
 		t.Fatalf("tenants=%d audits=%d", tenants, audits)
 	}
-	// Later logins of the owner are case 1 in the new tenant, role kept.
 	id := e.identity(e.login("/", claims("owner-1", "org-new", "user", "o1@example.com")))
 	if id.Principal.TenantID != tid || id.Principal.Role != "admin" {
 		t.Fatalf("owner relogin: %+v", id.Principal)
@@ -457,9 +431,6 @@ func isCode(err error, code string) bool {
 	return ok && ae.Code == code
 }
 
-// Admin links a local account to an Ecopa subject explicitly (§5 case 1,
-// E17): unique per tenant → 409 ecopa_sub_taken; the next Ecopa login with
-// that sub uses the linked account; audited without the subject value.
 func TestAdminLinksEcopaSub(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

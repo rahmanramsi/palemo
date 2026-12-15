@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
@@ -17,13 +18,13 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
+	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// Limits (openapi.yaml Knowledge*; the body limit is also a DB CHECK).
 const (
 	MaxTitle     = 200
 	MaxBodyBytes = 65536
@@ -31,64 +32,65 @@ const (
 	MaxQuery     = 200
 )
 
-// SearchCandidateCap bounds the GIN candidate ids of one search
-// (knowledge_search_ids, migration 000012).
 const SearchCandidateCap = 1000
 
-// Kinds (contract KnowledgeKind; DB CHECK).
 var Kinds = []string{"sop", "guide", "reference", "note"}
 
-// Share target types.
 const (
 	ShareDivision = "division"
 	ShareTeam     = "team"
 )
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx).
+const (
+	StatusDraft     = "draft"
+	StatusPublished = "published"
+)
+
+const DefaultKind = "note"
+
+var untitled = map[string]string{"en": "Untitled document", "id": "Dokumen tanpa judul"}
+
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements the knowledge use cases (PLAN phase 6).
 type Service struct {
-	InTx TxRunner
+	InTx   TxRunner
+	Store  objectstore.Store
+	Logger *slog.Logger
 }
 
-// Share is one share target.
 type Share struct {
-	Type string // division | team
+	Type string
 	ID   uuid.UUID
 	Name string
 }
 
-// Item is a knowledge item; Body/Shares/CanEdit are set on detail reads only.
 type Item struct {
-	ID           uuid.UUID
-	DivisionID   uuid.UUID
-	DivisionName string
-	AuthorID     uuid.UUID
-	AuthorName   string
-	Kind         string
-	Title        string
-	Body         string
-	Version      int32
-	// VersionOffset is knowledge_items.version_offset (detail and list reads; 0 or
-	// 1): DisplayVersion = Version − VersionOffset.
-	VersionOffset int32
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	Shares        []Share
-	CanEdit       bool
-	// SharesCount is set on list reads: non-deleted share targets (one
-	// grouped count per page, KnowledgeShareCounts).
-	SharesCount int32
-	// Format is knowledge_items.content_format (FormatMarkdown | FormatDocx).
-	Format string
-	// Detail reads only: the stored document (nil without one), its reading
-	// view (nil without a document or when extraction failed) and the
-	// readable linked records (knowledgelinks.ListForKnowledge).
+	ID                     uuid.UUID
+	DivisionID             uuid.UUID
+	DivisionName           string
+	AuthorID               uuid.UUID
+	AuthorName             string
+	EditorID               uuid.UUID
+	EditorName             string
+	Kind                   string
+	Title                  string
+	Body                   string
+	Version                int32
+	VersionOffset          int32
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	Shares                 []Share
+	CanEdit                bool
+	SharesCount            int32
+	Format                 string
+	Status                 string
+	PublishedAt            *time.Time
 	Document               *Document
+	Working                *Working
 	Reading                *docx.Reading
 	LinkedTargets          []knowledgelinks.LinkedTarget
 	LinkedTargetsTruncated bool
+	OpenCommentCount       int32
 }
 
 var errVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
@@ -110,7 +112,14 @@ func ptrText(s *string) pgtype.Text {
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-// bodyDigest is what the audit log keeps of a body (never the text).
+func tsPtr(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	u := t.Time.UTC()
+	return &u
+}
+
 func bodyDigest(body string) (int, string) {
 	sum := sha256.Sum256([]byte(body))
 	return len(body), hex.EncodeToString(sum[:])
@@ -125,26 +134,17 @@ func shareKeys(s []Share) []string {
 	return out
 }
 
-// ---- visibility -----------------------------------------------------------
-
-// callerTeams loads the non-deleted teams of the caller (team shares).
 func callerTeams(ctx context.Context, qq *q.Queries, p authz.Principal) ([]uuid.UUID, error) {
 	return qq.KnowledgeCallerTeams(ctx, q.KnowledgeCallerTeamsParams{TenantID: p.TenantID, UserID: p.UserID})
 }
 
-// resourceFor computes the authz facts of an item. IsShared is only
-// evaluated when it can matter (the owning division is not readable and the
-// caller is not the author), saving the team lookup otherwise.
-func resourceFor(ctx context.Context, qq *q.Queries, p authz.Principal, divisionID, authorID uuid.UUID, shares []Share) (authz.Resource, error) {
-	return ReadResource(p, divisionID, authorID, shares, func() ([]uuid.UUID, error) { return callerTeams(ctx, qq, p) })
+func resourceFor(ctx context.Context, qq *q.Queries, p authz.Principal, divisionID, authorID uuid.UUID, status string, shares []Share) (authz.Resource, error) {
+	return ReadResource(p, divisionID, authorID, status, shares, func() ([]uuid.UUID, error) { return callerTeams(ctx, qq, p) })
 }
 
-// ReadResource is resourceFor for callers that check several items at once
-// (internal/refnames): teams returns the caller's team ids; it is called
-// only when a team share can matter, and may memoize across items.
-func ReadResource(p authz.Principal, divisionID, authorID uuid.UUID, shares []Share, teams func() ([]uuid.UUID, error)) (authz.Resource, error) {
-	res := authz.Resource{DivisionID: divisionID, IsCreator: authorID == p.UserID}
-	if p.CanReadDivision(divisionID) || res.IsCreator {
+func ReadResource(p authz.Principal, divisionID, authorID uuid.UUID, status string, shares []Share, teams func() ([]uuid.UUID, error)) (authz.Resource, error) {
+	res := authz.Resource{DivisionID: divisionID, IsCreator: authorID == p.UserID, PrivateDraft: status == StatusDraft}
+	if res.PrivateDraft || p.CanReadDivision(divisionID) || res.IsCreator {
 		return res, nil
 	}
 	vis := authz.ReadableDivisions(p)
@@ -191,7 +191,6 @@ func loadShares(ctx context.Context, qq *q.Queries, tenantID, itemID uuid.UUID) 
 	return out, nil
 }
 
-// loadDetail reads an item with shares and computes can_edit; unreadable → 404.
 func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID) (Item, error) {
 	r, err := qq.GetKnowledge(ctx, q.GetKnowledgeParams{TenantID: p.TenantID, ID: id})
 	if err != nil {
@@ -201,7 +200,7 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 	if err != nil {
 		return Item{}, err
 	}
-	res, err := resourceFor(ctx, qq, p, r.DivisionID, r.AuthorID, shares)
+	res, err := resourceFor(ctx, qq, p, r.DivisionID, r.AuthorID, r.Status, shares)
 	if err != nil {
 		return Item{}, err
 	}
@@ -213,19 +212,23 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 		return Item{}, err
 	}
 	doc, reading := documentOf(r)
+	working, workReading := workingOf(r)
+	if working != nil {
+		reading = workReading
+	}
 	return Item{
 		ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
-		AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Body: r.BodyMarkdown, Version: r.Version,
+		AuthorName: r.AuthorName, EditorID: r.EditorID, EditorName: r.EditorName,
+		Kind: r.Kind, Title: r.Title, Body: r.BodyMarkdown, Version: r.Version,
 		VersionOffset: int32(r.VersionOffset),
 		CreatedAt:     r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Shares: shares,
 		CanEdit: authz.Decide(p, authz.ActionKnowledgeWrite, res).Allowed(),
-		Format:  r.ContentFormat, Document: doc, Reading: reading,
-		LinkedTargets: links, LinkedTargetsTruncated: truncated,
+		Format:  r.ContentFormat, Status: r.Status, PublishedAt: tsPtr(r.PublishedAt),
+		Document: doc, Working: working, Reading: reading,
+		LinkedTargets: links, LinkedTargetsTruncated: truncated, OpenCommentCount: r.OpenCommentCount,
 	}, nil
 }
 
-// DisplayVersion is the version shown to people (KnowledgeDetail.
-// display_version, ≥ 1); If-Match/ETag keep using Version.
 func (i Item) DisplayVersion() int32 {
 	if v := i.Version - i.VersionOffset; v >= 1 {
 		return v
@@ -233,15 +236,15 @@ func (i Item) DisplayVersion() int32 {
 	return max(i.Version, 1)
 }
 
-// ---- list -----------------------------------------------------------------
-
-// ListFilter is the validated listKnowledge query.
 type ListFilter struct {
+	Status     *string
 	DivisionID *uuid.UUID
 	Kind       *string
 	Q          *string
 	Cursor     *string
 	Limit      int
+
+	OpenCommentsOnly bool
 }
 
 type listRow = q.ListKnowledgeAllRow
@@ -261,13 +264,8 @@ func deref(s *string) string {
 	return *s
 }
 
-// farFuture is the open upper bound of the first page (updated_at DESC).
 var farFuture = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 
-// ListKnowledge lists readable items ordered by updated_at DESC, id DESC.
-// The read predicate is applied in SQL: admins/managers read the tenant-wide
-// list; everyone else gets the union of owning-division, own, division-share
-// and team-share branches (each keyset-limited; no OR).
 func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.Page[Item], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -277,7 +275,16 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 		return pagination.Page[Item]{}, err
 	}
 	vis := authz.ReadableDivisions(p)
-	filters := pagination.Filters{"kind": deref(f.Kind), "q": deref(f.Q)}
+	filters := pagination.Filters{"kind": deref(f.Kind), "q": deref(f.Q), "status": deref(f.Status)}
+	minOpen := int32(0)
+	if f.OpenCommentsOnly {
+		filters["has_open_comments"] = "true"
+		minOpen = 1
+	}
+	statuses := []string{StatusDraft, StatusPublished}
+	if f.Status != nil {
+		statuses = []string{*f.Status}
+	}
 	if f.DivisionID != nil {
 		filters["division_id"] = f.DivisionID.String()
 	}
@@ -287,9 +294,7 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 		filters["divisions"] = idList(ids)
 	}
 	fh := pagination.FilterHash("knowledge:updated_desc", filters)
-	// Items owned by an archived division (000034) are hidden unless
-	// ?division_id= scopes the list.
-	hide := f.DivisionID == nil
+	hideArchivedDivisionItems := f.DivisionID == nil
 
 	var out pagination.Page[Item]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
@@ -298,12 +303,13 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 		var sp q.ListKnowledgeScopedParams
 		if !all {
 			sp = q.ListKnowledgeScopedParams{TenantID: p.TenantID, DivisionIds: []uuid.UUID{}, AuthorID: uuid.Nil(),
-				ShareDivisionIds: []uuid.UUID{}, TeamIds: []uuid.UUID{}, HideArchived: hide}
+				ShareDivisionIds: []uuid.UUID{}, TeamIds: []uuid.UUID{}, HideArchived: hideArchivedDivisionItems,
+				MinOpenComments: minOpen}
 			switch {
-			case vis.All: // admin/manager with ?division_id=
+			case vis.All:
 				sp.DivisionIds = []uuid.UUID{*f.DivisionID}
 			case f.DivisionID != nil && slices.Contains(vis.IDs, *f.DivisionID):
-				sp.DivisionIds = []uuid.UUID{*f.DivisionID} // every item of it is readable
+				sp.DivisionIds = []uuid.UUID{*f.DivisionID}
 			default:
 				if f.DivisionID == nil {
 					sp.DivisionIds = vis.IDs
@@ -318,9 +324,6 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 				sp.TeamIds = teams
 			}
 		}
-		// Filters as index-friendly constants (no coalesce): all kinds when
-		// unfiltered; search via GIN candidates, or the row filter when the
-		// candidate cap is reached (a dense term fills pages quickly).
 		kinds := Kinds
 		if f.Kind != nil {
 			kinds = []string{*f.Kind}
@@ -353,16 +356,19 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 			}
 			switch {
 			case all && !backward:
-				return qq.ListKnowledgeAll(ctx, q.ListKnowledgeAllParams{TenantID: p.TenantID, HideArchived: hide, Kinds: kinds,
-					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit})
+				return qq.ListKnowledgeAll(ctx, q.ListKnowledgeAllParams{TenantID: p.TenantID, HideArchived: hideArchivedDivisionItems, Kinds: kinds,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit,
+					Statuses: statuses, CallerID: p.UserID, MinOpenComments: minOpen})
 			case all:
-				rs, err := qq.ListKnowledgeAllBefore(ctx, q.ListKnowledgeAllBeforeParams{TenantID: p.TenantID, HideArchived: hide, Kinds: kinds,
-					SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit})
+				rs, err := qq.ListKnowledgeAllBefore(ctx, q.ListKnowledgeAllBeforeParams{TenantID: p.TenantID, HideArchived: hideArchivedDivisionItems, Kinds: kinds,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit,
+					Statuses: statuses, CallerID: p.UserID, MinOpenComments: minOpen})
 				return conv(rs, func(r q.ListKnowledgeAllBeforeRow) listRow { return listRow(r) }), err
 			case !backward:
 				pp := sp
 				pp.Kinds, pp.SearchMode, pp.MatchIds, pp.Q = kinds, mode, matchIDs, qs
 				pp.AfterAt, pp.AfterID, pp.RowLimit = ts(at), id, limit
+				pp.Statuses, pp.CallerID = statuses, p.UserID
 				rs, err := qq.ListKnowledgeScoped(ctx, pp)
 				return conv(rs, func(r q.ListKnowledgeScopedRow) listRow { return listRow(r) }), err
 			default:
@@ -371,6 +377,7 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 					Q: qs, BeforeAt: ts(at), BeforeID: id,
 					RowLimit: limit, AuthorID: sp.AuthorID, OwnerDivisionID: sp.OwnerDivisionID,
 					ShareDivisionIds: sp.ShareDivisionIds, TeamIds: sp.TeamIds, HideArchived: sp.HideArchived,
+					Statuses: statuses, CallerID: p.UserID, MinOpenComments: minOpen,
 				})
 				return conv(rs, func(r q.ListKnowledgeScopedBeforeRow) listRow { return listRow(r) }), err
 			}
@@ -385,15 +392,14 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 		out = pagination.MapPage(page, func(r listRow) Item {
 			return Item{ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
 				AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
-				CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Format: r.ContentFormat}
+				CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Format: r.ContentFormat, Status: r.Status,
+				OpenCommentCount: r.OpenCommentCount}
 		})
 		return fillShareCounts(ctx, qq, p.TenantID, out.Items)
 	})
 	return out, err
 }
 
-// fillShareCounts sets SharesCount for a list page with ONE grouped count
-// over the page's ids (no N+1); items without shares stay 0.
 func fillShareCounts(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, items []Item) error {
 	if len(items) == 0 {
 		return nil
@@ -424,9 +430,6 @@ func conv[A, B any](in []A, f func(A) B) []B {
 	return out
 }
 
-// ---- get --------------------------------------------------------------------
-
-// GetKnowledge returns a readable item with its raw Markdown body (404 otherwise).
 func (s *Service) GetKnowledge(ctx context.Context, id uuid.UUID) (Item, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -440,17 +443,11 @@ func (s *Service) GetKnowledge(ctx context.Context, id uuid.UUID) (Item, error) 
 	return out, err
 }
 
-// ---- shares -----------------------------------------------------------------
-
-// ShareInput is one validated share target (handler: type, no duplicates,
-// not the owning division).
 type ShareInput struct {
 	Type string
 	ID   uuid.UUID
 }
 
-// checkShares verifies the targets exist in the tenant (422 shares[i].id
-// not_found) and that none is the owning division (not_allowed).
 func checkShares(ctx context.Context, qq *q.Queries, tenantID, owner uuid.UUID, in []ShareInput) (divs, teams []uuid.UUID, err error) {
 	divs, teams = []uuid.UUID{}, []uuid.UUID{}
 	for _, s := range in {
@@ -505,32 +502,77 @@ func inputKeys(in []ShareInput) []string {
 	return shareKeys(s)
 }
 
-// ---- create -----------------------------------------------------------------
-
-// CreateInput is a validated createKnowledge body.
 type CreateInput struct {
-	DivisionID uuid.UUID
+	DivisionID *uuid.UUID
 	Kind       string
 	Title      string
 	Body       string
 	Shares     []ShareInput
+	Status     string
+	Locale     string
 }
 
-// CreateKnowledge creates an item (member/supervisor of the division,
-// manager, admin; 404 when the division is not readable). Idempotency is
-// provided by the middleware transaction (InTx reuses it).
+func homeDivision(p authz.Principal) (uuid.UUID, bool) {
+	for _, ids := range [][]uuid.UUID{p.MemberDivisionIDs, p.SupervisedDivisionIDs} {
+		for _, d := range ids {
+			if !p.DivisionArchived(d) {
+				return d, true
+			}
+		}
+	}
+	return uuid.Nil(), false
+}
+
+func defaultTitle(ctx context.Context, qq *q.Queries, p authz.Principal, hint string) (string, error) {
+	l, err := qq.KnowledgeCallerLocale(ctx, q.KnowledgeCallerLocaleParams{TenantID: p.TenantID, ID: p.UserID})
+	if err != nil {
+		return "", err
+	}
+	lang := l.Locale
+	if l.LocaleFollowBrowser && hint != "" {
+		lang = hint
+	}
+	if t, ok := untitled[lang]; ok {
+		return t, nil
+	}
+	return untitled["en"], nil
+}
+
 func (s *Service) CreateKnowledge(ctx context.Context, in CreateInput) (Item, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return Item{}, err
 	}
-	if err := authz.Require(ctx, authz.ActionKnowledgeCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
+	if in.DivisionID == nil {
+		d, ok := homeDivision(p)
+		if !ok {
+			v := &apperr.ValidationError{}
+			v.Add("division_id", "required", "Required.")
+			return Item{}, v
+		}
+		in.DivisionID = &d
+	}
+	division := *in.DivisionID
+	if in.Kind == "" {
+		in.Kind = DefaultKind
+	}
+	if in.Status == "" {
+		in.Status = StatusPublished
+	}
+	if err := authz.Require(ctx, authz.ActionKnowledgeCreate, authz.Resource{DivisionID: division}); err != nil {
 		return Item{}, err
 	}
 	var out Item
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		ok, err := qq.KnowledgeExistingDivisions(ctx, q.KnowledgeExistingDivisionsParams{TenantID: p.TenantID, Ids: []uuid.UUID{in.DivisionID}})
+		if in.Title == "" {
+			t, err := defaultTitle(ctx, qq, p, in.Locale)
+			if err != nil {
+				return err
+			}
+			in.Title = t
+		}
+		ok, err := qq.KnowledgeExistingDivisions(ctx, q.KnowledgeExistingDivisionsParams{TenantID: p.TenantID, Ids: []uuid.UUID{division}})
 		if err != nil {
 			return err
 		}
@@ -539,12 +581,12 @@ func (s *Service) CreateKnowledge(ctx context.Context, in CreateInput) (Item, er
 			v.Add("division_id", "not_found", "Division not found.")
 			return v
 		}
-		divs, teams, err := checkShares(ctx, qq, p.TenantID, in.DivisionID, in.Shares)
+		divs, teams, err := checkShares(ctx, qq, p.TenantID, division, in.Shares)
 		if err != nil {
 			return err
 		}
-		id, err := qq.CreateKnowledge(ctx, q.CreateKnowledgeParams{TenantID: p.TenantID, DivisionID: in.DivisionID,
-			AuthorID: p.UserID, Kind: in.Kind, Title: in.Title, BodyMarkdown: in.Body})
+		id, err := qq.CreateKnowledge(ctx, q.CreateKnowledgeParams{TenantID: p.TenantID, DivisionID: division,
+			AuthorID: p.UserID, Kind: in.Kind, Title: in.Title, BodyMarkdown: in.Body, Status: in.Status})
 		if err != nil {
 			return err
 		}
@@ -556,25 +598,20 @@ func (s *Service) CreateKnowledge(ctx context.Context, in CreateInput) (Item, er
 		}
 		n, sum := bodyDigest(in.Body)
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.create", EntityType: audit.EntityKnowledgeItem, EntityID: id,
-			After: audit.Fields{"division_id": in.DivisionID.String(), "kind": in.Kind, "title": in.Title,
-				"body_bytes": n, "body_sha256": sum, "shares": inputKeys(in.Shares)}})
+			After: audit.Fields{"division_id": division.String(), "kind": in.Kind, "title": in.Title,
+				"body_bytes": n, "body_sha256": sum, "shares": inputKeys(in.Shares), "status": in.Status}})
 	})
 	return out, err
 }
 
-// ---- update -----------------------------------------------------------------
-
-// Patch is a validated updateKnowledge body (nil = unchanged; Shares nil =
-// unchanged, non-nil replaces the list).
 type Patch struct {
-	Kind   *string
-	Title  *string
-	Body   *string
-	Shares *[]ShareInput
+	Kind    *string
+	Title   *string
+	Body    *string
+	Shares  *[]ShareInput
+	Publish bool
 }
 
-// lockForWrite locks a live item and authorizes ActionKnowledgeWrite
-// (404 when not readable, 403 when readable but not writable).
 func lockForWrite(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID) (q.LockKnowledgeRow, []Share, error) {
 	cur, err := qq.LockKnowledge(ctx, q.LockKnowledgeParams{TenantID: p.TenantID, ID: id})
 	if err != nil {
@@ -584,16 +621,13 @@ func lockForWrite(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid
 	if err != nil {
 		return cur, nil, err
 	}
-	res, err := resourceFor(ctx, qq, p, cur.DivisionID, cur.AuthorID, shares)
+	res, err := resourceFor(ctx, qq, p, cur.DivisionID, cur.AuthorID, cur.Status, shares)
 	if err != nil {
 		return cur, nil, err
 	}
 	return cur, shares, authz.Require(ctx, authz.ActionKnowledgeWrite, res)
 }
 
-// UpdateKnowledge applies a PATCH with If-Match (author, supervisor of the
-// owning division, manager, admin). Audited without the body (length and
-// SHA-256 only).
 func (s *Service) UpdateKnowledge(ctx context.Context, id uuid.UUID, version int32, in Patch) (Item, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -616,7 +650,7 @@ func (s *Service) UpdateKnowledge(ctx context.Context, id uuid.UUID, version int
 			}
 		}
 		if _, err := qq.UpdateKnowledge(ctx, q.UpdateKnowledgeParams{Kind: ptrText(in.Kind), Title: ptrText(in.Title),
-			BodyMarkdown: ptrText(in.Body), TenantID: p.TenantID, ID: id, Version: version}); err != nil {
+			BodyMarkdown: ptrText(in.Body), Publish: in.Publish, TenantID: p.TenantID, ID: id, Version: version}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errVersionMismatch
 			}
@@ -634,19 +668,16 @@ func (s *Service) UpdateKnowledge(ctx context.Context, id uuid.UUID, version int
 			return err
 		}
 		before := audit.Fields{"kind": cur.Kind, "title": cur.Title, "body_bytes": int(cur.BodyBytes),
-			"body_sha256": cur.BodySha256, "shares": shareKeys(curShares), "version": cur.Version}
+			"body_sha256": cur.BodySha256, "shares": shareKeys(curShares), "version": cur.Version, "status": cur.Status}
 		n, sum := bodyDigest(out.Body)
 		after := audit.Fields{"kind": out.Kind, "title": out.Title, "body_bytes": n, "body_sha256": sum,
-			"shares": shareKeys(out.Shares), "version": out.Version}
+			"shares": shareKeys(out.Shares), "version": out.Version, "status": out.Status}
 		return audit.Record(ctx, tx, audit.Event{Action: "knowledge_item.update", EntityType: audit.EntityKnowledgeItem, EntityID: id,
 			Before: before, After: after})
 	})
 	return out, err
 }
 
-// ---- delete -----------------------------------------------------------------
-
-// DeleteKnowledge soft-deletes an item (same permission as update, If-Match).
 func (s *Service) DeleteKnowledge(ctx context.Context, id uuid.UUID, version int32) error {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {

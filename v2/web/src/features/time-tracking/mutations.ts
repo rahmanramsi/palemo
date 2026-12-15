@@ -1,6 +1,3 @@
-// Start/stop timer (J-S3). Each user action gets one Idempotency-Key, reused when that same action
-// is retried after a failure and discarded after success. After every change: refresh the active
-// timer and time logs here, and tell other tabs (BroadcastChannel, see sync.ts).
 import { useLingui } from "@lingui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
@@ -22,12 +19,7 @@ import {
   notifyTimerChanged,
 } from "@/features/time-tracking/sync";
 
-/**
- * True for a definitive answer to this request (4xx other than 429 and the retryable 409s): the
- * key is spent, a new attempt is a new action. Network errors, 5xx and timeouts keep the key so a
- * retry can be deduplicated by the server.
- */
-function isFinalAnswer(error: unknown): boolean {
+function isDefinitiveAnswerThatSpendsKey(error: unknown): boolean {
   if (!isApiError(error) || error.status < 400 || error.status >= 500) return false;
   return (
     error.status !== 429 &&
@@ -36,15 +28,11 @@ function isFinalAnswer(error: unknown): boolean {
   );
 }
 
-// `updatedAt`: when `previous` was stored. A rollback must restore it too, because the clock offset
-// is `server_time − dataUpdatedAt` (queries.ts); a fresh timestamp would make the clock jump back.
-type StopContext = { previous: ActiveTimeEntry | undefined; updatedAt: number | undefined };
+type StopContext = {
+  previous: ActiveTimeEntry | undefined;
+  previousUpdatedAtKeepsClockOffset: number | undefined;
+};
 
-/**
- * Stop the running timer. Optimistic: the timer disappears at once and comes back if the request
- * fails (error toast). 409 `timer_not_running` (already stopped elsewhere) just refetches quietly.
- * `stop()` reports errors itself; `stopAsync()` rejects so a caller can chain (switch timer).
- */
 export function useStopActiveTimer() {
   const { i18n } = useLingui();
   const queryClient = useQueryClient();
@@ -54,10 +42,11 @@ export function useStopActiveTimer() {
       onMutate: async () => {
         await queryClient.cancelQueries({ queryKey: activeTimerKey });
         const previous = queryClient.getQueryData<ActiveTimeEntry>(activeTimerKey);
-        const updatedAt = queryClient.getQueryState(activeTimerKey)?.dataUpdatedAt;
+        const previousUpdatedAtKeepsClockOffset =
+          queryClient.getQueryState(activeTimerKey)?.dataUpdatedAt;
         if (previous?.entry) markEntryStopped(previous.entry.id);
         setActiveEntry(queryClient, null);
-        return { previous, updatedAt };
+        return { previous, previousUpdatedAtKeepsClockOffset };
       },
       onSuccess: (entry) => {
         key.current = null;
@@ -65,14 +54,16 @@ export function useStopActiveTimer() {
         notifyTimerChanged();
       },
       onError: (error, _vars, context) => {
-        if (isFinalAnswer(error)) key.current = null;
+        if (isDefinitiveAnswerThatSpendsKey(error)) key.current = null;
         if (isProblem(error, "timer_not_running")) {
           notifyTimerChanged();
           return;
         }
         if (context?.previous) {
           queryClient.setQueryData(activeTimerKey, context.previous, {
-            ...(context.updatedAt ? { updatedAt: context.updatedAt } : {}),
+            ...(context.previousUpdatedAtKeepsClockOffset
+              ? { updatedAt: context.previousUpdatedAtKeepsClockOffset }
+              : {}),
           });
         }
       },
@@ -98,7 +89,6 @@ export function useStopActiveTimer() {
   return { stop, stopAsync, isPending: mutation.isPending };
 }
 
-/** Start the timer on one task. Rejects with the ApiError (403/409 handled by the caller). */
 export function useStartTaskTimer(taskId: string) {
   const queryClient = useQueryClient();
   const key = useRef<string | null>(null);
@@ -106,12 +96,11 @@ export function useStartTaskTimer(taskId: string) {
     mutation: {
       onSuccess: (entry) => {
         key.current = null;
-        // started_at is the server clock at start: a close offset until the refetch lands.
         setActiveEntry(queryClient, entry, entry.started_at);
         notifyTimerChanged();
       },
       onError: (error) => {
-        if (isFinalAnswer(error)) key.current = null;
+        if (isDefinitiveAnswerThatSpendsKey(error)) key.current = null;
       },
       onSettled: () => invalidateTimerQueries(queryClient),
     },

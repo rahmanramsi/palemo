@@ -1,5 +1,3 @@
-// Below lg: the open pages as a list, in the phones' "More" sheet (WT-9) and in the tablets' "Open
-// pages" sheet (open-pages-button.tsx). Same tabs as the desktop strip: a link per page (aria-current) and a separate close button.
 import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
 import { PinIcon, XIcon } from "lucide-react";
@@ -15,10 +13,8 @@ export function OpenPagesList({
   rowClass,
   titled = true,
 }: {
-  /** Closes the sheet after a page was chosen. */
   onNavigate: () => void;
   rowClass: string;
-  /** False inside a sheet that is already titled "Open pages". */
   titled?: boolean;
 }) {
   const { t } = useLingui();
@@ -30,7 +26,6 @@ export function OpenPagesList({
     <nav
       aria-labelledby={titled ? "more-open-pages" : undefined}
       aria-label={titled ? undefined : t`Open pages`}
-      // minmax(0,1fr) + min-w-0: a long unbreakable title truncates instead of widening the sheet (BR-1).
       className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5", titled && "border-t pt-6")}
     >
       {titled ? (

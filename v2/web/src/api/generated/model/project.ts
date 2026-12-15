@@ -30,6 +30,11 @@ import type { Risk } from './risk.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface Project {
+  /**
+     * Project members marked as PIC (`is_pic`), by name.
+     * @maxItems 50
+     */
+  pics: UserSummary[];
   id: string;
   division_id: string;
   /** @maxLength 200 */

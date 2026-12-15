@@ -10,21 +10,11 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 )
 
-// Workspace tab route allowlist (WT-6, research workspace-tabs.md §8.5).
-// Mirrors the web routes under /_app (v2/web/src/routes) that may be a
-// workspace tab, with their path parameters and the search keys whose values
-// are structured (enum, number, UUID, date, week, cursor). Free-text search
-// keys (`q`, `project_type`) are never stored. The contract documents the
-// same table (openapi.yaml, replaceWorkspaceTabs); WorkspaceTabRouteId lists
-// the route ids. Keep the three in sync (TestWorkspaceTabRoutesMatchContract).
-
-// MaxWorkspaceTabs is the tab limit (WT-4).
 const MaxWorkspaceTabs = 8
 
-// searchKind is the value form of an allowed search key.
 type searchKind struct {
-	kind string   // uuid | date | week | year | limit | cursor | bool | enum | audit_entity_type
-	enum []string // kind enum
+	kind string
+	enum []string
 }
 
 var (
@@ -40,19 +30,15 @@ var (
 
 func sEnum(values ...string) searchKind { return searchKind{kind: "enum", enum: values} }
 
+var sOriginArea = sEnum("my-work", "division", "reviews", "workload", "overview", "overdue-tasks", "projects",
+	"project-durations", "org", "users", "audit", "knowledge")
+
 type tabRoute struct {
-	params []string
-	search map[string]searchKind
-	// titleSearch: for a route without path parameters, the uuid search key
-	// that names the page's record (WorkspaceTabs.titles; `division` → the
-	// division name).
+	params      []string
+	search      map[string]searchKind
 	titleSearch string
 }
 
-// listSearch adds the pagination keys of a list route (listSearchSchema in the web).
-// `cursor` is legacy (contract): still accepted and returned so stored tabs stay
-// valid, but the web no longer sends it (a cursor is bound to filters that may
-// include free text, which is never stored).
 func listSearch(m map[string]searchKind) map[string]searchKind {
 	out := map[string]searchKind{"cursor": sCursor, "limit": sLimit}
 	for k, v := range m {
@@ -71,49 +57,46 @@ var workspaceTabRoutes = map[gen.WorkspaceTabRouteId]tabRoute{
 	"/_app/division/": {search: listSearch(map[string]searchKind{
 		"division": sUUID, "year": sYear, "risk": sEnum("on_track", "at_risk", "late", "not_measured"), "mission": sUUID,
 		"new": sEnum("objective"), "edit": sUUID, "about": sEnum("edit", "mission"),
-		"rename": sEnum("division"), "supervisors": sEnum("edit")}), titleSearch: "division"},
+		"rename": sEnum("division"), "supervisors": sEnum("edit"), "from": sOriginArea}), titleSearch: "division"},
 	"/_app/division/members": {search: listSearch(map[string]searchKind{
 		"division": sUUID, "year": sYear, "about": sEnum("edit", "mission"),
-		"rename": sEnum("division"), "supervisors": sEnum("edit")}), titleSearch: "division"},
+		"rename": sEnum("division"), "supervisors": sEnum("edit"), "from": sOriginArea}), titleSearch: "division"},
 	"/_app/division/kpis": {search: listSearch(map[string]searchKind{
 		"division": sUUID, "year": sYear, "risk": sEnum("on_track", "at_risk", "late", "not_measured"),
 		"about": sEnum("edit", "mission"), "rename": sEnum("division"), "supervisors": sEnum("edit"),
-		"view": sEnum("periods"), "needs_checkin": sBool}), titleSearch: "division"},
+		"view": sEnum("periods"), "needs_checkin": sBool, "from": sOriginArea}), titleSearch: "division"},
 	"/_app/division/import":        {search: map[string]searchKind{"division": sUUID, "year": sYear}, titleSearch: "division"},
 	"/_app/overview/overdue-tasks": {search: listSearch(map[string]searchKind{"division": sUUID}), titleSearch: "division"},
 	"/_app/objectives/$objectiveId/": {params: []string{"objectiveId"}, search: map[string]searchKind{
-		"from": sEnum("overview"), "edit": sEnum("objective"), "people": sEnum("edit"), "actual": sUUID, "task": sUUID,
+		"from": sOriginArea, "edit": sEnum("objective"), "people": sEnum("edit"), "actual": sUUID, "task": sUUID,
 		"kpis": sEnum("all"), "kpi": sUUID, "checkin": sEnum("new")}},
 	"/_app/objectives/$objectiveId/kpis/new":         {params: []string{"objectiveId"}},
 	"/_app/objectives/$objectiveId/kpis/$kpiId/edit": {params: []string{"objectiveId", "kpiId"}},
 	"/_app/kpis/$kpiId": {params: []string{"kpiId"}, search: map[string]searchKind{
-		"checkin": sEnum("new", "edit"), "period": sDate, "task": sEnum("new")}},
+		"checkin": sEnum("new", "edit"), "period": sDate, "task": sEnum("new"), "from": sOriginArea}},
 	"/_app/projects/": {search: listSearch(map[string]searchKind{
-		"status": sEnum("active", "completed", "cancelled"), "risk": sEnum("on_track", "at_risk", "late"), "division_id": sUUID})},
+		"status": sEnum("active", "completed", "cancelled"), "risk": sEnum("on_track", "at_risk", "late"), "division_id": sUUID,
+		"from": sOriginArea})},
 	"/_app/projects/new": {search: map[string]searchKind{"template": sUUID}},
-	// edit=project: legacy (the edit form is now /_app/projects/$projectId_/edit); kept so
-	// stored tabs stay valid.
 	"/_app/projects/$projectId": {params: []string{"projectId"}, search: listSearch(map[string]searchKind{
-		"edit": sEnum("project"), "people": sEnum("edit"), "new": sEnum("task"), "tasks": sEnum("all")})},
-	"/_app/projects/$projectId_/edit": {params: []string{"projectId"}},
-	// template: legacy redirect-only key (opens /_app/projects/templates/$templateId/); kept
-	// accepted so stored tabs stay valid, clients must not send it.
+		"edit": sEnum("project"), "people": sEnum("edit"), "new": sEnum("task"), "tasks": sEnum("all"), "from": sOriginArea})},
+	"/_app/projects/$projectId_/edit":           {params: []string{"projectId"}},
 	"/_app/projects/templates/":                 {search: listSearch(map[string]searchKind{"template": sUUID})},
 	"/_app/projects/templates/new":              {},
 	"/_app/projects/templates/$templateId/":     {params: []string{"templateId"}, search: map[string]searchKind{"tasks": sEnum("all")}},
 	"/_app/projects/templates/$templateId/edit": {params: []string{"templateId"}},
-	"/_app/tasks/$taskId":                       {params: []string{"taskId"}, search: map[string]searchKind{"edit": sEnum("details", "planning")}},
+	"/_app/tasks/$taskId":                       {params: []string{"taskId"}, search: map[string]searchKind{"edit": sEnum("details", "planning"), "from": sOriginArea}},
 	"/_app/reviews/":                            {search: listSearch(map[string]searchKind{"status": sEnum("pending", "decided")})},
-	"/_app/reviews/$reviewId":                   {params: []string{"reviewId"}},
+	"/_app/reviews/$reviewId":                   {params: []string{"reviewId"}, search: map[string]searchKind{"from": sOriginArea}},
 	"/_app/knowledge/": {search: listSearch(map[string]searchKind{
-		"kind": sEnum("sop", "guide", "reference", "note"), "division_id": sUUID})},
+		"kind": sEnum("sop", "guide", "reference", "note"), "division_id": sUUID, "from": sOriginArea})},
 	"/_app/knowledge/new":      {},
-	"/_app/knowledge/$id/":     {params: []string{"id"}},
+	"/_app/knowledge/$id/":     {params: []string{"id"}, search: map[string]searchKind{"from": sOriginArea}},
 	"/_app/knowledge/$id/edit": {params: []string{"id"}},
 	"/_app/org/":               {search: listSearch(map[string]searchKind{"new": sEnum("division")})},
 	"/_app/org/divisions/$divisionId/": {params: []string{"divisionId"}, search: listSearch(map[string]searchKind{
 		"new": sEnum("team"), "team": sUUID, "supervisors": sEnum("edit"), "about": sEnum("edit", "mission"),
-		"rename": sEnum("division")})},
+		"rename": sEnum("division"), "from": sOriginArea})},
 	"/_app/org/settings":                   {},
 	"/_app/settings":                       {},
 	"/_app/org/divisions/$divisionId/edit": {params: []string{"divisionId"}},
@@ -122,7 +105,6 @@ var workspaceTabRoutes = map[gen.WorkspaceTabRouteId]tabRoute{
 		"division_id": sUUID, "ecopa_linked": sBool, "new": sEnum("user")})},
 	"/_app/audit": {search: listSearch(map[string]searchKind{
 		"entity_type": sAuditET, "entity_id": sUUID, "actor_id": sUUID, "from": sDate, "to": sDate, "event": sUUID})},
-	// Legacy id (route renamed to /_app/platform/ecopa/); kept so stored tabs stay valid.
 	"/_app/platform/ecopa":      {search: listSearch(nil)},
 	"/_app/platform/ecopa/":     {},
 	"/_app/platform/ecopa/sync": {search: listSearch(nil)},
@@ -133,8 +115,6 @@ var (
 	cursorRe  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`)
 )
 
-// checkSearchValue validates one search value against its kind and returns
-// the normalized value, or a field-error code and message.
 func checkSearchValue(k searchKind, v any) (any, string, string) {
 	switch k.kind {
 	case "bool":

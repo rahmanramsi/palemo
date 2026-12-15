@@ -1,11 +1,17 @@
-// Lazy chunk: audit event detail in a right-hand sheet (`?event=<id>`, Back closes it). Compact
-// detail (DetailSummary: no page header inside a sheet, D-1): action, facts, then the changes.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
+import { ListFilterIcon } from "lucide-react";
+import type { RefObject } from "react";
 
 import { isNotFoundError } from "@/api/client";
 import type { AuditEvent } from "@/api/generated/model/auditEvent";
-import { AuditAction, AuditActor, AuditTime } from "@/features/audit/components/audit-cells";
+import { Button } from "@/components/ui/button";
+import {
+  AuditAction,
+  AuditActor,
+  AuditEntityLink,
+  AuditTime,
+} from "@/features/audit/components/audit-cells";
 import { AuditDiff } from "@/features/audit/components/audit-diff";
 import { entityTypeLabel } from "@/features/audit/labels";
 import { ErrorState } from "@/shared/async/error-state";
@@ -26,20 +32,23 @@ function CopyValue({ value, copyLabel }: { value: string; copyLabel: string }) {
 export default function AuditEventSheet({
   open,
   onClose,
+  finalFocus,
   event,
   loading,
   error,
   onRetry,
+  entityFiltered,
+  onShowEntityEvents,
 }: {
   open: boolean;
   onClose: () => void;
-  /** The event (from the current page or GET /audit/{event_id}). */
+  finalFocus?: RefObject<HTMLElement | null>;
   event: AuditEvent | undefined;
-  /** The list or the single event is still loading (don't say "not found" yet). */
   loading: boolean;
-  /** Error of GET /audit/{event_id} (404 = unknown id or another organization). */
   error: unknown;
   onRetry: () => void;
+  entityFiltered: string | undefined;
+  onShowEntityEvents: (event: AuditEvent) => void;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -48,6 +57,7 @@ export default function AuditEventSheet({
     <SideSheet
       open={open}
       onClose={onClose}
+      {...(finalFocus ? { finalFocus } : {})}
       title={t`Audit event`}
       description={event ? <AuditTime event={event} exact /> : undefined}
       className="data-[side=right]:sm:max-w-xl"
@@ -56,12 +66,10 @@ export default function AuditEventSheet({
         {event ? (
           <>
             <DetailSummary
-              // The readable action only: recorded codes are not shown to people (F-r3-011).
               status={<AuditAction event={event} />}
               facts={[
                 { label: t`By`, value: <AuditActor event={event} /> },
-                // Plain text: the sheet holds no links to other pages (IA-2); the entity link is
-                // in the list row.
+                { label: t`Entity`, value: <AuditEntityLink event={event} /> },
                 { label: t`Entity type`, value: entityTypeLabel(i18n, event.entity_type) },
                 ...(event.entity_id
                   ? [
@@ -83,6 +91,17 @@ export default function AuditEventSheet({
                   : []),
               ]}
             />
+            {event.entity_id && entityFiltered !== event.entity_id ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-fit pointer-coarse:h-11"
+                onClick={() => onShowEntityEvents(event)}
+              >
+                <ListFilterIcon aria-hidden="true" data-icon="inline-start" />
+                {t`All events of this entity`}
+              </Button>
+            ) : null}
             <section aria-labelledby="audit-changes-heading" className="grid gap-3">
               <h2 id="audit-changes-heading" className="font-heading text-base font-semibold">
                 {t`Changes`}
@@ -98,8 +117,6 @@ export default function AuditEventSheet({
           <ErrorState title={t`Audit event couldn’t be loaded`} error={error} onRetry={onRetry} />
         ) : null}
       </OverlayBody>
-      {/* One close control: the header X (IA-27). "Events of this entity" is a row action of
-          the list, not a step inside the sheet (IA-2, F-r3-011). */}
     </SideSheet>
   );
 }

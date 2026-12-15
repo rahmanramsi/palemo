@@ -7,15 +7,13 @@ import (
 	"time"
 )
 
-// Access is one App Access assignment served by the company API.
 type Access struct {
-	ID        int64 // assignment id (auto when 0)
+	ID        int64
 	User      Identity
 	GrantedAt time.Time
-	RevokedAt *time.Time // nil → active
+	RevokedAt *time.Time
 }
 
-// SetAccesses replaces the assignments of the configured app.
 func (s *Server) SetAccesses(list []Access) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -27,24 +25,18 @@ func (s *Server) SetAccesses(list []Access) {
 	}
 }
 
-// SetAccessesErrorOnPage makes page `page` (1-based) answer `status`
-// (error in the middle of pagination). page 0 disables it.
 func (s *Server) SetAccessesErrorOnPage(page, status int) {
 	s.mu.Lock()
 	s.accessErrorPage, s.accessErrorCode = page, status
 	s.mu.Unlock()
 }
 
-// SetAccessesInconsistentMeta makes page ≥ 2 report a different
-// last_page/total than page 1 (inconsistent pagination metadata).
 func (s *Server) SetAccessesInconsistentMeta(on bool) {
 	s.mu.Lock()
 	s.accessBadMeta = on
 	s.mu.Unlock()
 }
 
-// jsonUserID reproduces the Ecopa quirk: numeric ids are JSON numbers in
-// the company API (subs are strings in tokens and webhooks).
 func jsonUserID(sub string) any {
 	if _, err := strconv.ParseInt(sub, 10, 64); err == nil && sub != "" && sub[0] != '0' {
 		return json.Number(sub)
@@ -72,8 +64,6 @@ func (s *Server) accessJSON(a Access, slug string) map[string]any {
 	}
 }
 
-// companyAuth applies the company API token rules: missing → 401,
-// wrong → 403.
 func (s *Server) companyAuth(w http.ResponseWriter, r *http.Request) bool {
 	s.mu.Lock()
 	want := s.o.APIToken
@@ -104,7 +94,6 @@ func (s *Server) handleAppAccesses(w http.ResponseWriter, r *http.Request) {
 	all := append([]Access(nil), s.accesses...)
 	s.mu.Unlock()
 	if slug != appSlug {
-		// The token is scoped to its own application.
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Not Found."})
 		return
 	}

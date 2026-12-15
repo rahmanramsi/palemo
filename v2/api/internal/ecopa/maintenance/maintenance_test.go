@@ -35,7 +35,6 @@ func TestCleanup(t *testing.T) {
 	exec(t, d, `INSERT INTO oidc_logout_tokens (issuer, jti, expires_at) VALUES ('ecopa','old', now() - interval '2 days'), ('ecopa','new', now())`)
 	exec(t, d, `INSERT INTO ecopa_webhook_receipts (event_id, event, delivery_id, occurred_at, status, received_at)
 		VALUES ('e1','user.updated','d1', now(), 'applied', now() - interval '91 days'), ('e2','user.updated','d2', now(), 'applied', now())`)
-	// Registration final 8 days ago: the verification secret is cleared.
 	if err := store.SetSecret(ctx, d.Owner, config.KeyRegistrationVerification, []byte("8F4A2C1D7E9B0A1B2C3D4E5F60718293")); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +59,6 @@ func TestCleanup(t *testing.T) {
 		t.Fatal("log leaks the secret")
 	}
 
-	// A recent final status keeps the secret.
 	_ = store.SetSecret(ctx, d.Owner, config.KeyRegistrationVerification, []byte("8F4A2C1D7E9B0A1B2C3D4E5F60718293"))
 	exec(t, d, `INSERT INTO platform_audit_events (actor_type, action) VALUES ('system','ecopa.registration_rejected')`)
 	if res, err := Cleanup(ctx, Deps{Pool: d.App, Config: store}); err != nil || res.RegistrationSecretCleared {
@@ -73,7 +71,7 @@ func TestAuditRetentionPurge(t *testing.T) {
 	ctx := context.Background()
 	a, b := d.SeedTenant(t, "A"), d.SeedTenant(t, "B")
 	seed := func(tenant uuid.UUID, retention int, ages ...int) {
-		d.Seed(t, tenant, func(tx pgx.Tx) error { //nolint:contextcheck // test fixture
+		d.Seed(t, tenant, func(tx pgx.Tx) error { //nolint:contextcheck
 			if _, err := tx.Exec(ctx, `UPDATE tenants SET audit_retention_days = $2 WHERE id = $1`, tenant, retention); err != nil {
 				return err
 			}
@@ -89,7 +87,6 @@ func TestAuditRetentionPurge(t *testing.T) {
 	seed(a, 30, 40, 31, 10)
 	seed(b, 365, 40, 400)
 
-	// The runtime role still cannot delete audit events directly.
 	if _, err := d.App.Exec(ctx, `DELETE FROM audit_events`); err == nil {
 		t.Fatal("palemo_app deleted audit events")
 	}
@@ -102,7 +99,7 @@ func TestAuditRetentionPurge(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 	count := func(tenant uuid.UUID) (n int) {
-		d.Seed(t, tenant, func(tx pgx.Tx) error { //nolint:contextcheck // test fixture
+		d.Seed(t, tenant, func(tx pgx.Tx) error { //nolint:contextcheck
 			return tx.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE tenant_id = $1`, tenant).Scan(&n)
 		})
 		return n
@@ -115,7 +112,6 @@ func TestAuditRetentionPurge(t *testing.T) {
 		!strings.Contains(after, `"deleted": 3`) {
 		t.Fatalf("platform audit: %q %v", after, err)
 	}
-	// Second run: nothing more to delete.
 	if res, err := PurgeAuditRetention(ctx, Deps{Pool: d.App}); err != nil || res.Deleted != 0 {
 		t.Fatalf("second run %+v %v", res, err)
 	}

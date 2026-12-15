@@ -44,6 +44,11 @@ export type ListAuditEventsParams = {
    */
   actor_id?: string;
   /**
+   * Events about this user (`entity_type` `user` with this `entity_id`) or by this user (`actor_id`). Combines (AND) with `from` and `to`; combining with `entity_type`, `entity_id` or `actor_id` → 422 (field `user_id`, code `not_allowed`). Part of the cursor filter set.
+   * @maxLength 36
+   */
+  user_id?: string;
+  /**
    * Inclusive lower bound (RFC 3339 timestamp).
    * @maxLength 35
    */

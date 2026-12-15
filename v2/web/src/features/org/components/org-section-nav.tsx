@@ -3,10 +3,6 @@ import { useLingui } from "@lingui/react/macro";
 import { useCanManageTenant } from "@/features/org/use-can-manage-org";
 import { SectionNav, SectionNavLink } from "@/shared/components/section-nav";
 
-/**
- * Links between the organization's sibling pages (IA-19, IA-36). "Settings" only with
- * `manage_tenant` (display only; the API decides).
- */
 export function OrgSectionNav() {
   const { t } = useLingui();
   const canManageTenant = useCanManageTenant();

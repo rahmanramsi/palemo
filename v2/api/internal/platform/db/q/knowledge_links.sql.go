@@ -34,8 +34,6 @@ type KnowledgeLinkCountParams struct {
 	TaskID      *uuid.UUID
 }
 
-// Direct links of the target to live items (links of deleted items are invisible and cannot be
-// removed, so they do not count against the cap; unreadable live items do).
 func (q *Queries) KnowledgeLinkCount(ctx context.Context, arg KnowledgeLinkCountParams) (int32, error) {
 	row := q.db.QueryRow(ctx, knowledgeLinkCount,
 		arg.TenantID,
@@ -65,7 +63,6 @@ func (q *Queries) KnowledgeLinkDelete(ctx context.Context, arg KnowledgeLinkDele
 }
 
 const knowledgeLinkFind = `-- name: KnowledgeLinkFind :one
-
 SELECT x.id, x.created_by, x.created_at
 FROM (
     SELECT l.id, l.created_by, l.created_at FROM knowledge_links l
@@ -98,7 +95,6 @@ type KnowledgeLinkFindRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-// ---- links of one target -------------------------------------------------------------------------
 func (q *Queries) KnowledgeLinkFind(ctx context.Context, arg KnowledgeLinkFindParams) (KnowledgeLinkFindRow, error) {
 	row := q.db.QueryRow(ctx, knowledgeLinkFind,
 		arg.TenantID,
@@ -150,7 +146,8 @@ func (q *Queries) KnowledgeLinkInsert(ctx context.Context, arg KnowledgeLinkInse
 }
 
 const knowledgeLinkLockKpi = `-- name: KnowledgeLinkLockKpi :one
-SELECT k.division_id, k.pic_id, o.year AS objective_year
+SELECT k.division_id, k.pic_id, o.year AS objective_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id LIMIT 10)::uuid[] AS pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL
@@ -166,17 +163,22 @@ type KnowledgeLinkLockKpiRow struct {
 	DivisionID    uuid.UUID
 	PicID         *uuid.UUID
 	ObjectiveYear int16
+	PicIds        []uuid.UUID
 }
 
 func (q *Queries) KnowledgeLinkLockKpi(ctx context.Context, arg KnowledgeLinkLockKpiParams) (KnowledgeLinkLockKpiRow, error) {
 	row := q.db.QueryRow(ctx, knowledgeLinkLockKpi, arg.TenantID, arg.ID)
 	var i KnowledgeLinkLockKpiRow
-	err := row.Scan(&i.DivisionID, &i.PicID, &i.ObjectiveYear)
+	err := row.Scan(
+		&i.DivisionID,
+		&i.PicID,
+		&i.ObjectiveYear,
+		&i.PicIds,
+	)
 	return i, err
 }
 
 const knowledgeLinkLockObjective = `-- name: KnowledgeLinkLockObjective :one
-
 SELECT o.division_id, o.year
 FROM objectives o
 WHERE o.tenant_id = $1 AND o.id = $2 AND o.deleted_at IS NULL
@@ -193,8 +195,6 @@ type KnowledgeLinkLockObjectiveRow struct {
 	Year       int16
 }
 
-// ---- targets: lock + authorization facts (the same facts the target's write path uses) ----------
-// FOR NO KEY UPDATE serializes link changes per target (cap check) without blocking FK inserts.
 func (q *Queries) KnowledgeLinkLockObjective(ctx context.Context, arg KnowledgeLinkLockObjectiveParams) (KnowledgeLinkLockObjectiveRow, error) {
 	row := q.db.QueryRow(ctx, knowledgeLinkLockObjective, arg.TenantID, arg.ID)
 	var i KnowledgeLinkLockObjectiveRow
@@ -227,10 +227,11 @@ func (q *Queries) KnowledgeLinkLockProject(ctx context.Context, arg KnowledgeLin
 }
 
 const knowledgeLinkLockTask = `-- name: KnowledgeLinkLockTask :one
-SELECT t.division_id, t.created_by, t.assignee_id
+SELECT t.division_id, t.created_by, t.assignee_id,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id LIMIT 10)::uuid[] AS pic_ids
 FROM tasks t
 WHERE t.tenant_id = $1 AND t.id = $2 AND t.deleted_at IS NULL
-FOR NO KEY UPDATE
+FOR NO KEY UPDATE OF t
 `
 
 type KnowledgeLinkLockTaskParams struct {
@@ -242,12 +243,18 @@ type KnowledgeLinkLockTaskRow struct {
 	DivisionID uuid.UUID
 	CreatedBy  uuid.UUID
 	AssigneeID *uuid.UUID
+	PicIds     []uuid.UUID
 }
 
 func (q *Queries) KnowledgeLinkLockTask(ctx context.Context, arg KnowledgeLinkLockTaskParams) (KnowledgeLinkLockTaskRow, error) {
 	row := q.db.QueryRow(ctx, knowledgeLinkLockTask, arg.TenantID, arg.ID)
 	var i KnowledgeLinkLockTaskRow
-	err := row.Scan(&i.DivisionID, &i.CreatedBy, &i.AssigneeID)
+	err := row.Scan(
+		&i.DivisionID,
+		&i.CreatedBy,
+		&i.AssigneeID,
+		&i.PicIds,
+	)
 	return i, err
 }
 
@@ -257,36 +264,36 @@ FROM knowledge_items k
 WHERE k.tenant_id = $1
   AND k.id = ANY($2::uuid[])
   AND k.deleted_at IS NULL
-  AND NOT ($3::boolean
-      AND k.division_id <> ALL($4::uuid[])
-      AND k.author_id <> $5::uuid
+  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
+  AND NOT ($4::boolean
+      AND k.division_id <> ALL($5::uuid[])
+      AND k.author_id <> $3::uuid
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND sd.deleted_at IS NULL
-            AND s.division_id = ANY($4::uuid[]))
+            AND s.division_id = ANY($5::uuid[]))
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
           JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
-            AND tm.user_id = $5::uuid))
+            AND tm.user_id = $3::uuid))
 `
 
 type KnowledgeLinkReadableIDsParams struct {
 	TenantID    uuid.UUID
 	Ids         []uuid.UUID
+	UserID      uuid.UUID
 	Restricted  bool
 	DivisionIds []uuid.UUID
-	UserID      uuid.UUID
 }
 
-// Live readable subset of @ids (project template task links; ≤ 1000 ids by the app).
 func (q *Queries) KnowledgeLinkReadableIDs(ctx context.Context, arg KnowledgeLinkReadableIDsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, knowledgeLinkReadableIDs,
 		arg.TenantID,
 		arg.Ids,
+		arg.UserID,
 		arg.Restricted,
 		arg.DivisionIds,
-		arg.UserID,
 	)
 	if err != nil {
 		return nil, err
@@ -307,32 +314,32 @@ func (q *Queries) KnowledgeLinkReadableIDs(ctx context.Context, arg KnowledgeLin
 }
 
 const knowledgeLinkReadableItem = `-- name: KnowledgeLinkReadableItem :one
-
 SELECT k.id, k.title, k.kind, k.division_id, k.content_format
 FROM knowledge_items k
 WHERE k.tenant_id = $1
   AND k.id = $2
   AND k.deleted_at IS NULL
-  AND NOT ($3::boolean
-      AND k.division_id <> ALL($4::uuid[])
-      AND k.author_id <> $5::uuid
+  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
+  AND NOT ($4::boolean
+      AND k.division_id <> ALL($5::uuid[])
+      AND k.author_id <> $3::uuid
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND sd.deleted_at IS NULL
-            AND s.division_id = ANY($4::uuid[]))
+            AND s.division_id = ANY($5::uuid[]))
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
           JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
-            AND tm.user_id = $5::uuid))
+            AND tm.user_id = $3::uuid))
 `
 
 type KnowledgeLinkReadableItemParams struct {
 	TenantID    uuid.UUID
 	ID          uuid.UUID
+	UserID      uuid.UUID
 	Restricted  bool
 	DivisionIds []uuid.UUID
-	UserID      uuid.UUID
 }
 
 type KnowledgeLinkReadableItemRow struct {
@@ -343,33 +350,13 @@ type KnowledgeLinkReadableItemRow struct {
 	ContentFormat string
 }
 
-// knowledge links (owner decision 2026-12-13 #4; migration 000030). Owner: internal/knowledgelinks.
-// Tenant rules: sqlc.yaml (WHERE tenant_id = @tenant_id first, no OR, no block comments).
-//
-// Knowledge read predicate (KR): the SQL form of authz.Decide(ActionKnowledgeRead) with the facts
-// internal/knowledge computes for GET /knowledge/{id} (knowledge.ReadResource) and the scoped list
-// branches of knowledge.sql (ListKnowledgeScoped): readable when
-//
-//	restricted = false (admin, manager: authz.ReadableDivisions(p).All), or
-//	the owning division is in division_ids (authz.ReadableDivisions(p).IDs), or
-//	author_id = the caller, or
-//	a share to a non-deleted division in division_ids, or
-//	a share to a non-deleted team the caller belongs to (knowledge.sql KnowledgeCallerTeams).
-//
-// Written as NOT (restricted AND none-of-them) because OR is banned by the tenant rule. Deleted
-// items (deleted_at) are never returned. TestKnowledgeLinkReadParity (internal/server) checks the
-// predicate against GET /knowledge/{id} for every rule. Keep in sync with knowledge.ReadResource.
-//
-// Target addressing: one nullable FK column per target type. Per-target lookups are UNION ALL
-// branches `<col> = sqlc.narg(<col>)`; exactly one narg is non-NULL, the other branches match
-// nothing (`= NULL`), and each branch can use its partial unique index (000030).
 func (q *Queries) KnowledgeLinkReadableItem(ctx context.Context, arg KnowledgeLinkReadableItemParams) (KnowledgeLinkReadableItemRow, error) {
 	row := q.db.QueryRow(ctx, knowledgeLinkReadableItem,
 		arg.TenantID,
 		arg.ID,
+		arg.UserID,
 		arg.Restricted,
 		arg.DivisionIds,
-		arg.UserID,
 	)
 	var i KnowledgeLinkReadableItemRow
 	err := row.Scan(
@@ -432,13 +419,6 @@ type KnowledgeLinkedTargetsRow struct {
 	DivisionID uuid.UUID
 }
 
-// KnowledgeDetail.linked_targets: live records the item is linked to that the caller may read,
-// with the same rule as reading each record (authz.Decide *Read with the GET handler's facts):
-//
-//	objective: division readable; KPI: division readable or caller is its PIC (objective live);
-//	project: division readable; task: division readable or caller is its assignee.
-//
-// Newest link first via knowledge_links_knowledge_idx; at most @row_limit (51: 50 + truncated).
 func (q *Queries) KnowledgeLinkedTargets(ctx context.Context, arg KnowledgeLinkedTargetsParams) ([]KnowledgeLinkedTargetsRow, error) {
 	rows, err := q.db.Query(ctx, knowledgeLinkedTargets,
 		arg.TenantID,
@@ -490,18 +470,19 @@ FROM (
 ) x
 JOIN knowledge_items k ON k.tenant_id = $1 AND k.id = x.knowledge_id AND k.deleted_at IS NULL
 WHERE k.tenant_id = $1
-  AND NOT ($6::boolean
-      AND k.division_id <> ALL($7::uuid[])
-      AND k.author_id <> $8::uuid
+  AND NOT (k.status = 'draft' AND k.author_id <> $6::uuid)
+  AND NOT ($7::boolean
+      AND k.division_id <> ALL($8::uuid[])
+      AND k.author_id <> $6::uuid
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND sd.deleted_at IS NULL
-            AND s.division_id = ANY($7::uuid[]))
+            AND s.division_id = ANY($8::uuid[]))
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
           JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
-            AND tm.user_id = $8::uuid))
+            AND tm.user_id = $6::uuid))
 ORDER BY x.created_at DESC, x.link_id DESC
 LIMIT $9
 `
@@ -512,9 +493,9 @@ type KnowledgeLinksForTargetParams struct {
 	KpiID       *uuid.UUID
 	ProjectID   *uuid.UUID
 	TaskID      *uuid.UUID
+	UserID      uuid.UUID
 	Restricted  bool
 	DivisionIds []uuid.UUID
-	UserID      uuid.UUID
 	RowLimit    int32
 }
 
@@ -528,7 +509,6 @@ type KnowledgeLinksForTargetRow struct {
 	LinkedBy      uuid.UUID
 }
 
-// Direct links of one target whose item is live and readable (KR), newest first; at most @row_limit.
 func (q *Queries) KnowledgeLinksForTarget(ctx context.Context, arg KnowledgeLinksForTargetParams) ([]KnowledgeLinksForTargetRow, error) {
 	rows, err := q.db.Query(ctx, knowledgeLinksForTarget,
 		arg.TenantID,
@@ -536,9 +516,9 @@ func (q *Queries) KnowledgeLinksForTarget(ctx context.Context, arg KnowledgeLink
 		arg.KpiID,
 		arg.ProjectID,
 		arg.TaskID,
+		arg.UserID,
 		arg.Restricted,
 		arg.DivisionIds,
-		arg.UserID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -585,18 +565,19 @@ FROM (
 ) r
 JOIN knowledge_items k ON k.tenant_id = $1 AND k.id = r.knowledge_id AND k.deleted_at IS NULL
 WHERE k.tenant_id = $1
-  AND NOT ($5::boolean
-      AND k.division_id <> ALL($6::uuid[])
-      AND k.author_id <> $7::uuid
+  AND NOT (k.status = 'draft' AND k.author_id <> $5::uuid)
+  AND NOT ($6::boolean
+      AND k.division_id <> ALL($7::uuid[])
+      AND k.author_id <> $5::uuid
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND sd.deleted_at IS NULL
-            AND s.division_id = ANY($6::uuid[]))
+            AND s.division_id = ANY($7::uuid[]))
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
           JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
-            AND tm.user_id = $7::uuid))
+            AND tm.user_id = $5::uuid))
 ORDER BY r.prio = 0 DESC, r.created_at DESC, r.link_id DESC
 LIMIT $8
 `
@@ -606,9 +587,9 @@ type KnowledgeLinksRelatedForTaskParams struct {
 	TaskID      *uuid.UUID
 	KpiID       *uuid.UUID
 	ProjectID   *uuid.UUID
+	UserID      uuid.UUID
 	Restricted  bool
 	DivisionIds []uuid.UUID
-	UserID      uuid.UUID
 	RowLimit    int32
 }
 
@@ -621,19 +602,15 @@ type KnowledgeLinksRelatedForTaskRow struct {
 	InheritedFrom string
 }
 
-// TaskDetail.related_knowledge in ONE statement: direct links of the task, of its KPI and of its
-// project (nargs NULL when the task has none), deduplicated per item (task 0 > kpi 1 > project 2,
-// then the newest link), live and readable (KR) only, ordered direct first then newest link
-// first, at most @row_limit. Each branch uses its partial unique index (≤ 10 rows per target).
 func (q *Queries) KnowledgeLinksRelatedForTask(ctx context.Context, arg KnowledgeLinksRelatedForTaskParams) ([]KnowledgeLinksRelatedForTaskRow, error) {
 	rows, err := q.db.Query(ctx, knowledgeLinksRelatedForTask,
 		arg.TenantID,
 		arg.TaskID,
 		arg.KpiID,
 		arg.ProjectID,
+		arg.UserID,
 		arg.Restricted,
 		arg.DivisionIds,
-		arg.UserID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -667,18 +644,19 @@ FROM template_task_knowledge_links tl
 JOIN knowledge_items k ON k.tenant_id = tl.tenant_id AND k.id = tl.knowledge_id AND k.deleted_at IS NULL
 WHERE tl.tenant_id = $1
   AND tl.template_id = $2
-  AND NOT ($3::boolean
-      AND k.division_id <> ALL($4::uuid[])
-      AND k.author_id <> $5::uuid
+  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
+  AND NOT ($4::boolean
+      AND k.division_id <> ALL($5::uuid[])
+      AND k.author_id <> $3::uuid
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND sd.deleted_at IS NULL
-            AND s.division_id = ANY($4::uuid[]))
+            AND s.division_id = ANY($5::uuid[]))
       AND NOT EXISTS (SELECT 1 FROM knowledge_shares s
           JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
           JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id
           WHERE s.tenant_id = k.tenant_id AND s.item_id = k.id AND st.deleted_at IS NULL
-            AND tm.user_id = $5::uuid))
+            AND tm.user_id = $3::uuid))
 ORDER BY tl.task_index, k.title, k.id
 LIMIT $6
 `
@@ -686,9 +664,9 @@ LIMIT $6
 type TemplateTaskKnowledgeLinksParams struct {
 	TenantID    uuid.UUID
 	TemplateID  uuid.UUID
+	UserID      uuid.UUID
 	Restricted  bool
 	DivisionIds []uuid.UUID
-	UserID      uuid.UUID
 	RowLimit    int32
 }
 
@@ -701,15 +679,13 @@ type TemplateTaskKnowledgeLinksRow struct {
 	ContentFormat string
 }
 
-// Links of one template whose item is live and readable (KR), by task index then title; bounded
-// by the app caps (≤ 100 tasks × 10 links) with @row_limit as a backstop.
 func (q *Queries) TemplateTaskKnowledgeLinks(ctx context.Context, arg TemplateTaskKnowledgeLinksParams) ([]TemplateTaskKnowledgeLinksRow, error) {
 	rows, err := q.db.Query(ctx, templateTaskKnowledgeLinks,
 		arg.TenantID,
 		arg.TemplateID,
+		arg.UserID,
 		arg.Restricted,
 		arg.DivisionIds,
-		arg.UserID,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -755,9 +731,6 @@ type TemplateTaskKnowledgeLinksCopyParams struct {
 	TemplateID uuid.UUID
 }
 
-// Copy a template's links to the tasks created from it (task_ids[i] = task of template task i, in
-// the project-create transaction). Items deleted since are skipped; the knowledge FK and the unique
-// index keep the rest consistent.
 func (q *Queries) TemplateTaskKnowledgeLinksCopy(ctx context.Context, arg TemplateTaskKnowledgeLinksCopyParams) error {
 	_, err := q.db.Exec(ctx, templateTaskKnowledgeLinksCopy,
 		arg.TenantID,
@@ -769,7 +742,6 @@ func (q *Queries) TemplateTaskKnowledgeLinksCopy(ctx context.Context, arg Templa
 }
 
 const templateTaskKnowledgeLinksDelete = `-- name: TemplateTaskKnowledgeLinksDelete :exec
-
 DELETE FROM template_task_knowledge_links
 WHERE tenant_id = $1 AND template_id = $2
 `
@@ -779,7 +751,6 @@ type TemplateTaskKnowledgeLinksDeleteParams struct {
 	TemplateID uuid.UUID
 }
 
-// ---- project templates ---------------------------------------------------------------------------
 func (q *Queries) TemplateTaskKnowledgeLinksDelete(ctx context.Context, arg TemplateTaskKnowledgeLinksDeleteParams) error {
 	_, err := q.db.Exec(ctx, templateTaskKnowledgeLinksDelete, arg.TenantID, arg.TemplateID)
 	return err

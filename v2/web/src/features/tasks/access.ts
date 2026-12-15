@@ -1,16 +1,9 @@
-// Display-only task permission hints from `Task.permissions` (contract display hints; the server
-// decides and 403/409 are still handled). `permissions` is still optional in the contract: a
-// response without it shows no task actions (fail closed) instead of imitating the API's role rule.
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 
 export type TaskAccess = {
-  /** Title, description, priority, assignee, dates (`can_edit`). */
   canManage: boolean;
-  /** Status changes (`can_change_status`). */
   canWork: boolean;
-  /** Checklist items (`can_manage_checklist`). */
   canManageChecklist: boolean;
-  /** `can_delete`. */
   canDelete: boolean;
 };
 

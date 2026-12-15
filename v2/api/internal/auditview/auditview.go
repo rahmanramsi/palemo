@@ -22,60 +22,45 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// MaxRange is the longest from..to span accepted when both are given.
 const MaxRange = 366 * 24 * time.Hour
 
-// TxRunner runs fn in the caller's tenant transaction (handlers.Deps.InTx).
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
-// Service implements the admin audit view. Tenant comes only from the
-// session principal; every query filters tenant_id and runs under RLS.
 type Service struct {
 	InTx TxRunner
 }
 
-// Filter holds the listAuditEvents filters (nil = absent). Validated by the
-// handler: EntityID implies EntityType; From < To.
 type Filter struct {
 	EntityType *string
 	EntityID   *uuid.UUID
 	ActorID    *uuid.UUID
+	UserID     *uuid.UUID
 	From       *time.Time
 	To         *time.Time
 }
 
-// Event is one audit event with before/after already sanitized.
 type Event struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-	ActorType string
-	ActorID   *uuid.UUID
-	// Actor is the acting user (id, display name), LEFT JOINed in the same
-	// query; nil for system events or an actor that no longer resolves.
+	ID         uuid.UUID
+	CreatedAt  time.Time
+	ActorType  string
+	ActorID    *uuid.UUID
 	Actor      *org.Person
 	Action     string
 	EntityType string
 	EntityID   *uuid.UUID
+	EntityName *string
 	RequestID  *string
-	Before     map[string]any // nil = JSON null
+	Before     map[string]any
 	After      map[string]any
-	// Refs names the records referenced by id in Before/After (never nil
-	// after List/Get; see withRefs).
-	Refs map[uuid.UUID]Ref
+	Refs       map[uuid.UUID]Ref
 }
 
-// Ref is a referenced record's kind (openapi AuditRefType) and name.
 type Ref struct {
 	Type, Name string
 }
 
-// MaxRefsPerEvent bounds the ids resolved per event (AuditEvent.refs
-// maxProperties).
 const MaxRefsPerEvent = 50
 
-// refIDs returns the distinct ids referenced in e.Before then e.After
-// (string values that are a UUID or start with "<uuid>:"), at most
-// MaxRefsPerEvent, in a deterministic order (object keys sorted).
 func refIDs(e Event) []uuid.UUID {
 	var out []uuid.UUID
 	seen := map[uuid.UUID]bool{}
@@ -105,49 +90,62 @@ func refIDs(e Event) []uuid.UUID {
 	return out
 }
 
-// refID parses "<uuid>" or "<uuid>:<suffix>" (e.g. people "<user id>:<role>").
 func refID(s string) (uuid.UUID, bool) {
-	const n = 36
-	if len(s) < n || (len(s) > n && s[n] != ':') {
+	const uuidTextLen = 36
+	if len(s) < uuidTextLen || (len(s) > uuidTextLen && s[uuidTextLen] != ':') {
 		return uuid.UUID{}, false
 	}
-	id, err := uuid.Parse(s[:n])
+	id, err := uuid.Parse(s[:uuidTextLen])
 	if err != nil || id == uuid.Nil() {
 		return uuid.UUID{}, false
 	}
 	return id, true
 }
 
-// withRefs fills Refs of every event with one query (tenant-scoped primary
-// key lookups; ≤ MaxRefsPerEvent ids per event).
 func withRefs(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, es []Event) error {
 	per := make([][]uuid.UUID, len(es))
 	all := []uuid.UUID{}
 	seen := map[uuid.UUID]bool{}
-	for i := range es {
-		per[i] = refIDs(es[i])
-		for _, id := range per[i] {
-			if !seen[id] {
-				seen[id] = true
-				all = append(all, id)
-			}
+	addID := func(id uuid.UUID) {
+		if !seen[id] {
+			seen[id] = true
+			all = append(all, id)
 		}
 	}
+	for i, e := range es {
+		per[i] = refIDs(e)
+		for _, id := range per[i] {
+			addID(id)
+		}
+		if e.EntityID != nil {
+			addID(*e.EntityID)
+		}
+	}
+	type typedID struct {
+		refType string
+		id      uuid.UUID
+	}
 	names := map[uuid.UUID]Ref{}
+	nameByTypedID := map[typedID]string{}
 	if len(all) > 0 {
 		rows, err := qq.AuditRefNames(ctx, q.AuditRefNamesParams{TenantID: tenantID, Ids: all})
 		if err != nil {
 			return err
 		}
 		for _, r := range rows {
-			// UUIDv7 ids are unique across tables; keep the first on a clash.
-			if _, ok := names[r.ID]; !ok {
+			nameByTypedID[typedID{r.RefType, r.ID}] = r.Name
+			if _, uuidV7AlreadyNamedByAnotherTable := names[r.ID]; !uuidV7AlreadyNamedByAnotherTable {
 				names[r.ID] = Ref{Type: r.RefType, Name: r.Name}
 			}
 		}
 	}
 	for i := range es {
 		e := &es[i]
+		if e.EntityID != nil {
+			if n, ok := nameByTypedID[typedID{e.EntityType, *e.EntityID}]; ok {
+				e.EntityName = &n
+			}
+		}
 		e.Refs = make(map[uuid.UUID]Ref, len(per[i]))
 		for _, id := range per[i] {
 			if r, ok := names[id]; ok {
@@ -158,7 +156,6 @@ func withRefs(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, es []Event
 	return nil
 }
 
-// row is the common shape of every List* query row (identical columns).
 type row = q.ListAuditEventsRow
 
 var (
@@ -195,12 +192,9 @@ func conv[R any](rs []R, f func(R) row) []row {
 	return out
 }
 
-// tighten narrows the plain [from, to) range to the keyset cursor so the
-// index scan starts at the cursor, not at the range bound (otherwise every
-// next page re-walks all rows above the cursor, like OFFSET). Forward
-// ((t, id) < (at, id')): t <= at, so to = min(to, at + 1µs). Backward
-// ((t, id) > (at, id')): from = max(from, at). Postgres stores µs.
-func tighten(from, to, at pgtype.Timestamptz, backward bool) (pgtype.Timestamptz, pgtype.Timestamptz) {
+const postgresTimestampResolution = time.Microsecond
+
+func narrowRangeToKeysetCursor(from, to, at pgtype.Timestamptz, backward bool) (pgtype.Timestamptz, pgtype.Timestamptz) {
 	if at.InfinityModifier != pgtype.Finite || !at.Valid {
 		return from, to
 	}
@@ -210,14 +204,13 @@ func tighten(from, to, at pgtype.Timestamptz, backward bool) (pgtype.Timestamptz
 		}
 		return from, to
 	}
-	up := pgtype.Timestamptz{Time: at.Time.Add(time.Microsecond), Valid: true}
-	if to.InfinityModifier == pgtype.Infinity || (to.InfinityModifier == pgtype.Finite && up.Time.Before(to.Time)) {
-		to = up
+	justAfterCursor := pgtype.Timestamptz{Time: at.Time.Add(postgresTimestampResolution), Valid: true}
+	if to.InfinityModifier == pgtype.Infinity || (to.InfinityModifier == pgtype.Finite && justAfterCursor.Time.Before(to.Time)) {
+		to = justAfterCursor
 	}
 	return from, to
 }
 
-// List returns one page of audit events, newest first (admin only).
 func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (pagination.Page[Event], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -231,7 +224,7 @@ func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (paginat
 		et = *f.EntityType
 	}
 	fh := pagination.FilterHash("audit:created_at_desc_id_desc", pagination.Filters{
-		"entity_type": et, "entity_id": optID(f.EntityID), "actor_id": optID(f.ActorID),
+		"entity_type": et, "entity_id": optID(f.EntityID), "actor_id": optID(f.ActorID), "user_id": optID(f.UserID),
 		"from": optTime(f.From), "to": optTime(f.To)})
 	from, to := ts(f.From, negInf), ts(f.To, posInf)
 	var out pagination.Page[Event]
@@ -252,10 +245,19 @@ func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (paginat
 				}
 				at = pgtype.Timestamptz{Time: t, Valid: true}
 			}
-			from, to := tighten(from, to, at, backward)
+			from, to := narrowRangeToKeysetCursor(from, to, at, backward)
 			tid := p.TenantID
 			switch {
-			case f.EntityID != nil: // entity index (+ actor residual filter)
+			case f.UserID != nil:
+				if !backward {
+					rs, err := qq.ListAuditEventsByUser(ctx, q.ListAuditEventsByUserParams{TenantID: tid, UserID: *f.UserID,
+						FromAt: from, ToAt: to, AfterAt: at, AfterID: id, RowLimit: limit})
+					return conv(rs, func(r q.ListAuditEventsByUserRow) row { return row(r) }), err
+				}
+				rs, err := qq.ListAuditEventsByUserBefore(ctx, q.ListAuditEventsByUserBeforeParams{TenantID: tid, UserID: *f.UserID,
+					FromAt: from, ToAt: to, BeforeAt: at, BeforeID: id, RowLimit: limit})
+				return conv(rs, func(r q.ListAuditEventsByUserBeforeRow) row { return row(r) }), err
+			case f.EntityID != nil:
 				if !backward {
 					rs, err := qq.ListAuditEventsByEntity(ctx, q.ListAuditEventsByEntityParams{TenantID: tid, EntityType: et,
 						EntityID: f.EntityID, ActorID: f.ActorID, FromAt: from, ToAt: to, AfterAt: at, AfterID: id, RowLimit: limit})
@@ -264,7 +266,7 @@ func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (paginat
 				rs, err := qq.ListAuditEventsByEntityBefore(ctx, q.ListAuditEventsByEntityBeforeParams{TenantID: tid, EntityType: et,
 					EntityID: f.EntityID, ActorID: f.ActorID, FromAt: from, ToAt: to, BeforeAt: at, BeforeID: id, RowLimit: limit})
 				return conv(rs, func(r q.ListAuditEventsByEntityBeforeRow) row { return row(r) }), err
-			case f.ActorID != nil && f.EntityType != nil: // actor+type index
+			case f.ActorID != nil && f.EntityType != nil:
 				if !backward {
 					rs, err := qq.ListAuditEventsByActorType(ctx, q.ListAuditEventsByActorTypeParams{TenantID: tid, ActorID: f.ActorID,
 						EntityType: et, FromAt: from, ToAt: to, AfterAt: at, AfterID: id, RowLimit: limit})
@@ -273,7 +275,7 @@ func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (paginat
 				rs, err := qq.ListAuditEventsByActorTypeBefore(ctx, q.ListAuditEventsByActorTypeBeforeParams{TenantID: tid, ActorID: f.ActorID,
 					EntityType: et, FromAt: from, ToAt: to, BeforeAt: at, BeforeID: id, RowLimit: limit})
 				return conv(rs, func(r q.ListAuditEventsByActorTypeBeforeRow) row { return row(r) }), err
-			case f.ActorID != nil: // actor index
+			case f.ActorID != nil:
 				if !backward {
 					rs, err := qq.ListAuditEventsByActor(ctx, q.ListAuditEventsByActorParams{TenantID: tid, ActorID: f.ActorID,
 						FromAt: from, ToAt: to, AfterAt: at, AfterID: id, RowLimit: limit})
@@ -310,13 +312,10 @@ func (s *Service) List(ctx context.Context, f Filter, lq org.ListQuery) (paginat
 	return out, err
 }
 
-// legacyEntityTypes maps entity_type values recorded before the contract
-// enum AuditEntityType existed (append-only rows are never rewritten) to
-// their enum value, so responses always satisfy the enum.
-var legacyEntityTypes = map[string]string{"knowledge": audit.EntityKnowledgeItem}
+var preEnumEntityTypesOfAppendOnlyRows = map[string]string{"knowledge": audit.EntityKnowledgeItem}
 
-func entityType(s string) string {
-	if v, ok := legacyEntityTypes[s]; ok {
+func enumEntityType(s string) string {
+	if v, ok := preEnumEntityTypesOfAppendOnlyRows[s]; ok {
 		return v
 	}
 	return s
@@ -324,7 +323,7 @@ func entityType(s string) string {
 
 func eventFrom(r row) Event {
 	e := Event{ID: r.ID, CreatedAt: r.CreatedAt.Time.UTC(), ActorType: r.ActorType, ActorID: r.ActorID,
-		Action: r.Action, EntityType: entityType(r.EntityType), EntityID: r.EntityID,
+		Action: r.Action, EntityType: enumEntityType(r.EntityType), EntityID: r.EntityID,
 		Before: Sanitize(r.Before), After: Sanitize(r.After)}
 	if r.RequestID.Valid {
 		s := r.RequestID.String
@@ -336,8 +335,6 @@ func eventFrom(r row) Event {
 	return e
 }
 
-// Get returns one audit event of the caller's tenant (admin only, the same
-// rule as List); another tenant's or an unknown id → apperr.ErrNotFound.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (Event, error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -366,13 +363,9 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Event, error) {
 	return out, err
 }
 
-// secretFragments: a key containing any of these (case-insensitive, after
-// removing '-' and '_') is dropped from before/after at every depth.
 var secretFragments = []string{"password", "passwd", "token", "secret", "email", "session", "cookie",
 	"useragent", "apikey", "authorization", "credential", "ipaddress", "clientip", "remoteaddr"}
 
-// IsSensitiveKey reports whether an audit before/after key must never be
-// exposed (secret-like names, contact data, IP address, user agent).
 func IsSensitiveKey(k string) bool {
 	n := strings.ToLower(k)
 	if n == "ip" || strings.HasPrefix(n, "ip_") || strings.HasSuffix(n, "_ip") {
@@ -387,8 +380,6 @@ func IsSensitiveKey(k string) bool {
 	return false
 }
 
-// Sanitize decodes a before/after JSON object and removes sensitive keys
-// recursively. NULL, non-object or undecodable values become nil (JSON null).
 func Sanitize(raw []byte) map[string]any {
 	if len(raw) == 0 {
 		return nil

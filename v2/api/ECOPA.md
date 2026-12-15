@@ -416,7 +416,7 @@ tenant, E7), dicatat sebagai audit platform `ecopa.pending_onboarding_invalidate
 | `app.admin_bootstrap` | Per admin: tentukan tenant dari `admins[].organization.id`. Upsert berdasarkan `(tenant, ecopa_sub = id)` dengan `role = admin`. Kalau user sudah ada, role-nya dinaikkan ke `admin`; tidak ada penurunan. Admin yang tidak ada di daftar tidak dihapus. Organisasi tanpa tenant dilewati (dicatat `ignored` per admin). Tidak ada entitas dummy |
 | `app.access.granted` / `restored` | Tenant dari `subject.organization`. Upsert user (`email`, `name` dari `subject.user`), `app_access_status=active`. Role lokal tidak disentuh. Kalau tenant belum ada → `ignored` (user akan dibuat saat login kasus 1/2) |
 | `app.access.revoked` (termasuk `hard_deleted`) | `app_access_status=revoked` di **semua** baris dengan `ecopa_sub = user_id` (lewat `auth_ecopa_user_refs_by_sub`), lalu cabut semua session-nya. Data bisnis tidak dihapus |
-| `user.updated` | Perbarui `email`/`display_name` di semua baris dengan sub itu. Kalau `platform_admin` berubah → simpan dan cabut semua session user |
+| `user.updated` | Perbarui `email`/`display_name` di semua baris dengan sub itu. Kalau `platform_admin` berubah → simpan dan cabut semua session user. Kalau payload membawa `subject.organization`, perubahan profil dan `platform_admin` hanya diterapkan ke baris di tenant organisasi itu, karena admin tenant bisa menautkan baris lokal ke sub mana pun. Pencabutan session dan `status:false` tetap berlaku untuk semua baris sub itu |
 | `user.enabled` | `identity_status=active` (login tetap perlu App Access dan `deactivated_at` kosong) |
 | `user.disabled` | `identity_status=disabled` + cabut semua session |
 | `user.deleted` | `identity_status=deleted` + cabut semua session. Baris tidak dihapus |
@@ -731,6 +731,40 @@ semuanya, jadi lapis ini yang menjalankan tes wajib:
 Postgres nyata (port 55432, role aplikasi) supaya RLS ikut teruji (PLAN §7). Kunci RSA uji dibuat
 saat tes berjalan dan tidak di-commit.
 
+Fake Ecopa juga bisa dijalankan manual sebagai server:
+
+1. Bangun biner tesnya:
+
+   ```sh
+   go test -c -o /tmp/fakeecopa.test ./internal/ecopa/ecopatest/cmd/fakeecopa
+   ```
+
+2. Jalankan dengan `FAKEECOPA_STATE_FILE` dan `FAKEECOPA_REDIRECT_URI` terisi:
+
+   ```sh
+   FAKEECOPA_STATE_FILE=STATE_FILE FAKEECOPA_REDIRECT_URI=REDIRECT_URI \
+     /tmp/fakeecopa.test -test.run TestServe -test.timeout 0
+   ```
+
+   Ganti `STATE_FILE` dengan path file state yang akan ditulis dan `REDIRECT_URI` dengan redirect
+   URI Palemo yang diuji.
+
+File state (mode `0600`) berisi `ecopa_url`, `control_url`, dan kredensial dev yang dibuat saat
+start (`client_id`, `client_secret`, `webhook_secret`, `api_token`). File ini berisi rahasia dev;
+jangan di-commit.
+
+Optional: `FAKEECOPA_SEED_WEBHOOK_SECRET=1` juga menulis rahasia integrasi ke database lewat DSN
+owner (`PALEMO_DB_OWNER_URL`, atau `MIGRATE_DATABASE_URL`) dengan `PALEMO_SECRET_KEYS`. Pakai hanya
+dengan database sementara.
+
+Control API berjalan di `127.0.0.1` (alamatnya di `control_url`):
+
+- `POST /identity`
+- `POST /accesses`
+- `GET /logout-token?sub=SUB`
+- `GET /last-authorize`
+- `POST /advertise-pkce?on=true`
+
 ### 16b. Keycloak di Docker, untuk uji interop dan end-to-end manual (termasuk back-channel logout sungguhan)
 **Pilihan: Keycloak 26.8.2** (`quay.io/keycloak/keycloak:26.8.2 start-dev`, versi terbaru di
 halaman resmi per 2026-12-11).
@@ -916,3 +950,72 @@ Status akhir fase 8 di gelombang 5 adalah **"siap diuji dengan Ecopa", bukan "li
 Web (W9) butuh: tombol "Masuk dengan Ecopa" (`GET /api/v1/auth/config`), layar
 `/onboarding/workspace`, pesan `/login?error=<code>`, menu Platform (hanya kalau `platform_admin`),
 dan link profil Ecopa.
+
+---
+
+## 20. Catatan implementasi
+
+Bagian ini mencatat alasan desain dari implementasi fase 8 yang tidak terlihat dari kode saja.
+
+### OIDC relying party (`internal/ecopa/oidcrp`)
+
+- `oidcrp` tidak pernah mencatat atau mengembalikan material token, authorization code, `state`,
+  atau client secret. Error-nya berupa sentinel (`ErrInvalidToken`, `ErrExchange`,
+  `ErrKeySetUnavailable`, `ErrDisabled`), dan baris log hanya membawa alasan yang sudah
+  diklasifikasikan.
+- ID token yang membawa claim `nonce` ditolak. Palemo tidak pernah mengirim nonce, jadi token
+  seperti itu tidak diterbitkan untuk alur login ini, mis. logout token atau token milik RP lain.
+- Setiap klien HTTP `oidcrp` (discovery, JWKS, dan pertukaran code), termasuk salinan klien yang
+  diberikan pemanggil, menolak redirect (`noRedirect`). Redirect bisa membocorkan authorization
+  code atau client secret ke host lain.
+- Bila discovery belum pernah berhasil untuk suatu `ecopa_url`, kegagalannya di-cache selama
+  `discoveryRetryEvery` (1 menit). Selama Ecopa tidak terjangkau, request tanpa autentikasi tidak
+  bisa masing-masing memicu fetch discovery. Bila provider sudah pernah di-cache, provider lama
+  dipakai ulang selama 1 menit setelah kegagalan.
+- Back-channel logout tetap memverifikasi token walaupun `integration_status` bernilai `off`,
+  selama `ecopa_url` dan redirect URI terisi (`LogoutReady`). Sesi yang dibuat sebelum
+  `set-status off` darurat tetap bisa dicabut, sama seperti lewat webhook.
+
+### Webhook
+
+- `app.admin_bootstrap` mengunci per tenant dalam urutan id tenant: lebih dulu himpunan admin aktif
+  (`LockActiveAdmins`, urutan id, sama seperti `users.Service.Update`), lalu subject payload yang
+  diurutkan stabil berdasarkan sub. Penurunan admin yang berjalan bersamaan menjadi berurutan,
+  bukan deadlock.
+- Lihat juga tabel handler di §7 untuk cakupan tenant `user.updated`.
+
+### Onboarding
+
+- Respons `201` `createEcopaWorkspace` juga menghapus cookie onboarding, agar onboarding yang
+  sudah selesai tidak bisa diputar ulang untuk membuat sesi baru.
+- Operasi ini tidak punya sesi (`AuthNone`), jadi middleware idempotency meneruskannya
+  (`isPreSessionOperationEnforcingIdempotencyItself`). `Idempotency-Key` ditegakkan oleh
+  `onboarding.Service.CreateWorkspace` sendiri, lewat konsumsi baris onboarding yang tertunda
+  bersama hash key itu.
+- Login Ecopa menolak user yang dinonaktifkan, yang status identitasnya tidak aktif, atau yang App
+  Access-nya dicabut (§5). Login yang berhasil tidak pernah memulihkan akses.
+
+### Job River
+
+- Argumen job River tidak pernah berisi rahasia (§9). Parameter `argsWithoutSecrets` di
+  `jobs.Enqueue` menegaskan aturan ini; worker membaca rahasia dari `ecopa/config` di dalam `Work`.
+- Job yang selesai, dibatalkan, atau dibuang disimpan 30 hari (`JobRetention`), bukan default River
+  24 jam, karena job itulah riwayat run rekonsiliasi untuk `listEcopaReconcileRuns`. Jumlahnya tetap
+  terbatas karena job berkala unik per periode.
+- Rekonsiliasi memakai advisory lock tingkat sesi (`runLockKey`, `pg_try_advisory_lock`) agar run
+  manual dan berkala tidak tumpang tindih. Run yang tidak mendapat lock dibatalkan dengan
+  `SkipRunInProgress`. Argumen dan hasil job hanya berisi pemicu, jumlah, dan kode; tidak pernah
+  token API, body upstream, atau rahasia.
+- `reconcile.MaxRechecks` (2000) membatasi jumlah subject yang diperiksa ulang per run, yang hanya
+  terjadi bila calon pencabutan melebihi 20% user aktif (§11). Di atas batas itu run gagal tanpa
+  perubahan (`CodeTooManyRevocations`), agar operator memeriksa Ecopa lebih dulu.
+- `reconcile.JobTimeout` (3 jam) menutup kasus terburuk 500 halaman × 15 detik ditambah pekerjaan
+  database. `maxBody` (8 MiB) membatasi satu respons Ecopa.
+
+### Retensi
+
+- Receipt webhook disimpan 90 hari, jauh di atas jendela retry Ecopa (±10,5 jam).
+- Baris `jti` back-channel logout disimpan sampai satu hari setelah `exp` token, untuk jendela
+  replay ditambah selisih jam.
+- `ecopa_config_integration` tidak punya grant `DELETE`. Rahasia, termasuk token API yang dihapus
+  lewat `DELETE /api/v1/platform/ecopa/api-token`, dikosongkan dengan menulis `NULL`.

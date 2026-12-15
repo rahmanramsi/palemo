@@ -13,14 +13,12 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-// MaxRange bounds from..to when both are given (openapi: 366 days).
 const MaxRange = 366 * 24 * time.Hour
 
-// ListFilter holds the listMyTimeEntries filters (nil = absent).
 type ListFilter struct {
 	TaskID *uuid.UUID
-	From   *time.Time // inclusive, on started_at
-	To     *time.Time // exclusive
+	From   *time.Time
+	To     *time.Time
 }
 
 var (
@@ -42,12 +40,9 @@ func timeKey(t *time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
-// tighten narrows the plain [from, to) range to the keyset cursor so the
-// index scan starts at the cursor, not at the range bound (otherwise every
-// next page re-walks all rows above the cursor, like OFFSET). Forward
-// ((t, id) < (at, id')): t <= at, so to = min(to, at + 1µs). Backward
-// ((t, id) > (at, id')): from = max(from, at). Postgres stores µs.
-func tighten(from, to, at pgtype.Timestamptz, backward bool) (pgtype.Timestamptz, pgtype.Timestamptz) {
+const postgresTimestampResolution = time.Microsecond
+
+func narrowRangeToKeysetCursor(from, to, at pgtype.Timestamptz, backward bool) (pgtype.Timestamptz, pgtype.Timestamptz) {
 	if at.InfinityModifier != pgtype.Finite || !at.Valid {
 		return from, to
 	}
@@ -57,16 +52,13 @@ func tighten(from, to, at pgtype.Timestamptz, backward bool) (pgtype.Timestamptz
 		}
 		return from, to
 	}
-	up := pgtype.Timestamptz{Time: at.Time.Add(time.Microsecond), Valid: true}
-	if to.InfinityModifier == pgtype.Infinity || (to.InfinityModifier == pgtype.Finite && up.Time.Before(to.Time)) {
-		to = up
+	justAfterCursor := pgtype.Timestamptz{Time: at.Time.Add(postgresTimestampResolution), Valid: true}
+	if to.InfinityModifier == pgtype.Infinity || (to.InfinityModifier == pgtype.Finite && justAfterCursor.Time.Before(to.Time)) {
+		to = justAfterCursor
 	}
 	return from, to
 }
 
-// List lists the caller's entries, newest first (started_at DESC, id DESC),
-// keyset-paginated on the per-user indexes. A stale running entry is
-// auto-closed first.
 func (s *Service) List(ctx context.Context, f ListFilter, cursor *string, limit int) (pagination.Page[Entry], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
@@ -103,7 +95,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, cursor *string, limit 
 				}
 				at = pgtype.Timestamptz{Time: t, Valid: true}
 			}
-			from, to := tighten(from, to, at, backward)
+			from, to := narrowRangeToKeysetCursor(from, to, at, backward)
 			switch {
 			case f.TaskID == nil && !backward:
 				return qq.TimeListMine(ctx, q.TimeListMineParams{TenantID: p.TenantID, UserID: p.UserID,

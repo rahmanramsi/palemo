@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"slices"
@@ -21,31 +20,23 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
 
-// outcome is the receipt status and optional response code of an applied
-// (or ignored/stale) event.
 type outcome struct {
 	status string
 	code   string
 }
 
-// run is the state of one delivery inside its transaction.
 type run struct {
-	ctx     context.Context
-	tx      pgx.Tx
-	ev      event
-	vals    config.Values
-	cfg     *config.Store
-	tenants map[uuid.UUID]bool // tenants touched (receipt target when exactly one)
-	now     time.Time          // wall clock at receipt (freshness bounds)
+	ctx            context.Context
+	tx             pgx.Tx
+	ev             event
+	vals           config.Values
+	cfg            *config.Store
+	touchedTenants map[uuid.UUID]bool
+	receivedAt     time.Time
 
 	applied, stale int
 }
 
-// qs returns the queries on the delivery tx. Built per call (inlined, stack
-// allocated): storing a *q.Queries in the heap-allocated run would make the
-// linker keep the method table of q.Queries (every query name, including
-// the devlogin-only ones) in the production binary
-// (securitytest.TestProductionBinaryHasNoDevLogin).
 func (r *run) qs() *q.Queries { return q.New(r.tx) }
 
 func (r *run) final() outcome {
@@ -64,17 +55,14 @@ func invalid() *Response {
 	return &rej
 }
 
-// dispatch applies the event. rej != nil is a permanent rejection (the
-// transaction is rolled back); err is transient.
 func (r *run) dispatch() (outcome, *Response, error) {
 	switch r.ev.name {
 	case EventRegistrationApproved, EventRegistrationRejected:
 		return r.registration()
 	}
-	// Operational events: subject.app.slug (when present) must be ours.
 	var op opSubject
-	if err := json.Unmarshal(r.ev.subject, &op); err != nil {
-		return outcome{}, invalid(), nil //nolint:nilerr // malformed payload is a 4xx rejection, not a server error
+	if isMalformedJSON(r.ev.subject, &op) {
+		return outcome{}, invalid(), nil
 	}
 	if op.App != nil && op.App.Slug != "" && r.vals.AppSlug != "" && op.App.Slug != r.vals.AppSlug {
 		rej := reject(http.StatusUnprocessableEntity, CodeAppSlugMismatch)
@@ -92,7 +80,6 @@ func (r *run) dispatch() (outcome, *Response, error) {
 	case EventUserUpdated, EventUserEnabled, EventUserDisabled, EventUserDeleted:
 		rej, err = r.userLifecycle()
 	default:
-		// Unknown event: 200 applied, receipt ignored (forward compatibility).
 	}
 	if err != nil || rej != nil {
 		return outcome{}, rej, err
@@ -100,14 +87,10 @@ func (r *run) dispatch() (outcome, *Response, error) {
 	return r.final(), nil, nil
 }
 
-// ---------------------------------------------------------------------------
-// Registration callbacks (§4).
-// ---------------------------------------------------------------------------
-
 func (r *run) registration() (outcome, *Response, error) {
 	var s registrationSubject
-	if err := json.Unmarshal(r.ev.subject, &s); err != nil {
-		return outcome{}, invalid(), nil //nolint:nilerr // malformed payload is a 4xx rejection, not a server error
+	if isMalformedJSON(r.ev.subject, &s) {
+		return outcome{}, invalid(), nil
 	}
 	v := r.vals
 	if v.RegistrationStatus != config.RegistrationPending || v.RegistrationRequestID == "" ||
@@ -181,21 +164,14 @@ func (r *run) registration() (outcome, *Response, error) {
 	return outcome{status: receiptApplied, code: CodeRegistrationActivated}, nil, nil
 }
 
-// ---------------------------------------------------------------------------
-// Tenant helpers.
-// ---------------------------------------------------------------------------
-
-// enter switches the RLS tenant of the transaction and returns a ctx whose
-// audit events are recorded in that tenant as actor 'system'.
 func (r *run) enter(tenant uuid.UUID) (context.Context, error) {
 	if err := r.qs().GlobalEcopaSetTenant(r.ctx, tenant.String()); err != nil {
 		return nil, err
 	}
-	r.tenants[tenant] = true
+	r.touchedTenants[tenant] = true
 	return reqctx.WithTenantID(r.ctx, tenant), nil
 }
 
-// tenantByOrg resolves the tenant of an Ecopa organization (ok=false: none).
 func (r *run) tenantByOrg(org flexID) (uuid.UUID, bool, error) {
 	if !org.valid(maxOrgIDLen) {
 		return uuid.Nil(), false, nil
@@ -214,13 +190,6 @@ func (r *run) refs(sub flexID) ([]q.GlobalEcopaUserRefsBySubRow, error) {
 	return r.qs().GlobalEcopaUserRefsBySub(r.ctx, string(sub))
 }
 
-// invalidatePending closes the subject's open case-2 onboardings
-// (oidc_pending_onboardings, AUTHN-1) so a revoked, disabled, deleted or
-// re-flagged identity cannot create a workspace with the claims of its
-// earlier login (POST …/onboarding/workspace → 401, sign in again). It runs
-// before the users lookup: the subject usually has no users row yet (E7).
-// platformAdmin nil = every open row; otherwise only rows whose stored flag
-// differs.
 func (r *run) invalidatePending(sub flexID, platformAdmin *bool) error {
 	var pa pgtype.Bool
 	if platformAdmin != nil {
@@ -256,7 +225,6 @@ func (r *run) lockBySub(ctx context.Context, tenant uuid.UUID, sub flexID) (user
 	return userRow(u), err == nil, err
 }
 
-// isStale: the event is older than the user's logical clock.
 func (r *run) isStale(clock pgtype.Timestamptz) bool {
 	return clock.Valid && r.ev.occurred.Before(clock.Time)
 }
@@ -270,8 +238,6 @@ func (r *run) record(ctx context.Context, action string, userID uuid.UUID, befor
 		Before: before, After: after, System: true})
 }
 
-// createUser inserts an Ecopa user in the current tenant. ok=false when the
-// payload lacks a usable email/name (nothing created).
 func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, email, name, role string, accessClock bool) (bool, error) {
 	email = normEmail(email)
 	name = normName(name)
@@ -288,7 +254,6 @@ func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, emai
 	}
 	id, err := r.qs().EcopaEventInsertUser(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// Created concurrently by another event (lost the race on the unique key): retry.
 		return false, errors.New("webhook: concurrent user insert")
 	}
 	if err != nil {
@@ -299,18 +264,6 @@ func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, emai
 		audit.Fields{"role": role, "app_access_status": "active", "source": r.ev.name})
 }
 
-// ---------------------------------------------------------------------------
-// app.admin_bootstrap
-// ---------------------------------------------------------------------------
-
-// Freshness bound of app.admin_bootstrap (AUTHN-3). The event has no
-// per-user logical clock and the HMAC covers only the body, so a captured
-// delivery would re-apply once its receipt is purged (90 days,
-// GlobalDeleteOldWebhookReceipts). Deliveries whose occurred_at is older
-// than bootstrapMaxAge (strictly shorter than the receipt retention) or more
-// than bootstrapMaxSkew in the future answer 200 with receipt "stale" and
-// no effect. Decision without owner (ECOPA.md §17); an operator replay must
-// carry a fresh occurred_at.
 const (
 	bootstrapMaxAge  = 60 * 24 * time.Hour
 	bootstrapMaxSkew = 5 * time.Minute
@@ -318,14 +271,13 @@ const (
 
 func (r *run) adminBootstrap() (*Response, error) {
 	var s bootstrapSubject
-	if err := json.Unmarshal(r.ev.subject, &s); err != nil || len(s.Admins) > maxAdmins {
-		return invalid(), nil //nolint:nilerr // malformed payload is a 4xx rejection, not a server error
+	if isMalformedJSON(r.ev.subject, &s) || len(s.Admins) > maxBootstrapAdminsPerDelivery {
+		return invalid(), nil
 	}
-	if r.ev.occurred.Before(r.now.Add(-bootstrapMaxAge)) || r.ev.occurred.After(r.now.Add(bootstrapMaxSkew)) {
+	if r.ev.occurred.Before(r.receivedAt.Add(-bootstrapMaxAge)) || r.ev.occurred.After(r.receivedAt.Add(bootstrapMaxSkew)) {
 		r.stale++
 		return nil, nil
 	}
-	// One org → tenant lookup per organization per delivery (PERF-7).
 	type orgTenant struct {
 		id uuid.UUID
 		ok bool
@@ -334,41 +286,33 @@ func (r *run) adminBootstrap() (*Response, error) {
 		tenant uuid.UUID
 		ref    userRef
 	}
-	orgs := map[flexID]orgTenant{}
+	tenantLookedUpOncePerOrg := map[flexID]orgTenant{}
 	entries := make([]entry, 0, len(s.Admins))
 	for _, a := range s.Admins {
 		if !a.ID.valid(maxSubLen) || a.Organization == nil {
-			continue // no subject or no organization: tenant unknown → ignored
+			continue
 		}
-		ot, seen := orgs[a.Organization.ID]
+		ot, seen := tenantLookedUpOncePerOrg[a.Organization.ID]
 		if !seen {
 			id, ok, err := r.tenantByOrg(a.Organization.ID)
 			if err != nil {
 				return nil, err
 			}
 			ot = orgTenant{id: id, ok: ok}
-			orgs[a.Organization.ID] = ot
+			tenantLookedUpOncePerOrg[a.Organization.ID] = ot
 		}
 		if !ot.ok {
-			continue // organization without tenant → ignored (E7)
+			continue
 		}
 		entries = append(entries, entry{tenant: ot.id, ref: a})
 	}
-	// Lock order (no lock-order deadlock with users.Update): per tenant, in
-	// tenant id order, first the active-admin set in id order exactly as
-	// users.Update takes it (LockActiveAdmins), then the payload subjects
-	// sorted by subject. Concurrent bootstraps and admin demotions therefore
-	// serialize on the admin set instead of crossing locks. The sort is
-	// stable, so a subject repeated in the payload is still applied in
-	// payload order (first occurrence first); each subject is independent,
-	// so the outcome equals the payload-order processing. The RLS tenant is
-	// switched once per tenant.
-	slices.SortStableFunc(entries, func(a, b entry) int {
+	lockOrderTenantThenSubjectAfterActiveAdminsLikeUsersUpdate := func(a, b entry) int {
 		if c := a.tenant.Compare(b.tenant); c != 0 {
 			return c
 		}
 		return strings.Compare(string(a.ref.ID), string(b.ref.ID))
-	})
+	}
+	slices.SortStableFunc(entries, lockOrderTenantThenSubjectAfterActiveAdminsLikeUsersUpdate)
 	cur, ctx := uuid.Nil(), r.ctx
 	for _, e := range entries {
 		a, tenant := e.ref, e.tenant
@@ -407,10 +351,6 @@ func (r *run) adminBootstrap() (*Response, error) {
 	return nil, nil
 }
 
-// ---------------------------------------------------------------------------
-// app.access.*
-// ---------------------------------------------------------------------------
-
 func (s accessSubject) sub() flexID {
 	if s.UserID != "" {
 		return s.UserID
@@ -433,8 +373,8 @@ func (s accessSubject) org() flexID {
 
 func (r *run) accessGranted() (*Response, error) {
 	var s accessSubject
-	if err := json.Unmarshal(r.ev.subject, &s); err != nil {
-		return invalid(), nil //nolint:nilerr // malformed payload is a 4xx rejection, not a server error
+	if isMalformedJSON(r.ev.subject, &s) {
+		return invalid(), nil
 	}
 	sub := s.sub()
 	if !sub.valid(maxSubLen) {
@@ -447,7 +387,7 @@ func (r *run) accessGranted() (*Response, error) {
 	if org := s.org(); org != "" {
 		tenant, ok, err := r.tenantByOrg(org)
 		if err != nil || !ok {
-			return nil, err // no tenant → ignored; the user is created at login (case 1/2)
+			return nil, err
 		}
 		ctx, err := r.enter(tenant)
 		if err != nil {
@@ -463,8 +403,6 @@ func (r *run) accessGranted() (*Response, error) {
 		}
 		return nil, r.grant(ctx, tenant, u, email, name)
 	}
-	// No organization in the payload: restore admission on the rows that
-	// already exist for this subject (no tenant can be chosen for a new row).
 	refs, err := r.refs(sub)
 	if err != nil {
 		return nil, err
@@ -487,8 +425,6 @@ func (r *run) accessGranted() (*Response, error) {
 	return nil, nil
 }
 
-// grant marks admission active (unless stale) and refreshes the profile.
-// The local role is never changed.
 func (r *run) grant(ctx context.Context, tenant uuid.UUID, u userRow, email, name string) error {
 	if r.isStale(u.EcopaAccessEventAt) {
 		r.stale++
@@ -514,8 +450,8 @@ func (r *run) grant(ctx context.Context, tenant uuid.UUID, u userRow, email, nam
 
 func (r *run) accessRevoked() (*Response, error) {
 	var s accessSubject
-	if err := json.Unmarshal(r.ev.subject, &s); err != nil {
-		return invalid(), nil //nolint:nilerr // malformed payload is a 4xx rejection, not a server error
+	if isMalformedJSON(r.ev.subject, &s) {
+		return invalid(), nil
 	}
 	sub := s.sub()
 	if !sub.valid(maxSubLen) {
@@ -547,7 +483,6 @@ func (r *run) accessRevoked() (*Response, error) {
 				return nil, err
 			}
 		}
-		// Sessions are revoked even for a stale event (only forces a new login).
 		if err := r.revoke(ctx, ref.TenantID, u, stale, "app_access_status", u.AppAccessStatus, "revoked"); err != nil {
 			return nil, err
 		}
@@ -555,16 +490,13 @@ func (r *run) accessRevoked() (*Response, error) {
 	return nil, nil
 }
 
-// revoke revokes the user's sessions, counts the row as applied or stale
-// and audits the state change and/or the revoked sessions.
 func (r *run) revoke(ctx context.Context, tenant uuid.UUID, u userRow, stale bool, field string, from, to any) error {
 	n, err := auth.RevokeAllForUser(ctx, r.tx, tenant, u.ID)
 	if err != nil {
 		return err
 	}
-	if !stale && field != "platform_admin" {
-		// Access revoked / identity disabled or deleted: stop the running
-		// timer (audited time_entry.system_stop, reason user_deactivated).
+	deactivatesUser := !stale && field != "platform_admin"
+	if deactivatesUser {
 		if _, err := timetracking.StopUserTimer(ctx, r.tx, tenant, u.ID, timetracking.ReasonUserDeactivated); err != nil {
 			return err
 		}
@@ -589,21 +521,17 @@ func (r *run) revoke(ctx context.Context, tenant uuid.UUID, u userRow, stale boo
 		u.ID, before, after)
 }
 
-// ---------------------------------------------------------------------------
-// user.*
-// ---------------------------------------------------------------------------
-
 func (r *run) userLifecycle() (*Response, error) {
 	var s userSubject
-	if err := json.Unmarshal(r.ev.subject, &s); err != nil {
-		return invalid(), nil //nolint:nilerr // malformed payload is a 4xx rejection, not a server error
+	if isMalformedJSON(r.ev.subject, &s) {
+		return invalid(), nil
 	}
 	if !s.ID.valid(maxSubLen) {
 		return invalid(), nil
 	}
 	switch {
 	case r.ev.name == EventUserDisabled || r.ev.name == EventUserDeleted,
-		r.ev.name == EventUserUpdated && s.Status != nil && !*s.Status:
+		r.ev.name == EventUserUpdated && s.AccountEnabled != nil && !*s.AccountEnabled:
 		if err := r.invalidatePending(s.ID, nil); err != nil {
 			return nil, err
 		}
@@ -617,14 +545,9 @@ func (r *run) userLifecycle() (*Response, error) {
 		return nil, err
 	}
 	email, name := normEmail(s.Email), normName(s.Name)
-	// Profile and platform_admin changes from user.updated apply only to rows
-	// in the tenant linked to subject.organization when it is present: a
-	// tenant admin may link a local row to any sub, and must not receive
-	// another organization's profile data or flags. Session revocation and
-	// the disabled status still apply to every row of the sub.
-	orgScoped, orgTenant := false, uuid.Nil()
+	profileScopedToPayloadOrgTenant, orgTenant := false, uuid.Nil()
 	if r.ev.name == EventUserUpdated && s.Organization != nil && s.Organization.ID != "" {
-		orgScoped = true
+		profileScopedToPayloadOrgTenant = true
 		t, ok, err := r.tenantByOrg(s.Organization.ID)
 		if err != nil {
 			return nil, err
@@ -649,18 +572,14 @@ func (r *run) userLifecycle() (*Response, error) {
 		occ := pgtype.Timestamptz{Time: r.ev.occurred, Valid: true}
 		switch r.ev.name {
 		case EventUserUpdated:
-			inOrg := !orgScoped || ref.TenantID == orgTenant
-			paChanged := inOrg && s.PlatformAdmin != nil && *s.PlatformAdmin != u.PlatformAdmin
-			// status:false in the snapshot disables an active identity (never
-			// undoes "deleted"); a delayed user.disabled would otherwise be
-			// stale behind this event's clock and never block login.
-			disable := s.Status != nil && !*s.Status && u.IdentityStatus == "active"
+			mayReceiveProfileAndFlags := !profileScopedToPayloadOrgTenant || ref.TenantID == orgTenant
+			paChanged := mayReceiveProfileAndFlags && s.PlatformAdmin != nil && *s.PlatformAdmin != u.PlatformAdmin
+			snapshotDisablesActiveIdentity := s.AccountEnabled != nil && !*s.AccountEnabled && u.IdentityStatus == "active"
 			if stale {
-				if !paChanged && !disable {
+				if !paChanged && !snapshotDisablesActiveIdentity {
 					r.stale++
 					continue
 				}
-				// Safe direction: force a new login that re-reads the claim.
 				field, from, to := "identity_status", any(u.IdentityStatus), any("disabled")
 				if paChanged {
 					field, from, to = "platform_admin", u.PlatformAdmin, *s.PlatformAdmin
@@ -671,10 +590,10 @@ func (r *run) userLifecycle() (*Response, error) {
 				continue
 			}
 			p := q.EcopaEventSetIdentityParams{IdentityStatus: u.IdentityStatus, OccurredAt: occ, TenantID: ref.TenantID, ID: u.ID}
-			if disable {
+			if snapshotDisablesActiveIdentity {
 				p.IdentityStatus = "disabled"
 			}
-			if inOrg {
+			if mayReceiveProfileAndFlags {
 				p.Email, p.DisplayName = optText(email), optText(name)
 				if s.PlatformAdmin != nil {
 					p.PlatformAdmin = pgtype.Bool{Bool: *s.PlatformAdmin, Valid: true}
@@ -683,11 +602,11 @@ func (r *run) userLifecycle() (*Response, error) {
 			if err := r.qs().EcopaEventSetIdentity(ctx, p); err != nil {
 				return nil, err
 			}
-			if !paChanged && !disable {
+			if !paChanged && !snapshotDisablesActiveIdentity {
 				r.applied++
 				continue
 			}
-			if disable {
+			if snapshotDisablesActiveIdentity {
 				if err := r.revoke(ctx, ref.TenantID, u, false, "identity_status", u.IdentityStatus, "disabled"); err != nil {
 					return nil, err
 				}
@@ -713,7 +632,7 @@ func (r *run) userLifecycle() (*Response, error) {
 					return nil, err
 				}
 			}
-		default: // user.disabled, user.deleted
+		default:
 			to := strings.TrimPrefix(r.ev.name, "user.")
 			if !stale {
 				if err := r.qs().EcopaEventSetIdentity(ctx, q.EcopaEventSetIdentityParams{IdentityStatus: to,

@@ -8,7 +8,6 @@ interface Choice<T extends string> {
   lang?: string;
 }
 
-/** Full-width radio list for sheets (44px rows). Arrow keys move between options. */
 export function ChoiceGroup<T extends string>({
   label,
   value,

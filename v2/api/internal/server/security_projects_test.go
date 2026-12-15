@@ -17,10 +17,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Wave-3 projects security tests (PLAN §7): cross-tenant 404 for projects
-// and templates, division read visibility of projects (§2c G2), and
-// idempotency of createProject from a template (J-M2).
-
 func (f *fixture) seedProject(t *testing.T, tenant, division, by uuid.UUID, name string) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -49,8 +45,6 @@ func idempotent(r *http.Request, key string) *http.Request {
 	return r
 }
 
-// Another tenant's projects and templates → 404 for every operation; never
-// listed; using its template or division in createProject reveals nothing.
 func TestCrossTenantProjectsAre404(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -62,8 +56,6 @@ func TestCrossTenantProjectsAre404(t *testing.T) {
 	prj := f.seedProject(t, other, otherDiv, otherAdmin, "Secret Project")
 	tpl := f.seedTemplate(t, other, otherAdmin, "Secret Template")
 	ownDiv := f.seedDivision(t, f.tenant, "Ops")
-	// Admins do not create projects (owner decision 2026-12-13): a manager
-	// exercises createProject.
 	mgrCookie := f.login(t, f.addUser(t, f.tenant, "mgr@example.test", "manager"))
 
 	p, tp := "/api/v1/projects/"+prj.String(), "/api/v1/project-templates/"+tpl.String()
@@ -80,8 +72,6 @@ func TestCrossTenantProjectsAre404(t *testing.T) {
 			problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound)
 		})
 	}
-	// A foreign division or template id in the body → 422 not_found, the
-	// same answer as for an id that does not exist; nothing created.
 	for key, body := range map[string]string{
 		"xt-div": `{"division_id":"` + otherDiv.String() + `","name":"X","start_date":"2026-01-01","finish_date":"2026-02-01"}`,
 		"xt-tpl": `{"division_id":"` + ownDiv.String() + `","name":"X","start_date":"2026-01-01","finish_date":"2026-02-01","template_id":"` + tpl.String() + `"}`,
@@ -110,9 +100,6 @@ func TestCrossTenantProjectsAre404(t *testing.T) {
 	}
 }
 
-// Staff and supervisors read only their divisions' projects (list filtered
-// in SQL, other divisions 404); writing a readable project they neither
-// created nor supervise → 403; managers read all.
 func TestProjectDivisionVisibility(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -149,7 +136,6 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	} {
 		problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound)
 	}
-	// createProject has no 404: an unreadable division reads as not found (422).
 	problemOf(t, do(h, idempotent(req(http.MethodPost, "/api/v1/projects", staffC,
 		`{"division_id":"`+divB.String()+`","name":"X","start_date":"2026-01-01","finish_date":"2026-02-01"}`), "vis-b")),
 		http.StatusUnprocessableEntity, httpx.CodeValidation)
@@ -160,7 +146,6 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, a, staffC, `{"name":"x"}`, "1")), http.StatusForbidden, httpx.CodeForbidden)
 	problemOf(t, do(h, req(http.MethodDelete, a, staffC, "")), http.StatusForbidden, httpx.CodeForbidden)
 
-	// A division member may create (Q6) and then edit their own project.
 	w := do(h, idempotent(req(http.MethodPost, "/api/v1/projects", staffC,
 		`{"division_id":"`+divA.String()+`","name":"Mine","start_date":"2026-01-01","finish_date":"2026-02-01"}`), "vis-a"))
 	if w.Code != http.StatusCreated {
@@ -169,7 +154,6 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	if w := do(h, withIfMatch(http.MethodPatch, w.Header().Get("Location"), staffC, `{"name":"Mine 2"}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("creator update = %d %s", w.Code, w.Body)
 	}
-	// ...but not pick its members/reviewers (reviewers approve its tasks).
 	problemOf(t, do(h, withIfMatch(http.MethodPut, w.Header().Get("Location")+"/people", staffC, `{"people":[]}`, "2")),
 		http.StatusForbidden, httpx.CodeForbidden)
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM projects WHERE name IN ('PA', 'PB') AND version = 1`); n != 2 {
@@ -177,10 +161,6 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	}
 }
 
-// createProject from a template: one project + its tasks + checklist in one
-// transaction with dates = start_date + offsets; the same Idempotency-Key
-// replays the stored response and creates nothing twice; the same key with
-// another payload → 422 idempotency_key_reused.
 func TestCreateProjectFromTemplateIdempotent(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -203,7 +183,7 @@ func TestCreateProjectFromTemplateIdempotent(t *testing.T) {
 	}
 
 	body := `{"division_id":"` + div.String() + `","name":"Q3 launch","start_date":"2026-07-01","finish_date":"2026-07-31","template_id":"` + tpl.ID + `"}`
-	mgrCookie := f.login(t, f.addUser(t, f.tenant, "mgr@example.test", "manager")) // admins do not create projects
+	mgrCookie := f.login(t, f.addUser(t, f.tenant, "mgr@example.test", "manager"))
 	create := func(key, b string) *httptest.ResponseRecorder {
 		return do(h, idempotent(req(http.MethodPost, "/api/v1/projects", mgrCookie, b), key))
 	}
@@ -247,10 +227,6 @@ func TestCreateProjectFromTemplateIdempotent(t *testing.T) {
 	}
 }
 
-// Wave-5 project completion: completing with an open task → 409
-// project_has_open_tasks and nothing changes; can_complete follows the task
-// state (list and detail); a supervisor may complete but not reopen a
-// completed project (403, unchanged); a manager reopens it (completed_at null).
 func TestProjectCompleteAndReopen(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -260,7 +236,7 @@ func TestProjectCompleteAndReopen(t *testing.T) {
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	f.seedSupervisor(t, f.tenant, div, sup, f.admin)
-	s := f.seedTaskWork(t, f.tenant, div, f.admin, nil) // project with one `todo` task
+	s := f.seedTaskWork(t, f.tenant, div, f.admin, nil)
 	supC, mgrC := f.login(t, sup), f.login(t, mgr)
 	path := "/api/v1/projects/" + s.project.String()
 
@@ -343,10 +319,6 @@ func TestProjectCompleteAndReopen(t *testing.T) {
 	}
 }
 
-// AUTHZ-1: deleting a completed project follows the reopen rule (admin,
-// manager): the supervisor of its division and its staff creator get 403 and
-// can_delete=false; a manager deletes it (204). Cancelled and active projects
-// stay deletable by the supervisor.
 func TestDeleteCompletedProjectNeedsManager(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

@@ -11,10 +11,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
-// ActivityHandlers implements the per-record activity views (F-before-032):
-// listTaskActivity, listProjectActivity, listObjectiveActivity,
-// listKpiActivity, listDivisionActivity. Service layer: internal/activity (read rule of the
-// record, 404 when unreadable).
 type ActivityHandlers struct {
 	*Deps
 }
@@ -23,7 +19,6 @@ func (h *ActivityHandlers) actSvc() *activity.Service {
 	return &activity.Service{InTx: h.InTx}
 }
 
-// activityLimit validates ?limit= (1..50, default 20).
 func activityLimit(limit *gen.ActivityLimit) (int, error) {
 	if limit == nil {
 		return activity.DefaultLimit, nil
@@ -56,9 +51,21 @@ func activityEntryOut(e activity.Entry) gen.ActivityEntry {
 	}
 	for _, c := range e.Changes {
 		out.Changes = append(out.Changes, gen.ActivityChange{Field: c.Field, Before: anyOut(c.Before), After: anyOut(c.After),
-			BeforeName: nullableOf(c.BeforeName), AfterName: nullableOf(c.AfterName)})
+			BeforeName: nullableOf(c.BeforeName), AfterName: nullableOf(c.AfterName),
+			BeforePeople: activityPeopleOut(c.BeforePeople), AfterPeople: activityPeopleOut(c.AfterPeople)})
 	}
 	return out
+}
+
+func activityPeopleOut(people []activity.Person) nullable.Nullable[[]gen.ActivityPerson] {
+	if people == nil {
+		return nullable.NewNullNullable[[]gen.ActivityPerson]()
+	}
+	out := make([]gen.ActivityPerson, 0, len(people))
+	for _, person := range people {
+		out = append(out, gen.ActivityPerson{UserId: person.UserID, Name: nullableOf(person.Name), Role: person.Role})
+	}
+	return nullable.NewNullableWithValue(out)
 }
 
 func anyOut(v any) nullable.Nullable[any] {
@@ -68,7 +75,6 @@ func anyOut(v any) nullable.Nullable[any] {
 	return nullable.NewNullableWithValue(v)
 }
 
-// ListTaskActivity lists the activity of a readable task.
 func (h *ActivityHandlers) ListTaskActivity(ctx context.Context, req gen.ListTaskActivityRequestObject) (gen.ListTaskActivityResponseObject, error) {
 	limit, err := activityLimit(req.Params.Limit)
 	if err != nil {
@@ -82,7 +88,6 @@ func (h *ActivityHandlers) ListTaskActivity(ctx context.Context, req gen.ListTas
 		Headers: gen.ListTaskActivity200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListProjectActivity lists the activity of a readable project.
 func (h *ActivityHandlers) ListProjectActivity(ctx context.Context, req gen.ListProjectActivityRequestObject) (gen.ListProjectActivityResponseObject, error) {
 	limit, err := activityLimit(req.Params.Limit)
 	if err != nil {
@@ -96,7 +101,6 @@ func (h *ActivityHandlers) ListProjectActivity(ctx context.Context, req gen.List
 		Headers: gen.ListProjectActivity200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListObjectiveActivity lists the activity of a readable objective and its KPIs.
 func (h *ActivityHandlers) ListObjectiveActivity(ctx context.Context, req gen.ListObjectiveActivityRequestObject) (gen.ListObjectiveActivityResponseObject, error) {
 	limit, err := activityLimit(req.Params.Limit)
 	if err != nil {
@@ -110,8 +114,6 @@ func (h *ActivityHandlers) ListObjectiveActivity(ctx context.Context, req gen.Li
 		Headers: gen.ListObjectiveActivity200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListKpiActivity lists the activity of a readable KPI (its check-ins and
-// knowledge links included).
 func (h *ActivityHandlers) ListKpiActivity(ctx context.Context, req gen.ListKpiActivityRequestObject) (gen.ListKpiActivityResponseObject, error) {
 	limit, err := activityLimit(req.Params.Limit)
 	if err != nil {
@@ -125,7 +127,6 @@ func (h *ActivityHandlers) ListKpiActivity(ctx context.Context, req gen.ListKpiA
 		Headers: gen.ListKpiActivity200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-// ListDivisionActivity lists the activity of a readable division and its teams.
 func (h *ActivityHandlers) ListDivisionActivity(ctx context.Context, req gen.ListDivisionActivityRequestObject) (gen.ListDivisionActivityResponseObject, error) {
 	limit, err := activityLimit(req.Params.Limit)
 	if err != nil {
@@ -137,4 +138,17 @@ func (h *ActivityHandlers) ListDivisionActivity(ctx context.Context, req gen.Lis
 	}
 	return gen.ListDivisionActivity200JSONResponse{Body: activityListOut(page),
 		Headers: gen.ListDivisionActivity200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *ActivityHandlers) ListKnowledgeActivity(ctx context.Context, req gen.ListKnowledgeActivityRequestObject) (gen.ListKnowledgeActivityResponseObject, error) {
+	limit, err := activityLimit(req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.actSvc().ForKnowledge(ctx, req.KnowledgeId, req.Params.Cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListKnowledgeActivity200JSONResponse{Body: activityListOut(page),
+		Headers: gen.ListKnowledgeActivity200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }

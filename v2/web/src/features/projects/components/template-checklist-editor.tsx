@@ -1,5 +1,3 @@
-// Checklist items of one template task (contract: at most 30, each 1..500 characters). Field names
-// are `tasks[i].checklist[j]` so 422 errors land on the item.
 import { Plural, useLingui } from "@lingui/react/macro";
 import { useStore } from "@tanstack/react-form";
 import { useId } from "react";
@@ -48,13 +46,10 @@ export function TemplateChecklistEditor({
   };
 
   return (
-    // F-r7-035: "Checklist" is the visible group label; each item shows its number (the inputs' full
-    // names, "Task 2, checklist item 3", stay for screen readers). No lone "*" without a label.
     <div role="group" aria-labelledby={headingId} className="grid gap-2">
       <p id={headingId} className="text-sm font-medium">
         {t`Checklist`}{" "}
         <span className="font-normal text-muted-foreground">
-          {/* A counter, never "(optional)" (F-17, F-r8-043): no "*" already means not required. */}
           <Plural value={count} one="(# of 30 items)" other="(# of 30 items)" />
         </span>
       </p>
@@ -65,7 +60,6 @@ export function TemplateChecklistEditor({
         <ol className="grid gap-2">
           {Array.from({ length: count }, (_, j) => (
             <li key={j} className="flex items-start gap-2">
-              {/* mt-2: the FormField's gap above the input (its label is screen-reader only). */}
               <span
                 aria-hidden="true"
                 className="mt-2 flex h-9 w-6 shrink-0 items-center justify-end text-sm text-muted-foreground tabular-nums pointer-coarse:h-11"
@@ -92,7 +86,6 @@ export function TemplateChecklistEditor({
                         onBlur={field.handleBlur}
                         enterKeyHint="next"
                         onKeyDown={(e) => {
-                          // Enter adds the next item instead of submitting the whole template.
                           if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                             e.preventDefault();
                             add(j + 1);

@@ -1,7 +1,4 @@
-// Account menu (lazy chunk: loaded through lazy-menus.tsx, never part of the initial bundle). Two
-// triggers for the same menu: the avatar button in the phone top bar, and the account row at the
-// bottom of the sidebar (md and up; avatar only on the icon rail and the collapsed sidebar, with a
-// tooltip). The shell mounts exactly one of them.
+import { useLingui } from "@lingui/react";
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { LogOutIcon, MonitorSmartphoneIcon, SettingsIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,7 +6,10 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, type ReactElement } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { usePreferences } from "@/app/preferences";
+import { isThemeMode, themeModes } from "@/app/preferences-storage";
 import { installSessionSync } from "@/app/session-sync";
+import { themeIcons, themeLabels } from "@/app/shell/preference-labels";
 import { useSignOut } from "@/app/sign-out";
 import { SidebarAccountContent, sidebarAccountClass } from "@/app/shell/sidebar-account";
 import { UserAvatar, useUserSummary } from "@/app/shell/user-summary";
@@ -20,12 +20,41 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const SignOutAllDialog = lazyWithRetry(() => import("@/app/shell/sign-out-all-dialog"));
+
+function ThemeChoices() {
+  const { i18n } = useLingui();
+  const { t } = useLinguiMacro();
+  const { themeMode, setThemeMode } = usePreferences();
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{t`Theme`}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={themeMode}
+        onValueChange={(value) => {
+          if (isThemeMode(value)) setThemeMode(value);
+        }}
+      >
+        {themeModes.map((mode) => {
+          const Icon = themeIcons[mode];
+          return (
+            <DropdownMenuRadioItem key={mode} value={mode} closeOnClick={false}>
+              <Icon aria-hidden="true" />
+              {i18n._(themeLabels[mode])}
+            </DropdownMenuRadioItem>
+          );
+        })}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuGroup>
+  );
+}
 
 type Placement = Pick<
   React.ComponentProps<typeof DropdownMenuContent>,
@@ -39,7 +68,6 @@ function AccountMenu({ trigger, placement }: { trigger: ReactElement; placement:
   const [confirmAll, setConfirmAll] = useState(false);
   const queryClient = useQueryClient();
   const router = useRouter();
-  // Cross-tab sign-out and focus re-check of /me (this chunk loads in every signed-in shell).
   useEffect(() => installSessionSync(queryClient, router), [queryClient, router]);
   const roleText = user.roleText;
   return (
@@ -65,7 +93,8 @@ function AccountMenu({ trigger, placement }: { trigger: ReactElement; placement:
             </DropdownMenuLabel>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          {/* Personal settings: profile link, language, theme (IA-34). */}
+          <ThemeChoices />
+          <DropdownMenuSeparator />
           <DropdownMenuItem render={<Link to="/settings" />}>
             <SettingsIcon aria-hidden="true" />
             {t`My settings`}
@@ -99,7 +128,6 @@ function AccountMenu({ trigger, placement }: { trigger: ReactElement; placement:
   );
 }
 
-/** Phone top bar: avatar button. */
 export function UserMenu() {
   const { t } = useLinguiMacro();
   const user = useUserSummary();
@@ -120,10 +148,6 @@ export function UserMenu() {
   );
 }
 
-/**
- * Bottom of the sidebar (md and up): avatar, name and role; the name and role show in a tooltip
- * on the icon rail and the collapsed sidebar (base.css hides the tip on the expanded sidebar).
- */
 export function SidebarAccountMenu() {
   const user = useUserSummary();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -132,8 +156,6 @@ export function SidebarAccountMenu() {
       placement={{
         side: "right",
         align: "end",
-        // Same 8 px gap past the sidebar's edge on the expanded sidebar, the collapsed one and the
-        // icon rail: the trigger sits inside the sidebar's padding, which differs per state (BR-2).
         sideOffset: () => {
           const trigger = triggerRef.current;
           const edge = trigger?.closest("[data-sidebar-surface]")?.getBoundingClientRect().right;

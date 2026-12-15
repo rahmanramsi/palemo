@@ -1,9 +1,3 @@
-// Overview › <division> overview › Overdue tasks (PLAN §4, J-M1, J-V4): the division's open tasks
-// past their due date (GET /tasks?division_id=&overdue=true; oldest due date first; the API
-// evaluates "today" in the organization time zone). Opened from the division overview's "Overdue
-// tasks" count and its "Most overdue tasks" list. Same roles as Overview (display only). A division
-// the account may not read (or unknown, deleted): the API answers 404 → the same "Page not
-// available" page as an unknown path (IA-9).
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
@@ -22,6 +16,7 @@ import { DueDate } from "@/shared/display/due-date";
 import { TaskParent } from "@/shared/display/task-parent";
 import { TaskStatusBadge } from "@/shared/display/task-status";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
+import { PicCell } from "@/shared/display/pic-avatars";
 
 const routeApi = getRouteApi("/_app/overview/overdue-tasks");
 
@@ -32,7 +27,6 @@ export function OverdueTasksPage() {
   const inNav = useRoleHasArea("/overview");
   const { division } = routeApi.useSearch();
   if (!inNav) return <NotFound embedded />;
-  // The list belongs to one division's overview: without one, go to Overview.
   if (!division) return <Navigate to="/overview" replace />;
   return <OverdueTasks divisionId={division} />;
 }
@@ -42,7 +36,6 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
   const search = routeApi.useSearch();
   const name = useDivisionLookup().data?.byId.get(divisionId)?.name;
   const title = t`Overdue tasks`;
-  // "Operations – Overdue tasks – Overview – Palemo" (D-18).
   useRecordPageDocumentTitle(name, title, t`Overview`);
   const query = useListTasks(
     {
@@ -59,12 +52,7 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
       {task.title}
     </Link>
   );
-  const assignee = (task: Task) =>
-    task.assignee ? (
-      <span className="[overflow-wrap:anywhere]">{task.assignee.name}</span>
-    ) : (
-      <span className="text-muted-foreground">{t`Unassigned`}</span>
-    );
+  const assignee = (task: Task) => <PicCell people={task.assignees} />;
   return (
     <div className="grid gap-6">
       <header className="grid gap-2">
@@ -81,7 +69,6 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
         <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
           {title}
         </h1>
-        {/* Which division: reserved line, so the table doesn't move when the name arrives. */}
         <p className="min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">{name}</p>
       </header>
       <DataTable<Task>
@@ -104,7 +91,7 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
               </span>
             ),
           },
-          { id: "assignee", header: t`Assignee`, width: "11rem", cell: assignee },
+          { id: "assignee", header: t`PIC`, width: "11rem", cell: assignee },
           {
             id: "due",
             header: t`Due`,

@@ -3,27 +3,29 @@ import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { Outlet, useRouter } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 
-import { BottomNav } from "@/app/shell/bottom-nav";
 import { Sidebar } from "@/app/shell/sidebar";
 import { TopBar } from "@/app/shell/top-bar";
 import {
   useAreaLabel,
   useEntityTitle,
   usePageTitle,
+  usePublishDisplayedArea,
   useTitleOverride,
 } from "@/app/shell/use-page-title";
 import { WorkspaceTabsController } from "@/app/workspace-tabs";
 import { TimerBar } from "@/features/time-tracking/shell";
 import { PAGE_HEADING_ID } from "@/shared/components/page-heading-id";
+import { lazyWithRetry } from "@/shared/lib/lazy";
+import { MD_QUERY, useIsMobile } from "@/shared/overlays/use-media-query";
 
-/**
- * Mobile-first application shell (W11, UX §4–5). Phones: top bar + fixed bottom nav (+ reserved
- * timer bar). md: icon rail. lg: full 248px sidebar. The window is the scroll container, so the
- * browser chrome collapses on phones and scroll restoration works per route.
- */
+const BottomNav = lazyWithRetry(() => import("@/app/shell/bottom-nav"));
+if (typeof matchMedia === "function" && !matchMedia(MD_QUERY).matches) void BottomNav.preload();
+
 export function AppShell() {
   const { t } = useLinguiMacro();
   useFocusHeadingOnNavigate();
+  usePublishDisplayedArea();
+  const isMobile = useIsMobile();
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[4.5rem_minmax(0,1fr)] lg:grid-cols-[15.5rem_minmax(0,1fr)]">
       <a
@@ -43,15 +45,16 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
-      {/* Active timer bar on phones (W5): sits above the bottom nav; while it runs its height is
-          added to --shell-bottom-h (base.css), so docked bars move up with it (F-r5-035). */}
       <div data-slot="timer-bar" className="shell-timer-bar">
         <Suspense fallback={null}>
           <TimerBar />
         </Suspense>
       </div>
-      <BottomNav />
-      {/* Open pages (WT): follows every page at every width; the strip itself is in the top bar. */}
+      {isMobile ? (
+        <Suspense fallback={null}>
+          <BottomNav />
+        </Suspense>
+      ) : null}
       <Suspense fallback={null}>
         <WorkspaceTabsController />
       </Suspense>
@@ -59,18 +62,12 @@ export function AppShell() {
   );
 }
 
-/**
- * Keeps document.title in sync with the route title and the active language; a detail page's
- * entity title (useDocumentEntityTitle) takes precedence while that page is mounted.
- */
 export function useDocumentTitle() {
   const { i18n } = useLingui();
   const title = usePageTitle();
   const override = useTitleOverride();
   const entity = useEntityTitle();
   const area = useAreaLabel();
-  // List and settings pages: "<page> – <area> – Palemo" when the page sits inside a named area
-  // ("Divisions – Organization – Palemo", D-18); entity titles already carry their module.
   const page = title ? i18n._(title) : null;
   const areaText = area ? i18n._(area) : null;
   const routeText = page && areaText && areaText !== page ? `${page} – ${areaText}` : page;
@@ -80,10 +77,6 @@ export function useDocumentTitle() {
   }, [text]);
 }
 
-/**
- * After client-side navigation, move focus to the new page's <h1> (UX §5.2); when the link names a
- * section (`#hash`) that is on the page, to that section instead, where the router scrolls it.
- */
 function useFocusHeadingOnNavigate() {
   const router = useRouter();
   useEffect(

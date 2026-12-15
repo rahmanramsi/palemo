@@ -1,4 +1,3 @@
-// Lazy chunk: actions for one user (name, role, status, Ecopa link, sign out everywhere). UX §6.4.
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,10 +31,6 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
-/**
- * Keeps the target user current: after a 412 the dialog loads the latest record (new version) and
- * the admin confirms again against what is actually stored.
- */
 function useLatestUser(initial: User) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState(initial);
@@ -64,7 +59,6 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
   const name = user.name;
   const roleName = i18n._(roleLabels[role]);
   const changed = role !== user.role;
-  // The confirm button is never disabled (IA-23): confirming the current role says why instead.
   const [sameRole, setSameRole] = useState(false);
   const errorId = `${labelId}-error`;
 
@@ -78,9 +72,7 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
       await update.patch(user, { role });
       toast.add({ type: "success", title: t`${name} is now ${roleName}` });
       onOpenChange(false);
-    } catch {
-      // Shown by FormErrorAlert below (412 offers "Load latest version").
-    }
+    } catch {}
   };
 
   return (
@@ -147,16 +139,13 @@ function ChangeStatusDialog({ user: initial, open, onOpenChange }: Omit<Props, "
   const deactivate = user.status === "active";
 
   const confirm = async () => {
-    // Built before `try`: the React Compiler skips conditionals inside try/catch.
     const status = deactivate ? "disabled" : "active";
-    const done = deactivate ? t`${name} deactivated` : t`${name} activated`;
+    const successTitleBuiltBeforeTry = deactivate ? t`${name} deactivated` : t`${name} activated`;
     try {
       await update.patch(user, { status });
-      toast.add({ type: "success", title: done });
+      toast.add({ type: "success", title: successTitleBuiltBeforeTry });
       onOpenChange(false);
-    } catch {
-      // Shown by FormErrorAlert below.
-    }
+    } catch {}
   };
 
   return (
@@ -194,9 +183,7 @@ function SignOutEverywhereDialog({ user, open, onOpenChange }: Omit<Props, "kind
       await sessions.signOut(user.id);
       toast.add({ type: "success", title: t`${name} signed out of all devices` });
       onOpenChange(false);
-    } catch {
-      // Shown by FormErrorAlert below.
-    }
+    } catch {}
   };
 
   return (

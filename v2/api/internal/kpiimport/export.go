@@ -9,10 +9,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 )
 
-// Layout written by the template and the export (the owner's file layout:
-// "KPI Detail" header in row 3, "KPI Utama" "Tahun:" in row 2 and the
-// header in row 4). The importer finds headers by name, so the extra
-// columns (Satuan … Bobot, Objective, No KPI Detail) are optional there.
 const (
 	detailHeaderRow = 3
 	mainHeaderRow   = 4
@@ -30,13 +26,14 @@ func mainColumns() []string {
 }
 
 var guide = [][2]string{
-	{"Sheet", "Visi Misi Objective: visi, misi (\"Misi 1: Judul\" dan pernyataannya) dan tabel objective (Objective, Pernyataan, Misi). KPI Detail: satu baris per KPI. KPI Utama: nilai per bulan (check-in)."},
-	{"Pencocokan", "Misi: nomor, lalu teks. Objective: divisi + tahun + nama (nomor \"1. \" di depan nama diabaikan). KPI: objective + nama. Key activity: KPI + judul. Check-in: KPI + periode. Yang cocok diperbarui; data yang tidak ada di file tidak dihapus."},
+	{"Sheet", "Visi Misi Objective: visi, misi (\"Misi 1: Judul\" dan pernyataannya) dan tabel objective (Objective, Pernyataan, Misi). KPI Detail: satu baris per KPI. KPI Utama: nilai realisasi per bulan."},
+	{"Pencocokan", "Misi: nomor, lalu teks. Objective: divisi + tahun + nama (nomor \"1. \" di depan nama diabaikan). KPI: objective + nama. Key activity: KPI + judul. Realisasi: KPI + periode. Yang cocok diperbarui; data yang tidak ada di file tidak dihapus."},
 	{"Sel kosong", "Sel kosong tidak mengubah nilai yang ada. Kecuali Target Numerik: kosong = KPI hanya dipantau (tanpa capaian)."},
 	{"Arah", "Min = hasil harus sama dengan atau di atas target. Maks = hasil harus sama dengan atau di bawah target."},
 	{"Persen", "Untuk satuan %, tulis 0,8 atau 80% untuk 80%."},
 	{"Frekuensi", "Bulanan, Kuartal atau Tahunan. Kuartal: isi nilai di bulan pertama kuartal (Jan, Apr, Jul, Okt). Tahunan: isi di Jan."},
 	{"Agregasi", "Total, Rata-rata atau Terakhir. Kosong: satuan % = Rata-rata, lainnya = Total."},
+	{"Sumber aktual", "Manual = isi kolom Aktual. Realisasi = realisasi per periode: isi nilai per bulan di KPI Utama. Task selesai / Task selesai (%) = dihitung dari key activity yang selesai."},
 	{"PIC", "Email atau nama anggota divisi. Tidak cocok: PIC tidak diubah."},
 	{"Key Activities", "Satu task per baris di dalam sel."},
 	{"Bobot", "Opsional. Isi untuk semua KPI yang dinilai dalam satu objective (total 100). Tanpa bobot lengkap, bobot dibagi rata saat ada KPI baru."},
@@ -62,7 +59,7 @@ func newWriter() (*xlsxWriter, error) {
 	if w.title, err = f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Size: 14}}); err != nil {
 		return nil, err
 	}
-	if w.pct, err = f.NewStyle(&excelize.Style{NumFmt: 10}); err != nil { // 0.00%
+	if w.pct, err = f.NewStyle(&excelize.Style{NumFmt: 10}); err != nil {
 		return nil, err
 	}
 	if w.wrap, err = f.NewStyle(&excelize.Style{Alignment: &excelize.Alignment{WrapText: true, Vertical: "top"}}); err != nil {
@@ -71,7 +68,7 @@ func newWriter() (*xlsxWriter, error) {
 	return w, nil
 }
 
-func axis(col, row int) string { // 0-based col, 1-based row
+func axis(col, row int) string {
 	a, _ := excelize.CoordinatesToCellName(col+1, row)
 	return a
 }
@@ -89,9 +86,6 @@ func (w *xlsxWriter) headerRow(sh string, row int, cols []string) error {
 	return w.f.SetCellStyle(sh, axis(0, row), axis(len(cols)-1, row), w.header)
 }
 
-// number writes a value in the KPI unit; "%" values are written as
-// percent-formatted fractions (80 → 0.8 shown as 80.00%), which the
-// importer reads back exactly.
 func (w *xlsxWriter) number(sh string, col, row int, v *float64, pct bool) error {
 	if v == nil {
 		return nil
@@ -117,8 +111,6 @@ func (w *xlsxWriter) dropList(sh, sqref string, values []string) error {
 
 func colRange(col, from, to int) string { return axis(col, from) + ":" + axis(col, to) }
 
-// writeWorkbook builds the template (st has no objectives and year 0) or
-// the export of st for year.
 func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 	w, err := newWriter()
 	if err != nil {
@@ -137,7 +129,6 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 	if data {
 		yearText = " " + strconv.Itoa(year)
 	}
-	// ---- Visi Misi Objective
 	sh := SheetObjectives
 	if err := w.set(sh, 0, 1, st.divName+": Visi, Misi, dan Objective"+yearText); err != nil {
 		return nil, err
@@ -156,7 +147,7 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 		}
 	}
 	row++
-	missionNo := map[int32]int{} // position → number in the file
+	missionNo := map[int32]int{}
 	if data {
 		for i, m := range st.missions {
 			title, statement := m.text, ""
@@ -175,7 +166,7 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 			row++
 		}
 	}
-	row++ // blank row ends the table
+	row++
 	if err := w.headerRow(sh, row, []string{"Objective", "Pernyataan", "Misi"}); err != nil {
 		return nil, err
 	}
@@ -205,7 +196,6 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 	_ = f.SetColWidth(sh, "B", "B", 80)
 	_ = f.SetColWidth(sh, "C", "C", 12)
 
-	// ---- KPI Detail
 	sh = SheetKPIDetail
 	_ = w.set(sh, 0, 1, "KPI Detail per Objective")
 	_ = f.SetCellStyle(sh, "A1", "A1", w.title)
@@ -253,7 +243,6 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 		_ = f.SetColWidth(sh, colName(i), colName(i), wd)
 	}
 
-	// ---- KPI Utama
 	sh = SheetKPIMain
 	_ = w.set(sh, 0, 1, "KPI Utama dan Tracking Bulanan")
 	_ = f.SetCellStyle(sh, "A1", "A1", w.title)
@@ -302,7 +291,6 @@ func writeWorkbook(st *state, year int, data bool) ([]byte, error) {
 	_ = f.SetColWidth(sh, "R", "R", 40)
 	_ = f.SetColWidth(sh, "S", "S", 14)
 
-	// ---- Petunjuk
 	sh = SheetGuide
 	_ = w.set(sh, 0, 1, "Petunjuk impor objective dan KPI")
 	_ = f.SetCellStyle(sh, "A1", "A1", w.title)

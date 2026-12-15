@@ -30,9 +30,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Core security tests (PLAN §7) through the production composition
-// (handlers.New + server.NewHandler) against Postgres as the runtime role.
-
 func (f *fixture) addUser(t *testing.T, tenant uuid.UUID, email, role string) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
@@ -45,7 +42,7 @@ func (f *fixture) addUser(t *testing.T, tenant uuid.UUID, email, role string) uu
 
 func (f *fixture) deps() *handlers.Deps {
 	return &handlers.Deps{Pool: f.db.App, Config: &config.Config{Env: config.EnvTest}, Sessions: f.sess,
-		Idempotency: &idempotency.Service{Pool: f.db.App}}
+		Idempotency: &idempotency.Service{Pool: f.db.App}, ObjectStore: f.store}
 }
 
 func req(method, path, cookie, body string) *http.Request {
@@ -68,7 +65,6 @@ func TestSessionRequiredAndRevocation(t *testing.T) {
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 
-	// No session, malformed and unknown tokens → 401.
 	for _, c := range []string{"", "__Host-palemo_session=garbage", "__Host-palemo_session=" + strings.Repeat("A", 43)} {
 		problemOf(t, do(h, req(http.MethodGet, "/api/v1/me", c, "")), http.StatusUnauthorized, httpx.CodeUnauthenticated)
 	}
@@ -76,7 +72,6 @@ func TestSessionRequiredAndRevocation(t *testing.T) {
 		t.Fatalf("GET /me with session = %d %s", w.Code, w.Body)
 	}
 
-	// Logout revokes the current session only; logout-all revokes the rest.
 	other := f.login(t, f.admin)
 	if w := do(h, req(http.MethodPost, "/api/v1/auth/logout", f.cookie, "")); w.Code != http.StatusNoContent ||
 		!strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
@@ -94,14 +89,12 @@ func TestSessionRequiredAndRevocation(t *testing.T) {
 		problemOf(t, do(h, req(http.MethodGet, "/api/v1/me", c, "")), http.StatusUnauthorized, httpx.CodeUnauthenticated)
 	}
 
-	// Idle-expired session → 401.
 	idle := f.login(t, f.admin)
 	if _, err := f.db.Owner.Exec(context.Background(), `UPDATE sessions SET idle_expires_at = now() - interval '1 second' WHERE revoked_at IS NULL`); err != nil {
 		t.Fatal(err)
 	}
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me", idle, "")), http.StatusUnauthorized, httpx.CodeUnauthenticated)
 
-	// Deactivated user → 401 immediately (status read from the DB per request).
 	live := f.login(t, f.admin)
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE users SET deactivated_at = now() WHERE id = $1`, f.admin)
@@ -110,9 +103,6 @@ func TestSessionRequiredAndRevocation(t *testing.T) {
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me", live, "")), http.StatusUnauthorized, httpx.CodeUnauthenticated)
 }
 
-// Ecopa server-to-server routes answer an exhausted limit with 503 +
-// Retry-After, never 429: Ecopa treats every 4xx as a permanent rejection
-// and would drop the webhook or logout delivery (review w5).
 func TestEcopaServerToServerLimitIsRetryable(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -136,8 +126,6 @@ func TestEcopaServerToServerLimitIsRetryable(t *testing.T) {
 	}
 }
 
-// Failed session resolutions are rate limited per IP (no unlimited token
-// probing); a valid session is unaffected, from another IP or the same one.
 func TestUnauthenticatedRateLimit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -154,12 +142,10 @@ func TestUnauthenticatedRateLimit(t *testing.T) {
 		}
 	}
 	problemOf(t, probe(bad, "198.51.100.7"), http.StatusTooManyRequests, httpx.CodeRateLimited)
-	problemOf(t, probe("", "198.51.100.7"), http.StatusTooManyRequests, httpx.CodeRateLimited) // no cookie: refused before lookup
+	problemOf(t, probe("", "198.51.100.7"), http.StatusTooManyRequests, httpx.CodeRateLimited)
 	if r := probe(f.cookie, "198.51.100.8"); r.Code != http.StatusOK {
 		t.Fatalf("other IP with a session = %d", r.Code)
 	}
-	// Same IP (office NAT): a valid session is never throttled by other
-	// clients' failures.
 	if r := probe(f.cookie, "198.51.100.7"); r.Code != http.StatusOK {
 		t.Fatalf("valid session behind the exhausted IP = %d", r.Code)
 	}
@@ -174,7 +160,6 @@ func TestAdminOnlyAndCrossTenant(t *testing.T) {
 	otherTenant := f.db.SeedTenant(t, "Other")
 	foreign := f.addUser(t, otherTenant, "x@example.test", "admin")
 
-	// Role not entitled → 403 (decided before the handler).
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/users", staffCookie, "")), http.StatusForbidden, httpx.CodeForbidden)
 	problemOf(t, do(h, req(http.MethodDelete, "/api/v1/users/"+f.admin.String()+"/sessions", staffCookie, "")), http.StatusForbidden, httpx.CodeForbidden)
 	r := req(http.MethodPatch, "/api/v1/tenant", staffCookie, `{"name":"X"}`)
@@ -184,10 +169,8 @@ func TestAdminOnlyAndCrossTenant(t *testing.T) {
 		t.Fatalf("admin GET /users = %d", w.Code)
 	}
 
-	// Another tenant's user → 404.
 	problemOf(t, do(h, req(http.MethodDelete, "/api/v1/users/"+foreign.String()+"/sessions", f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Admin revokes the staff user's sessions: 204, staff signed out, audited.
 	w := do(h, req(http.MethodDelete, "/api/v1/users/"+staff.String()+"/sessions", f.cookie, ""))
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("revoke = %d %s", w.Code, w.Body)
@@ -204,13 +187,11 @@ func TestAdminOnlyAndCrossTenant(t *testing.T) {
 	}
 }
 
-// idemAPI implements CreateDivision with a real mutation + audit through
-// Deps.InTx, so the idempotency middleware's transaction is exercised.
 type idemAPI struct {
 	*handlers.API
-	deps  *handlers.Deps
-	calls atomic.Int32
-	gate  chan struct{} // when non-nil, the handler waits on it after inserting
+	deps                  *handlers.Deps
+	calls                 atomic.Int32
+	holdTxOpenAfterInsert chan struct{}
 }
 
 func (a *idemAPI) CreateDivision(ctx context.Context, r gen.CreateDivisionRequestObject) (gen.CreateDivisionResponseObject, error) {
@@ -222,8 +203,8 @@ func (a *idemAPI) CreateDivision(ctx context.Context, r gen.CreateDivisionReques
 		if err != nil {
 			return err
 		}
-		if a.gate != nil {
-			<-a.gate
+		if a.holdTxOpenAfterInsert != nil {
+			<-a.holdTxOpenAfterInsert
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "division.create", EntityType: "division", EntityID: row.ID,
 			After: audit.Fields{"name": row.Name}})
@@ -246,7 +227,6 @@ func (a *idemAPI) CreateDivision(ctx context.Context, r gen.CreateDivisionReques
 func TestIdempotency(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	// Short lock_timeout so the "still processing" case answers quickly.
 	pc, err := pgxpool.ParseConfig(f.db.AppURL())
 	if err != nil {
 		t.Fatal(err)
@@ -277,7 +257,6 @@ func TestIdempotency(t *testing.T) {
 		return n
 	}
 
-	// Replay → the stored response; the mutation ran once.
 	first := create("key-00000001", `{"name":"Ops"}`)
 	if first.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", first.Code, first.Body)
@@ -291,9 +270,6 @@ func TestIdempotency(t *testing.T) {
 		t.Fatalf("handler calls = %d, divisions = %d; want 1, 1", api.calls.Load(), count())
 	}
 
-	// Keys outside the contract (8..255 printable ASCII) → 400
-	// invalid_parameter naming the header, before any database work (no 500,
-	// no handler call).
 	for _, bad := range []string{"a", "short12", strings.Repeat("k", 256), "has space1", "nonascii\u00e9x"} {
 		w := create(bad, `{"name":"Bad key"}`)
 		problemOf(t, w, http.StatusBadRequest, httpx.CodeInvalidParameter)
@@ -305,10 +281,8 @@ func TestIdempotency(t *testing.T) {
 		t.Fatalf("handler ran for an invalid key: calls = %d", api.calls.Load())
 	}
 
-	// Same key, different payload → 422 idempotency_key_reused.
 	problemOf(t, create("key-00000001", `{"name":"Other"}`), http.StatusUnprocessableEntity, idempotency.CodeKeyReused)
 
-	// Keys are scoped per actor: another user may use the same key.
 	other := f.addUser(t, f.tenant, "admin2@example.test", "admin")
 	r := req(http.MethodPost, "/api/v1/divisions", f.login(t, other), `{"name":"Ops 2"}`)
 	r.Header.Set("Idempotency-Key", "key-00000001")
@@ -316,23 +290,21 @@ func TestIdempotency(t *testing.T) {
 		t.Fatalf("other actor same key = %d %s", w.Code, w.Body)
 	}
 
-	// Handler error → rolled back, nothing stored: the key is reusable.
 	problemOf(t, create("key-00000002", `{"name":"fail"}`), http.StatusConflict, httpx.CodeConflict)
 	if n := count(); n != 2 {
 		t.Fatalf("divisions after failed create = %d, want 2 (rolled back)", n)
 	}
 
-	// Still processing in another transaction → 409 idempotency_in_progress.
-	api.gate = make(chan struct{})
+	api.holdTxOpenAfterInsert = make(chan struct{})
 	var wg sync.WaitGroup
 	var slow *httptest.ResponseRecorder
 	wg.Go(func() { slow = create("key-00000003", `{"name":"Slow"}`) })
 	deadline := time.Now().Add(5 * time.Second)
-	for api.calls.Load() < 5 && time.Now().Before(deadline) { // 3 above + other actor + this one
+	for api.calls.Load() < 5 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	problemOf(t, create("key-00000003", `{"name":"Slow"}`), http.StatusConflict, idempotency.CodeInProgress)
-	close(api.gate)
+	close(api.holdTxOpenAfterInsert)
 	wg.Wait()
 	if slow.Code != http.StatusCreated {
 		t.Fatalf("slow create = %d %s", slow.Code, slow.Body)

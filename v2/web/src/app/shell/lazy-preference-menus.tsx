@@ -1,6 +1,3 @@
-// Language and theme menus for pages outside the app shell (sign-in, onboarding). Kept apart from
-// lazy-menus.tsx (in the initial bundle for the top bar's account menu) so their icons and labels
-// load only with those pages. Same-size placeholder button until the menu chunk has loaded.
 import { useLingui } from "@lingui/react";
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { LanguagesIcon } from "lucide-react";

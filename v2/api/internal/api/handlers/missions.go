@@ -11,12 +11,9 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
-
-// Division mission list (PLAN §2b "Misi", migration 000024): mapping and
-// validation shared by createDivision/updateDivision, plus
-// getDivisionMissionSummary.
 
 func missionOut(m org.Mission) gen.Mission {
 	return gen.Mission{Id: m.ID, Number: nullableOf(m.Number()), Text: m.Text, ArchivedAt: nullableOf(m.ArchivedAt)}
@@ -34,9 +31,6 @@ func legacyMissionOut(ms []org.Mission) nullable.Nullable[string] {
 	return nullableStr(org.LegacyMissionText(ms))
 }
 
-// missionItemsIn validates a MissionInput list: at most 20 items, each text
-// one trimmed line of 1–1000 characters, ids non-nil and unique (allowIDs
-// false: ids are rejected, as on create). Always returns a non-nil slice.
 func missionItemsIn(v *apperr.ValidationError, in []gen.MissionInput, allowIDs bool) []org.MissionItem {
 	out := make([]org.MissionItem, 0, len(in))
 	if len(in) > org.MaxMissions {
@@ -63,9 +57,6 @@ func missionItemsIn(v *apperr.ValidationError, in []gen.MissionInput, allowIDs b
 	return out
 }
 
-// legacyMissionIn turns the deprecated mission text into list items (split
-// per line like migration 000024). set false = member absent; null/blank =
-// empty list (archive all).
 func legacyMissionIn(v *apperr.ValidationError, n nullable.Nullable[string]) (items []org.MissionItem, set bool) {
 	text, set := optionalText(v, "mission", n, maxMissionLen)
 	if !set {
@@ -90,8 +81,6 @@ func legacyMissionIn(v *apperr.ValidationError, n nullable.Nullable[string]) (it
 	return items, true
 }
 
-// missionsIn resolves the missions/mission members of a division body:
-// both present → 422 mission not_allowed. nil = list unchanged.
 func missionsIn(v *apperr.ValidationError, missions *[]gen.MissionInput, mission nullable.Nullable[string], allowIDs bool) (items []org.MissionItem, fromText bool) {
 	if missions != nil && mission.IsSpecified() {
 		v.Add("mission", "not_allowed", "Send either missions or the deprecated mission text, not both.")
@@ -104,12 +93,9 @@ func missionsIn(v *apperr.ValidationError, missions *[]gen.MissionInput, mission
 	return items, set
 }
 
-// GetDivisionMissionSummary returns objective count and achievement per
-// mission of a readable division for a year (default: the current year in
-// the organization time zone).
 func (h *OrgHandlers) GetDivisionMissionSummary(ctx context.Context, req gen.GetDivisionMissionSummaryRequestObject) (gen.GetDivisionMissionSummaryResponseObject, error) {
 	today := h.TodayFor(ctx)
-	year := int32(today.Year()) //nolint:gosec // calendar year
+	year := intconv.SaturateInt32(today.Year())
 	if req.Params.Year != nil {
 		year = *req.Params.Year
 		if year < objMinYear || year > objMaxYear {

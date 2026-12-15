@@ -1,19 +1,3 @@
--- auditview queries (wave 4). Owner: see handoff. Tenant rules: sqlc.yaml (WHERE tenant_id = $n first, no OR, no block comments).
--- Admin audit view (J-A3): newest first (created_at DESC, id DESC), one query per
--- filter shape so every shape is backed by its own index under RLS:
---   all        audit_events_tenant_created_idx (tenant_id, created_at DESC, id DESC)
---   by type    audit_events_entity_type_idx    (tenant_id, entity_type, created_at DESC, id DESC)
---   by entity  audit_events_entity_idx         (tenant_id, entity_type, entity_id, created_at DESC, id DESC)
---   by actor   audit_events_actor_idx          (tenant_id, actor_id, created_at DESC, id DESC) WHERE actor_id IS NOT NULL
---   actor+type audit_events_actor_type_idx     (tenant_id, actor_id, entity_type, created_at DESC, id DESC) (000012)
--- The secondary filter actor on the entity shape is a residual filter (IS NOT DISTINCT FROM
--- coalesce: NULL = absent; bounded by one entity's history).
--- from/to are tightened to the cursor in Go (auditview.tighten) so pages never re-walk.
--- from/to default to -infinity/infinity. *Before variants walk backwards
--- (ascending) for prev cursors. Never select IP / user agent (not stored here).
--- actor_name: LEFT JOIN users on the (tenant_id, id) key for the page rows only (no N+1, no
--- email); NULL for system events or an unresolvable actor.
-
 -- name: ListAuditEvents :many
 SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
        u.display_name AS actor_name
@@ -112,8 +96,6 @@ WHERE a.tenant_id = @tenant_id
 ORDER BY a.created_at, a.id
 LIMIT @row_limit;
 
--- Actor + type: audit_events_actor_type_idx (000012), so a rare type of a busy actor does
--- not read the actor's whole history.
 -- name: ListAuditEventsByActorType :many
 SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
        u.display_name AS actor_name
@@ -140,7 +122,6 @@ WHERE a.tenant_id = @tenant_id
 ORDER BY a.created_at, a.id
 LIMIT @row_limit;
 
--- One event (getAuditEvent, admin). Primary key + explicit tenant filter (+ RLS).
 -- name: GetAuditEvent :one
 SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
        u.display_name AS actor_name
@@ -148,10 +129,6 @@ FROM audit_events a
 LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
 WHERE a.tenant_id = @tenant_id AND a.id = @id;
 
--- AuditEvent.refs (F-r8-011): names of the records referenced by id in a page of events'
--- before/after, in one query. Every arm is a primary-key lookup in the caller's tenant
--- (also under RLS) and includes soft-deleted rows (the audit trail outlives them). Users:
--- display name only, never email. The caller bounds @ids (≤ 50 per event, ≤ 100 events).
 -- name: AuditRefNames :many
 SELECT u.id, 'user'::text AS ref_type, u.display_name AS name
 FROM users u
@@ -188,3 +165,57 @@ UNION ALL
 SELECT ki.id, 'knowledge_item'::text, ki.title
 FROM knowledge_items ki
 WHERE ki.tenant_id = @tenant_id AND ki.id = ANY(@ids::uuid[]);
+
+-- name: ListAuditEventsByUser :many
+SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
+       u.display_name AS actor_name
+FROM (
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = @tenant_id
+       AND e.entity_type = 'user'
+       AND e.entity_id = @user_id::uuid
+       AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
+       AND (e.created_at, e.id) < (@after_at::timestamptz, @after_id::uuid)
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT @row_limit)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = @tenant_id
+       AND e.actor_id = @user_id::uuid
+       AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
+       AND (e.created_at, e.id) < (@after_at::timestamptz, @after_id::uuid)
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT @row_limit)
+) a
+LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT @row_limit;
+
+-- name: ListAuditEventsByUserBefore :many
+SELECT a.id, a.created_at, a.actor_type, a.actor_id, a.action, a.entity_type, a.entity_id, a.request_id, a.before, a.after,
+       u.display_name AS actor_name
+FROM (
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = @tenant_id
+       AND e.entity_type = 'user'
+       AND e.entity_id = @user_id::uuid
+       AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
+       AND (e.created_at, e.id) > (@before_at::timestamptz, @before_id::uuid)
+     ORDER BY e.created_at, e.id
+     LIMIT @row_limit)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = @tenant_id
+       AND e.actor_id = @user_id::uuid
+       AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
+       AND (e.created_at, e.id) > (@before_at::timestamptz, @before_id::uuid)
+     ORDER BY e.created_at, e.id
+     LIMIT @row_limit)
+) a
+LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
+ORDER BY a.created_at, a.id
+LIMIT @row_limit;

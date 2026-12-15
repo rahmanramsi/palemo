@@ -1,9 +1,10 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
-import type { z } from "zod/mini";
 
+import { originSearchParam } from "@/app/navigation-origin";
 import { KnowledgeListPage } from "@/features/knowledge/components/knowledge-list-page";
 import {
+  type InferSearch,
   listSearchMiddlewares,
   listSearchSchema,
   optionalEnum,
@@ -13,15 +14,16 @@ import {
 
 const title = msg`Knowledge`;
 
-// Filters per contract (GET /knowledge): q (1–200, full-text), kind, division_id. Order is fixed
-// (updated_at DESC), so there is no sort param. The page component is code-split.
 const searchSchema = listSearchSchema({
   q: searchQuery,
   kind: optionalEnum(["sop", "guide", "reference", "note"]),
   division_id: uuid,
+  status: optionalEnum(["draft"]),
+  comments: optionalEnum(["open"]),
+  from: originSearchParam,
 });
 
-export type KnowledgeSearch = z.infer<typeof searchSchema>;
+export type KnowledgeSearch = InferSearch<typeof searchSchema>;
 
 export const Route = createFileRoute("/_app/knowledge/")({
   validateSearch: searchSchema,

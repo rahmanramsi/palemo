@@ -1,7 +1,3 @@
-// The account menu is code-split (bundle budget, PLAN W2): the shell renders a same-size
-// placeholder until the menu chunk (Base UI Menu + Tooltip + content) has loaded, so nothing
-// shifts. Phones: avatar button in the top bar; md and up: account row at the bottom of the
-// sidebar. Language and theme menus for pages outside the shell live in lazy-preference-menus.tsx.
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { Suspense } from "react";
 

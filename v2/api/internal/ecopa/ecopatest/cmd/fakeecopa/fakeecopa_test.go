@@ -1,23 +1,3 @@
-// Package fakeecopa runs the ecopatest fake Ecopa as a standalone process for
-// manual smoke tests against a running API. Test-only: the package has no
-// non-test files, so it never enters a production binary, and the test is
-// skipped unless FAKEECOPA_STATE_FILE is set.
-//
-//	go test -c -o /tmp/fakeecopa.test ./internal/ecopa/ecopatest/cmd/fakeecopa
-//	FAKEECOPA_STATE_FILE=/tmp/x/state.json FAKEECOPA_REDIRECT_URI=http://127.0.0.1:8082/auth/ecopa/callback \
-//	  /tmp/fakeecopa.test -test.run TestServe -test.timeout 0
-//
-// The state file (mode 0600) holds ecopa_url, control_url and the generated
-// dev credentials (client id/secret, webhook key_integration, API token).
-// With FAKEECOPA_SEED_WEBHOOK_SECRET=1 the webhook secret is also stored as
-// key_integration (encrypted with PALEMO_SECRET_KEYS) through the owner DSN
-// (PALEMO_DB_OWNER_URL, else MIGRATE_DATABASE_URL) — use a scratch database.
-//
-// Control API (127.0.0.1 only): POST /identity {sub, organization, email,
-// name, platform_admin, app_role}; POST /accesses [identity…] (active App
-// Access list of the company API); GET /logout-token?sub=; GET
-// /last-authorize; POST /advertise-pkce?on=true|false. It stops on SIGINT or
-// SIGTERM.
 package fakeecopa
 
 import (
@@ -68,7 +48,7 @@ func TestServe(t *testing.T) {
 		t.Fatal("FAKEECOPA_REDIRECT_URI is required")
 	}
 	clientID := "palemo-smoke-" + randHex(t, 4)
-	webhookSecret := randHex(t, 32) // 64 lowercase hex characters, like Ecopa's key_integration
+	webhookSecret := randHex(t, 32)
 	apiToken := "fake-api-" + randHex(t, 16)
 	fake := ecopatest.New(t, ecopatest.Options{ClientID: clientID, RedirectURI: redirect, APIToken: apiToken})
 

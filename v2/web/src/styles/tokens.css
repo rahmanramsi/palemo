@@ -1,8 +1,3 @@
-/* Neutral base tokens (light/dark). Imported by globals.css; see the header of theme.css. */
-
-/* ---------------------------------------------------------------------------------------------
- * Neutral base — light. Tone-dependent tokens are set by the tone blocks below.
- */
 :root {
   --radius: 0.625rem;
   --background: #f3f5f1;
@@ -14,12 +9,12 @@
   --secondary: #eef2ee;
   --secondary-foreground: #18211c;
   --muted: #edf0ed;
-  --muted-foreground: #5f6b63; /* F1: replaces 8 legacy greys (2.79–4.15 → ≥ 4.55) */
-  --placeholder: #65736a; /* F3: legacy #9aa59e 2.54 → 4.54 on page bg, 4.98 on card */
+  --muted-foreground: #5f6b63;
+  --placeholder: #65736a;
   --destructive: #a13b3b;
   --destructive-foreground: #ffffff;
-  --border: #dfe5df; /* decorative only (cards, dividers) */
-  --input: #76957d; /* F4: field boundary 3:1 (legacy #d7e0d9 1.35) */
+  --border: #dfe5df;
+  --input: #76957d;
   --surface-subtle: #f6f8f5;
   --status-on-track: #276342;
   --status-on-track-bg: #dff3e7;
@@ -40,7 +35,6 @@
   color-scheme: light;
 }
 
-/* Neutral base — dark (K-UX4: tone kept per preset, see dark tone blocks). */
 .dark {
   --background: #111713;
   --foreground: #e5ebe7;
@@ -51,13 +45,12 @@
   --secondary: #242c26;
   --secondary-foreground: #e5ebe7;
   --muted: #202822;
-  --muted-foreground: #8d9a92; /* D6: legacy #89968e 4.30 on tone accent → ≥ 4.61 */
-  --placeholder: #8a968e; /* D1: legacy #748178 3.43 → 4.55 on input */
-  /* D7: one token readable as text and as a tint; solid fills use dark text (#111713). */
+  --muted-foreground: #8d9a92;
+  --placeholder: #8a968e;
   --destructive: #f09b8f;
   --destructive-foreground: #111713;
   --border: #383e3a;
-  --input: #6c7770; /* D2: legacy #383e3a 1.48 → ≥ 3.00 */
+  --input: #6c7770;
   --surface-subtle: #202822;
   --status-on-track: #8fd3ac;
   --status-on-track-bg: #1c3326;

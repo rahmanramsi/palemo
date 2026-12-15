@@ -13,8 +13,9 @@ import (
 )
 
 const createKnowledge = `-- name: CreateKnowledge :one
-INSERT INTO knowledge_items (tenant_id, division_id, author_id, kind, title, body_markdown)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO knowledge_items (tenant_id, division_id, author_id, kind, title, body_markdown, status, published_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        CASE WHEN $7::text = 'published' THEN now() END)
 RETURNING id
 `
 
@@ -25,6 +26,7 @@ type CreateKnowledgeParams struct {
 	Kind         string
 	Title        string
 	BodyMarkdown string
+	Status       string
 }
 
 func (q *Queries) CreateKnowledge(ctx context.Context, arg CreateKnowledgeParams) (uuid.UUID, error) {
@@ -35,6 +37,7 @@ func (q *Queries) CreateKnowledge(ctx context.Context, arg CreateKnowledgeParams
 		arg.Kind,
 		arg.Title,
 		arg.BodyMarkdown,
+		arg.Status,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -56,16 +59,126 @@ func (q *Queries) DeleteKnowledgeShares(ctx context.Context, arg DeleteKnowledge
 	return err
 }
 
+const deleteKnowledgeWorking = `-- name: DeleteKnowledgeWorking :exec
+DELETE FROM knowledge_document_working
+WHERE tenant_id = $1 AND item_id = $2
+`
+
+type DeleteKnowledgeWorkingParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+}
+
+func (q *Queries) DeleteKnowledgeWorking(ctx context.Context, arg DeleteKnowledgeWorkingParams) error {
+	_, err := q.db.Exec(ctx, deleteKnowledgeWorking, arg.TenantID, arg.ItemID)
+	return err
+}
+
+const discardEmptyDraft = `-- name: DiscardEmptyDraft :one
+UPDATE knowledge_items k
+SET deleted_at = now(), version = k.version + 1
+WHERE k.tenant_id = $1 AND k.id = $2 AND k.status = 'draft' AND k.author_id = $3
+  AND k.body_markdown = '' AND k.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM knowledge_documents kd WHERE kd.tenant_id = k.tenant_id AND kd.item_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM knowledge_document_working w WHERE w.tenant_id = k.tenant_id AND w.item_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM knowledge_links l WHERE l.tenant_id = k.tenant_id AND l.knowledge_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM template_task_knowledge_links tl WHERE tl.tenant_id = k.tenant_id AND tl.knowledge_id = k.id)
+RETURNING k.id
+`
+
+type DiscardEmptyDraftParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	AuthorID uuid.UUID
+}
+
+func (q *Queries) DiscardEmptyDraft(ctx context.Context, arg DiscardEmptyDraftParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, discardEmptyDraft, arg.TenantID, arg.ID, arg.AuthorID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const existingKnowledgeDocumentVersionIDs = `-- name: ExistingKnowledgeDocumentVersionIDs :many
+SELECT id
+FROM knowledge_document_versions
+WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ExistingKnowledgeDocumentVersionIDsParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+func (q *Queries) ExistingKnowledgeDocumentVersionIDs(ctx context.Context, arg ExistingKnowledgeDocumentVersionIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, existingKnowledgeDocumentVersionIDs, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const existingKnowledgeWorkingIDs = `-- name: ExistingKnowledgeWorkingIDs :many
+SELECT id
+FROM knowledge_document_working
+WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ExistingKnowledgeWorkingIDsParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+func (q *Queries) ExistingKnowledgeWorkingIDs(ctx context.Context, arg ExistingKnowledgeWorkingIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, existingKnowledgeWorkingIDs, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getKnowledge = `-- name: GetKnowledge :one
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.body_markdown, k.version, k.version_offset, k.created_at, k.updated_at,
-       k.content_format, kd.media_type AS doc_media_type, kd.size_bytes AS doc_size_bytes, kd.sha256 AS doc_sha256,
-       kd.extraction_status AS doc_extraction_status, kd.reading AS doc_reading,
-       kd.updated_by AS doc_updated_by, kd.updated_at AS doc_updated_at
+       k.content_format, v.media_type AS doc_media_type, v.size_bytes AS doc_size_bytes, v.sha256 AS doc_sha256,
+       v.extraction_status AS doc_extraction_status, v.reading AS doc_reading,
+       v.created_by AS doc_updated_by, v.created_at AS doc_updated_at,
+       v.id AS doc_version_id, v.number AS doc_version_number, k.status, k.published_at,
+       w.media_type AS work_media_type, w.size_bytes AS work_size_bytes, w.sha256 AS work_sha256,
+       w.extraction_status AS work_extraction_status, w.reading AS work_reading,
+       w.updated_by AS work_updated_by, w.updated_at AS work_updated_at, w.started_at AS work_started_at,
+       e.id AS editor_id, e.display_name AS editor_name, k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+JOIN users e ON e.tenant_id = k.tenant_id AND e.id = coalesce(w.updated_by, v.created_by, k.author_id)
 WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL
 `
 
@@ -75,30 +188,43 @@ type GetKnowledgeParams struct {
 }
 
 type GetKnowledgeRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	DivisionName        string
-	AuthorID            uuid.UUID
-	AuthorName          string
-	Kind                string
-	Title               string
-	BodyMarkdown        string
-	Version             int32
-	VersionOffset       int16
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ContentFormat       string
-	DocMediaType        pgtype.Text
-	DocSizeBytes        pgtype.Int8
-	DocSha256           []byte
-	DocExtractionStatus pgtype.Text
-	DocReading          []byte
-	DocUpdatedBy        *uuid.UUID
-	DocUpdatedAt        pgtype.Timestamptz
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	DivisionName         string
+	AuthorID             uuid.UUID
+	AuthorName           string
+	Kind                 string
+	Title                string
+	BodyMarkdown         string
+	Version              int32
+	VersionOffset        int16
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ContentFormat        string
+	DocMediaType         pgtype.Text
+	DocSizeBytes         pgtype.Int8
+	DocSha256            []byte
+	DocExtractionStatus  pgtype.Text
+	DocReading           []byte
+	DocUpdatedBy         *uuid.UUID
+	DocUpdatedAt         pgtype.Timestamptz
+	DocVersionID         *uuid.UUID
+	DocVersionNumber     pgtype.Int4
+	Status               string
+	PublishedAt          pgtype.Timestamptz
+	WorkMediaType        pgtype.Text
+	WorkSizeBytes        pgtype.Int8
+	WorkSha256           []byte
+	WorkExtractionStatus pgtype.Text
+	WorkReading          []byte
+	WorkUpdatedBy        *uuid.UUID
+	WorkUpdatedAt        pgtype.Timestamptz
+	WorkStartedAt        pgtype.Timestamptz
+	EditorID             uuid.UUID
+	EditorName           string
+	OpenCommentCount     int32
 }
 
-// Detail with the document metadata and reading view (never the bytes: kd.content is TOASTed
-// EXTERNAL and not detoasted unless selected).
 func (q *Queries) GetKnowledge(ctx context.Context, arg GetKnowledgeParams) (GetKnowledgeRow, error) {
 	row := q.db.QueryRow(ctx, getKnowledge, arg.TenantID, arg.ID)
 	var i GetKnowledgeRow
@@ -123,13 +249,27 @@ func (q *Queries) GetKnowledge(ctx context.Context, arg GetKnowledgeParams) (Get
 		&i.DocReading,
 		&i.DocUpdatedBy,
 		&i.DocUpdatedAt,
+		&i.DocVersionID,
+		&i.DocVersionNumber,
+		&i.Status,
+		&i.PublishedAt,
+		&i.WorkMediaType,
+		&i.WorkSizeBytes,
+		&i.WorkSha256,
+		&i.WorkExtractionStatus,
+		&i.WorkReading,
+		&i.WorkUpdatedBy,
+		&i.WorkUpdatedAt,
+		&i.WorkStartedAt,
+		&i.EditorID,
+		&i.EditorName,
+		&i.OpenCommentCount,
 	)
 	return i, err
 }
 
 const getKnowledgeAccess = `-- name: GetKnowledgeAccess :one
-
-SELECT id, division_id, author_id
+SELECT id, division_id, author_id, status
 FROM knowledge_items
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -143,54 +283,32 @@ type GetKnowledgeAccessRow struct {
 	ID         uuid.UUID
 	DivisionID uuid.UUID
 	AuthorID   uuid.UUID
+	Status     string
 }
 
-// ---- document (.docx, owner decision 2026-12-13 #3; migration 000030) ----------------------
-// Access facts of a live item (download authorization before the bytes are read).
 func (q *Queries) GetKnowledgeAccess(ctx context.Context, arg GetKnowledgeAccessParams) (GetKnowledgeAccessRow, error) {
 	row := q.db.QueryRow(ctx, getKnowledgeAccess, arg.TenantID, arg.ID)
 	var i GetKnowledgeAccessRow
-	err := row.Scan(&i.ID, &i.DivisionID, &i.AuthorID)
+	err := row.Scan(
+		&i.ID,
+		&i.DivisionID,
+		&i.AuthorID,
+		&i.Status,
+	)
 	return i, err
 }
 
-const getKnowledgeDocumentChunk = `-- name: GetKnowledgeDocumentChunk :one
-SELECT substring(content FROM $1::int FOR $2::int)::bytea AS chunk
-FROM knowledge_documents
-WHERE tenant_id = $3 AND item_id = $4 AND sha256 = $5
-`
-
-type GetKnowledgeDocumentChunkParams struct {
-	Start    int32
-	Length   int32
-	TenantID uuid.UUID
-	ItemID   uuid.UUID
-	Sha256   []byte
-}
-
-// One slice of the stored bytes (offset is 1-based), streamed in chunks so a
-// download never holds the whole document. Pinned to the digest read by
-// GetKnowledgeDocumentHead: no row → the document was replaced or deleted
-// meanwhile (the download is aborted). content is STORAGE EXTERNAL, so only
-// the TOAST chunks of the slice are read.
-func (q *Queries) GetKnowledgeDocumentChunk(ctx context.Context, arg GetKnowledgeDocumentChunkParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getKnowledgeDocumentChunk,
-		arg.Start,
-		arg.Length,
-		arg.TenantID,
-		arg.ItemID,
-		arg.Sha256,
-	)
-	var chunk []byte
-	err := row.Scan(&chunk)
-	return chunk, err
-}
-
 const getKnowledgeDocumentHead = `-- name: GetKnowledgeDocumentHead :one
-SELECT k.title, k.version, kd.media_type, kd.size_bytes, kd.sha256
-FROM knowledge_documents kd
-JOIN knowledge_items k ON k.tenant_id = kd.tenant_id AND k.id = kd.item_id
-WHERE kd.tenant_id = $1 AND kd.item_id = $2 AND k.deleted_at IS NULL
+SELECT k.title, k.version, coalesce(v.number, 0)::integer AS version_number,
+       coalesce(w.media_type, v.media_type)::text AS media_type,
+       coalesce(w.size_bytes, v.size_bytes)::bigint AS size_bytes,
+       coalesce(w.object_key, v.object_key)::text AS object_key
+FROM knowledge_items k
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL
+  AND coalesce(w.id, v.id) IS NOT NULL
 `
 
 type GetKnowledgeDocumentHeadParams struct {
@@ -199,36 +317,40 @@ type GetKnowledgeDocumentHeadParams struct {
 }
 
 type GetKnowledgeDocumentHeadRow struct {
-	Title     string
-	Version   int32
-	MediaType string
-	SizeBytes int64
-	Sha256    []byte
+	Title         string
+	Version       int32
+	VersionNumber int32
+	MediaType     string
+	SizeBytes     int64
+	ObjectKey     string
 }
 
-// Download head: item version (ETag), title (file name), media type, size and
-// digest of the stored document (never the bytes); no row → 404.
 func (q *Queries) GetKnowledgeDocumentHead(ctx context.Context, arg GetKnowledgeDocumentHeadParams) (GetKnowledgeDocumentHeadRow, error) {
 	row := q.db.QueryRow(ctx, getKnowledgeDocumentHead, arg.TenantID, arg.ItemID)
 	var i GetKnowledgeDocumentHeadRow
 	err := row.Scan(
 		&i.Title,
 		&i.Version,
+		&i.VersionNumber,
 		&i.MediaType,
 		&i.SizeBytes,
-		&i.Sha256,
+		&i.ObjectKey,
 	)
 	return i, err
 }
 
 const getKnowledgeDocumentMediaHead = `-- name: GetKnowledgeDocumentMediaHead :one
-SELECT kd.size_bytes, kd.sha256,
-       coalesce(kd.reading -> 'blocks' @> jsonb_build_array(jsonb_build_object(
+SELECT coalesce(w.id, v.id)::uuid AS version_id, coalesce(w.size_bytes, v.size_bytes)::bigint AS size_bytes,
+       coalesce(w.sha256, v.sha256)::bytea AS sha256, coalesce(w.object_key, v.object_key)::text AS object_key,
+       coalesce(coalesce(w.reading, v.reading) -> 'blocks' @> jsonb_build_array(jsonb_build_object(
            'type', 'image', 'image', jsonb_build_object('name', $1::text))), false)::boolean AS referenced
-FROM knowledge_documents kd
-JOIN knowledge_items k ON k.tenant_id = kd.tenant_id AND k.id = kd.item_id
-WHERE kd.tenant_id = $2 AND kd.item_id = $3 AND k.deleted_at IS NULL
-  AND kd.extraction_status <> 'failed'
+FROM knowledge_items k
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+WHERE k.tenant_id = $2 AND k.id = $3 AND k.deleted_at IS NULL
+  AND coalesce(w.id, v.id) IS NOT NULL
+  AND coalesce(w.extraction_status, v.extraction_status) <> 'failed'
 `
 
 type GetKnowledgeDocumentMediaHeadParams struct {
@@ -238,25 +360,32 @@ type GetKnowledgeDocumentMediaHeadParams struct {
 }
 
 type GetKnowledgeDocumentMediaHeadRow struct {
+	VersionID  uuid.UUID
 	SizeBytes  int64
 	Sha256     []byte
+	ObjectKey  string
 	Referenced bool
 }
 
-// Picture head (getKnowledgeDocumentMedia): size and digest of the stored document of a live
-// item, and whether its reading view has an image block with this file name (only pictures the
-// document references and extraction accepted are served). No row → 404.
 func (q *Queries) GetKnowledgeDocumentMediaHead(ctx context.Context, arg GetKnowledgeDocumentMediaHeadParams) (GetKnowledgeDocumentMediaHeadRow, error) {
 	row := q.db.QueryRow(ctx, getKnowledgeDocumentMediaHead, arg.Name, arg.TenantID, arg.ItemID)
 	var i GetKnowledgeDocumentMediaHeadRow
-	err := row.Scan(&i.SizeBytes, &i.Sha256, &i.Referenced)
+	err := row.Scan(
+		&i.VersionID,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.ObjectKey,
+		&i.Referenced,
+	)
 	return i, err
 }
 
 const getKnowledgeDocumentMeta = `-- name: GetKnowledgeDocumentMeta :one
-SELECT media_type, size_bytes, encode(sha256, 'hex')::text AS sha256_hex, extraction_status
-FROM knowledge_documents
-WHERE tenant_id = $1 AND item_id = $2
+SELECT v.id AS version_id, v.number AS version_number, v.media_type, v.size_bytes,
+       encode(v.sha256, 'hex')::text AS sha256_hex, v.extraction_status
+FROM knowledge_documents kd
+JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+WHERE kd.tenant_id = $1 AND kd.item_id = $2
 `
 
 type GetKnowledgeDocumentMetaParams struct {
@@ -265,21 +394,212 @@ type GetKnowledgeDocumentMetaParams struct {
 }
 
 type GetKnowledgeDocumentMetaRow struct {
+	VersionID        uuid.UUID
+	VersionNumber    int32
 	MediaType        string
 	SizeBytes        int64
 	Sha256Hex        string
 	ExtractionStatus string
 }
 
-// Audit "before" of a document replacement (no content).
 func (q *Queries) GetKnowledgeDocumentMeta(ctx context.Context, arg GetKnowledgeDocumentMetaParams) (GetKnowledgeDocumentMetaRow, error) {
 	row := q.db.QueryRow(ctx, getKnowledgeDocumentMeta, arg.TenantID, arg.ItemID)
 	var i GetKnowledgeDocumentMetaRow
 	err := row.Scan(
+		&i.VersionID,
+		&i.VersionNumber,
 		&i.MediaType,
 		&i.SizeBytes,
 		&i.Sha256Hex,
 		&i.ExtractionStatus,
+	)
+	return i, err
+}
+
+const getKnowledgeDocumentVersion = `-- name: GetKnowledgeDocumentVersion :one
+SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes, v.media_type,
+       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       (v.id = kd.current_version_id)::boolean AS is_current, v.reading, v.object_key, v.name
+FROM knowledge_document_versions v
+JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
+LEFT JOIN knowledge_document_versions r ON r.tenant_id = v.tenant_id AND r.id = v.restored_from_version_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = v.tenant_id AND kd.item_id = v.item_id
+WHERE v.tenant_id = $1 AND v.item_id = $2 AND v.id = $3
+`
+
+type GetKnowledgeDocumentVersionParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	ID       uuid.UUID
+}
+
+type GetKnowledgeDocumentVersionRow struct {
+	ID                 uuid.UUID
+	Number             int32
+	CreatedAt          pgtype.Timestamptz
+	CreatedBy          uuid.UUID
+	CreatedByName      string
+	SizeBytes          int64
+	MediaType          string
+	Sha256             []byte
+	ExtractionStatus   string
+	RestoredFromNumber pgtype.Int4
+	IsCurrent          bool
+	Reading            []byte
+	ObjectKey          string
+	Name               pgtype.Text
+}
+
+func (q *Queries) GetKnowledgeDocumentVersion(ctx context.Context, arg GetKnowledgeDocumentVersionParams) (GetKnowledgeDocumentVersionRow, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeDocumentVersion, arg.TenantID, arg.ItemID, arg.ID)
+	var i GetKnowledgeDocumentVersionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.CreatedAt,
+		&i.CreatedBy,
+		&i.CreatedByName,
+		&i.SizeBytes,
+		&i.MediaType,
+		&i.Sha256,
+		&i.ExtractionStatus,
+		&i.RestoredFromNumber,
+		&i.IsCurrent,
+		&i.Reading,
+		&i.ObjectKey,
+		&i.Name,
+	)
+	return i, err
+}
+
+const getKnowledgeDocumentVersionMediaHead = `-- name: GetKnowledgeDocumentVersionMediaHead :one
+SELECT v.size_bytes, v.object_key,
+       coalesce(v.reading -> 'blocks' @> jsonb_build_array(jsonb_build_object(
+           'type', 'image', 'image', jsonb_build_object('name', $1::text))), false)::boolean AS referenced
+FROM knowledge_document_versions v
+WHERE v.tenant_id = $2 AND v.item_id = $3 AND v.id = $4
+  AND v.extraction_status <> 'failed'
+`
+
+type GetKnowledgeDocumentVersionMediaHeadParams struct {
+	Name     string
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	ID       uuid.UUID
+}
+
+type GetKnowledgeDocumentVersionMediaHeadRow struct {
+	SizeBytes  int64
+	ObjectKey  string
+	Referenced bool
+}
+
+func (q *Queries) GetKnowledgeDocumentVersionMediaHead(ctx context.Context, arg GetKnowledgeDocumentVersionMediaHeadParams) (GetKnowledgeDocumentVersionMediaHeadRow, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeDocumentVersionMediaHead,
+		arg.Name,
+		arg.TenantID,
+		arg.ItemID,
+		arg.ID,
+	)
+	var i GetKnowledgeDocumentVersionMediaHeadRow
+	err := row.Scan(&i.SizeBytes, &i.ObjectKey, &i.Referenced)
+	return i, err
+}
+
+const getKnowledgeDocumentVersionSource = `-- name: GetKnowledgeDocumentVersionSource :one
+SELECT id, number, object_key, media_type, size_bytes, sha256, extraction_status, reading, document_text,
+       comments, open_comment_count
+FROM knowledge_document_versions
+WHERE tenant_id = $1 AND item_id = $2 AND id = $3
+`
+
+type GetKnowledgeDocumentVersionSourceParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+	ID       uuid.UUID
+}
+
+type GetKnowledgeDocumentVersionSourceRow struct {
+	ID               uuid.UUID
+	Number           int32
+	ObjectKey        string
+	MediaType        string
+	SizeBytes        int64
+	Sha256           []byte
+	ExtractionStatus string
+	Reading          []byte
+	DocumentText     string
+	Comments         []byte
+	OpenCommentCount int32
+}
+
+func (q *Queries) GetKnowledgeDocumentVersionSource(ctx context.Context, arg GetKnowledgeDocumentVersionSourceParams) (GetKnowledgeDocumentVersionSourceRow, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeDocumentVersionSource, arg.TenantID, arg.ItemID, arg.ID)
+	var i GetKnowledgeDocumentVersionSourceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.ObjectKey,
+		&i.MediaType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.ExtractionStatus,
+		&i.Reading,
+		&i.DocumentText,
+		&i.Comments,
+		&i.OpenCommentCount,
+	)
+	return i, err
+}
+
+const getKnowledgeWorking = `-- name: GetKnowledgeWorking :one
+SELECT id, object_key, media_type, size_bytes, sha256, extraction_status, reading, document_text,
+       started_at, updated_by, updated_at, encode(sha256, 'hex')::text AS sha256_hex, comments, open_comment_count
+FROM knowledge_document_working
+WHERE tenant_id = $1 AND item_id = $2
+FOR UPDATE
+`
+
+type GetKnowledgeWorkingParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+}
+
+type GetKnowledgeWorkingRow struct {
+	ID               uuid.UUID
+	ObjectKey        string
+	MediaType        string
+	SizeBytes        int64
+	Sha256           []byte
+	ExtractionStatus string
+	Reading          []byte
+	DocumentText     string
+	StartedAt        pgtype.Timestamptz
+	UpdatedBy        uuid.UUID
+	UpdatedAt        pgtype.Timestamptz
+	Sha256Hex        string
+	Comments         []byte
+	OpenCommentCount int32
+}
+
+func (q *Queries) GetKnowledgeWorking(ctx context.Context, arg GetKnowledgeWorkingParams) (GetKnowledgeWorkingRow, error) {
+	row := q.db.QueryRow(ctx, getKnowledgeWorking, arg.TenantID, arg.ItemID)
+	var i GetKnowledgeWorkingRow
+	err := row.Scan(
+		&i.ID,
+		&i.ObjectKey,
+		&i.MediaType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.ExtractionStatus,
+		&i.Reading,
+		&i.DocumentText,
+		&i.StartedAt,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.Sha256Hex,
+		&i.Comments,
+		&i.OpenCommentCount,
 	)
 	return i, err
 }
@@ -300,6 +620,65 @@ func (q *Queries) InsertKnowledgeDivisionShares(ctx context.Context, arg InsertK
 	return err
 }
 
+const insertKnowledgeDocumentVersion = `-- name: InsertKnowledgeDocumentVersion :one
+INSERT INTO knowledge_document_versions (tenant_id, id, item_id, number, object_key, media_type, size_bytes, sha256,
+                                         extraction_status, reading, document_text, restored_from_version_id,
+                                         created_by, name, comments, open_comment_count)
+VALUES ($1, $2, $3,
+        (SELECT coalesce(max(e.number), 0) + 1 FROM knowledge_document_versions e
+         WHERE e.tenant_id = $1 AND e.item_id = $3),
+        $4, $5, $6, $7, $8, $9::jsonb,
+        $10, $11::uuid, $12, $13::text,
+        $14::jsonb, $15)
+RETURNING number, created_at
+`
+
+type InsertKnowledgeDocumentVersionParams struct {
+	TenantID              uuid.UUID
+	ID                    uuid.UUID
+	ItemID                uuid.UUID
+	ObjectKey             string
+	MediaType             string
+	SizeBytes             int64
+	Sha256                []byte
+	ExtractionStatus      string
+	Reading               []byte
+	DocumentText          string
+	RestoredFromVersionID *uuid.UUID
+	CreatedBy             uuid.UUID
+	Name                  pgtype.Text
+	Comments              []byte
+	OpenCommentCount      int32
+}
+
+type InsertKnowledgeDocumentVersionRow struct {
+	Number    int32
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertKnowledgeDocumentVersion(ctx context.Context, arg InsertKnowledgeDocumentVersionParams) (InsertKnowledgeDocumentVersionRow, error) {
+	row := q.db.QueryRow(ctx, insertKnowledgeDocumentVersion,
+		arg.TenantID,
+		arg.ID,
+		arg.ItemID,
+		arg.ObjectKey,
+		arg.MediaType,
+		arg.SizeBytes,
+		arg.Sha256,
+		arg.ExtractionStatus,
+		arg.Reading,
+		arg.DocumentText,
+		arg.RestoredFromVersionID,
+		arg.CreatedBy,
+		arg.Name,
+		arg.Comments,
+		arg.OpenCommentCount,
+	)
+	var i InsertKnowledgeDocumentVersionRow
+	err := row.Scan(&i.Number, &i.CreatedAt)
+	return i, err
+}
+
 const insertKnowledgeTeamShares = `-- name: InsertKnowledgeTeamShares :exec
 INSERT INTO knowledge_shares (tenant_id, item_id, team_id)
 SELECT $1, $2, unnest($3::uuid[])
@@ -316,6 +695,29 @@ func (q *Queries) InsertKnowledgeTeamShares(ctx context.Context, arg InsertKnowl
 	return err
 }
 
+const knowledgeCallerLocale = `-- name: KnowledgeCallerLocale :one
+SELECT locale, locale_follow_browser
+FROM users
+WHERE tenant_id = $1 AND id = $2
+`
+
+type KnowledgeCallerLocaleParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+type KnowledgeCallerLocaleRow struct {
+	Locale              string
+	LocaleFollowBrowser bool
+}
+
+func (q *Queries) KnowledgeCallerLocale(ctx context.Context, arg KnowledgeCallerLocaleParams) (KnowledgeCallerLocaleRow, error) {
+	row := q.db.QueryRow(ctx, knowledgeCallerLocale, arg.TenantID, arg.ID)
+	var i KnowledgeCallerLocaleRow
+	err := row.Scan(&i.Locale, &i.LocaleFollowBrowser)
+	return i, err
+}
+
 const knowledgeCallerTeams = `-- name: KnowledgeCallerTeams :many
 SELECT tm.team_id
 FROM team_members tm
@@ -330,7 +732,6 @@ type KnowledgeCallerTeamsParams struct {
 	UserID   uuid.UUID
 }
 
-// Teams the caller belongs to (team shares). Bounded backstop.
 func (q *Queries) KnowledgeCallerTeams(ctx context.Context, arg KnowledgeCallerTeamsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, knowledgeCallerTeams, arg.TenantID, arg.UserID)
 	if err != nil {
@@ -349,6 +750,28 @@ func (q *Queries) KnowledgeCallerTeams(ctx context.Context, arg KnowledgeCallerT
 		return nil, err
 	}
 	return items, nil
+}
+
+const knowledgeCommentSource = `-- name: KnowledgeCommentSource :one
+SELECT coalesce(w.id, v.id)::uuid AS source_id
+FROM knowledge_items k
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = k.tenant_id AND kd.item_id = k.id
+LEFT JOIN knowledge_document_versions v ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id
+LEFT JOIN knowledge_document_working w ON w.tenant_id = k.tenant_id AND w.item_id = k.id
+WHERE k.tenant_id = $1 AND k.id = $2 AND k.deleted_at IS NULL
+  AND coalesce(w.id, v.id) IS NOT NULL
+`
+
+type KnowledgeCommentSourceParams struct {
+	TenantID uuid.UUID
+	ItemID   uuid.UUID
+}
+
+func (q *Queries) KnowledgeCommentSource(ctx context.Context, arg KnowledgeCommentSourceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, knowledgeCommentSource, arg.TenantID, arg.ItemID)
+	var source_id uuid.UUID
+	err := row.Scan(&source_id)
+	return source_id, err
 }
 
 const knowledgeExistingDivisions = `-- name: KnowledgeExistingDivisions :many
@@ -423,8 +846,6 @@ type KnowledgeSearchIDsParams struct {
 	TenantID uuid.UUID
 }
 
-// Candidate ids for a search (GIN index via the owner-side function, 000012); tenant from the
-// RLS setting inside the function, and the tenants row scopes the call. At most @cap ids.
 func (q *Queries) KnowledgeSearchIDs(ctx context.Context, arg KnowledgeSearchIDsParams) ([]uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, knowledgeSearchIDs, arg.Q, arg.Cap, arg.TenantID)
 	var ids []uuid.UUID
@@ -452,8 +873,6 @@ type KnowledgeShareCountsRow struct {
 	SharesCount int32
 }
 
-// shares_count of one list page: ONE grouped count over the page's ids (<= 101), same deleted-target
-// rule as ListKnowledgeShares. Index knowledge_shares_item_idx (000014).
 func (q *Queries) KnowledgeShareCounts(ctx context.Context, arg KnowledgeShareCountsParams) ([]KnowledgeShareCountsRow, error) {
 	rows, err := q.db.Query(ctx, knowledgeShareCounts, arg.TenantID, arg.ItemIds)
 	if err != nil {
@@ -475,9 +894,9 @@ func (q *Queries) KnowledgeShareCounts(ctx context.Context, arg KnowledgeShareCo
 }
 
 const listKnowledgeAll = `-- name: ListKnowledgeAll :many
-
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
@@ -485,54 +904,57 @@ WHERE k.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND k.deleted_at IS NULL
   AND k.kind = ANY($3::text[])
-  AND (CASE $4::text WHEN 'ids' THEN k.id = ANY($5::uuid[])
-            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $6::text)
+  AND k.open_comment_count >= $4::integer
+  AND k.status = ANY($5::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> $6::uuid)
+  AND (CASE $7::text WHEN 'ids' THEN k.id = ANY($8::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $9::text)
             ELSE true END)
-  AND (k.updated_at, k.id) < ($7::timestamptz, $8::uuid)
+  AND (k.updated_at, k.id) < ($10::timestamptz, $11::uuid)
 ORDER BY k.updated_at DESC, k.id DESC
-LIMIT $9
+LIMIT $12
 `
 
 type ListKnowledgeAllParams struct {
-	TenantID     uuid.UUID
-	HideArchived bool
-	Kinds        []string
-	SearchMode   string
-	MatchIds     []uuid.UUID
-	Q            string
-	AfterAt      pgtype.Timestamptz
-	AfterID      uuid.UUID
-	RowLimit     int32
+	TenantID        uuid.UUID
+	HideArchived    bool
+	Kinds           []string
+	MinOpenComments int32
+	Statuses        []string
+	CallerID        uuid.UUID
+	SearchMode      string
+	MatchIds        []uuid.UUID
+	Q               string
+	AfterAt         pgtype.Timestamptz
+	AfterID         uuid.UUID
+	RowLimit        int32
 }
 
 type ListKnowledgeAllRow struct {
-	ID            uuid.UUID
-	DivisionID    uuid.UUID
-	DivisionName  string
-	AuthorID      uuid.UUID
-	AuthorName    string
-	Kind          string
-	Title         string
-	Version       int32
-	VersionOffset int16
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	ContentFormat string
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
 }
 
-// knowledge queries (wave 4). Owner: see handoff. Tenant rules: sqlc.yaml (WHERE tenant_id = $n first, no OR, no block comments).
-// Read predicate (same as authz.Decide ActionKnowledgeRead): owning division readable, author = caller,
-// shared with a readable division, or shared with a (non-deleted) team the caller belongs to. Scoped lists
-// union one keyset-limited branch per predicate (no OR); admins/managers use the tenant-wide list.
-// Filters avoid coalesce(param, column) (misestimated in custom plans -> seq scan + sort): kind is
-// kind = ANY(@kinds) (all kinds when unfiltered), search is a CASE on @search_mode that folds to a
-// constant: ” no search; 'ids' id = ANY(@match_ids) from knowledge_search_ids (GIN, 000012);
-// 'fts' the row filter @@, used only when the candidate cap was reached (dense term).
 func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllParams) ([]ListKnowledgeAllRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledgeAll,
 		arg.TenantID,
 		arg.HideArchived,
 		arg.Kinds,
+		arg.MinOpenComments,
+		arg.Statuses,
+		arg.CallerID,
 		arg.SearchMode,
 		arg.MatchIds,
 		arg.Q,
@@ -560,6 +982,8 @@ func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -573,7 +997,8 @@ func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllPara
 
 const listKnowledgeAllBefore = `-- name: ListKnowledgeAllBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
@@ -581,39 +1006,47 @@ WHERE k.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND k.deleted_at IS NULL
   AND k.kind = ANY($3::text[])
-  AND (CASE $4::text WHEN 'ids' THEN k.id = ANY($5::uuid[])
-            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $6::text)
+  AND k.open_comment_count >= $4::integer
+  AND k.status = ANY($5::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> $6::uuid)
+  AND (CASE $7::text WHEN 'ids' THEN k.id = ANY($8::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $9::text)
             ELSE true END)
-  AND (k.updated_at, k.id) > ($7::timestamptz, $8::uuid)
+  AND (k.updated_at, k.id) > ($10::timestamptz, $11::uuid)
 ORDER BY k.updated_at, k.id
-LIMIT $9
+LIMIT $12
 `
 
 type ListKnowledgeAllBeforeParams struct {
-	TenantID     uuid.UUID
-	HideArchived bool
-	Kinds        []string
-	SearchMode   string
-	MatchIds     []uuid.UUID
-	Q            string
-	BeforeAt     pgtype.Timestamptz
-	BeforeID     uuid.UUID
-	RowLimit     int32
+	TenantID        uuid.UUID
+	HideArchived    bool
+	Kinds           []string
+	MinOpenComments int32
+	Statuses        []string
+	CallerID        uuid.UUID
+	SearchMode      string
+	MatchIds        []uuid.UUID
+	Q               string
+	BeforeAt        pgtype.Timestamptz
+	BeforeID        uuid.UUID
+	RowLimit        int32
 }
 
 type ListKnowledgeAllBeforeRow struct {
-	ID            uuid.UUID
-	DivisionID    uuid.UUID
-	DivisionName  string
-	AuthorID      uuid.UUID
-	AuthorName    string
-	Kind          string
-	Title         string
-	Version       int32
-	VersionOffset int16
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	ContentFormat string
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
 }
 
 func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeAllBeforeParams) ([]ListKnowledgeAllBeforeRow, error) {
@@ -621,6 +1054,9 @@ func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeA
 		arg.TenantID,
 		arg.HideArchived,
 		arg.Kinds,
+		arg.MinOpenComments,
+		arg.Statuses,
+		arg.CallerID,
 		arg.SearchMode,
 		arg.MatchIds,
 		arg.Q,
@@ -648,6 +1084,8 @@ func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeA
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -659,79 +1097,453 @@ func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeA
 	return items, nil
 }
 
+const listKnowledgeComments = `-- name: ListKnowledgeComments :many
+SELECT e.ord::integer AS ord, e.c::jsonb AS comment
+FROM (SELECT w.comments FROM knowledge_document_working w
+      WHERE w.tenant_id = $1 AND w.item_id = $2 AND w.id = $3
+      UNION ALL
+      SELECT v.comments FROM knowledge_document_versions v
+      WHERE v.tenant_id = $1 AND v.item_id = $2 AND v.id = $3) s
+CROSS JOIN LATERAL jsonb_array_elements(coalesce(s.comments, '[]'::jsonb)) WITH ORDINALITY AS e(c, ord)
+WHERE e.ord > $4::integer
+  AND (e.c ->> 'resolved') = ANY($5::text[])
+ORDER BY e.ord
+LIMIT $6
+`
+
+type ListKnowledgeCommentsParams struct {
+	TenantID       uuid.UUID
+	ItemID         uuid.UUID
+	SourceID       uuid.UUID
+	AfterOrd       int32
+	ResolvedValues []string
+	RowLimit       int32
+}
+
+type ListKnowledgeCommentsRow struct {
+	Ord     int32
+	Comment []byte
+}
+
+func (q *Queries) ListKnowledgeComments(ctx context.Context, arg ListKnowledgeCommentsParams) ([]ListKnowledgeCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeComments,
+		arg.TenantID,
+		arg.ItemID,
+		arg.SourceID,
+		arg.AfterOrd,
+		arg.ResolvedValues,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeCommentsRow{}
+	for rows.Next() {
+		var i ListKnowledgeCommentsRow
+		if err := rows.Scan(&i.Ord, &i.Comment); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeCommentsBefore = `-- name: ListKnowledgeCommentsBefore :many
+SELECT e.ord::integer AS ord, e.c::jsonb AS comment
+FROM (SELECT w.comments FROM knowledge_document_working w
+      WHERE w.tenant_id = $1 AND w.item_id = $2 AND w.id = $3
+      UNION ALL
+      SELECT v.comments FROM knowledge_document_versions v
+      WHERE v.tenant_id = $1 AND v.item_id = $2 AND v.id = $3) s
+CROSS JOIN LATERAL jsonb_array_elements(coalesce(s.comments, '[]'::jsonb)) WITH ORDINALITY AS e(c, ord)
+WHERE e.ord < $4::integer
+  AND (e.c ->> 'resolved') = ANY($5::text[])
+ORDER BY e.ord DESC
+LIMIT $6
+`
+
+type ListKnowledgeCommentsBeforeParams struct {
+	TenantID       uuid.UUID
+	ItemID         uuid.UUID
+	SourceID       uuid.UUID
+	BeforeOrd      int32
+	ResolvedValues []string
+	RowLimit       int32
+}
+
+type ListKnowledgeCommentsBeforeRow struct {
+	Ord     int32
+	Comment []byte
+}
+
+func (q *Queries) ListKnowledgeCommentsBefore(ctx context.Context, arg ListKnowledgeCommentsBeforeParams) ([]ListKnowledgeCommentsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeCommentsBefore,
+		arg.TenantID,
+		arg.ItemID,
+		arg.SourceID,
+		arg.BeforeOrd,
+		arg.ResolvedValues,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeCommentsBeforeRow{}
+	for rows.Next() {
+		var i ListKnowledgeCommentsBeforeRow
+		if err := rows.Scan(&i.Ord, &i.Comment); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeDocumentVersions = `-- name: ListKnowledgeDocumentVersions :many
+SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes, v.media_type,
+       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       (v.id = kd.current_version_id)::boolean AS is_current, v.name
+FROM knowledge_document_versions v
+JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
+LEFT JOIN knowledge_document_versions r ON r.tenant_id = v.tenant_id AND r.id = v.restored_from_version_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = v.tenant_id AND kd.item_id = v.item_id
+WHERE v.tenant_id = $1 AND v.item_id = $2 AND v.number < $3::integer
+  AND (v.name IS NOT NULL) >= $4::boolean
+ORDER BY v.number DESC
+LIMIT $5
+`
+
+type ListKnowledgeDocumentVersionsParams struct {
+	TenantID     uuid.UUID
+	ItemID       uuid.UUID
+	BeforeNumber int32
+	NamedOnly    bool
+	RowLimit     int32
+}
+
+type ListKnowledgeDocumentVersionsRow struct {
+	ID                 uuid.UUID
+	Number             int32
+	CreatedAt          pgtype.Timestamptz
+	CreatedBy          uuid.UUID
+	CreatedByName      string
+	SizeBytes          int64
+	MediaType          string
+	Sha256             []byte
+	ExtractionStatus   string
+	RestoredFromNumber pgtype.Int4
+	IsCurrent          bool
+	Name               pgtype.Text
+}
+
+func (q *Queries) ListKnowledgeDocumentVersions(ctx context.Context, arg ListKnowledgeDocumentVersionsParams) ([]ListKnowledgeDocumentVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeDocumentVersions,
+		arg.TenantID,
+		arg.ItemID,
+		arg.BeforeNumber,
+		arg.NamedOnly,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeDocumentVersionsRow{}
+	for rows.Next() {
+		var i ListKnowledgeDocumentVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.CreatedAt,
+			&i.CreatedBy,
+			&i.CreatedByName,
+			&i.SizeBytes,
+			&i.MediaType,
+			&i.Sha256,
+			&i.ExtractionStatus,
+			&i.RestoredFromNumber,
+			&i.IsCurrent,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeDocumentVersionsAfter = `-- name: ListKnowledgeDocumentVersionsAfter :many
+SELECT v.id, v.number, v.created_at, v.created_by, u.display_name AS created_by_name, v.size_bytes, v.media_type,
+       v.sha256, v.extraction_status, r.number AS restored_from_number,
+       (v.id = kd.current_version_id)::boolean AS is_current, v.name
+FROM knowledge_document_versions v
+JOIN users u ON u.tenant_id = v.tenant_id AND u.id = v.created_by
+LEFT JOIN knowledge_document_versions r ON r.tenant_id = v.tenant_id AND r.id = v.restored_from_version_id
+LEFT JOIN knowledge_documents kd ON kd.tenant_id = v.tenant_id AND kd.item_id = v.item_id
+WHERE v.tenant_id = $1 AND v.item_id = $2 AND v.number > $3::integer
+  AND (v.name IS NOT NULL) >= $4::boolean
+ORDER BY v.number
+LIMIT $5
+`
+
+type ListKnowledgeDocumentVersionsAfterParams struct {
+	TenantID    uuid.UUID
+	ItemID      uuid.UUID
+	AfterNumber int32
+	NamedOnly   bool
+	RowLimit    int32
+}
+
+type ListKnowledgeDocumentVersionsAfterRow struct {
+	ID                 uuid.UUID
+	Number             int32
+	CreatedAt          pgtype.Timestamptz
+	CreatedBy          uuid.UUID
+	CreatedByName      string
+	SizeBytes          int64
+	MediaType          string
+	Sha256             []byte
+	ExtractionStatus   string
+	RestoredFromNumber pgtype.Int4
+	IsCurrent          bool
+	Name               pgtype.Text
+}
+
+func (q *Queries) ListKnowledgeDocumentVersionsAfter(ctx context.Context, arg ListKnowledgeDocumentVersionsAfterParams) ([]ListKnowledgeDocumentVersionsAfterRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeDocumentVersionsAfter,
+		arg.TenantID,
+		arg.ItemID,
+		arg.AfterNumber,
+		arg.NamedOnly,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeDocumentVersionsAfterRow{}
+	for rows.Next() {
+		var i ListKnowledgeDocumentVersionsAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.CreatedAt,
+			&i.CreatedBy,
+			&i.CreatedByName,
+			&i.SizeBytes,
+			&i.MediaType,
+			&i.Sha256,
+			&i.ExtractionStatus,
+			&i.RestoredFromNumber,
+			&i.IsCurrent,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeItemsByIDs = `-- name: ListKnowledgeItemsByIDs :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+WHERE k.tenant_id = $1 AND k.id = ANY($2::uuid[]) AND k.deleted_at IS NULL
+`
+
+type ListKnowledgeItemsByIDsParams struct {
+	TenantID uuid.UUID
+	Ids      []uuid.UUID
+}
+
+type ListKnowledgeItemsByIDsRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
+}
+
+func (q *Queries) ListKnowledgeItemsByIDs(ctx context.Context, arg ListKnowledgeItemsByIDsParams) ([]ListKnowledgeItemsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeItemsByIDs, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnowledgeItemsByIDsRow{}
+	for rows.Next() {
+		var i ListKnowledgeItemsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKnowledgeRecentOpenIDs = `-- name: ListKnowledgeRecentOpenIDs :many
+SELECT r.item_id
+FROM knowledge_recent_opens r
+JOIN knowledge_items k ON k.tenant_id = r.tenant_id AND k.id = r.item_id AND k.deleted_at IS NULL
+WHERE r.tenant_id = $1 AND r.user_id = $2
+ORDER BY r.opened_at DESC, r.item_id
+LIMIT $3
+`
+
+type ListKnowledgeRecentOpenIDsParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	RowLimit int32
+}
+
+func (q *Queries) ListKnowledgeRecentOpenIDs(ctx context.Context, arg ListKnowledgeRecentOpenIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listKnowledgeRecentOpenIDs, arg.TenantID, arg.UserID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var item_id uuid.UUID
+		if err := rows.Scan(&item_id); err != nil {
+			return nil, err
+		}
+		items = append(items, item_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listKnowledgeScoped = `-- name: ListKnowledgeScoped :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = $1
   AND k.deleted_at IS NULL
+  AND k.status = ANY($2::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
   AND k.id IN (
     SELECT b.id FROM (
-      (SELECT x.updated_at, x.id FROM unnest($2::uuid[]) AS dv(division_id)
+      (SELECT x.updated_at, x.id FROM unnest($4::uuid[]) AS dv(division_id)
        CROSS JOIN LATERAL (
          SELECT i.updated_at, i.id FROM knowledge_items i
-         WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL
-           AND i.kind = ANY($3::text[])
-           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-           AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL AND i.status = 'published'
+           AND i.kind = ANY($5::text[])
+           AND i.open_comment_count >= $6::integer
+           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+           AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                      ELSE true END)
-           AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
-         ORDER BY i.updated_at DESC, i.id DESC LIMIT $10) x
-       ORDER BY x.updated_at DESC, x.id DESC LIMIT $10)
+           AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
+         ORDER BY i.updated_at DESC, i.id DESC LIMIT $13) x
+       ORDER BY x.updated_at DESC, x.id DESC LIMIT $13)
       UNION ALL
       (SELECT i.updated_at, i.id FROM knowledge_items i
        WHERE i.tenant_id = $1 AND i.deleted_at IS NULL
-         AND i.author_id = $11
-         AND i.division_id = coalesce($12::uuid, i.division_id)
-         AND i.kind = ANY($3::text[])
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         AND i.author_id = $14
+         AND i.division_id = coalesce($15::uuid, i.division_id)
+         AND i.kind = ANY($5::text[])
+         AND i.open_comment_count >= $6::integer
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $10)
+         AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $13)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
        WHERE s.tenant_id = $1
-         AND s.division_id = ANY($13::uuid[])
-         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($12::uuid, i.division_id)
-         AND i.kind = ANY($3::text[])
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         AND s.division_id = ANY($16::uuid[])
+         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
+         AND i.division_id = coalesce($15::uuid, i.division_id)
+         AND i.kind = ANY($5::text[])
+         AND i.open_comment_count >= $6::integer
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $10)
+         AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $13)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
        WHERE s.tenant_id = $1
-         AND s.team_id = ANY($14::uuid[])
-         AND st.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($12::uuid, i.division_id)
-         AND i.kind = ANY($3::text[])
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         AND s.team_id = ANY($17::uuid[])
+         AND st.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
+         AND i.division_id = coalesce($15::uuid, i.division_id)
+         AND i.kind = ANY($5::text[])
+         AND i.open_comment_count >= $6::integer
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) < ($8::timestamptz, $9::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $10)
+         AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
+       ORDER BY i.updated_at DESC, i.id DESC LIMIT $13)
     ) b)
 ORDER BY k.updated_at DESC, k.id DESC
-LIMIT $10
+LIMIT $13
 `
 
 type ListKnowledgeScopedParams struct {
 	TenantID         uuid.UUID
+	Statuses         []string
+	CallerID         uuid.UUID
 	DivisionIds      []uuid.UUID
 	Kinds            []string
+	MinOpenComments  int32
 	HideArchived     bool
 	SearchMode       string
 	MatchIds         []uuid.UUID
@@ -746,25 +1558,30 @@ type ListKnowledgeScopedParams struct {
 }
 
 type ListKnowledgeScopedRow struct {
-	ID            uuid.UUID
-	DivisionID    uuid.UUID
-	DivisionName  string
-	AuthorID      uuid.UUID
-	AuthorName    string
-	Kind          string
-	Title         string
-	Version       int32
-	VersionOffset int16
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	ContentFormat string
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
 }
 
 func (q *Queries) ListKnowledgeScoped(ctx context.Context, arg ListKnowledgeScopedParams) ([]ListKnowledgeScopedRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledgeScoped,
 		arg.TenantID,
+		arg.Statuses,
+		arg.CallerID,
 		arg.DivisionIds,
 		arg.Kinds,
+		arg.MinOpenComments,
 		arg.HideArchived,
 		arg.SearchMode,
 		arg.MatchIds,
@@ -797,6 +1614,8 @@ func (q *Queries) ListKnowledgeScoped(ctx context.Context, arg ListKnowledgeScop
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -810,77 +1629,87 @@ func (q *Queries) ListKnowledgeScoped(ctx context.Context, arg ListKnowledgeScop
 
 const listKnowledgeScopedBefore = `-- name: ListKnowledgeScopedBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
 FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = $1
   AND k.deleted_at IS NULL
+  AND k.status = ANY($2::text[])
+  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
   AND k.id IN (
     SELECT b.id FROM (
-      (SELECT x.updated_at, x.id FROM unnest($2::uuid[]) AS dv(division_id)
+      (SELECT x.updated_at, x.id FROM unnest($4::uuid[]) AS dv(division_id)
        CROSS JOIN LATERAL (
          SELECT i.updated_at, i.id FROM knowledge_items i
-         WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL
-           AND i.kind = ANY($3::text[])
-           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-           AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL AND i.status = 'published'
+           AND i.kind = ANY($5::text[])
+           AND i.open_comment_count >= $6::integer
+           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+           AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                      ELSE true END)
-           AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
-         ORDER BY i.updated_at, i.id LIMIT $10) x
-       ORDER BY x.updated_at, x.id LIMIT $10)
+           AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
+         ORDER BY i.updated_at, i.id LIMIT $13) x
+       ORDER BY x.updated_at, x.id LIMIT $13)
       UNION ALL
       (SELECT i.updated_at, i.id FROM knowledge_items i
        WHERE i.tenant_id = $1 AND i.deleted_at IS NULL
-         AND i.author_id = $11
-         AND i.division_id = coalesce($12::uuid, i.division_id)
-         AND i.kind = ANY($3::text[])
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         AND i.author_id = $14
+         AND i.division_id = coalesce($15::uuid, i.division_id)
+         AND i.kind = ANY($5::text[])
+         AND i.open_comment_count >= $6::integer
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $10)
+         AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
+       ORDER BY i.updated_at, i.id LIMIT $13)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
        WHERE s.tenant_id = $1
-         AND s.division_id = ANY($13::uuid[])
-         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($12::uuid, i.division_id)
-         AND i.kind = ANY($3::text[])
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         AND s.division_id = ANY($16::uuid[])
+         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
+         AND i.division_id = coalesce($15::uuid, i.division_id)
+         AND i.kind = ANY($5::text[])
+         AND i.open_comment_count >= $6::integer
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $10)
+         AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
+       ORDER BY i.updated_at, i.id LIMIT $13)
       UNION ALL
       (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
        JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
        JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
        WHERE s.tenant_id = $1
-         AND s.team_id = ANY($14::uuid[])
-         AND st.deleted_at IS NULL AND i.deleted_at IS NULL
-         AND i.division_id = coalesce($12::uuid, i.division_id)
-         AND i.kind = ANY($3::text[])
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
-         AND (CASE $5::text WHEN 'ids' THEN i.id = ANY($6::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $7::text)
+         AND s.team_id = ANY($17::uuid[])
+         AND st.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
+         AND i.division_id = coalesce($15::uuid, i.division_id)
+         AND i.kind = ANY($5::text[])
+         AND i.open_comment_count >= $6::integer
+         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
+         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
+                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
                    ELSE true END)
-         AND (i.updated_at, i.id) > ($8::timestamptz, $9::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $10)
+         AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
+       ORDER BY i.updated_at, i.id LIMIT $13)
     ) b)
 ORDER BY k.updated_at, k.id
-LIMIT $10
+LIMIT $13
 `
 
 type ListKnowledgeScopedBeforeParams struct {
 	TenantID         uuid.UUID
+	Statuses         []string
+	CallerID         uuid.UUID
 	DivisionIds      []uuid.UUID
 	Kinds            []string
+	MinOpenComments  int32
 	HideArchived     bool
 	SearchMode       string
 	MatchIds         []uuid.UUID
@@ -895,25 +1724,30 @@ type ListKnowledgeScopedBeforeParams struct {
 }
 
 type ListKnowledgeScopedBeforeRow struct {
-	ID            uuid.UUID
-	DivisionID    uuid.UUID
-	DivisionName  string
-	AuthorID      uuid.UUID
-	AuthorName    string
-	Kind          string
-	Title         string
-	Version       int32
-	VersionOffset int16
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	ContentFormat string
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
 }
 
 func (q *Queries) ListKnowledgeScopedBefore(ctx context.Context, arg ListKnowledgeScopedBeforeParams) ([]ListKnowledgeScopedBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledgeScopedBefore,
 		arg.TenantID,
+		arg.Statuses,
+		arg.CallerID,
 		arg.DivisionIds,
 		arg.Kinds,
+		arg.MinOpenComments,
 		arg.HideArchived,
 		arg.SearchMode,
 		arg.MatchIds,
@@ -946,6 +1780,8 @@ func (q *Queries) ListKnowledgeScopedBefore(ctx context.Context, arg ListKnowled
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -979,7 +1815,6 @@ type ListKnowledgeSharesRow struct {
 	Name       string
 }
 
-// Shares of one item (≤ 50 by the app; LIMIT is a backstop). Deleted targets neither show nor grant access.
 func (q *Queries) ListKnowledgeShares(ctx context.Context, arg ListKnowledgeSharesParams) ([]ListKnowledgeSharesRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledgeShares, arg.TenantID, arg.ItemID)
 	if err != nil {
@@ -1001,7 +1836,7 @@ func (q *Queries) ListKnowledgeShares(ctx context.Context, arg ListKnowledgeShar
 }
 
 const lockKnowledge = `-- name: LockKnowledge :one
-SELECT id, division_id, author_id, kind, title, version,
+SELECT id, division_id, author_id, kind, title, version, status, body_markdown = '' AS body_empty,
        octet_length(body_markdown)::integer AS body_bytes,
        encode(sha256(convert_to(body_markdown, 'UTF8')), 'hex')::text AS body_sha256
 FROM knowledge_items
@@ -1021,6 +1856,8 @@ type LockKnowledgeRow struct {
 	Kind       string
 	Title      string
 	Version    int32
+	Status     string
+	BodyEmpty  bool
 	BodyBytes  int32
 	BodySha256 string
 }
@@ -1035,35 +1872,59 @@ func (q *Queries) LockKnowledge(ctx context.Context, arg LockKnowledgeParams) (L
 		&i.Kind,
 		&i.Title,
 		&i.Version,
+		&i.Status,
+		&i.BodyEmpty,
 		&i.BodyBytes,
 		&i.BodySha256,
 	)
 	return i, err
 }
 
+const setKnowledgeDocumentCurrentVersion = `-- name: SetKnowledgeDocumentCurrentVersion :exec
+INSERT INTO knowledge_documents (tenant_id, item_id, current_version_id, updated_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, item_id) DO UPDATE
+SET current_version_id = EXCLUDED.current_version_id, updated_by = EXCLUDED.updated_by
+`
+
+type SetKnowledgeDocumentCurrentVersionParams struct {
+	TenantID  uuid.UUID
+	ItemID    uuid.UUID
+	VersionID uuid.UUID
+	UpdatedBy uuid.UUID
+}
+
+func (q *Queries) SetKnowledgeDocumentCurrentVersion(ctx context.Context, arg SetKnowledgeDocumentCurrentVersionParams) error {
+	_, err := q.db.Exec(ctx, setKnowledgeDocumentCurrentVersion,
+		arg.TenantID,
+		arg.ItemID,
+		arg.VersionID,
+		arg.UpdatedBy,
+	)
+	return err
+}
+
 const setKnowledgeDocumentText = `-- name: SetKnowledgeDocumentText :one
 UPDATE knowledge_items
-SET content_format = 'docx', document_text = $1, version = version + 1,
-    version_offset = CASE WHEN version = 1 AND $2::boolean THEN 1 ELSE version_offset END
-WHERE tenant_id = $3 AND id = $4 AND version = $5 AND deleted_at IS NULL
+SET content_format = 'docx', document_text = $1, open_comment_count = $2, version = version + 1,
+    version_offset = CASE WHEN version = 1 AND $3::boolean THEN 1 ELSE version_offset END
+WHERE tenant_id = $4 AND id = $5 AND version = $6 AND deleted_at IS NULL
 RETURNING version
 `
 
 type SetKnowledgeDocumentTextParams struct {
-	DocumentText  string
-	FirstDocument bool
-	TenantID      uuid.UUID
-	ID            uuid.UUID
-	Version       int32
+	DocumentText     string
+	OpenCommentCount int32
+	FirstDocument    bool
+	TenantID         uuid.UUID
+	ID               uuid.UUID
+	Version          int32
 }
 
-// Marks the item as docx, stores the extracted search text and bumps the version (one ETag for
-// metadata and document). Caller holds the row lock (LockKnowledge) and checked the version.
-// first_document: the item had no document before this upload; at version 1 that is "create,
-// then first upload", which sets the display offset (display_version stays 1; 000033).
 func (q *Queries) SetKnowledgeDocumentText(ctx context.Context, arg SetKnowledgeDocumentTextParams) (int32, error) {
 	row := q.db.QueryRow(ctx, setKnowledgeDocumentText,
 		arg.DocumentText,
+		arg.OpenCommentCount,
 		arg.FirstDocument,
 		arg.TenantID,
 		arg.ID,
@@ -1094,13 +1955,56 @@ func (q *Queries) SoftDeleteKnowledge(ctx context.Context, arg SoftDeleteKnowled
 	return id, err
 }
 
+const touchKnowledgeVersion = `-- name: TouchKnowledgeVersion :one
+UPDATE knowledge_items
+SET version = version + 1
+WHERE tenant_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL
+RETURNING version
+`
+
+type TouchKnowledgeVersionParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
+	Version  int32
+}
+
+func (q *Queries) TouchKnowledgeVersion(ctx context.Context, arg TouchKnowledgeVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, touchKnowledgeVersion, arg.TenantID, arg.ID, arg.Version)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const trimKnowledgeRecentOpens = `-- name: TrimKnowledgeRecentOpens :exec
+DELETE FROM knowledge_recent_opens r
+WHERE r.tenant_id = $1 AND r.user_id = $2
+  AND r.item_id NOT IN (
+    SELECT x.item_id FROM knowledge_recent_opens x
+    WHERE x.tenant_id = $1 AND x.user_id = $2
+    ORDER BY x.opened_at DESC, x.item_id
+    LIMIT $3::integer)
+`
+
+type TrimKnowledgeRecentOpensParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	Keep     int32
+}
+
+func (q *Queries) TrimKnowledgeRecentOpens(ctx context.Context, arg TrimKnowledgeRecentOpensParams) error {
+	_, err := q.db.Exec(ctx, trimKnowledgeRecentOpens, arg.TenantID, arg.UserID, arg.Keep)
+	return err
+}
+
 const updateKnowledge = `-- name: UpdateKnowledge :one
 UPDATE knowledge_items
 SET kind = coalesce($1::text, kind),
     title = coalesce($2::text, title),
     body_markdown = coalesce($3::text, body_markdown),
+    status = CASE WHEN $4::boolean THEN 'published' ELSE status END,
+    published_at = CASE WHEN $4::boolean AND status = 'draft' THEN now() ELSE published_at END,
     version = version + 1
-WHERE tenant_id = $4 AND id = $5 AND version = $6 AND deleted_at IS NULL
+WHERE tenant_id = $5 AND id = $6 AND version = $7 AND deleted_at IS NULL
 RETURNING version
 `
 
@@ -1108,6 +2012,7 @@ type UpdateKnowledgeParams struct {
 	Kind         pgtype.Text
 	Title        pgtype.Text
 	BodyMarkdown pgtype.Text
+	Publish      bool
 	TenantID     uuid.UUID
 	ID           uuid.UUID
 	Version      int32
@@ -1118,6 +2023,7 @@ func (q *Queries) UpdateKnowledge(ctx context.Context, arg UpdateKnowledgeParams
 		arg.Kind,
 		arg.Title,
 		arg.BodyMarkdown,
+		arg.Publish,
 		arg.TenantID,
 		arg.ID,
 		arg.Version,
@@ -1127,40 +2033,67 @@ func (q *Queries) UpdateKnowledge(ctx context.Context, arg UpdateKnowledgeParams
 	return version, err
 }
 
-const upsertKnowledgeDocument = `-- name: UpsertKnowledgeDocument :exec
-INSERT INTO knowledge_documents (tenant_id, item_id, media_type, content, size_bytes, sha256,
-                                 extraction_status, reading, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8::jsonb, $9)
-ON CONFLICT (tenant_id, item_id) DO UPDATE
-SET media_type = EXCLUDED.media_type, content = EXCLUDED.content, size_bytes = EXCLUDED.size_bytes,
-    sha256 = EXCLUDED.sha256, extraction_status = EXCLUDED.extraction_status,
-    reading = EXCLUDED.reading, updated_by = EXCLUDED.updated_by
+const upsertKnowledgeRecentOpen = `-- name: UpsertKnowledgeRecentOpen :exec
+INSERT INTO knowledge_recent_opens (tenant_id, user_id, item_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id, user_id, item_id) DO UPDATE SET opened_at = now()
 `
 
-type UpsertKnowledgeDocumentParams struct {
+type UpsertKnowledgeRecentOpenParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	ItemID   uuid.UUID
+}
+
+func (q *Queries) UpsertKnowledgeRecentOpen(ctx context.Context, arg UpsertKnowledgeRecentOpenParams) error {
+	_, err := q.db.Exec(ctx, upsertKnowledgeRecentOpen, arg.TenantID, arg.UserID, arg.ItemID)
+	return err
+}
+
+const upsertKnowledgeWorking = `-- name: UpsertKnowledgeWorking :exec
+INSERT INTO knowledge_document_working (tenant_id, item_id, id, object_key, media_type, size_bytes, sha256,
+                                        extraction_status, reading, document_text, updated_by, comments,
+                                        open_comment_count)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9::jsonb, $10, $11, $12::jsonb, $13)
+ON CONFLICT (tenant_id, item_id) DO UPDATE
+SET id = EXCLUDED.id, object_key = EXCLUDED.object_key, media_type = EXCLUDED.media_type,
+    size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, extraction_status = EXCLUDED.extraction_status,
+    reading = EXCLUDED.reading, document_text = EXCLUDED.document_text, updated_by = EXCLUDED.updated_by,
+    comments = EXCLUDED.comments, open_comment_count = EXCLUDED.open_comment_count, updated_at = now()
+`
+
+type UpsertKnowledgeWorkingParams struct {
 	TenantID         uuid.UUID
 	ItemID           uuid.UUID
+	ID               uuid.UUID
+	ObjectKey        string
 	MediaType        string
-	Content          []byte
 	SizeBytes        int64
 	Sha256           []byte
 	ExtractionStatus string
 	Reading          []byte
+	DocumentText     string
 	UpdatedBy        uuid.UUID
+	Comments         []byte
+	OpenCommentCount int32
 }
 
-func (q *Queries) UpsertKnowledgeDocument(ctx context.Context, arg UpsertKnowledgeDocumentParams) error {
-	_, err := q.db.Exec(ctx, upsertKnowledgeDocument,
+func (q *Queries) UpsertKnowledgeWorking(ctx context.Context, arg UpsertKnowledgeWorkingParams) error {
+	_, err := q.db.Exec(ctx, upsertKnowledgeWorking,
 		arg.TenantID,
 		arg.ItemID,
+		arg.ID,
+		arg.ObjectKey,
 		arg.MediaType,
-		arg.Content,
 		arg.SizeBytes,
 		arg.Sha256,
 		arg.ExtractionStatus,
 		arg.Reading,
+		arg.DocumentText,
 		arg.UpdatedBy,
+		arg.Comments,
+		arg.OpenCommentCount,
 	)
 	return err
 }

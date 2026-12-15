@@ -1,7 +1,3 @@
-// The risk rules behind a "?" popover (W-36), with the same numbers the API uses (progress.Rule,
-// PLAN Q3, tolerance 10 points):
-// - objectives and KPIs: achievement vs. the year elapsed;
-// - projects (active only): tasks done vs. the time elapsed between start and finish date.
 import { Trans, useLingui } from "@lingui/react/macro";
 
 import { HelpPopover } from "@/shared/display/help-popover";
@@ -36,7 +32,7 @@ export function RiskHelp({
       ) : (
         <ul className="grid gap-1">
           <li>
-            <Trans>At risk: achievement more than 10 points behind the year elapsed</Trans>
+            <Trans>At risk: achievement more than 10 points behind the time elapsed</Trans>
           </li>
           <li>
             <Trans>Late: the year has ended below 100%</Trans>
@@ -50,7 +46,6 @@ export function RiskHelp({
   );
 }
 
-/** Column header "Risk" + the risk rule popover. */
 export function RiskHeader({ kind = "objective" }: { kind?: RiskRuleKind }) {
   return (
     <span className="inline-flex items-center gap-1">

@@ -163,33 +163,69 @@ type IdempotencyKey struct {
 type KnowledgeDocument struct {
 	TenantID         uuid.UUID
 	ItemID           uuid.UUID
+	UpdatedBy        uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	CurrentVersionID uuid.UUID
+}
+
+type KnowledgeDocumentVersion struct {
+	ID                    uuid.UUID
+	TenantID              uuid.UUID
+	ItemID                uuid.UUID
+	Number                int32
+	ObjectKey             string
+	MediaType             string
+	SizeBytes             int64
+	Sha256                []byte
+	ExtractionStatus      string
+	Reading               []byte
+	DocumentText          string
+	RestoredFromVersionID *uuid.UUID
+	CreatedBy             uuid.UUID
+	CreatedAt             pgtype.Timestamptz
+	Name                  pgtype.Text
+	Comments              []byte
+	OpenCommentCount      int32
+}
+
+type KnowledgeDocumentWorking struct {
+	TenantID         uuid.UUID
+	ItemID           uuid.UUID
+	ID               uuid.UUID
+	ObjectKey        string
 	MediaType        string
-	Content          []byte
 	SizeBytes        int64
 	Sha256           []byte
 	ExtractionStatus string
 	Reading          []byte
+	DocumentText     string
+	StartedAt        pgtype.Timestamptz
 	UpdatedBy        uuid.UUID
-	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	Comments         []byte
+	OpenCommentCount int32
 }
 
 type KnowledgeItem struct {
-	ID            uuid.UUID
-	TenantID      uuid.UUID
-	DivisionID    uuid.UUID
-	AuthorID      uuid.UUID
-	Kind          string
-	Title         string
-	BodyMarkdown  string
-	SearchVector  interface{}
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	DeletedAt     pgtype.Timestamptz
-	ContentFormat string
-	DocumentText  string
-	VersionOffset int16
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	DivisionID       uuid.UUID
+	AuthorID         uuid.UUID
+	Kind             string
+	Title            string
+	BodyMarkdown     string
+	SearchVector     interface{}
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+	ContentFormat    string
+	DocumentText     string
+	VersionOffset    int16
+	Status           string
+	PublishedAt      pgtype.Timestamptz
+	OpenCommentCount int32
 }
 
 type KnowledgeLink struct {
@@ -202,6 +238,13 @@ type KnowledgeLink struct {
 	TaskID      *uuid.UUID
 	CreatedBy   uuid.UUID
 	CreatedAt   pgtype.Timestamptz
+}
+
+type KnowledgeRecentOpen struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	ItemID   uuid.UUID
+	OpenedAt pgtype.Timestamptz
 }
 
 type KnowledgeShare struct {
@@ -251,6 +294,15 @@ type KpiCheckin struct {
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	Version     int32
+}
+
+type KpiPic struct {
+	TenantID  uuid.UUID
+	KpiID     uuid.UUID
+	UserID    uuid.UUID
+	IsPrimary bool
+	Position  int16
+	CreatedAt pgtype.Timestamptz
 }
 
 type Objective struct {
@@ -352,6 +404,7 @@ type ProjectPerson struct {
 	UserID    uuid.UUID
 	Role      string
 	CreatedAt pgtype.Timestamptz
+	IsPic     bool
 }
 
 type ProjectTemplate struct {
@@ -472,6 +525,23 @@ type Task struct {
 	StartDate    pgtype.Date
 	PriorityRank int16
 	DueSort      pgtype.Date
+}
+
+type TaskAssignee struct {
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	UserID    uuid.UUID
+	IsPrimary bool
+	Position  int16
+	CreatedAt pgtype.Timestamptz
+}
+
+type TaskReviewer struct {
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	UserID    uuid.UUID
+	Position  int16
+	CreatedAt pgtype.Timestamptz
 }
 
 type Team struct {

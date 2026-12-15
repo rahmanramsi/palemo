@@ -12,47 +12,24 @@ import { isInvalidCursorError } from "@/api/client";
 import { cn } from "@/shared/lib/utils";
 
 export type DataTableProps<T> = {
-  /** Table caption (WCAG 1.3.1). Visually hidden unless `captionVisible`. */
   caption: ReactNode;
   captionVisible?: boolean;
-  /**
-   * Title of a failed first load, one whole translated string ("Audit log couldn’t be loaded",
-   * W-18, W-26). Never built from the caption: captions are sentences like "…, newest first".
-   */
   errorTitle: string;
   columns: readonly DataTableColumn<T>[];
-  /** The list query (generated `useListX(...)` with `placeholderData: keepPreviousData`). */
   query: ListQueryState<T>;
   getRowKey: (row: T) => string;
-  /** Shown when the page has no rows: `<EmptyState kind="no-data" | "no-results" …/>`. */
   empty: ReactNode;
   sort?: SortState;
-  /** Mobile (< md) card for one row (UX §9.6). Without it the table scrolls horizontally. */
   renderCard?: (row: T) => ReactNode;
-  /**
-   * When `renderCard` replaces the table: below the `md` viewport (default), or whenever the
-   * table's own container is narrower than 48rem (`container`): for tables inside a column, e.g.
-   * a detail page's main column next to the aside, so the table never gets wider than the column
-   * it sits in (F-r4-012).
-   */
   cardsBelow?: "md" | "container";
-  /** Height class shared by skeleton rows and real rows, so loading does not shift layout. */
   rowClassName?: string;
-  /** Height class of skeleton cards on mobile. */
   cardSkeletonClassName?: string;
-  /**
-   * Skeleton rows on first load (default: the page size, at most 10; cards at most 5). Pass a
-   * smaller typical count when content follows the list, so it doesn't jump up when rows arrive.
-   */
   skeletonRows?: number;
-  /** Accessible name of the pagination landmark. */
   paginationLabel?: string;
-  /** Freeze the first column when the table scrolls horizontally (comparison tables, UX §9.6). */
   stickyFirstColumn?: boolean;
   className?: string | undefined;
 };
 
-/** Search params that select WHICH rows are listed (everything but the page cursor). */
 function filterSignature(search: Record<string, unknown>): string {
   return JSON.stringify(
     Object.keys(search)
@@ -62,10 +39,6 @@ function filterSignature(search: Record<string, unknown>): string {
   );
 }
 
-/**
- * True while the element's content is wider than its box. A horizontally scrollable table region
- * must then be focusable so keyboard users can scroll it (WCAG 2.1.1, axe scrollable-region-focusable).
- */
 function useOverflowsX(el: HTMLElement | null): boolean {
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -83,14 +56,6 @@ function useOverflowsX(el: HTMLElement | null): boolean {
 const alignClass = (align: "start" | "end" | undefined) =>
   align === "end" ? "text-right font-numeric tabular-nums" : "text-left";
 
-/**
- * Server-paginated table (UX §9): native `<table>` with caption and scoped headers, optional sort
- * buttons with `aria-sort` on the active column only, cursor pagination from URL search params,
- * skeleton rows on first load and after a filter/sort change, dimmed previous page while the next
- * page loads, empty and error states, cards below `md` (CSS only, no JS breakpoint), a focusable
- * scroll region when the table overflows, and fixed column widths when columns set `width`.
- * A 400 `invalid_cursor` resets to page one.
- */
 export function DataTable<T>({
   caption,
   captionVisible = false,
@@ -114,14 +79,9 @@ export function DataTable<T>({
   useInvalidCursorReset(query.error);
 
   const captionId = useId();
-  // Callback ref (state): the scroll container mounts later than the table component when the
-  // first response is empty or an error.
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
-  const scrollable = useOverflowsX(scrollEl);
+  const overflowingNeedsKeyboardScrollRegion = useOverflowsX(scrollEl);
 
-  // Placeholder data is kept (dimmed) only while paging. When a filter, search, sort or page size
-  // changes, the old rows are replaced by skeletons at once (within the input's 500 ms window), so
-  // results that land late on a slow network don't move rows under the user (CLS 0.21 at 390).
   const filterKey = filterSignature(useSearch({ strict: false }) as Record<string, unknown>);
   const [settledFilterKey, setSettledFilterKey] = useState(filterKey);
   const settled = !query.isPending && !query.isPlaceholderData;
@@ -129,12 +89,14 @@ export function DataTable<T>({
   const refiltering = query.isPlaceholderData && settledFilterKey !== filterKey;
 
   const rows = query.data?.items;
-  const busy = query.isPlaceholderData && !refiltering;
+  const keepRowsMountedWhileRefiltering = refiltering && rows !== undefined && rows.length > 0;
+  const busy = query.isPlaceholderData;
   const resettingCursor = isInvalidCursorError(query.error);
-  const loading = (query.isPending && !query.error) || resettingCursor || refiltering;
+  const loading =
+    (query.isPending && !query.error) ||
+    resettingCursor ||
+    (refiltering && !keepRowsMountedWhileRefiltering);
   const fixedLayout = columns.some((c) => c.width !== undefined);
-  // Fixed layout: the flexible columns keep a minimum, so the table scrolls in its region rather
-  // than cutting the record name to a few characters (percent widths add nothing to the sum).
   const tableMinWidth = fixedLayout
     ? `calc(${columns
         .map((c) =>
@@ -170,8 +132,9 @@ export function DataTable<T>({
   const table = (
     <div
       ref={setScrollEl}
-      // Only when it scrolls: a focusable, named region (keyboard scrolling, WCAG 2.1.1).
-      {...(scrollable ? { tabIndex: 0, role: "region", "aria-labelledby": captionId } : {})}
+      {...(overflowingNeedsKeyboardScrollRegion
+        ? { tabIndex: 0, role: "region", "aria-labelledby": captionId }
+        : {})}
       className={cn(
         "relative w-full overflow-x-auto rounded-xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         renderCard && (cardsBelow === "md" ? "hidden md:block" : "hidden @3xl/datatable:block"),
@@ -185,7 +148,6 @@ export function DataTable<T>({
           id={captionId}
           className={cn(captionVisible ? "p-3 text-left text-muted-foreground" : "sr-only")}
         >
-          {/* One whole message with the caption (W-18), not an appended fragment. */}
           {hasSort && typeof caption === "string" && !captionVisible ? (
             t`${caption}. Columns with buttons can be sorted.`
           ) : (
@@ -223,9 +185,6 @@ export function DataTable<T>({
                     alignClass(col.align),
                     stickyClass(col.id),
                     col.className,
-                    // Headers wrap between words instead of widening the table past its card or
-                    // being clipped (Indonesian labels are ~30% longer, F-r8-004); a column's
-                    // nowrap/truncate is meant for its cells.
                     "overflow-visible whitespace-normal",
                   )}
                 >
@@ -279,16 +238,11 @@ export function DataTable<T>({
                         scope={col.rowHeader ? "row" : undefined}
                         className={cn(
                           "px-3 py-2 align-middle",
-                          // The identity column wraps a long unbroken name instead of widening
-                          // the table (anywhere also lowers its min-content width).
                           col.rowHeader && "font-medium [overflow-wrap:anywhere]",
                           alignClass(col.align),
                           stickyClass(col.id),
                           col.className,
                         )}
-                        // Auto layout: anywhere lowers the identity cell's min-content width to
-                        // one character, so the table would squeeze it until names break
-                        // mid-word; a min width keeps short names whole (F-r6-033).
                         style={
                           col.rowHeader && !fixedLayout
                             ? { minWidth: col.minWidth ?? "10rem" }
@@ -332,8 +286,6 @@ export function DataTable<T>({
     </div>
   ) : null;
 
-  // min-w-0: as a grid/flex item, the table or a truncated card title must not widen the page
-  // (break-ui: unbreakable names widened /projects to 1 505 px at 390 px).
   return (
     <div className={cn("min-w-0", cardsBelow === "container" && "@container/datatable", className)}>
       {loading ? <LoadingStatus /> : null}

@@ -14,11 +14,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// api-gaps-3 Worker A security tests: the KPI's PIC links knowledge to their
-// own KPI only (#2), check-in flags only for check-in KPIs (#3), GET
-// /kpis/{id}/activity read rule (#4), workspace tab routes/keys/titles (#5)
-// and task_id names in activity (#6).
-
 type kpiLinkPerms struct {
 	Permissions struct {
 		CanLinkKnowledge bool `json:"can_link_knowledge"`
@@ -33,9 +28,6 @@ func getKpiPerms(t *testing.T, h http.Handler, cookie string, kpi uuid.UUID) kpi
 	return decodeJSON[kpiLinkPerms](t, do(h, req(http.MethodGet, "/api/v1/kpis/"+kpi.String(), cookie, "")), http.StatusOK)
 }
 
-// #2: the PIC links/unlinks on their own KPI (also in another division and
-// in a past year); another readable KPI → 403, an unreadable one → 404,
-// another tenant's → 404; knowledge visibility is unchanged.
 func TestGaps3PICLinksOwnKpi(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -52,7 +44,7 @@ func TestGaps3PICLinksOwnKpi(t *testing.T) {
 	own := f.seedKPI(t, f.tenant, divA, objA, f.admin, &staff)
 	peers := f.seedKPI(t, f.tenant, divA, objA, f.admin, &peer)
 	objB := f.seedObjective(t, f.tenant, divB, f.admin, year, "OB")
-	ownInB := f.seedKPI(t, f.tenant, divB, objB, f.admin, &staff) // readable as PIC only
+	ownInB := f.seedKPI(t, f.tenant, divB, objB, f.admin, &staff)
 	hiddenB := f.seedKPI(t, f.tenant, divB, objB, f.admin, &peer)
 	objPast := f.seedObjective(t, f.tenant, divA, f.admin, year-1, "Past")
 	ownPast := f.seedKPI(t, f.tenant, divA, objPast, f.admin, &staff)
@@ -84,8 +76,6 @@ func TestGaps3PICLinksOwnKpi(t *testing.T) {
 	problemOf(t, do(h, linkReq("kpis", os.kpi, f.cookie, item)), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, unlinkReq("kpis", os.kpi, f.cookie, item)), http.StatusNotFound, httpx.CodeNotFound)
 
-	// Unlink: another person's KPI → 403 (the admin's link stays); own KPI → 204,
-	// including a link someone else added.
 	mustStatus(t, do(h, linkReq("kpis", peers, f.cookie, item)), http.StatusCreated)
 	problemOf(t, do(h, unlinkReq("kpis", peers, cookie, item)), http.StatusForbidden, "forbidden")
 	other2 := f.seedKnowledge(t, f.tenant, divA, f.admin, "Admin's")
@@ -107,8 +97,6 @@ func TestGaps3PICLinksOwnKpi(t *testing.T) {
 	}
 }
 
-// #3: needs_checkin only for check-in KPIs (monitoring included); a manual
-// monitoring KPI never needs a check-in.
 func TestGaps3NeedsCheckinOnlyCheckinKpis(t *testing.T) {
 	t.Parallel()
 	today := progress.DateOf(time.Now(), progress.Location)
@@ -124,6 +112,7 @@ func TestGaps3NeedsCheckinOnlyCheckinKpis(t *testing.T) {
 	f.exec(t, f.tenant, `UPDATE kpis SET target = NULL, actual_source = 'checkins', frequency = 'monthly' WHERE id = $1`, ckMon)
 	f.exec(t, f.tenant, `UPDATE kpis SET target = NULL, frequency = 'monthly' WHERE id = $1`, manMon)
 	f.exec(t, f.tenant, `UPDATE kpis SET actual_source = 'checkins', frequency = 'monthly' WHERE id = $1`, ckScored)
+	f.exec(t, f.tenant, `UPDATE kpis SET created_at = make_date($2, 1, 1) WHERE id = ANY($1)`, []uuid.UUID{ckMon, manMon, ckScored}, today.Year())
 
 	for k, want := range map[uuid.UUID]bool{ckMon: true, ckScored: true, manMon: false} {
 		if p := getKpiPerms(t, h, f.cookie, k); p.NeedsCheckin != want || p.CheckinOverdue != want {
@@ -140,9 +129,6 @@ func TestGaps3NeedsCheckinOnlyCheckinKpis(t *testing.T) {
 	}
 }
 
-// #4: KPI activity: its own events (incl. knowledge links), not a sibling
-// KPI's; the PIC reads it; other division staff, another tenant and a
-// deleted KPI → 404; cursor paging.
 func TestGaps3KpiActivityReadRule(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -150,7 +136,7 @@ func TestGaps3KpiActivityReadRule(t *testing.T) {
 	divA, divB := f.seedDivision(t, f.tenant, "A"), f.seedDivision(t, f.tenant, "B")
 	staffB := f.addUser(t, f.tenant, "b@example.test", "staff")
 	f.seedTeam(t, f.tenant, divB, "TB", staffB)
-	pic := f.addUser(t, f.tenant, "pic@example.test", "staff") // no team: reads the KPI as PIC only
+	pic := f.addUser(t, f.tenant, "pic@example.test", "staff")
 	year := progress.DateOf(time.Now(), progress.Location).Year()
 	obj := f.seedObjective(t, f.tenant, divA, f.admin, year, "O")
 	kpi := f.seedKPI(t, f.tenant, divA, obj, f.admin, &pic)
@@ -190,9 +176,6 @@ func TestGaps3KpiActivityReadRule(t *testing.T) {
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/kpis/"+sibling.String()+"/activity", f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 }
 
-// #5: new tab routes and search keys are accepted, unknown keys rejected;
-// titles name the KPI (/_app/kpis/$kpiId) and the ?division= division when
-// readable (null otherwise).
 func TestGaps3WorkspaceTabsRoutesAndTitles(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -266,7 +249,6 @@ type activityNames struct {
 	} `json:"items"`
 }
 
-// #6: task_id in checklist item entries carries the task title.
 func TestGaps3ActivityTaskIDName(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

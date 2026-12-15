@@ -1,10 +1,5 @@
--- 000031 down: drop check-ins and the period functions, restore progress_kpi_achievement
--- (000021), and the kpis columns/constraints. Destroys all check-ins. KPIs that use the new
--- states block the rollback on purpose (NOT NULL / CHECK fail): convert 'checkins' KPIs and set
--- target/baseline first.
 SET LOCAL lock_timeout = '5s';
 
--- (5)
 DROP FUNCTION kpi_checkin_needs(text, text, integer, date, boolean, bigint);
 DROP FUNCTION kpi_checkin_overdue(text, text, integer, date, bigint);
 DROP FUNCTION kpi_checkin_due(text, text, integer, date, boolean);

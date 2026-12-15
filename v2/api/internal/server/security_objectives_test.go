@@ -20,15 +20,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/server"
 )
 
-// Wave-3 core security tests for objectives and KPIs (PLAN §7, §2c G2/G3):
-// cross-tenant 404, division read visibility (404 + list filter), staff and
-// supervisor-of-another-division denied, KPI PIC actual-only, past-year
-// objectives read-only except for admins, and the KPI weight total rule.
-
-// seedMissionSQL gives the division (tenant $1, division $2) an active
-// mission "Mission 1" unless it has one; firstMissionSQL selects the first
-// active mission of division $3 in tenant $2 (objectives.mission_id is
-// required, migration 000024).
 const (
 	seedMissionSQL = `INSERT INTO division_missions (tenant_id, division_id, position, text)
 		SELECT $1, $2, 1, 'Mission 1'
@@ -79,8 +70,6 @@ func etagOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	return e[1 : len(e)-1]
 }
 
-// Another tenant's objective and KPI: every read and write → 404, lists never
-// show them, nothing changes, nothing is audited.
 func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -111,8 +100,6 @@ func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 			problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound)
 		})
 	}
-	// Creating an objective in another tenant's division: the body reference
-	// is not found (422), never created.
 	w := do(h, idemReq(http.MethodPost, "/api/v1/objectives", f.cookie, `{"division_id":"`+div.String()+`","year":`+strconv.Itoa(year)+`,"name":"X"}`))
 	problemOf(t, w, http.StatusUnprocessableEntity, httpx.CodeValidation)
 
@@ -133,10 +120,6 @@ func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 	}
 }
 
-// PLAN §2c G2 + Q5/Q10: staff and supervisors read only their divisions
-// (404, list filtered); staff may not edit (403); a supervisor of another
-// division gets 404 (cannot read) or 403 (member but not supervisor); the
-// KPI PIC may change only the actual value.
 func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -155,11 +138,10 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	year := time.Now().Year()
 	objA := f.seedObjective(t, f.tenant, divA, f.admin, year, "Grow A")
 	objB := f.seedObjective(t, f.tenant, divB, f.admin, year, "Grow B")
-	kpiA := f.seedKPI(t, f.tenant, divA, objA, f.admin, &staff) // staff is the PIC
+	kpiA := f.seedKPI(t, f.tenant, divA, objA, f.admin, &staff)
 	kpiB := f.seedKPI(t, f.tenant, divB, objB, f.admin, nil)
 	staffC, supAC, supBC, supBXC := f.login(t, staff), f.login(t, supA), f.login(t, supB), f.login(t, supBMemberA)
 
-	// Read visibility.
 	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives", staffC, ""))), sortedStrings(objA); !slices.Equal(got, want) {
 		t.Errorf("staff list = %v, want %v", got, want)
 	}
@@ -210,7 +192,6 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 		t.Fatalf("%d audit rows after denied requests, want 0", n)
 	}
 
-	// The PIC updates the actual value only; the division's supervisor edits.
 	w := do(h, withIfMatch(http.MethodPatch, kA, staffC, `{"actual":40}`, "1"))
 	if w.Code != http.StatusOK {
 		t.Fatalf("PIC actual = %d %s", w.Code, w.Body)
@@ -230,8 +211,6 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	}
 }
 
-// PLAN §2c G3: objectives of a past year (and their KPIs) are read-only
-// except for admins.
 func TestPastYearObjectiveReadOnlyExceptAdmin(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -260,8 +239,6 @@ func TestPastYearObjectiveReadOnlyExceptAdmin(t *testing.T) {
 	}
 }
 
-// PLAN Q8: KPI weights total exactly 100; PUT kpi-weights rejects any other
-// total with 422 kpi_weights_not_100 and changes nothing.
 func TestKpiWeightsMustTotal100(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

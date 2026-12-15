@@ -1,6 +1,5 @@
 import { cn } from "cn";
 
-/** 36px brand mark: tone primary, or the brand gradient on gradient presets (F9). */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span

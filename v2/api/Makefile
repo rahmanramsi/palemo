@@ -1,9 +1,3 @@
-# Palemo v2 API — local CI and dev tasks. Run `make help`.
-#
-# Tools are pinned with `tool` directives in tools.mod (a separate modfile so
-# tool dependencies never enter the application's go.mod/go.sum) and run via
-# `go tool -modfile=tools.mod <name>`. golangci-lint is a pinned release binary
-# in .bin/ (upstream discourages go install / go tool for it).
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
@@ -14,8 +8,8 @@ BIN       := $(CURDIR)/.bin
 GOLANGCI_LINT_VERSION := 2.16.0
 MIGRATE_VERSION       := v4.20.1
 MIGRATIONS := db/migrations
+MIGRATE_DB_DRIVER_BUILD_TAGS := postgres pgx5
 
-# Env for run/migrate targets: .env when present, else the dev defaults.
 ENV_FILE ?= $(if $(wildcard .env),.env,.env.example)
 WITH_ENV  = set -a; . ./$(ENV_FILE); set +a;
 
@@ -23,17 +17,12 @@ WITH_ENV  = set -a; . ./$(ENV_FILE); set +a;
 help: ## List targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_-]+:.*## /{printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-## ---- tools ----------------------------------------------------------------
-
 .PHONY: tools
 tools: lint-install $(BIN)/migrate ## Download pinned tools and build helper binaries
 	$(GO) mod download -modfile=tools.mod
 
-# The upstream migrate CLI selects DB drivers with build tags, which `go tool`
-# cannot pass, so it is built from the version pinned in tools.mod.
-# Tags: postgres (postgres:// URLs, lib/pq) and pgx5 (pgx5:// URLs).
 $(BIN)/migrate: tools.mod
-	$(GO) build -modfile=tools.mod -tags 'postgres pgx5' \
+	$(GO) build -modfile=tools.mod -tags '$(MIGRATE_DB_DRIVER_BUILD_TAGS)' \
 		-ldflags '-X main.Version=$(MIGRATE_VERSION)' \
 		-o $(BIN)/migrate github.com/golang-migrate/migrate/v4/cmd/migrate
 
@@ -41,7 +30,9 @@ $(BIN)/migrate: tools.mod
 lint-install: ## Install golangci-lint pinned binary into .bin/ (checksum verified)
 	@GOLANGCI_LINT_VERSION=$(GOLANGCI_LINT_VERSION) BIN_DIR=$(BIN) ./scripts/install-golangci-lint.sh
 
-## ---- checks ---------------------------------------------------------------
+.PHONY: comments
+comments: ## Fail on any comment outside the directive allowlist (cmd/commentcheck)
+	$(GO) run ./cmd/commentcheck .
 
 .PHONY: fmt-check
 fmt-check: ## Fail if any Go file is not gofmt-formatted
@@ -115,14 +106,9 @@ openapi-diff: ## Fail if internal/api/gen is stale relative to openapi.yaml
 generate: sqlc-generate openapi-generate handlers-fallback ## Regenerate all generated code
 
 .PHONY: test
-# Security tests clone a migrated template database per test and connect as
-# the runtime role (RLS active); see internal/platform/testdb. Defaults point
-# at compose.yaml (127.0.0.1:55432). Override with TEST_DB_OWNER_URL /
-# TEST_DB_APP_URL; TEST_DB_SKIP_UNAVAILABLE=1 skips instead of failing.
 test: ## go test -race (security tests use Postgres from compose.yaml)
 	$(GO) test -race ./...
 
-# Fuzz the JSON decoder locally (seeds run in `make test`). FUZZTIME=20s by default.
 FUZZTIME ?= 20s
 .PHONY: fuzz
 fuzz: ## Run FuzzDecodeJSON for $(FUZZTIME)
@@ -133,9 +119,7 @@ fuzz-cursor: ## Run FuzzDecodeCursor for $(FUZZTIME)
 	$(GO) test -run '^$$' -fuzz FuzzDecodeCursor -fuzztime $(FUZZTIME) ./internal/platform/pagination
 
 .PHONY: check
-check: fmt-check vet lint vuln sqlc-vet sqlc-diff openapi-validate openapi-lint openapi-breaking openapi-diff test test-devlogin ## Local CI: everything above
-
-## ---- run / build ------------------------------------------------------------
+check: comments fmt-check vet lint vuln sqlc-vet sqlc-diff openapi-validate openapi-lint openapi-breaking openapi-diff test test-devlogin ## Local CI: everything above
 
 .PHONY: build
 build: ## Build bin/api for production (no dev login code: built without the devlogin tag)
@@ -165,8 +149,6 @@ handlers-fallback: ## Regenerate the 501 fallback (handlers.Unimplemented) from 
 db-up: ## Start Postgres 18 (compose project palemo_v2, port 55432)
 	docker compose -f compose.yaml up -d --wait
 
-## ---- migrations (owner role: MIGRATE_DATABASE_URL) -------------------------
-
 .PHONY: migrate-up
 migrate-up: $(BIN)/migrate ## Apply all pending migrations
 	@$(WITH_ENV) $(BIN)/migrate -path $(MIGRATIONS) -database "$$MIGRATE_DATABASE_URL" up
@@ -184,8 +166,6 @@ migrate-force: $(BIN)/migrate ## Clear dirty state after manual repair: make mig
 	@test -n "$(V)" || { echo "usage: make migrate-force V=<version>"; exit 1; }
 	@$(WITH_ENV) $(BIN)/migrate -path $(MIGRATIONS) -database "$$MIGRATE_DATABASE_URL" force $(V)
 
-## ---- security guards (tests stage) ----------------------------------------
-
 .PHONY: test-devlogin
 test-devlogin: ## Security tests with the devlogin tag (dev login 404 outside APP_ENV=development)
 	$(GO) test -race -count=1 -tags devlogin ./internal/server/... ./internal/auth/...
@@ -195,8 +175,6 @@ test-security: ## Core security tests only (internal/securitytest + internal/ser
 	$(GO) test -race -count=1 ./internal/securitytest/... ./internal/server/...
 	$(MAKE) test-devlogin
 
-# RLS overhead report (PLAN §6 row 1). Seeds 2 tenants x 50k tasks in a
-# throwaway clone and writes Markdown to RLS_BENCH_OUT.
 RLS_BENCH_OUT ?= $(CURDIR)/rls-overhead.md
 .PHONY: rls-bench
 rls-bench: ## Measure RLS overhead (p50/p95 + EXPLAIN ANALYZE) into $(RLS_BENCH_OUT)

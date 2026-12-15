@@ -1,7 +1,3 @@
-// J-M4 project durations per type (GET /dashboard/durations?project_type=&division_id=&from=&to=):
-// completed projects grouped by type with average/median/shortest/longest duration, average
-// planned duration and the on-time count. Days are shown whole (W-10, F-r4-062: one precision per
-// column) and a range with equal ends shows one value. A table is clearer than a chart here.
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { getRouteApi } from "@tanstack/react-router";
@@ -26,7 +22,6 @@ import { daysBetween, todayInZone } from "@/shared/lib/org-date";
 
 const title = msg`Project durations`;
 const routeApi = getRouteApi("/_app/project-durations");
-/** Contract: the range may span at most 1830 days. */
 const MAX_RANGE_DAYS = 1830;
 
 export function DashboardDurationsPage() {
@@ -122,8 +117,6 @@ export function DashboardDurationsPage() {
               },
               {
                 id: "average",
-                // The definition sits on the first duration column, not as a free label above the
-                // table (W-5, IA-26, F-r6-015); the cards repeat it on the same value.
                 header: (
                   <span className="inline-flex items-center gap-1">
                     {t`Average (days)`}
@@ -139,7 +132,6 @@ export function DashboardDurationsPage() {
                 align: "end",
                 cell: (g) => days(g.median_days),
               },
-              // Shortest and longest in one column, so the table fits at 1280 px (W-6).
               {
                 id: "range",
                 header: t`Shortest to longest (days)`,
@@ -175,12 +167,10 @@ export function DashboardDurationsPage() {
   );
 }
 
-/** Whole days (W-10): the API's 1-decimal averages add no decision value on this screen. */
 function formatDays(format: ReturnType<typeof useFormat>, value: number) {
   return format.number(value, { maximumFractionDigits: 0 });
 }
 
-/** "?" with the duration rule (W-5): next to the first duration value it explains. */
 function DurationHelp({ className }: { className?: string }) {
   const { t } = useLingui();
   return (
@@ -232,7 +222,6 @@ function DurationCard({
       <span className="font-medium [overflow-wrap:anywhere]">{typeName}</span>
       <dl className="grid grid-cols-3 gap-2 text-sm">
         {cells.map((c) => (
-          // Labels wrap (never cut off); values sit on the bottom line so they stay aligned.
           <div key={c.key} className="flex min-w-0 flex-col justify-between gap-0.5">
             <dt className="leading-tight text-pretty text-muted-foreground">{c.label}</dt>
             <dd className="font-numeric font-semibold tabular-nums">{c.value}</dd>
