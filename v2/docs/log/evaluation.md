@@ -1,7 +1,7 @@
 # Evaluasi akhir Palemo v2 — 2026-12-12
 
 Status: gelombang 1–5 selesai dan evaluasi akhir selesai. Setiap gelombang dan setiap evaluasi
-diverifikasi ulang oleh koordinator. Log lengkap ada di `v2/EXECUTION.md`. Belum ada commit.
+diverifikasi ulang oleh koordinator. Log kerja koordinator disimpan di luar repo.
 
 ## Hasil
 
