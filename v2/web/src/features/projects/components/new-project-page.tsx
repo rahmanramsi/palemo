@@ -14,6 +14,7 @@ import {
   ProjectDateField,
   ProjectDescriptionField,
   ProjectNameField,
+  ProjectReviewField,
   ProjectTypeField,
 } from "@/features/projects/components/project-fields";
 import { TemplatePreview } from "@/features/projects/components/template-preview";
@@ -80,6 +81,7 @@ function NewProjectForm({
       project_type: initialTemplate?.project_type ?? "",
       start_date: start,
       finish_date: finish,
+      review_required: false,
     },
     validators: { onChange: projectCreateFormSchema },
     onSubmitInvalid: errors.focusFirstInvalid,
@@ -94,6 +96,7 @@ function NewProjectForm({
           start_date: value.start_date,
           finish_date: value.finish_date,
           template_id: value.template_id || null,
+          review_required: value.review_required,
         });
         skipNextDiscardGuard();
         void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
@@ -177,6 +180,9 @@ function NewProjectForm({
             )}
           </form.Field>
         </div>
+        <form.Field name="review_required">
+          {(field) => <ProjectReviewField field={field} />}
+        </form.Field>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <CancelLink to="/projects">{t`Cancel`}</CancelLink>
           <SubmitButton form={form} pendingLabel={t`Creating…`}>

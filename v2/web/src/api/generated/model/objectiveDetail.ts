@@ -116,4 +116,6 @@ export interface ObjectiveDetail {
      * @maximum 100
      */
   measured_weight: number;
+  /** Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks. */
+  review_required: boolean;
 }

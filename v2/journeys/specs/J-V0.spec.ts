@@ -12,7 +12,7 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
   const kpi = `${objective} · KPI`;
   const main = page.getByRole("main");
   const coverage = page.getByRole("main").getByText(/^Measured \d+ of \d+ KPIs?/);
-  const myKpis = main.getByRole("region", { name: /^My KPIs \d{4}$/ });
+  const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
 
   await j.login("supervisor");
 
@@ -61,7 +61,9 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
 
   await j.login("staff", { as: "PIC KPI (Staff)" });
 
-  await j.step(5, "My work › My KPIs: KPI baru tampil dengan \"Not measured yet\"", async () => {
+  await j.step(5, "My KPIs: KPI baru tampil dengan \"Not measured yet\"", async () => {
+    await j.nav("My KPIs");
+    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
     await expect(myKpis).toBeVisible();
     const item = myKpis.getByRole("listitem").filter({ has: page.getByRole("link", { name: kpi, exact: true }) });
     await showMoreUntilVisible(page, item);

@@ -53,6 +53,15 @@ function useOverflowsX(el: HTMLElement | null): boolean {
   return overflows;
 }
 
+function typicalContentWidth(col: {
+  rowHeader?: boolean;
+  align?: "start" | "end";
+  minWidth?: string;
+}): string {
+  if (col.rowHeader) return col.minWidth ?? "10rem";
+  return col.align === "end" ? "3rem" : "6rem";
+}
+
 const alignClass = (align: "start" | "end" | undefined) =>
   align === "end" ? "text-right font-numeric tabular-nums" : "text-left";
 
@@ -109,6 +118,8 @@ export function DataTable<T>({
         .join(" + ")})`
     : undefined;
   const skeletonCount = Math.min(limit, skeletonRows ?? 10);
+  const rowHeaderMinWidth = (col: DataTableColumn<T>) =>
+    col.rowHeader && !fixedLayout ? { minWidth: col.minWidth ?? "10rem" } : undefined;
   const hasSort = sort !== undefined && columns.some((c) => c.sortable);
   const firstColumnId = columns[0]?.id;
   const stickyClass = (colId: string) =>
@@ -215,10 +226,16 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.id}
-                      className={cn("px-3", alignClass(col.align), stickyClass(col.id))}
+                      className={cn(
+                        "px-3",
+                        alignClass(col.align),
+                        stickyClass(col.id),
+                        col.className,
+                      )}
+                      style={rowHeaderMinWidth(col)}
                     >
                       <SkeletonText
-                        width={col.skeletonWidth ?? "70%"}
+                        width={col.skeletonWidth ?? typicalContentWidth(col)}
                         className={col.align === "end" ? "ml-auto" : undefined}
                       />
                     </td>
@@ -243,11 +260,7 @@ export function DataTable<T>({
                           stickyClass(col.id),
                           col.className,
                         )}
-                        style={
-                          col.rowHeader && !fixedLayout
-                            ? { minWidth: col.minWidth ?? "10rem" }
-                            : undefined
-                        }
+                        style={rowHeaderMinWidth(col)}
                       >
                         {col.cell(row)}
                       </Cell>

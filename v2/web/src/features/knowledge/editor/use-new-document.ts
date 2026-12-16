@@ -19,7 +19,7 @@ export function useNewDocument({ replace = false }: { replace?: boolean } = {}) 
     try {
       const item = await create({ kind: templateKind[template], status: "draft" });
       await navigate({
-        to: "/knowledge/$id/edit",
+        to: "/knowledge/$id",
         params: { id: item.id },
         search: template === "blank" ? {} : { template },
         replace,

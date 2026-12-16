@@ -1,7 +1,18 @@
 import fs from "node:fs";
 
 import { expect, test } from "../lib/journey";
-import { closeEditor, expectSaved, moreAction, newDocument, renameDocument, shareDocument, typeInDocument } from "../lib/knowledge";
+import {
+  closeEditor,
+  documentText,
+  expectSaved,
+  expectViewing,
+  moreAction,
+  newDocument,
+  renameDocument,
+  shareDocument,
+  titleBox,
+  typeInDocument,
+} from "../lib/knowledge";
 
 test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
   await j.login("staff");
@@ -18,7 +29,7 @@ test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
     await expectSaved(page);
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: keyword }).click();
-    await expect(main.getByRole("heading", { level: 1, name: keyword })).toBeVisible();
+    await expect(titleBox(page)).toHaveValue(keyword, { timeout: 30_000 });
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
   });
@@ -36,11 +47,10 @@ test("J-W5 Mencari SOP dan mengunduh dokumennya", async ({ j, page }) => {
     await expect(rows.filter({ hasText: distinctiveSearchWord })).toHaveCount(1);
   });
 
-  await j.step(3, "Buka hasil: tampilan baca tanpa editor", async () => {
+  await j.step(3, "Buka hasil: dokumen terbit terbuka di Viewing dengan isinya", async () => {
     await main.getByRole("table", { name: "Knowledge" }).getByRole("link", { name: keyword, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: keyword })).toBeVisible();
-    await expect(main.getByText(text)).toBeVisible();
-    await expect(page.locator('iframe[src*="/editor/"]')).toHaveCount(0);
+    await expectViewing(page, keyword);
+    await expect(documentText(page)).toContainText(text);
   });
 
   await j.step(4, "More actions › Download DOCX", async () => {

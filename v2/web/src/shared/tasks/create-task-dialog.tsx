@@ -13,6 +13,7 @@ import { ErrorState } from "@/shared/async/error-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { ApiForm } from "@/shared/forms/api-form";
 import { DateField } from "@/shared/pickers/date-field";
+import { todayInZone, useOrgTimeZone } from "@/shared/lib/org-date";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormField } from "@/shared/forms/form-field";
 import { RequiredNote } from "@/shared/forms/required";
@@ -28,7 +29,24 @@ import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { DivisionField, ParentSummary } from "@/shared/tasks/create-task-fields";
-import { useCreateTask } from "@/shared/tasks/mutations";
+import { useCreateRecurringSeries, useCreateTask } from "@/shared/tasks/mutations";
+import {
+  DueOffsetField,
+  MonthDayField,
+  recurrenceFieldMap,
+  RepeatField,
+  RuleDateField,
+  SkipWeekendsField,
+  useRepeatOptions,
+  WeekdaysField,
+} from "@/shared/tasks/recurrence";
+import {
+  dayOfMonth,
+  isoWeekdayOf,
+  ruleFromForm,
+  type RepeatChoice,
+} from "@/shared/tasks/recurrence-rule";
+import { ReviewRequiredField } from "@/shared/tasks/review-required-field";
 import {
   PIC_MAX,
   REVIEWER_MAX,
@@ -55,9 +73,14 @@ export default function CreateTaskDialog({
   const { me } = useSession();
   const errors = useApiFormErrors();
   const submit = useCreateTask();
+  const submitSeries = useCreateRecurringSeries();
+  const repeatOptions = useRepeatOptions();
+  const timeZone = useOrgTimeZone();
   const divisions = useDivisionLookup();
   const standalone = parent.kind === "standalone";
   const navigate = useNavigate();
+  const parentReview = parent.kind === "standalone" ? false : parent.reviewRequired;
+  const requiredByParent = parentReview === true;
 
   const divisionsAllowingTaskCreation =
     standalone && divisions.data ? divisionsWhere(divisions.data.options, "can_create_task") : [];
@@ -80,6 +103,13 @@ export default function CreateTaskDialog({
       reviewers: [] as UserSummary[],
       start_date: "",
       due_date: "",
+      review_required: parentReview ?? false,
+      frequency: "none" as RepeatChoice,
+      weekdays: [] as number[],
+      month_day: "",
+      skip_weekends: false,
+      end_date: "",
+      due_offset_days: "0",
     },
     validators: { onChange: taskCreateFormSchema(standalone && !fallbackDivision) },
     onSubmitInvalid: errors.focusFirstInvalid,
@@ -98,10 +128,38 @@ export default function CreateTaskDialog({
           : {}),
         start_date: value.start_date || null,
         due_date: value.due_date || null,
+        ...(value.review_required && !requiredByParent ? { review_required: true } : {}),
       };
       const assignedToCreator =
         Boolean(me) && bodyBuiltOutsideTryForReactCompiler.assignee_ids.includes(me?.user.id ?? "");
+      const rule = ruleFromForm(value);
       try {
+        if (rule) {
+          const { due_date: _unusedDueDate, ...base } = bodyBuiltOutsideTryForReactCompiler;
+          const series = await submitSeries({
+            ...base,
+            ...rule,
+            start_date: value.start_date || todayInZone(timeZone),
+            end_date: value.end_date || null,
+            due_offset_days: Number(value.due_offset_days) || 0,
+          });
+          const taskId = series.latest_task_id;
+          toast.add({
+            type: "success",
+            title: t`Recurring task created`,
+            ...(taskId
+              ? {
+                  timeout: 8000,
+                  actionProps: {
+                    children: t`Open task`,
+                    onClick: () => void navigate({ to: "/tasks/$taskId", params: { taskId } }),
+                  },
+                }
+              : {}),
+          });
+          onClose({ force: true });
+          return;
+        }
         const task = await submit(bodyBuiltOutsideTryForReactCompiler);
         const title = task.title;
         if (standalone && !assignedToCreator) {
@@ -130,6 +188,7 @@ export default function CreateTaskDialog({
           assignee_id: "assignees",
           assignee_ids: "assignees",
           reviewer_ids: "reviewers",
+          ...recurrenceFieldMap,
         });
       }
     },
@@ -166,6 +225,21 @@ export default function CreateTaskDialog({
   const selfIsPic = useStore(form.store, (s) =>
     s.values.assignees.some((p) => p.id === me?.user.id),
   );
+  const frequency = useStore(form.store, (s) => s.values.frequency);
+  const ruleStart = useStore(form.store, (s) => s.values.start_date);
+  const today = todayInZone(timeZone);
+  const onRepeatChange = (next: RepeatChoice) => {
+    const start = form.getFieldValue("start_date") || today;
+    if (next === "none") {
+      form.setFieldValue("start_date", "");
+    } else if (!form.getFieldValue("start_date")) {
+      form.setFieldValue("start_date", start);
+    }
+    if (next === "weekly" && form.getFieldValue("weekdays").length === 0)
+      form.setFieldValue("weekdays", [isoWeekdayOf(start)]);
+    if (next === "monthly" && !form.getFieldValue("month_day"))
+      form.setFieldValue("month_day", String(dayOfMonth(start)));
+  };
   const divisionsLoading = standalone && divisions.isPending;
   const noDivision =
     standalone && divisions.isSuccess && divisionsAllowingTaskCreation.length === 0;
@@ -273,21 +347,63 @@ export default function CreateTaskDialog({
               )}
             </form.Field>
           )}
-          <form.Field name="due_date">
-            {(field) => (
-              <FormField choice field={field} label={t`Due date`}>
-                {(control) => (
-                  <DateField
-                    {...control}
-                    enterKeyHint="done"
-                    value={field.state.value}
-                    onValueChange={field.handleChange}
-                    onBlur={field.handleBlur}
-                  />
-                )}
-              </FormField>
-            )}
+          <form.Field name="review_required">
+            {(field) => <ReviewRequiredField field={field} requiredByParent={requiredByParent} />}
           </form.Field>
+          <form.Field
+            name="frequency"
+            listeners={{ onChange: ({ value }) => onRepeatChange(value) }}
+          >
+            {(field) => <RepeatField field={field} options={repeatOptions} />}
+          </form.Field>
+          {frequency === "none" ? (
+            <form.Field name="due_date">
+              {(field) => (
+                <FormField choice field={field} label={t`Due date`}>
+                  {(control) => (
+                    <DateField
+                      {...control}
+                      enterKeyHint="done"
+                      value={field.state.value}
+                      onValueChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                    />
+                  )}
+                </FormField>
+              )}
+            </form.Field>
+          ) : (
+            <>
+              {frequency === "weekly" ? (
+                <form.Field name="weekdays">
+                  {(field) => <WeekdaysField field={field} />}
+                </form.Field>
+              ) : null}
+              {frequency === "monthly" ? (
+                <form.Field name="month_day">
+                  {(field) => <MonthDayField field={field} />}
+                </form.Field>
+              ) : null}
+              <form.Field name="skip_weekends">
+                {(field) => <SkipWeekendsField field={field} />}
+              </form.Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <form.Field name="start_date">
+                  {(field) => (
+                    <RuleDateField field={field} label={t`Starts`} required min={today} />
+                  )}
+                </form.Field>
+                <form.Field name="end_date">
+                  {(field) => (
+                    <RuleDateField field={field} label={t`Ends`} min={ruleStart || today} />
+                  )}
+                </form.Field>
+              </div>
+              <form.Field name="due_offset_days">
+                {(field) => <DueOffsetField field={field} />}
+              </form.Field>
+            </>
+          )}
         </OverlayBody>
         <OverlayFooter>
           <Button type="button" variant="outline" onClick={() => onClose()}>

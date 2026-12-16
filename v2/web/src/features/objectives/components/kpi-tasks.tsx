@@ -6,23 +6,44 @@ import { useId, useState, type ReactNode } from "react";
 import type { Kpi } from "@/api/generated/model/kpi";
 import type { Task } from "@/api/generated/model/task";
 import { Button } from "@/components/ui/button";
-import { useKpiTasks } from "@/features/objectives/queries";
+import { KPI_TASKS_PAGE_SIZE, useKpiTasks } from "@/features/objectives/queries";
 import { KpiLink } from "@/shared/display/kpi-link";
 import { ErrorState } from "@/shared/async/error-state";
-import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
+import { LoadingStatus, SkeletonText } from "@/shared/async/skeletons";
 import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import { OverdueMark } from "@/shared/display/due-date";
 import { TaskStatusMark } from "@/shared/display/task-status";
 import { useFormat } from "@/shared/lib/format";
+import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { PicCell } from "@/shared/display/pic-avatars";
+
+const taskRowGrid =
+  "grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto_10rem_8rem] sm:items-center sm:gap-4";
+
+function TaskRowSkeleton() {
+  return (
+    <li className={taskRowGrid}>
+      <SkeletonText width="14rem" />
+      <span className="flex min-h-6 items-center">
+        <SkeletonText width="7rem" className="h-5" />
+      </span>
+      <span className="flex min-h-6 items-center text-sm">
+        <SkeletonText width="6rem" />
+      </span>
+      <span className="text-sm">
+        <SkeletonText width="7rem" className="sm:ml-auto" />
+      </span>
+    </li>
+  );
+}
 
 function TaskRow({ task }: { task: Task }) {
   const { t } = useLingui();
   const format = useFormat();
   const due = task.due_date ? format.date(task.due_date) : null;
   return (
-    <li className="grid gap-1 py-2 sm:grid-cols-[minmax(0,1fr)_auto_10rem_8rem] sm:items-center sm:gap-4">
+    <li className={taskRowGrid}>
       <Link
         to="/tasks/$taskId"
         params={{ taskId: task.id }}
@@ -49,12 +70,20 @@ export function TaskList({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
   const query = useKpiTasks(kpi.id, true);
   if (query.isPending)
-    return (
-      <div className="grid gap-2 py-2">
-        <SkeletonBlock className="h-8 rounded-lg" />
-        <SkeletonBlock className="h-8 rounded-lg" />
+    return kpi.tasks_total === 0 ? (
+      <p className="py-2 text-sm">
+        <SkeletonText width="6rem" />
         <LoadingStatus />
-      </div>
+      </p>
+    ) : (
+      <>
+        <ul className="divide-y" aria-hidden="true">
+          {Array.from({ length: Math.min(kpi.tasks_total, KPI_TASKS_PAGE_SIZE) }, (_, i) => (
+            <TaskRowSkeleton key={i} />
+          ))}
+        </ul>
+        <LoadingStatus />
+      </>
     );
   if (query.isError && !query.data)
     return (
@@ -97,6 +126,7 @@ function KpiTaskPanel({
   const { t } = useLingui();
   const linked = useLocation({ select: (l) => l.hash === `kpi-${kpi.id}` });
   const [open, setOpen] = useState(linked);
+  const [toggled, setToggled] = useState(false);
   const panelId = useId();
   const name = kpi.name;
   const done = kpi.tasks_done;
@@ -118,7 +148,10 @@ function KpiTaskPanel({
             className="h-auto min-h-8 w-fit justify-start px-2 py-1 text-left font-normal whitespace-normal text-muted-foreground pointer-coarse:min-h-11"
             aria-expanded={open}
             aria-controls={panelId}
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => {
+              setOpen((v) => !v);
+              setToggled(true);
+            }}
           >
             <ChevronDownIcon
               aria-hidden="true"
@@ -155,7 +188,7 @@ function KpiTaskPanel({
         ) : null}
       </div>
       {open ? (
-        <div id={panelId} className="border-t px-4 pb-3">
+        <div id={panelId} className={cn("border-t px-4 pb-3", toggled && revealOnOpen)}>
           <TaskList kpi={kpi} />
         </div>
       ) : null}
@@ -178,6 +211,7 @@ export function KpiTasks({
     select: (l) => kpis.some((kpi) => l.hash === `kpi-${kpi.id}`),
   });
   const [open, setOpen] = useState(linked);
+  const [toggled, setToggled] = useState(false);
   const [wasLinked, setWasLinked] = useState(linked);
   if (linked !== wasLinked) {
     setWasLinked(linked);
@@ -197,7 +231,10 @@ export function KpiTasks({
           className="-ms-3 h-auto min-h-9 px-3 text-lg font-semibold pointer-coarse:min-h-11"
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            setOpen((v) => !v);
+            setToggled(true);
+          }}
         >
           <ChevronDownIcon
             aria-hidden="true"
@@ -214,7 +251,10 @@ export function KpiTasks({
         </Button>
       </h2>
       {open ? (
-        <div id={panelId} className="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <div
+          id={panelId}
+          className={cn("grid grid-cols-[minmax(0,1fr)] gap-2", toggled && revealOnOpen)}
+        >
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
             {kpis.map((kpi) => (
               <KpiTaskPanel key={kpi.id} kpi={kpi} canAdd={canAdd} onAddTask={onAddTask} />

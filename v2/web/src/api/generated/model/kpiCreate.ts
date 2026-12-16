@@ -85,4 +85,6 @@ export interface KpiCreate {
   aggregation?: KpiAggregation;
   /** Monitor only: no achievement scoring and no weight (default false). */
   tracking_only?: boolean;
+  /** Every period actual needs at least one evidence item (default false). */
+  evidence_required?: boolean;
 }

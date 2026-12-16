@@ -52,7 +52,10 @@ export function StatTile({
         )}
       >
         {value === undefined ? (
-          <SkeletonText width="5rem" className="h-8 max-w-full align-middle" />
+          <SkeletonText
+            width="5rem"
+            className={cn("h-8 max-w-full", compactOnPhone ? "sm:my-1" : "my-1")}
+          />
         ) : (
           value
         )}

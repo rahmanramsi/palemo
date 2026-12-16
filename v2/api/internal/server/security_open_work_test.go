@@ -58,16 +58,18 @@ func TestOpenWorkLeavesOutTasksOfCancelledProjects(t *testing.T) {
 		VALUES ($1, $2, $3, 'Standalone secret', $4, current_date - 1, $5)`, standalone, f.tenant, div, staff, f.admin)
 	f.exec(t, f.tenant, `UPDATE tasks SET due_date = current_date - 1 WHERE id = $1`, inProject.task)
 
-	mine := "/api/v1/me/tasks"
+	mine := "/api/v1/tasks?open=true&assignee_id=" + staff.String()
 	personOpen := "/api/v1/tasks?open=true&division_id=" + div.String() + "&assignee_id=" + staff.String()
 	overdue := "/api/v1/tasks?overdue=true&division_id=" + div.String()
+	teamBoard := "/api/v1/tasks?sort=board&status=todo&open=true&q=secret"
 	both := sortedStrings(inProject.task, standalone)
 	only := sortedStrings(standalone)
 	check := func(want []string, wantOpen int) {
 		t.Helper()
 		for _, c := range []struct{ path, cookie string }{
-			{mine, staffCookie}, {mine + "?due=overdue", staffCookie}, {mine + "?q=secret", staffCookie},
+			{mine, staffCookie}, {mine + "&due=overdue", staffCookie}, {mine + "&q=secret", staffCookie},
 			{personOpen, supCookie}, {overdue, supCookie}, {overdue + "&q=secret", supCookie},
+			{teamBoard, staffCookie}, {teamBoard + "&due=overdue", supCookie},
 		} {
 			if got := listIDs(t, do(h, req(http.MethodGet, c.path, c.cookie, ""))); !slices.Equal(got, want) {
 				t.Fatalf("GET %s = %v, want %v", c.path, got, want)
@@ -93,14 +95,21 @@ func TestOpenWorkLeavesOutTasksOfCancelledProjects(t *testing.T) {
 	f.exec(t, f.tenant, `UPDATE projects SET status = 'active' WHERE id = $1`, inProject.project)
 	check(both, 2)
 
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?open=true&project_id="+inProject.project.String(), supCookie, "")),
-		http.StatusBadRequest, httpx.CodeInvalidParameter)
+	openInProject := "/api/v1/tasks?open=true&project_id=" + inProject.project.String()
+	if got := listIDs(t, do(h, req(http.MethodGet, openInProject, supCookie, ""))); !slices.Equal(got, sortedStrings(inProject.task)) {
+		t.Fatalf("open=true&project_id = %v", got)
+	}
+	f.exec(t, f.tenant, `UPDATE projects SET status = 'cancelled' WHERE id = $1`, inProject.project)
+	if got := listIDs(t, do(h, req(http.MethodGet, openInProject, supCookie, ""))); len(got) != 0 {
+		t.Fatalf("open=true&project_id of a cancelled project = %v, want none", got)
+	}
+	f.exec(t, f.tenant, `UPDATE projects SET status = 'active' WHERE id = $1`, inProject.project)
 	if got := listIDs(t, do(h, req(http.MethodGet, personOpen+"&status=done", supCookie, ""))); len(got) != 0 {
 		t.Fatalf("open=true&status=done = %v, want none", got)
 	}
 }
 
-func TestMyClosedTasks(t *testing.T) {
+func TestAssignedTasksByStatus(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
@@ -130,17 +139,24 @@ func TestMyClosedTasks(t *testing.T) {
 	f.exec(t, f.tenant, `UPDATE tasks SET description = 'Reviewed' WHERE id = $1`, done)
 	f.exec(t, f.tenant, `UPDATE projects SET status = 'cancelled' WHERE id = $1`, open.project)
 
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=closed", staffCookie, ""))), sortedStrings(done, rejected); !slices.Equal(got, want) {
-		t.Fatalf("closed = %v, want %v", got, want)
+	mine := "/api/v1/tasks?assignee_id=" + staff.String()
+	if got, want := listIDs(t, do(h, req(http.MethodGet, mine+"&status=done", staffCookie, ""))), sortedStrings(done); !slices.Equal(got, want) {
+		t.Fatalf("done = %v, want %v", got, want)
 	}
-	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=open", staffCookie, ""))); len(got) != 0 {
+	if got, want := listIDs(t, do(h, req(http.MethodGet, mine+"&status=rejected", staffCookie, ""))), sortedStrings(rejected); !slices.Equal(got, want) {
+		t.Fatalf("rejected = %v, want %v", got, want)
+	}
+	if got := listIDs(t, do(h, req(http.MethodGet, mine+"&open=true", staffCookie, ""))); len(got) != 0 {
 		t.Fatalf("open = %v, want none (task of cancelled project)", got)
 	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=closed&q=rejec", staffCookie, ""))), sortedStrings(rejected); !slices.Equal(got, want) {
-		t.Fatalf("closed q = %v, want %v", got, want)
+	if got, want := listIDs(t, do(h, req(http.MethodGet, mine+"&q=rejec", staffCookie, ""))), sortedStrings(rejected); !slices.Equal(got, want) {
+		t.Fatalf("q = %v, want %v", got, want)
+	}
+	if got, want := listIDs(t, do(h, req(http.MethodGet, mine, staffCookie, ""))), sortedStrings(open.task, done, rejected); !slices.Equal(got, want) {
+		t.Fatalf("all = %v, want %v (not another person's task)", got, want)
 	}
 
-	w := do(h, req(http.MethodGet, "/api/v1/me/tasks?state=closed&limit=1", staffCookie, ""))
+	w := do(h, req(http.MethodGet, mine+"&sort=title&limit=1", staffCookie, ""))
 	var first struct {
 		Items []struct {
 			ID string `json:"id"`
@@ -151,16 +167,16 @@ func TestMyClosedTasks(t *testing.T) {
 		t.Fatalf("first page: %v %s", err, w.Body)
 	}
 	if first.Items[0].ID != done.String() {
-		t.Fatalf("newest change first: got %s, want %s", first.Items[0].ID, done)
+		t.Fatalf("title order: got %s, want %s", first.Items[0].ID, done)
 	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=closed&limit=1&cursor="+*first.NextCursor, staffCookie, ""))), sortedStrings(rejected); !slices.Equal(got, want) {
+	if got, want := listIDs(t, do(h, req(http.MethodGet, mine+"&sort=title&limit=1&cursor="+*first.NextCursor, staffCookie, ""))), sortedStrings(rejected); !slices.Equal(got, want) {
 		t.Fatalf("second page = %v, want %v", got, want)
 	}
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=closed&cursor="+*first.NextCursor+"&q=x", staffCookie, "")),
+	problemOf(t, do(h, req(http.MethodGet, mine+"&sort=title&cursor="+*first.NextCursor+"&q=x", staffCookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidCursor)
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=closed&due=today", staffCookie, "")),
-		http.StatusBadRequest, httpx.CodeInvalidParameter)
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?state=gone", staffCookie, "")),
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?sort=title&assignee_id="+other.String()+"&cursor="+*first.NextCursor, staffCookie, "")),
+		http.StatusBadRequest, httpx.CodeInvalidCursor)
+	problemOf(t, do(h, req(http.MethodGet, mine+"&status=gone", staffCookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidParameter)
 }
 

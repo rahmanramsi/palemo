@@ -61,8 +61,8 @@ berubah.
 ## Modul sesi `me-session.ts`
 
 `src/api/me-session.ts` sengaja menduplikasi `GET` dan `PATCH /me` di luar modul hasil generate
-`endpoints/me`. Mengimpor modul `me` hasil generate dari entry akan menarik hook query My work dan
-Reviews ke bundle awal. Modul ini wajib memakai URL, query key, dan tipe yang sama dengan klien hasil
+`endpoints/me`. Mengimpor modul `me` hasil generate dari entry akan menarik hook query lain di modul itu, mis.
+daftar review milik pemirsa (`GET /me/reviews`), ke bundle awal. Modul ini wajib memakai URL, query key, dan tipe yang sama dengan klien hasil
 generate.
 
 ## Cache query dan invalidasi

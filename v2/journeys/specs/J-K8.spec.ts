@@ -8,7 +8,7 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   const wrongValue = "60";
   const correctValue = "85";
   const main = page.getByRole("main");
-  const myKpis = main.getByRole("region", { name: /^My KPIs \d{4}$/ });
+  const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
   const myKpiItem = myKpis.getByRole("listitem").filter({ has: page.getByRole("link", { name: kpi, exact: true }) });
   let period = "";
 
@@ -39,6 +39,8 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   await j.login("staff", { as: "PIC KPI (Staff)" });
 
   await j.step(2, `My KPIs: Record actual periode berjalan, salah ketik ${wrongValue}`, async () => {
+    await j.nav("My KPIs");
+    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
     await showMoreKpisUntilVisible(page, myKpiItem);
     await myKpis.getByRole("button", { name: `Record actual for ${kpi}` }).click();
     const dialog = page.getByRole("dialog", { name: "Record actual" });

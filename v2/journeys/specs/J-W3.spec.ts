@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
+import { expectNotOpen, expectTasksPage, searchTasks, showAssignedToMe } from "../lib/tasks";
 
 const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -87,11 +88,11 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
 
   await j.login("staff", { as: "Anggota project (Staff)" });
 
-  await j.step(6, "Staff: task project tidak lagi tampil di My work › All open", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(task);
-    await expect(main.getByText(`No open tasks match “${task}”`)).toBeVisible();
+  await j.step(6, "Staff: Tasks › Assigned to me, cari task project: tidak ada di kolom terbuka", async () => {
+    await expectTasksPage(page);
+    await showAssignedToMe(page);
+    await searchTasks(page, task);
+    await expectNotOpen(page, task);
   });
 
   await j.step(7, "Staff: Projects › Status Cancelled › buka project: banner pembatalan", async () => {

@@ -80,7 +80,7 @@ export function applyTone(tone: Tone): void {
 }
 
 export function readWorkspaceTabs(): boolean {
-  return readPreference(storageKeys.workspaceTabs) === "on";
+  return readPreference(storageKeys.workspaceTabs) !== "off";
 }
 
 export function applyWorkspaceTabs(on: boolean): void {

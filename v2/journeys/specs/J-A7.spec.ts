@@ -42,7 +42,7 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
 
   await j.step(2, "User JRN masuk sekali (punya sesi), lalu keluar", async () => {
     await expect(signInHeading).toBeHidden({ timeout: 45_000 });
-    await expect(main.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
     await j.account("Sign out");
     await expect(signInHeading).toBeVisible();
   });

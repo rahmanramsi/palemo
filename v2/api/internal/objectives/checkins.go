@@ -23,7 +23,8 @@ const MaxCheckinNoteLen = 1000
 func checkinFromList(r q.ListKpiCheckinsForKpisRow, f kpiperiod.Frequency) Checkin {
 	pd, _ := kpiperiod.PeriodOf(f, r.PeriodStart.Time)
 	c := Checkin{ID: r.ID, KpiID: r.KpiID, Period: pd, Value: r.Value, Note: textPtr(r.Note), CreatedBy: r.CreatedBy,
-		UpdatedBy: r.UpdatedBy, CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Version: r.Version}
+		UpdatedBy: r.UpdatedBy, CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Version: r.Version,
+		EvidenceCount: r.EvidenceCount, FeedbackCount: r.FeedbackCount}
 	if r.CreatedByName.Valid {
 		c.CreatedByName = r.CreatedByName.String
 	}
@@ -37,9 +38,10 @@ func checkinAudit(freqAtWrite kpiperiod.Frequency, periodStart time.Time, value 
 }
 
 type checkinKPI struct {
-	ID, ObjectiveID uuid.UUID
-	Year            int
-	Frequency       kpiperiod.Frequency
+	ID, ObjectiveID  uuid.UUID
+	Year             int
+	Frequency        kpiperiod.Frequency
+	EvidenceRequired bool
 }
 
 func lockCheckinKPI(ctx context.Context, qq *q.Queries, tenantID, kpiID uuid.UUID, authorizeAfterLocking func(locked q.GetKpiRow, year int) error) (checkinKPI, error) {
@@ -72,7 +74,8 @@ func checkinKPIOf(l q.LockKpiForCheckinRow, year int) (checkinKPI, error) {
 		return checkinKPI{}, apperr.New(apperr.ErrValidation, CodeKpiNotCheckinSource,
 			"This KPI's actual does not come from period actuals (actual_source must be checkins).")
 	}
-	return checkinKPI{ID: l.ID, ObjectiveID: l.ObjectiveID, Year: year, Frequency: kpiperiod.Frequency(l.Frequency)}, nil
+	return checkinKPI{ID: l.ID, ObjectiveID: l.ObjectiveID, Year: year, Frequency: kpiperiod.Frequency(l.Frequency),
+		EvidenceRequired: l.EvidenceRequired}, nil
 }
 
 func checkValueNote(value float64, note *string) (float64, error) {
@@ -91,6 +94,10 @@ func upsertCheckin(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.T
 	if err != nil {
 		return Checkin{}, false, err
 	}
+	drafts, err := normalizeDrafts(in.Evidence)
+	if err != nil {
+		return Checkin{}, false, err
+	}
 	qq := q.New(tx)
 	k, err := lockCheckinKPI(ctx, qq, p.TenantID, in.KpiID, authorize)
 	if err != nil {
@@ -98,6 +105,12 @@ func upsertCheckin(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.T
 	}
 	id, created, before, after, err := writeCheckin(ctx, qq, p, k, in, today)
 	if err != nil {
+		return Checkin{}, false, err
+	}
+	if err := addDrafts(ctx, tx, qq, p, k.ID, id, drafts); err != nil {
+		return Checkin{}, false, err
+	}
+	if err := requireEvidence(ctx, qq, p.TenantID, k, id); err != nil {
 		return Checkin{}, false, err
 	}
 	c, err := finishCheckinWrite(ctx, tx, qq, p.TenantID, k, id, "kpi.checkin_upsert", before, after)
@@ -370,6 +383,9 @@ func (s *Service) UpdateCheckin(ctx context.Context, kpiID, checkinID uuid.UUID,
 			note = in.Note
 		}
 		if value, err = checkValueNote(value, note); err != nil {
+			return err
+		}
+		if err := requireEvidence(ctx, qq, p.TenantID, k, checkinID); err != nil {
 			return err
 		}
 		if _, err := qq.UpdateKpiCheckin(ctx, q.UpdateKpiCheckinParams{TenantID: p.TenantID, ID: checkinID, Value: value,

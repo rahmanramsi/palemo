@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { usePreferences } from "@/app/preferences";
 import { BrandMark } from "@/app/shell/brand-mark";
 import { UserMenu } from "@/app/shell/lazy-menus";
+import { NotificationBell } from "@/app/shell/notification-bell";
 import { useAreaLabel, usePageTitle, useTitleOverride } from "@/app/shell/use-page-title";
 import { OpenPagesButton, TabStrip } from "@/app/workspace-tabs";
 import { useMediaQuery } from "@/shared/overlays/use-media-query";
@@ -91,6 +92,7 @@ export function TopBar() {
             </Suspense>
           ) : null}
         </div>
+        {isMedium ? null : <NotificationBell />}
         {isMedium ? null : <UserMenu />}
       </div>
     </header>
@@ -99,6 +101,26 @@ export function TopBar() {
 
 function RoutePendingBar() {
   const pending = useRouterState({ select: (s) => s.status === "pending" });
-  if (!pending) return null;
-  return <div aria-hidden="true" data-slot="route-pending" />;
+  const [wasPending, setWasPending] = useState(pending);
+  const [run, setRun] = useState(pending ? 1 : 0);
+  const [shown, setShown] = useState(pending);
+  if (pending !== wasPending) {
+    setWasPending(pending);
+    if (pending) {
+      setRun((n) => n + 1);
+      setShown(true);
+    }
+  }
+  if (!shown) return null;
+  return (
+    <div
+      key={run}
+      aria-hidden="true"
+      data-slot="route-pending"
+      data-done={pending ? undefined : ""}
+      onTransitionEnd={(event) => {
+        if (!pending && getComputedStyle(event.currentTarget).opacity === "0") setShown(false);
+      }}
+    />
+  );
 }

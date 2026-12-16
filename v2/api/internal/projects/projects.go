@@ -85,6 +85,7 @@ type Project struct {
 	StatusReason        *string
 	KnowledgeLinks      []knowledgelinks.Link
 	PICs                []Person
+	ReviewRequired      bool
 }
 
 func decorateProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
@@ -250,6 +251,9 @@ func (s *Service) loadProject(ctx context.Context, qq *q.Queries, tenantID, id u
 		return Project{}, err
 	}
 	if ps[0].KnowledgeLinks, err = linksOf(ctx, qq, id); err != nil {
+		return Project{}, err
+	}
+	if ps[0].ReviewRequired, err = qq.ProjectReviewRequired(ctx, q.ProjectReviewRequiredParams{TenantID: tenantID, ID: id}); err != nil {
 		return Project{}, err
 	}
 	return ps[0], nil
@@ -582,13 +586,14 @@ func (s *Service) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 }
 
 type CreateInput struct {
-	DivisionID  uuid.UUID
-	Name        string
-	Description *string
-	ProjectType *string
-	StartDate   time.Time
-	FinishDate  time.Time
-	TemplateID  *uuid.UUID
+	DivisionID     uuid.UUID
+	Name           string
+	Description    *string
+	ProjectType    *string
+	StartDate      time.Time
+	FinishDate     time.Time
+	TemplateID     *uuid.UUID
+	ReviewRequired bool
 }
 
 func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, error) {
@@ -648,6 +653,14 @@ func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, e
 		if err != nil {
 			return err
 		}
+		if in.ReviewRequired {
+			if err := qq.SetProjectReviewRequired(ctx, q.SetProjectReviewRequiredParams{TenantID: p.TenantID, ID: id, ReviewRequired: true}); err != nil {
+				return err
+			}
+			if err := qq.RequireReviewForProjectTasks(ctx, q.RequireReviewForProjectTasksParams{TenantID: p.TenantID, ProjectID: &id}); err != nil {
+				return err
+			}
+		}
 		if in.TemplateID != nil {
 			if err := knowledgelinks.CopyTemplateLinks(ctx, qq, p, *in.TemplateID, taskIDs); err != nil {
 				return err
@@ -660,6 +673,7 @@ func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, e
 			"division_id": in.DivisionID.String(), "name": in.Name, "description": strOrNil(in.Description),
 			"project_type": strOrNil(in.ProjectType), "status": out.Status,
 			"start_date": dateStr(in.StartDate), "finish_date": dateStr(in.FinishDate), "source": source,
+			"review_required": in.ReviewRequired,
 		}
 		if in.TemplateID != nil {
 			after["template_id"] = in.TemplateID.String()
@@ -736,10 +750,12 @@ type Patch struct {
 	FinishDate     *time.Time
 	Status         *string
 	StatusReason   *string
+	ReviewRequired *bool
 }
 
 func (in Patch) touchesFields() bool {
-	return in.Name != nil || in.SetDescription || in.SetType || in.StartDate != nil || in.FinishDate != nil
+	return in.Name != nil || in.SetDescription || in.SetType || in.StartDate != nil || in.FinishDate != nil ||
+		in.ReviewRequired != nil
 }
 
 func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32, in Patch) (Project, error) {
@@ -761,6 +777,16 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		}
 		if version != cur.Version {
 			return errVersionMismatch
+		}
+		curReview, err := qq.ProjectReviewRequired(ctx, q.ProjectReviewRequiredParams{TenantID: p.TenantID, ID: id})
+		if err != nil {
+			return notFoundIfNoRows(err)
+		}
+		reviewChanged := in.ReviewRequired != nil && *in.ReviewRequired != curReview
+		if reviewChanged {
+			if err := authz.Require(ctx, authz.ActionProjectSetPeople, authz.Resource{DivisionID: cur.DivisionID}); err != nil {
+				return err
+			}
 		}
 		if cur.Status == StatusCompleted && in.Status != nil && *in.Status != StatusCompleted {
 			if err := authz.Require(ctx, authz.ActionProjectReopen, authz.Resource{DivisionID: cur.DivisionID}); err != nil {
@@ -830,6 +856,11 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 			}
 			return err
 		}
+		if reviewChanged {
+			if err := qq.SetProjectReviewRequired(ctx, q.SetProjectReviewRequiredParams{TenantID: p.TenantID, ID: id, ReviewRequired: *in.ReviewRequired}); err != nil {
+				return err
+			}
+		}
 		if closing {
 			if _, err := timetracking.StopProjectTimers(ctx, tx, qq, p.TenantID, id, timetracking.ReasonProjectClosed); err != nil {
 				return err
@@ -841,11 +872,11 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		before := audit.Fields{"name": cur.Name, "description": strOrNil(textPtr(cur.Description)),
 			"project_type": strOrNil(textPtr(cur.Type)), "status": cur.Status, "completed_at": timeOrNil(timePtr(cur.CompletedAt)),
 			"start_date": dateStr(dateOf(cur.StartDate)), "finish_date": dateStr(dateOf(cur.FinishDate)), "version": cur.Version,
-			"status_reason": strOrNil(textPtr(cur.StatusReason))}
+			"status_reason": strOrNil(textPtr(cur.StatusReason)), "review_required": curReview}
 		after := audit.Fields{"name": out.Name, "description": strOrNil(out.Description),
 			"project_type": strOrNil(out.ProjectType), "status": out.Status, "completed_at": timeOrNil(out.CompletedAt),
 			"start_date": dateStr(out.StartDate), "finish_date": dateStr(out.FinishDate), "version": out.Version,
-			"status_reason": strOrNil(out.StatusReason)}
+			"status_reason": strOrNil(out.StatusReason), "review_required": out.ReviewRequired}
 		if statusChanged {
 			before["status_changed_by"] = idOrNil(cur.StatusChangedBy)
 			after["status_changed_by"] = idOrNil(out.StatusChangedBy)

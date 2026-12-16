@@ -26,7 +26,7 @@
  */
 
 /**
- * Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task's project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC's role. Null when nobody may review the task.
+ * Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task's project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC's role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter's role). Null when nobody may review the task.
  */
 export type TaskReviewerSource = typeof TaskReviewerSource[keyof typeof TaskReviewerSource];
 

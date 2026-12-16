@@ -2,13 +2,13 @@
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -27,7 +27,7 @@ LIMIT 5100;
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, o.year AS objective_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id
@@ -36,7 +36,7 @@ FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -59,13 +59,13 @@ FOR UPDATE;
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -85,13 +85,13 @@ LIMIT @row_limit;
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -187,14 +187,14 @@ SELECT EXISTS (
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
        x.updated_at, x.tasks_done, x.tasks_total, x.frequency, x.aggregation, x.definition,
-       x.tracking_only, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
+       x.tracking_only, x.evidence_required, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
        x.last_checkin_at, x.objective_year,
        x.objective_name
 FROM (
     SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
            k.actual, k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
            k.created_at, k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total,
-           k.frequency, k.aggregation, k.definition, k.tracking_only, ck.starts AS checkin_starts,
+           k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
            o.year AS objective_year, o.name AS objective_name,
            progress_kpi_risk(a.ach, o.year, @today::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk
@@ -202,7 +202,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -252,14 +252,14 @@ LIMIT @row_limit;
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
        x.updated_at, x.tasks_done, x.tasks_total, x.frequency, x.aggregation, x.definition,
-       x.tracking_only, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
+       x.tracking_only, x.evidence_required, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
        x.last_checkin_at, x.objective_year,
        x.objective_name
 FROM (
     SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
            k.actual, k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
            k.created_at, k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total,
-           k.frequency, k.aggregation, k.definition, k.tracking_only, ck.starts AS checkin_starts,
+           k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
            o.year AS objective_year, o.name AS objective_name,
            progress_kpi_risk(a.ach, o.year, @today::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk
@@ -267,7 +267,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -324,13 +324,13 @@ WHERE k.tenant_id = @tenant_id AND k.id = @id;
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
        x.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, x.frequency, x.aggregation,
-       x.definition, x.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       x.definition, x.tracking_only, x.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, x.objective_year, x.objective_name
 FROM (
     SELECT k.id, k.tenant_id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target,
            k.actual_source, k.actual, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
-           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only,
+           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required,
            o.year AS objective_year, o.name AS objective_name
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
@@ -360,7 +360,7 @@ FROM (
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c
@@ -377,13 +377,13 @@ ORDER BY x.objective_year DESC, x.objective_name, x.objective_id, x.position, x.
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
        x.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, x.frequency, x.aggregation,
-       x.definition, x.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       x.definition, x.tracking_only, x.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, x.objective_year, x.objective_name
 FROM (
     SELECT k.id, k.tenant_id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target,
            k.actual_source, k.actual, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
-           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only,
+           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required,
            o.year AS objective_year, o.name AS objective_name
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
@@ -413,7 +413,7 @@ FROM (
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c

@@ -37,7 +37,11 @@ export function OverdueMark({
   if (as === "text")
     return <span className={cn("text-sm text-muted-foreground", className)}>{text}</span>;
   return (
-    <StatusBadge tone="neutral" icon={CalendarX2Icon} {...(className ? { className } : {})}>
+    <StatusBadge
+      tone="neutral"
+      icon={CalendarX2Icon}
+      className={cn("whitespace-nowrap", className)}
+    >
       {text}
     </StatusBadge>
   );
@@ -77,7 +81,7 @@ export function DueDate({
         className,
       )}
     >
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <CalendarIcon aria-hidden="true" className="size-3.5 shrink-0" />
         <time dateTime={dueDate} className="font-numeric tabular-nums">
           {label ? t`Due ${date}` : date}

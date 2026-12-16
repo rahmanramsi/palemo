@@ -90,7 +90,7 @@ const getKpi = `-- name: GetKpi :one
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, o.year AS objective_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id
@@ -99,7 +99,7 @@ FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -119,34 +119,35 @@ type GetKpiParams struct {
 }
 
 type GetKpiRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
-	ObjectiveYear int16
-	PicIds        []uuid.UUID
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
+	ObjectiveYear    int16
+	PicIds           []uuid.UUID
 }
 
 func (q *Queries) GetKpi(ctx context.Context, arg GetKpiParams) (GetKpiRow, error) {
@@ -176,6 +177,7 @@ func (q *Queries) GetKpi(ctx context.Context, arg GetKpiParams) (GetKpiRow, erro
 		&i.Aggregation,
 		&i.Definition,
 		&i.TrackingOnly,
+		&i.EvidenceRequired,
 		&i.CheckinStarts,
 		&i.CheckinValues,
 		&i.LastCheckinAt,
@@ -279,14 +281,14 @@ const listKpisAcross = `-- name: ListKpisAcross :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
        x.updated_at, x.tasks_done, x.tasks_total, x.frequency, x.aggregation, x.definition,
-       x.tracking_only, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
+       x.tracking_only, x.evidence_required, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
        x.last_checkin_at, x.objective_year,
        x.objective_name
 FROM (
     SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
            k.actual, k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
            k.created_at, k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total,
-           k.frequency, k.aggregation, k.definition, k.tracking_only, ck.starts AS checkin_starts,
+           k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
            o.year AS objective_year, o.name AS objective_name,
            progress_kpi_risk(a.ach, o.year, $1::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk
@@ -294,7 +296,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -362,34 +364,35 @@ type ListKpisAcrossParams struct {
 }
 
 type ListKpisAcrossRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
-	ObjectiveYear int16
-	ObjectiveName string
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
+	ObjectiveYear    int16
+	ObjectiveName    string
 }
 
 func (q *Queries) ListKpisAcross(ctx context.Context, arg ListKpisAcrossParams) ([]ListKpisAcrossRow, error) {
@@ -443,6 +446,7 @@ func (q *Queries) ListKpisAcross(ctx context.Context, arg ListKpisAcrossParams) 
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
@@ -463,14 +467,14 @@ const listKpisAcrossBefore = `-- name: ListKpisAcrossBefore :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, x.pic_name, x.position, x.version, x.created_at,
        x.updated_at, x.tasks_done, x.tasks_total, x.frequency, x.aggregation, x.definition,
-       x.tracking_only, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
+       x.tracking_only, x.evidence_required, x.checkin_starts::date[] AS checkin_starts, x.checkin_values::float8[] AS checkin_values,
        x.last_checkin_at, x.objective_year,
        x.objective_name
 FROM (
     SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source,
            k.actual, k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version,
            k.created_at, k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total,
-           k.frequency, k.aggregation, k.definition, k.tracking_only, ck.starts AS checkin_starts,
+           k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required, ck.starts AS checkin_starts,
            ck.vals AS checkin_values, ck.last_at::timestamptz AS last_checkin_at,
            o.year AS objective_year, o.name AS objective_name,
            progress_kpi_risk(a.ach, o.year, $1::date, a.mon, k.actual_source, k.aggregation, k.frequency) AS risk
@@ -478,7 +482,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -546,34 +550,35 @@ type ListKpisAcrossBeforeParams struct {
 }
 
 type ListKpisAcrossBeforeRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
-	ObjectiveYear int16
-	ObjectiveName string
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
+	ObjectiveYear    int16
+	ObjectiveName    string
 }
 
 func (q *Queries) ListKpisAcrossBefore(ctx context.Context, arg ListKpisAcrossBeforeParams) ([]ListKpisAcrossBeforeRow, error) {
@@ -627,6 +632,7 @@ func (q *Queries) ListKpisAcrossBefore(ctx context.Context, arg ListKpisAcrossBe
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
@@ -647,13 +653,13 @@ const listKpisAcrossPage = `-- name: ListKpisAcrossPage :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
        x.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, x.frequency, x.aggregation,
-       x.definition, x.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       x.definition, x.tracking_only, x.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, x.objective_year, x.objective_name
 FROM (
     SELECT k.id, k.tenant_id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target,
            k.actual_source, k.actual, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
-           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only,
+           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required,
            o.year AS objective_year, o.name AS objective_name
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
@@ -683,7 +689,7 @@ FROM (
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c
@@ -717,34 +723,35 @@ type ListKpisAcrossPageParams struct {
 }
 
 type ListKpisAcrossPageRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
-	ObjectiveYear int16
-	ObjectiveName string
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
+	ObjectiveYear    int16
+	ObjectiveName    string
 }
 
 func (q *Queries) ListKpisAcrossPage(ctx context.Context, arg ListKpisAcrossPageParams) ([]ListKpisAcrossPageRow, error) {
@@ -797,6 +804,7 @@ func (q *Queries) ListKpisAcrossPage(ctx context.Context, arg ListKpisAcrossPage
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
@@ -817,13 +825,13 @@ const listKpisAcrossPageBefore = `-- name: ListKpisAcrossPageBefore :many
 SELECT x.id, x.objective_id, x.division_id, x.name, x.unit, x.baseline, x.target, x.actual_source,
        x.actual, x.direction, x.weight, x.pic_id, pu.display_name AS pic_name, x.position, x.version, x.created_at,
        x.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, x.frequency, x.aggregation,
-       x.definition, x.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       x.definition, x.tracking_only, x.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at, x.objective_year, x.objective_name
 FROM (
     SELECT k.id, k.tenant_id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target,
            k.actual_source, k.actual, k.direction, k.weight, k.pic_id, k.position, k.version, k.created_at,
-           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only,
+           k.updated_at, k.frequency, k.aggregation, k.definition, k.tracking_only, k.evidence_required,
            o.year AS objective_year, o.name AS objective_name
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
@@ -853,7 +861,7 @@ FROM (
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c
@@ -887,34 +895,35 @@ type ListKpisAcrossPageBeforeParams struct {
 }
 
 type ListKpisAcrossPageBeforeRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
-	ObjectiveYear int16
-	ObjectiveName string
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
+	ObjectiveYear    int16
+	ObjectiveName    string
 }
 
 func (q *Queries) ListKpisAcrossPageBefore(ctx context.Context, arg ListKpisAcrossPageBeforeParams) ([]ListKpisAcrossPageBeforeRow, error) {
@@ -967,6 +976,7 @@ func (q *Queries) ListKpisAcrossPageBefore(ctx context.Context, arg ListKpisAcro
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
@@ -987,13 +997,13 @@ const listKpisForObjectives = `-- name: ListKpisForObjectives :many
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -1015,32 +1025,33 @@ type ListKpisForObjectivesParams struct {
 }
 
 type ListKpisForObjectivesRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
 }
 
 func (q *Queries) ListKpisForObjectives(ctx context.Context, arg ListKpisForObjectivesParams) ([]ListKpisForObjectivesRow, error) {
@@ -1076,6 +1087,7 @@ func (q *Queries) ListKpisForObjectives(ctx context.Context, arg ListKpisForObje
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
@@ -1133,13 +1145,13 @@ const listObjectiveKpis = `-- name: ListObjectiveKpis :many
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -1165,32 +1177,33 @@ type ListObjectiveKpisParams struct {
 }
 
 type ListObjectiveKpisRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
 }
 
 func (q *Queries) ListObjectiveKpis(ctx context.Context, arg ListObjectiveKpisParams) ([]ListObjectiveKpisRow, error) {
@@ -1232,6 +1245,7 @@ func (q *Queries) ListObjectiveKpis(ctx context.Context, arg ListObjectiveKpisPa
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,
@@ -1250,13 +1264,13 @@ const listObjectiveKpisBefore = `-- name: ListObjectiveKpisBefore :many
 SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target, k.actual_source, k.actual,
        k.direction, k.weight, k.pic_id, pu.display_name AS pic_name, k.position, k.version, k.created_at,
        k.updated_at, c.done::int AS tasks_done, c.total::int AS tasks_total, k.frequency, k.aggregation,
-       k.definition, k.tracking_only, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
+       k.definition, k.tracking_only, k.evidence_required, coalesce(ck.starts, '{}')::date[] AS checkin_starts,
        coalesce(ck.vals, '{}')::float8[] AS checkin_values,
        ck.last_at::timestamptz AS last_checkin_at
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -1282,32 +1296,33 @@ type ListObjectiveKpisBeforeParams struct {
 }
 
 type ListObjectiveKpisBeforeRow struct {
-	ID            uuid.UUID
-	ObjectiveID   uuid.UUID
-	DivisionID    uuid.UUID
-	Name          string
-	Unit          pgtype.Text
-	Baseline      pgtype.Numeric
-	Target        pgtype.Numeric
-	ActualSource  string
-	Actual        pgtype.Numeric
-	Direction     string
-	Weight        int32
-	PicID         *uuid.UUID
-	PicName       pgtype.Text
-	Position      int32
-	Version       int32
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	TasksDone     int32
-	TasksTotal    int32
-	Frequency     string
-	Aggregation   string
-	Definition    pgtype.Text
-	TrackingOnly  bool
-	CheckinStarts []pgtype.Date
-	CheckinValues []float64
-	LastCheckinAt pgtype.Timestamptz
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	DivisionID       uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	PicName          pgtype.Text
+	Position         int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	TasksDone        int32
+	TasksTotal       int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
+	CheckinStarts    []pgtype.Date
+	CheckinValues    []float64
+	LastCheckinAt    pgtype.Timestamptz
 }
 
 func (q *Queries) ListObjectiveKpisBefore(ctx context.Context, arg ListObjectiveKpisBeforeParams) ([]ListObjectiveKpisBeforeRow, error) {
@@ -1349,6 +1364,7 @@ func (q *Queries) ListObjectiveKpisBefore(ctx context.Context, arg ListObjective
 			&i.Aggregation,
 			&i.Definition,
 			&i.TrackingOnly,
+			&i.EvidenceRequired,
 			&i.CheckinStarts,
 			&i.CheckinValues,
 			&i.LastCheckinAt,

@@ -33,7 +33,7 @@ masih perlu dikonfirmasi pemilik produk. Endpoint diturunkan dari journey, bukan
 Katalog journey yang berlaku ada di [User journey](../journeys/README.md).
 
 ## Staff — menyelesaikan pekerjaan tepat waktu dan lolos review pertama
-- J-S1 Melihat pekerjaan hari ini, dari KPI, Project, maupun task lepas: `GET /me/tasks?due=today|overdue|week` (urut prioritas/tenggat).
+- J-S1 Melihat pekerjaan hari ini, dari KPI, Project, maupun task lepas: `GET /tasks?assignee_id=&due=today|overdue|week`; halaman Tugas memakai `GET /tasks?sort=board&status=…` ([0040](../decisions/0040-halaman-tugas-papan-tim.md)).
 - J-S2 Membuka task beserta checklist, standar/knowledge terkait, dan riwayat review: `GET /tasks/{id}`.
 - J-S3 Mencatat waktu: `POST /time-entries/start`, `POST /time-entries/stop`, `GET /me/time-entries/active`.
 - J-S4 Mencentang checklist: `PATCH /tasks/{id}/checklist/{item_id}`.

@@ -88,7 +88,7 @@ func normalize(c oidcrp.IDClaims) (identity, string) {
 		return identity{}, LoginErrorNoOrganization
 	}
 	email := strings.ToLower(strings.TrimSpace(c.Email))
-	if n := utf8.RuneCountInString(email); n < 3 || n > 320 || strings.Index(email, "@") < 1 || !utf8.ValidString(email) ||
+	if n := utf8.RuneCountInString(email); n < 3 || n > 254 || strings.Index(email, "@") < 1 || !utf8.ValidString(email) ||
 		strings.ContainsAny(email, " \t\r\n") {
 		return identity{}, LoginErrorTokenInvalid
 	}

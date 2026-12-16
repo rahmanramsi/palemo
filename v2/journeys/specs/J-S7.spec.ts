@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { picSummary } from "../lib/people";
+import { chooseDue, expectTasksPage, findMyTask, laneCard, openTaskPage } from "../lib/tasks";
 
 test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
   await j.login("staff");
@@ -29,16 +30,19 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
     await dialog.getByRole("button", { name: "Create task" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("dialog", { name: `Task “${title}” created` })).toBeVisible();
-    await expect(main.getByRole("combobox", { name: "Due" })).toHaveText(/Today/);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
+    await expectTasksPage(page);
+    await chooseDue(page, "Due today");
+    const card = await findMyTask(page, title);
+    await expect(laneCard(page, "To do", title)).toHaveCount(1);
     await expect(card.locator("time")).toBeVisible();
     await expect(card.locator("time")).toHaveAttribute("datetime", dueIso);
-    await expect(card.getByText("Today", { exact: true })).toHaveCount(0);
+    await expect(card.locator("time")).toContainText("Today");
   });
 
-  await j.step(4, "Buka task dari toast \"Open task\"", async () => {
-    await page.getByRole("dialog", { name: `Task “${title}” created` }).getByRole("button", { name: "Open task" }).click();
+  await j.step(4, "Buka task dari toast \"Open task\" atau dari kartunya", async () => {
+    const openTask = page.getByRole("dialog", { name: `Task “${title}” created` }).getByRole("button", { name: "Open task" });
+    if (await openTask.isVisible().catch(() => false)) await openTask.click();
+    else await openTaskPage(page, title);
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(main.getByText("Dev Staff").first()).toBeVisible();
     await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();

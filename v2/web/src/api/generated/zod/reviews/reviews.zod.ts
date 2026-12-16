@@ -96,6 +96,9 @@ export const getReviewResponseTaskContextProjectNameMax = 200;
 
 export const getReviewResponseTaskContextDivisionNameMax = 200;
 
+export const getReviewResponseTaskChecklistTotalMin = 0;
+export const getReviewResponseTaskChecklistTotalMax = 200;
+
 export const getReviewResponseWaitingSecondsMin = 0;
 export const getReviewResponseWaitingSecondsMax = 2147483647;
 
@@ -105,7 +108,7 @@ export const GetReviewResponse = zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(getReviewResponseSubmissionNoMin).max(getReviewResponseSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
-  "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected']),
+  "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
   "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
@@ -166,7 +169,9 @@ export const GetReviewResponse = zod.object({
   "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(getReviewResponseTaskContextDivisionNameMax)
-}).describe('Where the task belongs, with names for display.')
+}).describe('Where the task belongs, with names for display.'),
+  "has_description": zod.boolean().describe('Whether the task has a description, so a client can lay out the submitted work before the task loads.'),
+  "checklist_total": zod.int().min(getReviewResponseTaskChecklistTotalMin).max(getReviewResponseTaskChecklistTotalMax).describe('Number of checklist items of the task.')
 }),
   "waiting_seconds": zod.int().min(getReviewResponseWaitingSecondsMin).max(getReviewResponseWaitingSecondsMax).describe('Seconds since submission (pending) or between submission and decision.'),
   "permissions": zod.object({
@@ -176,7 +181,179 @@ export const GetReviewResponse = zod.object({
 })
 
 /**
- * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`. 409 `division_archived` when the task's division is archived.
+ * Requires `Idempotency-Key`. Only the submitter, only while the review is `pending` (403 `forbidden`; 409 `review_already_decided`). Used to add a note after a card was dropped into the review column.
+ * @summary Change the note of a pending review
+ */
+export const updateReviewNotesPathReviewIdMax = 36;
+
+
+
+export const UpdateReviewNotesParams = zod.object({
+  "review_id": zod.uuid().max(updateReviewNotesPathReviewIdMax).describe('Review id.')
+})
+
+export const updateReviewNotesHeaderIdempotencyKeyMin = 8;
+export const updateReviewNotesHeaderIdempotencyKeyMax = 255;
+
+
+export const updateReviewNotesHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const UpdateReviewNotesHeader = zod.object({
+  "Idempotency-Key": zod.string().min(updateReviewNotesHeaderIdempotencyKeyMin).max(updateReviewNotesHeaderIdempotencyKeyMax).regex(updateReviewNotesHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const updateReviewNotesBodySubmitNotesMax = 4000;
+
+
+
+export const UpdateReviewNotesBody = zod.object({
+  "submit_notes": zod.string().max(updateReviewNotesBodySubmitNotesMax).nullable().describe('The note for the reviewer, replacing the note given at submission.')
+})
+
+export const updateReviewNotesResponseSubmissionNoMin = 1;
+export const updateReviewNotesResponseSubmissionNoMax = 10000;
+
+export const updateReviewNotesResponseReviewersItemNameMax = 200;
+
+export const updateReviewNotesResponseReviewersItemDivisionIdsMax = 200;
+
+export const updateReviewNotesResponseReviewersItemTeamsItemNameMax = 200;
+
+export const updateReviewNotesResponseReviewersItemTeamsMax = 20;
+
+export const updateReviewNotesResponseReviewersMax = 50;
+
+export const updateReviewNotesResponseSubmittedByNameMax = 200;
+
+export const updateReviewNotesResponseSubmittedByDivisionIdsMax = 200;
+
+export const updateReviewNotesResponseSubmittedByTeamsItemNameMax = 200;
+
+export const updateReviewNotesResponseSubmittedByTeamsMax = 20;
+
+export const updateReviewNotesResponseSubmittedAtMax = 35;
+
+export const updateReviewNotesResponseSubmitNotesMax = 4000;
+
+export const updateReviewNotesResponseDecidedByOneNameMax = 200;
+
+export const updateReviewNotesResponseDecidedByOneDivisionIdsMax = 200;
+
+export const updateReviewNotesResponseDecidedByOneTeamsItemNameMax = 200;
+
+export const updateReviewNotesResponseDecidedByOneTeamsMax = 20;
+
+export const updateReviewNotesResponseDecidedAtMax = 35;
+
+export const updateReviewNotesResponseDecisionNotesMax = 4000;
+
+export const updateReviewNotesResponseTaskTitleMax = 200;
+
+export const updateReviewNotesResponseTaskDueDateMax = 10;
+
+export const updateReviewNotesResponseTaskAssigneeOneNameMax = 200;
+
+export const updateReviewNotesResponseTaskAssigneeOneDivisionIdsMax = 200;
+
+export const updateReviewNotesResponseTaskAssigneeOneTeamsItemNameMax = 200;
+
+export const updateReviewNotesResponseTaskAssigneeOneTeamsMax = 20;
+
+export const updateReviewNotesResponseTaskContextKpiNameMax = 200;
+
+export const updateReviewNotesResponseTaskContextObjectiveNameMax = 200;
+
+export const updateReviewNotesResponseTaskContextProjectNameMax = 200;
+
+export const updateReviewNotesResponseTaskContextDivisionNameMax = 200;
+
+export const updateReviewNotesResponseTaskChecklistTotalMin = 0;
+export const updateReviewNotesResponseTaskChecklistTotalMax = 200;
+
+export const updateReviewNotesResponseWaitingSecondsMin = 0;
+export const updateReviewNotesResponseWaitingSecondsMax = 2147483647;
+
+
+
+export const UpdateReviewNotesResponse = zod.object({
+  "id": zod.uuid(),
+  "task_id": zod.uuid(),
+  "submission_no": zod.int().min(updateReviewNotesResponseSubmissionNoMin).max(updateReviewNotesResponseSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
+  "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewers": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseReviewersItemNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseReviewersItemTeamsItemNameMax)
+})).max(updateReviewNotesResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateReviewNotesResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+  "submitted_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseSubmittedByNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseSubmittedByTeamsItemNameMax)
+})).max(updateReviewNotesResponseSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "submitted_at": zod.iso.datetime({"offset":true}).max(updateReviewNotesResponseSubmittedAtMax),
+  "submit_notes": zod.string().max(updateReviewNotesResponseSubmitNotesMax).nullable(),
+  "decided_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseDecidedByOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseDecidedByOneTeamsItemNameMax)
+})).max(updateReviewNotesResponseDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "decided_at": zod.iso.datetime({"offset":true}).max(updateReviewNotesResponseDecidedAtMax).nullable(),
+  "decision_notes": zod.string().max(updateReviewNotesResponseDecisionNotesMax).nullable(),
+  "task": zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(updateReviewNotesResponseTaskTitleMax),
+  "due_date": zod.iso.date().max(updateReviewNotesResponseTaskDueDateMax).nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseTaskAssigneeOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseTaskAssigneeOneTeamsItemNameMax)
+})).max(updateReviewNotesResponseTaskAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(updateReviewNotesResponseTaskContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(updateReviewNotesResponseTaskContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(updateReviewNotesResponseTaskContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(updateReviewNotesResponseTaskContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "has_description": zod.boolean().describe('Whether the task has a description, so a client can lay out the submitted work before the task loads.'),
+  "checklist_total": zod.int().min(updateReviewNotesResponseTaskChecklistTotalMin).max(updateReviewNotesResponseTaskChecklistTotalMax).describe('Number of checklist items of the task.')
+}),
+  "waiting_seconds": zod.int().min(updateReviewNotesResponseWaitingSecondsMin).max(updateReviewNotesResponseWaitingSecondsMax).describe('Seconds since submission (pending) or between submission and decision.'),
+  "permissions": zod.object({
+  "can_decide": zod.boolean().describe('`POST /reviews/{id}/decision`: the review is `pending`, the caller is currently an eligible reviewer, and is neither the assignee nor the submitter.'),
+  "can_approve": zod.boolean().describe('`decision: approve` is allowed: equals `can_decide`, except false when the task\'s KPI belongs to an objective of a past year (organization calendar) and the caller is not admin (approving answers 403 `objective_year_closed`; `request_revision` and `reject` stay allowed).')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).')
+})
+
+/**
+ * Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `in_progress` with `revision_requested` true; reject → `rejected`. A review withdrawn by moving the task out of `review` answers 409 `review_already_decided`. 409 `division_archived` when the task's division is archived.
  * @summary Approve, request revision, or reject
  */
 export const decideReviewPathReviewIdMax = 36;
@@ -250,7 +427,7 @@ export const DecideReviewResponse = zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(decideReviewResponseSubmissionNoMin).max(decideReviewResponseSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
-  "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected']),
+  "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
   "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),

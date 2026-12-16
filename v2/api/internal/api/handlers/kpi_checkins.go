@@ -64,6 +64,13 @@ func (h *ObjectiveHandlers) UpsertKpiCheckin(ctx context.Context, req gen.Upsert
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
+	if b.Evidence != nil {
+		in.Evidence = make([]objectives.EvidenceDraft, 0, len(*b.Evidence))
+		for _, d := range *b.Evidence {
+			in.Evidence = append(in.Evidence, objectives.EvidenceDraft{Kind: string(d.Kind), URL: d.Url, Title: d.Title,
+				KnowledgeID: d.KnowledgeId, FileID: d.FileId})
+		}
+	}
 	c, created, err := h.objSvc(ctx).UpsertCheckin(ctx, in)
 	if err != nil {
 		return nil, err

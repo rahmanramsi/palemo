@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { OverdueMark } from "@/shared/display/due-date";
-import { TaskStatusMark } from "@/shared/display/task-status";
+import { TaskStatusMark, taskStatusLabels } from "@/shared/display/task-status";
 import {
   isProjectTasksPreview,
   PROJECT_TASKS_PREVIEW,
@@ -23,7 +23,6 @@ import {
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
-import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useFormat } from "@/shared/lib/format";
 import type { PageSize } from "@/shared/lib/search";
@@ -31,7 +30,28 @@ import { cn } from "@/shared/lib/utils";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ViewAllLabel, viewAllLinkClass } from "@/shared/detail/view-all-link";
 import { PicAvatars } from "@/shared/display/pic-avatars";
-import { RejectedToggle, TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
+import { TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
+import type { TaskStatus } from "@/api/generated/model/taskStatus";
+import type { UserSummary } from "@/api/generated/model/userSummary";
+import {
+  LabelFilterField,
+  PicFilterField,
+  StatusFilterField,
+  useLabelName,
+  usePicName,
+} from "@/features/tasks/filters/filter-fields";
+import {
+  hasTaskFilters,
+  type TaskFilters,
+  type TaskSort,
+} from "@/features/tasks/filters/filter-model";
+import {
+  DueFilterField,
+  SortField,
+  TaskFilterBar,
+  taskDueLabels,
+  type FilterChip,
+} from "@/features/tasks/filters/task-filter-bar";
 
 const AssigneeEditor = lazyWithRetry(
   () => import("@/features/projects/components/project-task-assignee-editor"),
@@ -39,6 +59,14 @@ const AssigneeEditor = lazyWithRetry(
 const preloadAssigneeEditor = () => void AssigneeEditor.preload();
 
 const CLOSED: readonly string[] = ["done", "rejected"];
+const noPeople: readonly UserSummary[] = [];
+const allTaskStatuses: readonly TaskStatus[] = [
+  "todo",
+  "in_progress",
+  "review",
+  "done",
+  "rejected",
+];
 
 function TaskLink({ task, stretched = false }: { task: Task; stretched?: boolean }) {
   return (
@@ -143,26 +171,49 @@ function AssigneeCell({ task, assignable }: { task: Task; assignable: boolean })
 
 export function ProjectTasksSection({
   projectId,
+  divisionId,
   search,
   addButton,
   assignable,
   total,
+  people = noPeople,
 }: {
   projectId: string;
+  divisionId?: string | undefined;
   total: number;
   assignable: boolean;
-  search: {
+  people?: readonly UserSummary[] | undefined;
+  search: TaskFilters & {
     cursor?: string | undefined;
     limit: PageSize;
-    q?: string | undefined;
     tasks?: "all" | undefined;
     view?: "board" | undefined;
     rejected?: "show" | undefined;
+    status?: TaskStatus | undefined;
+    sort?: TaskSort | undefined;
   };
   addButton: ReactNode;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const board = search.view === "board";
+  const labelDivisions = divisionId ? [divisionId] : [];
+  const picName = usePicName(search.pic, people);
+  const labelName = useLabelName(labelDivisions, search.label);
+  const unknown = t`Unknown`;
+  const chips: FilterChip[] = [
+    ...(search.pic ? [{ key: "pic", name: t`PIC`, value: picName ?? unknown }] : []),
+    ...(search.due ? [{ key: "due", name: t`Due`, value: i18n._(taskDueLabels[search.due]) }] : []),
+    ...(search.label ? [{ key: "label", name: t`Label`, value: labelName ?? unknown }] : []),
+    ...(!board && search.status
+      ? [{ key: "status", name: t`Status`, value: i18n._(taskStatusLabels[search.status]) }]
+      : []),
+  ];
+  const filters: TaskFilters = {
+    q: search.q,
+    due: search.due,
+    pic: search.pic,
+    label: search.label,
+  };
   const query = useProjectTasks(projectId, search, !board);
   const list = useListSearch();
   const preview = isProjectTasksPreview(search);
@@ -188,25 +239,35 @@ export function ProjectTasksSection({
         </div>
         {addButton}
       </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <TaskViewSwitch view={board ? "board" : "list"} />
-        {board ? <RejectedToggle shown={search.rejected === "show"} /> : null}
-      </div>
+      <TaskFilterBar
+        label={t`Filter tasks`}
+        q={search.q}
+        leading={<TaskViewSwitch view={board ? "board" : "list"} />}
+        panel={
+          <>
+            <PicFilterField value={search.pic} people={people} />
+            <DueFilterField value={search.due} />
+            {divisionId ? (
+              <LabelFilterField divisionIds={labelDivisions} value={search.label} />
+            ) : null}
+            {board ? null : (
+              <>
+                <StatusFilterField value={search.status} statuses={allTaskStatuses} />
+                <SortField value={search.sort} defaultLabel={t`Project order`} />
+              </>
+            )}
+          </>
+        }
+        chips={chips}
+      />
       {board ? (
         <TaskBoardView
           scope={{ project_id: projectId }}
           label={t`Tasks of this project`}
           showRejected={search.rejected === "show"}
+          filters={filters}
         />
       ) : null}
-      {preview || board ? null : (
-        <ListSearchBox
-          q={search.q}
-          maxLength={200}
-          placeholder={t`Task title`}
-          className="grid gap-1.5 sm:max-w-xs"
-        />
-      )}
       {board ? null : (
         <DataTable<Task>
           cardsBelow="container"
@@ -274,11 +335,11 @@ export function ProjectTasksSection({
           )}
           cardSkeletonClassName="h-[5.25rem]"
           empty={
-            search.q ? (
+            hasTaskFilters(filters) || search.status ? (
               <EmptyState
                 kind="no-results"
-                title={t`No tasks match “${search.q}”`}
-                onClearFilters={() => list.clearFilters(["q"])}
+                title={search.q ? t`No tasks match “${search.q}”` : t`No tasks match these filters`}
+                onClearFilters={() => list.clearFilters(["q", "pic", "due", "label", "status"])}
               />
             ) : (
               <EmptyState kind="no-data" compact title={t`No tasks yet`} />

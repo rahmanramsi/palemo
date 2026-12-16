@@ -124,6 +124,7 @@ type Resource struct {
 	IsReviewer   bool
 	IsSubmitter  bool
 	IsDecider    bool
+	IsTeamMember bool
 	IsShared     bool
 	PastYear     bool
 	PrivateDraft bool
@@ -219,7 +220,7 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 	manager := p.Role == RoleManager
 
 	switch a {
-	case ActionSessionSelf, ActionMeRead, ActionMeUpdate, ActionMyTasks, ActionMyReviews,
+	case ActionSessionSelf, ActionMeRead, ActionMeUpdate, ActionMyReviews,
 		ActionTenantRead, ActionPeopleList, ActionDivisionList, ActionTeamList,
 		ActionObjectiveList, ActionProjectList, ActionTaskList, ActionTemplateRead,
 		ActionTelemetry:
@@ -322,6 +323,12 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		}
 		return refusePastYearUnlessAdmin(admin, r)
 
+	case ActionKpiFeedback:
+		if !admin && !manager && !sup {
+			return deny
+		}
+		return refusePastYearUnlessAdmin(admin, r)
+
 	case ActionProjectCreate:
 		return decideIf(!admin && (manager || sup || member))
 	case ActionTaskCreate:
@@ -336,12 +343,18 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee)
 	case ActionTaskDelete, ActionTaskManage:
 		return decideIf(admin || manager || sup || r.IsCreator)
-	case ActionTaskSubmit:
-		return decideIf(admin || manager || sup || r.IsAssignee)
 	case ActionTaskLinkKnowledge:
 		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee)
 	case ActionTaskSetReviewers:
 		return decideIf(!r.IsAssignee && (admin || manager || sup || r.IsCreator))
+	case ActionTaskMove, ActionTaskSubmit:
+		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee || r.IsTeamMember)
+	case ActionTaskComment, ActionTaskAttach:
+		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee || r.IsReviewer || r.IsTeamMember)
+	case ActionTaskFollowers:
+		return decideIf(admin || sup || r.IsAssignee)
+	case ActionLabelWrite:
+		return decideIf(admin || manager || sup)
 
 	case ActionReviewRead:
 		return allow

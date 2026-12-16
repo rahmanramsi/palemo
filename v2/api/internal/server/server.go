@@ -20,6 +20,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/kpiimport"
 	"github.com/palemo/palemo/v2/api/internal/platform/clientip"
+	"github.com/palemo/palemo/v2/api/internal/platform/config"
 	"github.com/palemo/palemo/v2/api/internal/platform/health"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/middleware"
@@ -58,6 +59,7 @@ type Options struct {
 	Readiness      *health.Readiness
 	TrustedOrigins []string
 	MaxBodyBytes   int64
+	UploadMaxBytes int64
 
 	HandlerTimeout time.Duration
 	RouteTimeouts  map[string]time.Duration
@@ -70,9 +72,12 @@ type Options struct {
 	EcopaRoot   EcopaRoutes
 	WebDistDir  string
 	EditorDir   string
+	Stream      http.Handler
 }
 
 const documentUploadPattern = "PUT " + APIBasePath + "/knowledge/{knowledge_id}/document"
+
+const StreamPattern = "GET " + APIBasePath + "/stream"
 
 const (
 	importPreviewPattern  = "POST " + APIBasePath + "/divisions/{division_id}/imports/objectives/preview"
@@ -129,13 +134,20 @@ func NewHandler(o Options) (http.Handler, error) {
 				routeTimeouts[pat] = handlers.ImportTimeout
 			}
 		}
-	}
-	var override func(*http.Request) (time.Duration, bool)
-	if len(routeTimeouts) > 0 {
-		override = func(r *http.Request) (time.Duration, bool) {
-			d, ok := routeTimeouts[router.Pattern(r)]
-			return d, ok
+		uploads, downloads := handlers.FileTransferPatterns(APIBasePath)
+		for _, pat := range append(uploads, downloads...) {
+			if _, set := routeTimeouts[pat]; !set {
+				routeTimeouts[pat] = handlers.FileTransferTimeout
+			}
 		}
+	}
+	override := func(r *http.Request) (time.Duration, bool) {
+		pat := router.Pattern(r)
+		if pat == StreamPattern {
+			return 0, true
+		}
+		d, ok := routeTimeouts[pat]
+		return d, ok
 	}
 	mws := []middleware.Middleware{
 		middleware.RequestIDTrusting(o.ClientIP),
@@ -144,14 +156,8 @@ func NewHandler(o Options) (http.Handler, error) {
 		middleware.Recover(logger),
 		middleware.APISecurityHeaders(),
 		middleware.NoStore(APIBasePath, "/auth/ecopa", EcopaWebhookPath, OIDCBackchannelPath),
-		middleware.BodyLimitRoutes(o.MaxBodyBytes, router.Pattern, map[string]int64{
-			documentUploadPattern: docx.MaxDocumentBytes,
-			importPreviewPattern:  kpiimport.MaxFileBytes,
-			importCommitPattern:   kpiimport.MaxFileBytes,
-		}),
-		middleware.RequireJSONExcept(router.Pattern, map[string]bool{
-			documentUploadPattern: true, importPreviewPattern: true, importCommitPattern: true,
-		}, APIBasePath),
+		middleware.BodyLimitRoutes(o.MaxBodyBytes, router.Pattern, rawBodyLimits(o.UploadMaxBytes)),
+		middleware.RequireJSONExcept(router.Pattern, rawBodyRoutes(), APIBasePath),
 		crossOrigin,
 		middleware.Deadline(timeout, override),
 	}
@@ -179,6 +185,31 @@ func NewHandler(o Options) (http.Handler, error) {
 	return middleware.Chain(web.Mount(web.EditorPrefix, editor, spa), mws...), nil
 }
 
+func rawBodyLimits(uploadMax int64) map[string]int64 {
+	if uploadMax <= 0 {
+		uploadMax = config.DefaultUploadMaxBytes
+	}
+	m := map[string]int64{
+		documentUploadPattern: docx.MaxDocumentBytes,
+		importPreviewPattern:  kpiimport.MaxFileBytes,
+		importCommitPattern:   kpiimport.MaxFileBytes,
+	}
+	uploads, _ := handlers.FileTransferPatterns(APIBasePath)
+	for _, pat := range uploads {
+		m[pat] = uploadMax
+	}
+	return m
+}
+
+func rawBodyRoutes() map[string]bool {
+	m := map[string]bool{documentUploadPattern: true, importPreviewPattern: true, importCommitPattern: true}
+	uploads, _ := handlers.FileTransferPatterns(APIBasePath)
+	for _, pat := range uploads {
+		m[pat] = true
+	}
+	return m
+}
+
 func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyIndex, pattern func(*http.Request) string) middleware.Middleware {
 	byIP, byActor := ratelimit.ByIP(ips), ratelimit.ByActorOrIP(ips)
 	return func(next http.Handler) http.Handler {
@@ -194,6 +225,14 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 				p, key = ratelimit.Login, byIP
 			case pol.Action == authz.ActionTelemetry:
 				p = ratelimit.Telemetry
+			case pol.OperationID == "openEventStream":
+				p = ratelimit.Stream
+			case pol.OperationID == "createTaskComment" || pol.OperationID == "updateTaskComment":
+				p = ratelimit.Comment
+			case pol.OperationID == "createTaskAttachment" || pol.OperationID == "createKpiCheckinEvidenceFile" || pol.OperationID == "createKpiEvidenceUpload":
+				p = ratelimit.Upload
+			case pol.OperationID == "listMentionCandidates":
+				p = ratelimit.Search
 			case pol.OperationID == "listProjectTypes":
 				if r.URL.Query().Has("q") {
 					p = ratelimit.Search
@@ -214,7 +253,7 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 }
 
 var listOpsRateLimitedAsSearchWhenQueried = map[string]bool{"listPeople": true, "listUsers": true, "listKnowledge": true,
-	"listTasks": true, "listMyTasks": true, "listShareTargets": true}
+	"listTasks": true, "listShareTargets": true}
 
 func checkPolicies(patterns []string) error {
 	ix := authz.NewPolicyIndex(APIBasePath)
@@ -324,6 +363,7 @@ func newRouter(o Options, logger *slog.Logger) *httpx.Router {
 			precheck(authz.NewPolicyIndex(APIBasePath), logger),
 			handlers.OperationBodyLimits(APIBasePath),
 			handlers.DocumentDeadlines(APIBasePath),
+			handlers.FileDeadlines(APIBasePath),
 		}
 		gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{
 			BaseURL:          APIBasePath,
@@ -331,6 +371,11 @@ func newRouter(o Options, logger *slog.Logger) *httpx.Router {
 			Middlewares:      routeMiddlewaresInnermostFirst,
 			ErrorHandlerFunc: apicodec.ParamErrorHandler(logger),
 		})
+		var stream http.Handler = http.HandlerFunc(notFound)
+		if o.Stream != nil {
+			stream = o.Stream
+		}
+		router.Handle(StreamPattern, stream)
 	}
 	return router
 }

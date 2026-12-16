@@ -1,8 +1,8 @@
 import { useStore, type AnyFormApi } from "@tanstack/react-form";
-import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { PendingLabel } from "@/shared/async/pending-label";
 
 export function SubmitButton({
   form,
@@ -26,14 +26,9 @@ export function SubmitButton({
         if (submitting) e.preventDefault();
       }}
     >
-      {submitting ? (
-        <Loader2Icon
-          aria-hidden="true"
-          data-icon="inline-start"
-          className="animate-spin transition-opacity delay-300 duration-150 starting:opacity-0 motion-reduce:animate-none"
-        />
-      ) : null}
-      {submitting ? pendingLabel : children}
+      <PendingLabel pending={submitting} pendingLabel={pendingLabel}>
+        {children}
+      </PendingLabel>
     </Button>
   );
 }

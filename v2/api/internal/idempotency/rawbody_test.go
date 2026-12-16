@@ -2,6 +2,7 @@ package idempotency
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -26,7 +27,8 @@ func TestRawBodyIsBufferedReplayedAndFingerprintedWhileJSONBodyIsUnchanged(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		sum, err := fingerprint(r, req, raw)
+		digest := sha256.Sum256(raw)
+		sum, err := fingerprint(r, req, digest[:])
 		if err != nil {
 			t.Fatal(err)
 		}

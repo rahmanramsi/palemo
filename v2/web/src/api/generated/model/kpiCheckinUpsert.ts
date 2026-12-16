@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { KpiEvidenceDraft } from './kpiEvidenceDraft.ts';
 
 export interface KpiCheckinUpsert {
   /**
@@ -43,4 +44,9 @@ export interface KpiCheckinUpsert {
      * @nullable
      */
   note?: string | null;
+  /**
+     * Evidence to add with the value (added to the existing evidence of the period). Needed when `Kpi.evidence_required` is true and the period has no evidence yet.
+     * @maxItems 10
+     */
+  evidence?: KpiEvidenceDraft[];
 }

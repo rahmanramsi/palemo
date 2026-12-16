@@ -36,7 +36,7 @@ func kpiPerms(p authz.Principal, k objectives.KPI) *gen.KpiPermissions {
 	f := authz.KpiFlagsSource(p, authz.Resource{DivisionID: k.DivisionID, PastYear: k.PastYear,
 		IsPIC: k.PicID != nil && *k.PicID == p.UserID}, k.Source == progress.SourceManual, k.Source == progress.SourceCheckins)
 	return &gen.KpiPermissions{CanEdit: f.CanEdit, CanUpdateActual: f.CanUpdateActual, CanDelete: f.CanDelete,
-		CanLinkKnowledge: f.CanLinkKnowledge, CanCheckin: f.CanCheckin}
+		CanLinkKnowledge: f.CanLinkKnowledge, CanCheckin: f.CanCheckin, CanGiveFeedback: f.CanGiveFeedback}
 }
 
 func taskPerms(p authz.Principal, t tasks.Task) *gen.TaskPermissions {
@@ -47,11 +47,20 @@ func taskPerms(p authz.Principal, t tasks.Task) *gen.TaskPermissions {
 			IsPIC: (t.Kpi.PicID != nil && *t.Kpi.PicID == p.UserID) || slices.Contains(t.Kpi.PicIDs, p.UserID)}
 	}
 	f := authz.TaskFlags(p, authz.Resource{DivisionID: t.DivisionID, IsCreator: t.CreatedBy == p.UserID,
-		IsAssignee: t.IsAssignee(p.UserID)},
-		authz.TaskState{Status: t.Status, HasAssignee: t.AssigneeID != nil, ProjectClosed: closed, Kpi: kpi})
+		IsAssignee: t.IsAssignee(p.UserID), IsTeamMember: t.TeamMember(p)},
+		authz.TaskState{Status: t.Status, ProjectClosed: closed, Kpi: kpi,
+			ReviewRequired: t.ReviewRequired, ParentRequiresReview: t.ParentReview,
+			ReviewRequiredBySelf: t.ReviewRequiredBy != nil && *t.ReviewRequiredBy == p.UserID})
+	targets := []gen.TaskStatus{}
+	if f.CanMove {
+		for _, s := range tasks.MoveTargets(t.Status) {
+			targets = append(targets, gen.TaskStatus(s))
+		}
+	}
 	return &gen.TaskPermissions{CanEdit: f.CanEdit, CanChangeStatus: f.CanChangeStatus, CanSubmit: f.CanSubmit,
 		CanDelete: f.CanDelete, CanManageChecklist: f.CanManageChecklist, CanTrackTime: f.CanTrackTime,
-		CanLinkKnowledge: f.CanLinkKnowledge, CanSetReviewers: f.CanSetReviewers}
+		CanLinkKnowledge: f.CanLinkKnowledge, CanSetReviewers: f.CanSetReviewers,
+		CanMove: f.CanMove, CanChangeReviewRequired: f.CanChangeReviewRequired, MoveTargets: targets}
 }
 
 func knowPerms(i knowledge.Item) *gen.KnowledgePermissions {

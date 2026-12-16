@@ -283,65 +283,6 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
-  /me/tasks:
-    get:
-      operationId: listMyTasks
-      tags:
-        - Me
-      summary: Tasks assigned to me (KPI, project and standalone)
-      description: "Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id)."
-      parameters:
-        - name: due
-          in: query
-          required: false
-          schema:
-            type: string
-            enum:
-              - today
-              - overdue
-              - week
-          description: "`today`: due today; `overdue`: due before today; `week`: due within the current ISO week. Omit for all open tasks. Only with `state=open`; combined with `state=closed` → 400 `invalid_parameter` (field `due`)."
-        - name: state
-          in: query
-          required: false
-          schema:
-            type: string
-            enum:
-              - open
-              - closed
-          description: "`open` (default): open tasks; `closed`: `done` and `rejected` tasks, newest change first. Part of the cursor filter set."
-        - name: q
-          in: query
-          required: false
-          description: "Title search (1–200 characters after trimming; 400 `invalid_parameter` otherwise). Case-insensitive word-prefix match: the text is split into words (letters/digits; punctuation separates words) and every word must be the start of some word of the title, e.g. `rep q3` matches `Quarterly report Q3`. Text without any letter or digit matches nothing. Combined with the other filters (AND) and part of the cursor filter set. Rate limited as a search endpoint when set."
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 200
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/Limit"
-      responses:
-        "200":
-          description: OK.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/X-Request-Id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaskList"
-        "400":
-          $ref: "#/components/responses/InvalidCursor"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
-        "500":
-          $ref: "#/components/responses/InternalError"
-        "503":
-          $ref: "#/components/responses/Timeout"
   /me/reviews:
     get:
       operationId: listMyReviews
@@ -487,12 +428,12 @@ paths:
 
         Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
 
-        Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `origin` = the list area a record page or a filtered list was opened from, one of `my-work`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
+        Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `pic` = `uuid` or `none`; `origin` = the list area a record page or a filtered list was opened from, one of `tasks`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
 
         | `route_id` | `params` | `search` |
         |---|---|---|
         | `/_app/` | — | — |
-        | `/_app/my-work` | — | `due` (today, overdue, week, all), `new` (task), `division_id` uuid, `kpi` uuid, `checkin` (new, all) |
+        | `/_app/tasks/` | — | `due` (overdue, today, week, none), `pic` pic, `label` uuid, `project` uuid, `division` uuid, `new` (task), `division_id` uuid |
         | `/_app/workload` | — | `division_id` uuid, `week` week |
         | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
         | `/_app/overview/` † | — | `year` year, `division` uuid |
@@ -877,7 +818,7 @@ paths:
       description: |-
         **Admin only** (`x-required-role: admin`); other roles get 403 `forbidden`; a division of another organization, unknown or deleted → 404 `not_found`. Requires `Idempotency-Key` and `If-Match` (the division `ETag`; missing → 428, stale → 412). Sets `archived_at` to the server's clock, increments `version` and records one audit event (`division.archive`, before/after `archived_at` and `version`). Returns the updated division with its new `ETag`.
         Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, supervisors, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that demotes a supervisor or disables a user still removes that user's supervisor assignments and team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
-        While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `GET /dashboard/durations`, `GET /objectives`, `GET /kpis`, `GET /projects`, `GET /tasks`, `GET /knowledge`, `GET /me/tasks`, `GET /me/reviews`, `division_ids` of people/users, `GET /me` division ids). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
+        While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `GET /dashboard/durations`, `GET /objectives`, `GET /kpis`, `GET /projects`, `GET /tasks`, `GET /knowledge`, `GET /me/reviews`, `division_ids` of people/users, `GET /me` division ids). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
         Already archived → 409 `division_archived` (a retry with the same `Idempotency-Key` returns the stored response instead).
       x-required-role: admin
       parameters:
@@ -1773,6 +1714,168 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /divisions/{division_id}/labels:
+    parameters:
+      - $ref: "#/components/parameters/DivisionId"
+    get:
+      operationId: listDivisionLabels
+      tags:
+        - Tasks
+      summary: List the task labels of a division
+      description: "Readable by everyone who can read the division. At most 30 labels per division, ordered by name. `can_manage` tells whether the caller may create, rename, recolor and delete them (division supervisor, manager, admin)."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createLabel
+      tags:
+        - Tasks
+      summary: Create a task label in a division
+      description: "Requires `Idempotency-Key`. Division supervisor, manager or admin. Names are unique per division, case-insensitive (409 `label_name_taken`); at most 30 labels per division (409 `label_limit_reached`). Audited on the division."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The label to create."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Label"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /labels/{label_id}:
+    parameters:
+      - $ref: "#/components/parameters/LabelId"
+    patch:
+      operationId: updateLabel
+      tags:
+        - Tasks
+      summary: Rename or recolor a task label
+      description: "Division supervisor, manager or admin. If-Match uses the label ETag. 409 `label_name_taken`. Audited on the division."
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        description: "Fields to change."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelUpdate"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Label"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    delete:
+      operationId: deleteLabel
+      tags:
+        - Tasks
+      summary: Delete a task label
+      description: "Division supervisor, manager or admin. The label is removed from every task that has it. Audited on the division with the number of tasks that had it."
+      responses:
+        "204":
+          description: No content.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /users/{user_id}/sessions:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -2523,7 +2626,7 @@ paths:
       tags:
         - KPIs
       summary: Record the value of a period (create or replace)
-      description: "One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived."
+      description: "One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2589,7 +2692,7 @@ paths:
       tags:
         - KPIs
       summary: Change the value or note of a check-in
-      description: "Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived."
+      description: "Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived. When `Kpi.evidence_required` is true and the check-in has no evidence → 422 `evidence_required` (add evidence first)."
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -2662,6 +2765,327 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "428":
           $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /kpis/{kpi_id}/evidence-uploads:
+    parameters:
+      - $ref: "#/components/parameters/KpiId"
+    post:
+      operationId: createKpiEvidenceUpload
+      tags:
+        - KPIs
+      summary: Upload a file for the evidence of a new period actual
+      description: "Stores a file before its check-in exists, so `upsertKpiCheckin` can create the check-in and its evidence together (needed when `Kpi.evidence_required` is true). Right: `KpiPermissions.can_checkin` (403; 404 when not readable); the KPI must use period actuals (422 `kpi_not_checkin_source`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Only the uploader can use the returned `file_id`, once; a file not used within 24 hours is deleted. Audited when it becomes evidence (`kpi.checkin_evidence_add`). Rate limited (upload class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UploadFileName"
+      requestBody:
+        description: "The file bytes."
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 26214400
+      responses:
+        "201":
+          description: Stored.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiEvidenceUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "411":
+          $ref: "#/components/responses/LengthRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /kpis/{kpi_id}/checkins/{checkin_id}/feedback:
+    parameters:
+      - $ref: "#/components/parameters/KpiId"
+      - $ref: "#/components/parameters/KpiCheckinId"
+    get:
+      operationId: listKpiCheckinFeedback
+      tags:
+        - KPIs
+      summary: Feedback on a period actual
+      description: "Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks)."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiFeedbackList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createKpiCheckinFeedback
+      tags:
+        - KPIs
+      summary: Give feedback on a period actual
+      description: "Records feedback without changing or rejecting the actual. Right: `KpiPermissions.can_give_feedback` (division supervisor, manager, admin; past year: admin only; a PIC who is none of these gets 403; 404 when not readable). The KPI must use period actuals (422 `kpi_not_checkin_source`). `kind` `note` needs a `note` (422 field `note` code `required`); `evidence_missing` takes an optional note. At most 50 entries per check-in (409 `feedback_limit_reached`). 409 `division_archived` when the division is archived. Entries are never changed or deleted; they are removed with the check-in. The KPI's PICs other than the author receive a `kpi_feedback` notification. Requires `Idempotency-Key`. Audited as `kpi.checkin_feedback_add` with the kind and the note length and hash, never the note."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The feedback."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KpiFeedbackInput"
+      responses:
+        "201":
+          description: Recorded.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiFeedback"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /kpis/{kpi_id}/checkins/{checkin_id}/evidence:
+    parameters:
+      - $ref: "#/components/parameters/KpiId"
+      - $ref: "#/components/parameters/KpiCheckinId"
+    get:
+      operationId: listKpiCheckinEvidence
+      tags:
+        - KPIs
+      summary: Supporting evidence of a check-in
+      description: "Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks)."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiEvidenceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createKpiCheckinEvidenceLink
+      tags:
+        - KPIs
+      summary: Add a link as evidence of a check-in
+      description: "Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The link to add."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KpiEvidenceLinkInput"
+      responses:
+        "201":
+          description: Added.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiEvidence"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /kpis/{kpi_id}/checkins/{checkin_id}/evidence/files:
+    parameters:
+      - $ref: "#/components/parameters/KpiId"
+      - $ref: "#/components/parameters/KpiCheckinId"
+    post:
+      operationId: createKpiCheckinEvidenceFile
+      tags:
+        - KPIs
+      summary: Upload a file as evidence of a check-in
+      description: "Same right, limits and conflicts as `createKpiCheckinEvidenceLink` (`can_checkin`, 10 items, `division_archived`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Audited as `kpi.checkin_evidence_add` with kind, size, media type and SHA-256, never the file name or content. Rate limited (upload class)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UploadFileName"
+      requestBody:
+        description: "The file bytes."
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 26214400
+      responses:
+        "201":
+          description: Stored.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiEvidence"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "411":
+          $ref: "#/components/responses/LengthRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /kpis/{kpi_id}/checkins/{checkin_id}/evidence/{evidence_id}:
+    parameters:
+      - $ref: "#/components/parameters/KpiId"
+      - $ref: "#/components/parameters/KpiCheckinId"
+      - $ref: "#/components/parameters/EvidenceId"
+    delete:
+      operationId: deleteKpiCheckinEvidence
+      tags:
+        - KPIs
+      summary: Remove evidence from a check-in
+      description: "Same right as `createKpiCheckinEvidenceLink` (`can_checkin`). A file is soft deleted (quota released, object removed by a background job). Unknown or already removed evidence → 404. 409 `division_archived` when the division is archived. When `Kpi.evidence_required` is true, removing the last evidence item → 409 `evidence_required`. Audited as `kpi.checkin_evidence_remove`."
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /kpis/{kpi_id}/checkins/{checkin_id}/evidence/{evidence_id}/file:
+    parameters:
+      - $ref: "#/components/parameters/KpiId"
+      - $ref: "#/components/parameters/KpiCheckinId"
+      - $ref: "#/components/parameters/EvidenceId"
+    get:
+      operationId: getKpiCheckinEvidenceFile
+      tags:
+        - KPIs
+      summary: Download a file evidence
+      description: "Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read)."
+      parameters:
+        - $ref: "#/components/parameters/InlinePreview"
+      responses:
+        "200":
+          $ref: "#/components/responses/StoredFileBytes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -3161,6 +3585,84 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /projects/{project_id}/board-columns:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+    get:
+      operationId: listBoardColumns
+      tags:
+        - Projects
+      summary: List the board columns of a project
+      description: "Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`)."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BoardColumnList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: replaceBoardColumns
+      tags:
+        - Projects
+      summary: Replace the board columns of a project
+      description: "Requires `Idempotency-Key`. Same people as `updateProject`; the project must be active (409 `project_closed`). The list is the complete ordered board: entries with an `id` keep that column (rename or move), entries without an `id` add a column, missing columns are deleted and their cards return to the first column of the same category. A column keeps its category (422 `not_allowed`). Every category keeps at least one column; at most 12 columns. An empty list restores the standard columns. Audited on the project with the columns before and after."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The complete ordered column list."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoardColumnsReplace"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BoardColumnList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /projects/{project_id}/people:
     parameters:
       - $ref: "#/components/parameters/ProjectId"
@@ -3267,13 +3769,13 @@ paths:
           required: false
           schema:
             type: boolean
-          description: "When true, only open tasks (status todo, in_progress, review or revision) whose `due_date` is before today in the organization time zone (tasks without a due date are excluded), ordered by `due_date` ascending (most overdue first), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `overdue`). `false` or absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). Tasks of projects that are not active (cancelled or completed) are left out. This is the full list behind `DashboardDivision.overdue_task_count` / `top_overdue_tasks`."
+          description: "When true, only open tasks (status todo, in_progress or review) whose `due_date` is before today in the organization time zone (tasks without a due date are excluded), ordered by `due_date` ascending (most overdue first), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `overdue`). `false` or absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). Tasks of projects that are not active (cancelled or completed) are left out. This is the full list behind `DashboardDivision.overdue_task_count` / `top_overdue_tasks`."
         - name: open
           in: query
           required: false
           schema:
             type: boolean
-          description: "When true, only open tasks (status todo, in_progress, review or revision) that are not in a project that is not active (cancelled or completed), ordered by `due_date` (nulls last), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `overdue` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `open`). `false` or absent = no such filter. Part of the cursor filter set. With `division_id` and `assignee_id` this is the list behind a `DashboardWorkloadPerson` row."
+          description: "When true, only open tasks (status todo, in_progress or review) that are not in a project that is not active (cancelled or completed), ordered by `due_date` (nulls last), then id. Combines (AND) with `division_id`, `project_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `overdue` and `q`; with `project_id` the default order is the due-date order; combining with `kpi_id` → 400 `invalid_parameter` (field `open`). `false` or absent = no such filter. Part of the cursor filter set. With `division_id` and `assignee_id` this is the list behind a `DashboardWorkloadPerson` row."
         - name: q
           in: query
           required: false
@@ -3282,6 +3784,56 @@ paths:
             type: string
             minLength: 1
             maxLength: 200
+        - name: sort
+          in: query
+          required: false
+          description: "`board` orders by the card order of the task board (set with `POST /tasks/{id}/move`), then id, with every other filter. `due`: due date ascending (tasks without a due date last), then id. `newest`: creation time descending, then id. `title`: title A–Z (case-insensitive), then id. Combining any `sort` with `overdue=true` → 400 `invalid_parameter`. Absent = the default order described above. Part of the cursor filter set."
+          schema:
+            type: string
+            enum:
+              - board
+              - due
+              - newest
+              - title
+        - name: unassigned
+          in: query
+          required: false
+          description: "When true, only tasks without any PIC. Combining with `assignee_id` → 400 `invalid_parameter` (field `unassigned`). `false` or absent = no such filter. Part of the cursor filter set."
+          schema:
+            type: boolean
+        - name: due
+          in: query
+          required: false
+          description: "Due window in the organization time zone (`Tenant.timezone`). `today`: due today; `overdue`: open tasks (todo, in_progress, review) due before today; `week`: due within the current ISO week; `none`: tasks without a due date. Combining with `overdue=true` → 400 `invalid_parameter` (field `due`). Absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued)."
+          schema:
+            type: string
+            enum:
+              - today
+              - overdue
+              - week
+              - none
+        - name: label_id
+          in: query
+          required: false
+          description: "Only tasks with this label. With any `sort`, `unassigned=true` or `due`, any number of tasks; otherwise a label on more than 1000 tasks → 422 `label_filter_too_broad`. Part of the cursor filter set."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: archived
+          in: query
+          required: false
+          description: "`false` leaves out archived cards, `true` returns only archived cards; absent returns both. Only with `sort=board` (400 `invalid_parameter` otherwise). Part of the cursor filter set."
+          schema:
+            type: boolean
+        - name: board_column_id
+          in: query
+          required: false
+          description: "Cards of one custom project board column (`GET /projects/{id}/board-columns`); requires `project_id` of the same project and `sort=board` (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). The first column of a category also holds the cards without a column. Part of the cursor filter set."
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -3508,6 +4060,719 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: listTaskComments
+      tags:
+        - Tasks
+      summary: Comments of a task
+      description: "Oldest first (`created_at`, then `id`), cursor-paged (`limit` 1–100, default 50). Readable by anyone who may read the task; otherwise 404. A deleted comment stays in the list with `deleted: true` and an empty `body`. `mentions` resolves the `@[user:<id>]` tokens of the page to display names at read time."
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCommentList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createTaskComment
+      tags:
+        - Tasks
+      summary: Comment on a task
+      description: "Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The comment to add."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCommentInput"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/CommentId"
+    patch:
+      operationId: updateTaskComment
+      tags:
+        - Tasks
+      summary: Edit a comment
+      description: "Only the author. If-Match uses the comment `version`. The previous text is kept as a revision. Only people newly mentioned by the edit are notified. A deleted comment → 409 `comment_deleted`."
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        description: "The new text."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCommentInput"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskComment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    delete:
+      operationId: deleteTaskComment
+      tags:
+        - Tasks
+      summary: Delete a comment
+      description: "The author, or an admin (moderation). Soft delete: the comment stays in the list as deleted, its text and revisions are removed. Deleting an already deleted comment is a no-op (204)."
+      parameters:
+        - $ref: "#/components/parameters/IfMatchOptional"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/comments/{comment_id}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: listTaskCommentRevisions
+      tags:
+        - Tasks
+      summary: Edit history of a comment
+      description: "Earlier texts of the comment, newest first, at most 50. Same read rule as the task. Empty for a deleted comment."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCommentRevisionList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/attachments:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: listTaskAttachments
+      tags:
+        - Tasks
+      summary: Attachments of a task
+      description: "Readable by anyone who may read the task; otherwise 404. Oldest first, at most 20 (the per-task limit), never paged. Deleted attachments are not listed. `can_upload` tells whether the caller may add files (task team, task not done or rejected); `limits` carries the instance limits for client-side checks (the server re-checks)."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskAttachmentList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createTaskAttachment
+      tags:
+        - Tasks
+      summary: Upload a file to a task
+      description: |-
+        Allowed for the task team (same people as `createTaskComment`: PICs, reviewers, the creator, project or division members, division supervisors, managers, admins); other readers → 403, not readable → 404. The task must not be done or rejected (409 `task_closed`); at most 20 attachments per task (409 `attachment_limit_reached`).
+        Body: the raw file bytes (not multipart), streamed to object storage without being held in memory. `Content-Length` is required (411 `length_required`). Accepted types are decided from the content and the extension of `name` together, never from `Content-Type` (which may be any value; `application/octet-stream` is declared): JPEG (`.jpg`, `.jpeg`), PNG (`.png`), WebP (`.webp`), PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and CSV (`.csv`, UTF-8 text). The signature must match the extension, Office files must be OOXML packages whose `[Content_Types].xml` declares the main part of that format without macros and whose uncompressed size stays within 250 MiB and 10000 entries, and CSV must be valid UTF-8 without NUL bytes or markup. Anything else (HTML, SVG, executables, ZIP or other archives, a `.pdf` holding HTML, a fake `.docx`) → 415 `file_type_not_allowed`.
+        Limits are instance settings: `PALEMO_UPLOAD_MAX_BYTES` (default 26214400, 25 MiB) per file → 413 `payload_too_large`; `PALEMO_UPLOAD_TENANT_QUOTA_BYTES` (default 5368709120, 5 GiB) for all live files of the organization → 409 `storage_quota_exceeded`.
+        Requires `Idempotency-Key`; the key's fingerprint includes the SHA-256 of the streamed bytes, so a retry with the same file replays the first answer and a different file with the same key → 422 `idempotency_key_reused`.
+        When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Followers of the task (except the uploader) receive an `attachment_added` notification. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UploadFileName"
+      requestBody:
+        description: "The file bytes."
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 26214400
+      responses:
+        "201":
+          description: Stored.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskAttachment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "411":
+          $ref: "#/components/responses/LengthRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/attachments/{attachment_id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/AttachmentId"
+    delete:
+      operationId: deleteTaskAttachment
+      tags:
+        - Tasks
+      summary: Delete an attachment
+      description: "The uploader (while they can read the task) or an admin (moderation); others → 403. Once the task is done (approved), only an admin may delete (403), because the file is review evidence. Soft delete: the attachment disappears at once, the organization quota is released, and the stored object is removed by a background job. Deleting an already deleted attachment → 204 (idempotent). Not readable task or unknown attachment → 404. Audited as `task_attachment.delete`."
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/attachments/{attachment_id}/file:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/AttachmentId"
+    get:
+      operationId: getTaskAttachmentFile
+      tags:
+        - Tasks
+      summary: Download an attachment
+      description: "Same visibility as `listTaskAttachments`, checked on every request: another organization's attachment, a task the caller cannot read (for example another division's task) or a deleted attachment → 404 (one indistinguishable answer). A file whose scan is not finished → 409 `file_not_ready`. The bytes are streamed with `Content-Length`, the media type decided at upload, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*`. `inline=true` returns `Content-Disposition: inline` for JPEG, PNG and WebP only (image preview); other types stay `attachment`. Not audited (read)."
+      parameters:
+        - $ref: "#/components/parameters/InlinePreview"
+      responses:
+        "200":
+          $ref: "#/components/responses/StoredFileBytes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/follow:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: getTaskFollow
+      tags:
+        - Tasks
+      summary: Follow state of the caller
+      description: "Whether the caller follows the task and may comment on it. Readable by anyone who may read the task; otherwise 404."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFollow"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    put:
+      operationId: followTask
+      tags:
+        - Tasks
+      summary: Follow a task
+      description: "Idempotent. Anyone who may read the task. Following turns `comment_added` notifications on."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFollow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    delete:
+      operationId: unfollowTask
+      tags:
+        - Tasks
+      summary: Stop following a task
+      description: "Idempotent. Stops `comment_added` notifications; assignments, review requests, review decisions and mentions still notify. Commenting or being mentioned again resumes following."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFollow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/followers:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: listTaskFollowers
+      tags:
+        - Tasks
+      summary: Followers of a task
+      description: "Active followers who can still read the task, by name, at most 200. Readable by anyone who may read the task; otherwise 404. `can_manage`: the caller may add or remove followers (a PIC of the task, the division supervisor, admin). Display hint; the server re-checks."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFollowerList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/followers/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: addTaskFollower
+      tags:
+        - Tasks
+      summary: Add a follower
+      description: "Right: a PIC of the task, the division supervisor, or admin (403; 404 when the task is not readable). The user must be able to read the task (422 field `user_id` code `not_allowed`; pick candidates from `listMentionCandidates`). Sets the follow reason to `added` unless the user already follows by choice (`manual`), and undoes an earlier unfollow. Followers with reason `manual` or `added` receive `task_status_changed`. Naturally idempotent. 409 `division_archived` when the division is archived. Audited as `task.follower_add` when something changed."
+      responses:
+        "200":
+          description: The followers after the change.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFollowerList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    delete:
+      operationId: removeTaskFollower
+      tags:
+        - Tasks
+      summary: Remove a follower
+      description: "Same right as `addTaskFollower`. Stores the unfollow like `DELETE /tasks/{task_id}/follow`: a later comment or mention by the user follows again. Removing someone who does not follow changes nothing. 409 `division_archived` when the division is archived. Audited as `task.follower_remove` when something changed."
+      responses:
+        "200":
+          description: The followers after the change.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskFollowerList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/mention-candidates:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: listMentionCandidates
+      tags:
+        - Tasks
+      summary: People who can be mentioned on a task
+      description: "Only people of the caller's organization who can read the task and appear in its context: PICs, reviewers, the creator, followers, project members (project task) or division members, and division supervisors. Ordered PICs, reviewers, followers, then others, then by name. Without `q` only PICs, reviewers and followers. No email addresses. Search rate-limit class. A task the caller may not read → 404."
+      parameters:
+        - $ref: "#/components/parameters/MentionQuery"
+        - $ref: "#/components/parameters/MentionLimit"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentionCandidateList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/notifications:
+    get:
+      operationId: listMyNotifications
+      tags:
+        - Me
+      summary: Notification inbox, one row per subject
+      description: "Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text."
+      parameters:
+        - $ref: "#/components/parameters/NotificationFilter"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationGroupList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/notifications/unread-count:
+    get:
+      operationId: getMyUnreadNotificationCount
+      tags:
+        - Me
+      summary: Number of unread notifications
+      description: "Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`."
+      parameters:
+        - $ref: "#/components/parameters/IfNoneMatch"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationUnreadCount"
+        "304":
+          description: Not modified.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/notifications/read:
+    post:
+      operationId: markMyNotificationsRead
+      tags:
+        - Me
+      summary: Mark notification groups as read
+      description: "Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read. Naturally idempotent; ids of other users' notifications or unknown subjects change nothing."
+      requestBody:
+        description: "Subjects whose notifications become read."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationReadInput"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /me/notifications/read-all:
+    post:
+      operationId: markAllMyNotificationsRead
+      tags:
+        - Me
+      summary: Mark all notifications as read
+      description: "Naturally idempotent."
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /stream:
+    get:
+      operationId: openEventStream
+      tags:
+        - Me
+      summary: Live change signals (Server-Sent Events)
+      description: "A `text/event-stream` of signals only, never data: `task.changed` (`{\"id\":\"<task id>\"}`, tasks of divisions the caller can read or where the caller is a PIC, reviewer or creator), `task.comments` (`{\"id\":\"<task id>\"}`), `board.changed` (`{\"id\":\"<project id>\"}`), `inbox.changed` (`{}`, only to the recipient) and `resync` (`{}`: refetch everything; sent after a reconnect with `Last-Event-ID`, after dropped events and after the server lost its database listener). A comment line is sent every 15 seconds; the session is re-checked then and the stream ends when it was revoked or expired. At most 5 streams per user and 500 per server process, otherwise 429."
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Sent by `EventSource` on reconnect; answered with `resync`.
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /tasks/{task_id}/submit:
     parameters:
       - $ref: "#/components/parameters/TaskId"
@@ -3516,7 +4781,7 @@ paths:
       tags:
         - Tasks
       summary: Submit a task for review
-      description: "Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived."
+      description: "Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/IfMatchOptional"
@@ -3557,6 +4822,188 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/move:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      operationId: moveTask
+      tags:
+        - Tasks
+      summary: Move a task on the board
+      description: "Requires `Idempotency-Key`. Changes the status and/or the card order. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_move`); actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. Reordering alone does not change `version`."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "Target column and neighbouring cards."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskMove"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/labels:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      operationId: setTaskLabels
+      tags:
+        - Tasks
+      summary: Replace the labels of a task
+      description: "Requires `Idempotency-Key`. Same people as `moveTask` (`permissions.can_move`). Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The complete label list of the task."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskLabelsSet"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/archive:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      operationId: archiveTask
+      tags:
+        - Tasks
+      summary: Archive a done or rejected task
+      description: "Requires `Idempotency-Key`. Same people as `moveTask`. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /tasks/{task_id}/unarchive:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      operationId: unarchiveTask
+      tags:
+        - Tasks
+      summary: Restore an archived task to the board
+      description: "Requires `Idempotency-Key`. Same people as `moveTask`. Restoring a task that is not archived changes nothing."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -3736,6 +5183,56 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /reviews/{review_id}/notes:
+    parameters:
+      - $ref: "#/components/parameters/ReviewId"
+    post:
+      operationId: updateReviewNotes
+      tags:
+        - Reviews
+      summary: Change the note of a pending review
+      description: "Requires `Idempotency-Key`. Only the submitter, only while the review is `pending` (403 `forbidden`; 409 `review_already_decided`). Used to add a note after a card was dropped into the review column."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The new note.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewUpdate"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueueItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
   /reviews/{review_id}/decision:
     parameters:
       - $ref: "#/components/parameters/ReviewId"
@@ -3744,7 +5241,7 @@ paths:
       tags:
         - Reviews
       summary: Approve, request revision, or reject
-      description: "Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `revision`; reject → `rejected`. 409 `division_archived` when the task's division is archived."
+      description: "Only an eligible reviewer (PLAN Q4) may decide; the assignee never can (403 `self_review_forbidden`, `not_a_reviewer`). First decision wins in shared queues (409 `review_already_decided`). `notes` required for `request_revision`/`reject` (422 `review_notes_required`). Approve → task `done`; request_revision → `in_progress` with `revision_requested` true; reject → `rejected`. A review withdrawn by moving the task out of `review` answers 409 `review_already_decided`. 409 `division_archived` when the task's division is archived."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -6001,6 +7498,231 @@ paths:
           $ref: "#/components/responses/InternalError"
         "503":
           $ref: "#/components/responses/Timeout"
+  /recurring-series:
+    get:
+      operationId: listRecurringSeries
+      tags:
+        - Tasks
+      summary: List active recurring task series
+      description: "Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything."
+      parameters:
+        - $ref: "#/components/parameters/FilterDivisionId"
+        - name: project_id
+          in: query
+          description: "Only series of this project."
+          required: false
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+        - name: kpi_id
+          in: query
+          description: "Only series of this KPI."
+          required: false
+          schema:
+            type: string
+            format: uuid
+            maxLength: 36
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSeriesList"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    post:
+      operationId: createRecurringSeries
+      tags:
+        - Tasks
+      summary: Create a recurring task series
+      description: "Requires `Idempotency-Key`. Same people and parent rules as `createTask`. The series creates one task per occurrence date in the organization time zone (`Tenant.timezone`), shortly after midnight, in To do, with the PICs, reviewers, priority and review setting of the series; `due_date` is the occurrence date plus `due_offset_days`. When the first occurrence is today, its task is created with the series (`latest_task_id`). Monthly days 29–31 fall on the last day of shorter months. `non_working_day_rule=next_working_day` moves an occurrence on Saturday or Sunday to the next Monday; two occurrences that land on the same day create one task. 409 `recurring_series_limit` when the organization already has 500 active series; 409 `project_closed` for a completed or cancelled project."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: "The series to create (body limit 512 KiB, else 413)."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecurringSeriesCreate"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSeries"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /recurring-series/{series_id}:
+    parameters:
+      - $ref: "#/components/parameters/SeriesId"
+    get:
+      operationId: getRecurringSeries
+      tags:
+        - Tasks
+      summary: Get a recurring task series
+      description: "Readable by whoever may read tasks of its division. Ended series stay readable. Returns `ETag`."
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSeries"
+        "400":
+          $ref: "#/components/responses/InvalidCursor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+    patch:
+      operationId: updateRecurringSeries
+      tags:
+        - Tasks
+      summary: Change a recurring task series
+      description: "Requires `If-Match` (412 `version_mismatch` when stale, 428 when missing). Creator of the series, division supervisor, manager or admin (`can_manage`). Changes apply to occurrences created afterwards; tasks already created stay as they are. 409 `recurring_series_ended` for an ended series. The parent, division and start date do not change."
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        description: "Fields to change (body limit 512 KiB, else 413)."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecurringSeriesPatch"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSeries"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
+  /recurring-series/{series_id}/end:
+    parameters:
+      - $ref: "#/components/parameters/SeriesId"
+    post:
+      operationId: endRecurringSeries
+      tags:
+        - Tasks
+      summary: Stop a recurring task series
+      description: "Requires `Idempotency-Key`. Same people as `updateRecurringSeries`. No further tasks are created; tasks already created stay. Ending an ended series changes nothing. A series also ends by itself when its project is completed or cancelled, its KPI or division is removed or archived, or its end date has passed (`end_reason`)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: OK.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecurringSeries"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Timeout"
 components:
   securitySchemes:
     sessionCookie:
@@ -6014,6 +7736,41 @@ components:
       name: __Host-palemo_onboarding
       description: Single-use Ecopa workspace onboarding token (15 minutes), set by the Ecopa callback.
   parameters:
+    AttachmentId:
+      name: attachment_id
+      in: path
+      description: "Task attachment id."
+      required: true
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    EvidenceId:
+      name: evidence_id
+      in: path
+      description: "Check-in evidence id."
+      required: true
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    UploadFileName:
+      name: name
+      in: query
+      required: true
+      description: "Original file name, used for display, the extension check and the download name only. Path parts, control characters and leading dots are removed and the result is cut to 200 characters; an empty result or a missing extension → 415 `file_type_not_allowed`."
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    InlinePreview:
+      name: inline
+      in: query
+      required: false
+      description: "`true` asks for `Content-Disposition: inline`; honoured only for JPEG, PNG and WebP."
+      schema:
+        type: boolean
+        default: false
     DashboardYear:
       name: year
       in: query
@@ -6024,6 +7781,50 @@ components:
         format: int32
         minimum: 2000
         maximum: 2100
+    CommentId:
+      name: comment_id
+      in: path
+      required: true
+      description: Comment id.
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    MentionQuery:
+      name: q
+      in: query
+      required: false
+      description: "Case-insensitive substring of the display name, 1–100 characters after trimming."
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    MentionLimit:
+      name: limit
+      in: query
+      required: false
+      description: Number of candidates (1–20).
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 20
+        default: 8
+    NotificationFilter:
+      name: filter
+      in: query
+      required: false
+      description: "`unread` keeps groups with an unread notification; `all` (default) keeps every group."
+      schema:
+        $ref: "#/components/schemas/NotificationFilter"
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: ETag of the last response; a match answers 304.
+      schema:
+        type: string
+        maxLength: 128
     Cursor:
       name: cursor
       in: query
@@ -6159,10 +7960,28 @@ components:
         type: string
         format: uuid
         maxLength: 36
+    LabelId:
+      name: label_id
+      in: path
+      description: "Label id."
+      required: true
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
     TaskId:
       name: task_id
       in: path
       description: "Task id."
+      required: true
+      schema:
+        type: string
+        format: uuid
+        maxLength: 36
+    SeriesId:
+      name: series_id
+      in: path
+      description: "Recurring series id."
       required: true
       schema:
         type: string
@@ -6346,6 +8165,57 @@ components:
         type: string
         maxLength: 64
   responses:
+    LengthRequired:
+      description: "The upload has no `Content-Length` (chunked bodies are not accepted). Code `length_required`."
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    StoredFileBytes:
+      description: "The stored file bytes, with the media type decided at upload."
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+        Content-Disposition:
+          $ref: "#/components/headers/ContentDispositionAttachment"
+        X-Content-Type-Options:
+          $ref: "#/components/headers/XContentTypeOptions"
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        image/png:
+          schema:
+            type: string
+            format: binary
+        image/webp:
+          schema:
+            type: string
+            format: binary
+        application/pdf:
+          schema:
+            type: string
+            format: binary
+        text/csv:
+          schema:
+            type: string
+            format: binary
+        application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+          schema:
+            type: string
+            format: binary
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            format: binary
+        application/vnd.openxmlformats-officedocument.presentationml.presentation:
+          schema:
+            type: string
+            format: binary
     EcopaRedirect:
       description: "Redirect. Ecopa login failures land on `/login?error=<code>` with one of `ecopa_disabled`, `ecopa_state_invalid`, `ecopa_denied`, `ecopa_token_invalid`, `ecopa_no_organization`, `workspace_not_ready`, `account_disabled`, `app_access_revoked` (see `EcopaLoginError`)."
       headers:
@@ -6492,7 +8362,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Conflict:
-      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task is not done or rejected), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
+      description: State or uniqueness conflict, or the same Idempotency-Key is still being processed. Codes e.g. `conflict`, `idempotency_in_progress`, `invalid_status_transition`, `email_taken`, `review_already_decided`, `<entity>_has_tasks`, `project_closed` (the project is completed or cancelled), `task_closed` (the task is done or rejected), `attachment_limit_reached` (the task already has 20 attachments), `evidence_limit_reached` (the check-in already has 10 evidence items), `evidence_duplicate` (the same URL or knowledge item is already evidence of the check-in), `storage_quota_exceeded` (the organization's file quota would be exceeded), `file_not_ready` (the file is still being scanned), `timer_already_running`, `timer_not_running`, `project_has_pending_reviews` (closing a project that still has pending reviews; running timers on its tasks are stopped automatically when it closes), `project_has_open_tasks` (completing a project while a live task is not done or rejected), `board_order_exhausted` (no room left in the card order at that place; move the card elsewhere first), `label_name_taken` (another label of the division has that name), `label_limit_reached` (the division already has 30 labels), `task_not_closed` (only done or rejected tasks can be archived), `workspace_already_linked` (reserved and not emitted today; a second owner joins the existing workspace instead), `reconcile_unavailable` (Ecopa reconciliation prerequisites missing), `ecopa_sub_taken`, `division_archived` (the division, or the division owning the target record, is archived; restore it with `unarchiveDivision` first; also `archiveDivision` on an archived division), `division_not_archived` (`unarchiveDivision` on an active division), and `lock_timeout` (a row stayed locked, or the transaction was aborted by a deadlock/serialization conflict; nothing was applied; retry after `Retry-After`).
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -6536,7 +8406,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     PayloadTooLarge:
-      description: "Request body exceeds the route limit (JSON routes: their documented limit; `PUT /knowledge/{knowledge_id}/document`: 50 MiB; Excel import: 10 MiB). Code `payload_too_large`."
+      description: "Request body exceeds the route limit (JSON routes: their documented limit; `PUT /knowledge/{knowledge_id}/document`: 50 MiB; Excel import: 10 MiB; file uploads: `PALEMO_UPLOAD_MAX_BYTES`, default 25 MiB). Code `payload_too_large`."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -6545,7 +8415,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     UnsupportedMediaType:
-      description: "Content-Type must be `application/json` (for `PUT /knowledge/{knowledge_id}/document`: a .docx/.docm media type or `application/octet-stream`; for the Excel import: the .xlsx media type or `application/octet-stream`). Code `unsupported_media_type`."
+      description: "Content-Type must be `application/json` (for `PUT /knowledge/{knowledge_id}/document`: a .docx/.docm media type or `application/octet-stream`; for the Excel import: the .xlsx media type or `application/octet-stream`). Code `unsupported_media_type`. File uploads (`createTaskAttachment`, `createKpiCheckinEvidenceFile`) accept any `Content-Type` and answer 415 `file_type_not_allowed` when the content or extension is not an accepted type."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -6554,7 +8424,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     UnprocessableEntity:
-      description: "Validation failed (`errors[]` lists fields) or business rule violated. Codes e.g. `validation_failed`, `idempotency_key_reused`, `kpi_weights_not_100`, `task_parent_conflict`, `review_notes_required`, `no_eligible_reviewer` (nobody may review the task; designate a reviewer or assign a division supervisor), `task_unassigned`, `cannot_modify_self`, `last_admin` (the change would leave the organization without an active admin), `knowledge_link_limit` (a target already has 10 direct knowledge links), `document_invalid` (uploaded document is not a readable ZIP package), `document_unsafe` (uploaded document declares a DTD/entities, its uncompressed size exceeds 500 MiB or it has more than 100000 entries)."
+      description: "Validation failed (`errors[]` lists fields) or business rule violated. Codes e.g. `validation_failed`, `idempotency_key_reused`, `kpi_weights_not_100`, `task_parent_conflict`, `review_notes_required`, `no_eligible_reviewer` (nobody may review the task; designate a reviewer or assign a division supervisor), `review_required_by_parent` (the project or objective requires a review, so the task cannot drop it), `board_neighbor_invalid` (a neighbouring card of a move is unknown or out of order), `label_filter_too_broad` (the label is on more than 1000 tasks; filter the board or add a search), `cannot_modify_self`, `last_admin` (the change would leave the organization without an active admin), `knowledge_link_limit` (a target already has 10 direct knowledge links), `document_invalid` (uploaded document is not a readable ZIP package), `document_unsafe` (uploaded document declares a DTD/entities, its uncompressed size exceeds 500 MiB or it has more than 100000 entries)."
       headers:
         X-Request-Id:
           $ref: "#/components/headers/X-Request-Id"
@@ -6819,10 +8689,9 @@ components:
         - todo
         - in_progress
         - review
-        - revision
         - done
         - rejected
-      description: Clients set only `todo`/`in_progress` via PATCH. `review` via submit; `revision`, `done`, `rejected` only via a review decision.
+      description: "PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review."
     TaskPriority:
       type: string
       enum:
@@ -6838,6 +8707,8 @@ components:
         - approved
         - revision_requested
         - rejected
+        - withdrawn
+      description: "`withdrawn`: the task was moved out of `review` before a decision."
     ReviewDecision:
       type: string
       enum:
@@ -7135,6 +9006,7 @@ components:
       description: Display-only hints for this KPI (same rules as the mutations).
       required:
         - can_checkin
+        - can_give_feedback
         - can_link_knowledge
         - can_edit
         - can_update_actual
@@ -7155,10 +9027,14 @@ components:
         can_checkin:
           type: boolean
           description: "`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI's PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`."
+        can_give_feedback:
+          type: boolean
+          description: "`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`."
     TaskPermissions:
       type: object
       description: Display-only hints for this task (same rules as the mutations, including the task state where noted).
       required:
+        - can_move
         - can_link_knowledge
         - can_edit
         - can_change_status
@@ -7167,6 +9043,8 @@ components:
         - can_manage_checklist
         - can_track_time
         - can_set_reviewers
+        - can_change_review_required
+        - move_targets
       properties:
         can_set_reviewers:
           type: boolean
@@ -7176,10 +9054,10 @@ components:
           description: "`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled."
         can_change_status:
           type: boolean
-          description: "`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled."
+          description: "`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`."
         can_submit:
           type: boolean
-          description: "`POST /tasks/{id}/submit`: allowed for the caller, the task has an assignee, its status is `todo`, `in_progress` or `revision`, and the project (if any) is not completed/cancelled."
+          description: "`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled."
         can_delete:
           type: boolean
           description: "`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only)."
@@ -7192,6 +9070,18 @@ components:
         can_link_knowledge:
           type: boolean
           description: "`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status."
+        can_move:
+          type: boolean
+          description: "`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled."
+        can_change_review_required:
+          type: boolean
+          description: "`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller."
+        move_targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskStatus"
+          maxItems: 5
+          description: "Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review."
     KnowledgePermissions:
       type: object
       description: Display-only hints for this knowledge item (author, supervisor of the owning division, manager, admin).
@@ -7342,7 +9232,7 @@ components:
       description: "Web route id (TanStack Router) of a page that may be a workspace tab. Server allowlist; see `replaceWorkspaceTabs` for each route's params and search keys. New values are additive. Legacy values, kept accepted so stored tabs stay valid but no longer a web route: `/_app/platform/ecopa` (now `/_app/platform/ecopa/`)."
       enum:
         - /_app/
-        - /_app/my-work
+        - /_app/tasks/
         - /_app/workload
         - /_app/project-durations
         - /_app/overview/
@@ -8282,6 +10172,7 @@ components:
     ObjectiveDetail:
       type: object
       required:
+        - review_required
         - measured_kpi_count
         - scored_kpi_count
         - measured_weight
@@ -8410,6 +10301,9 @@ components:
           minimum: 0
           maximum: 100
           description: "Sum of the weights (percent of the scored total 100) of the measured scored KPIs (\"bobot x%\")."
+        review_required:
+          type: boolean
+          description: "Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks."
     ObjectiveCreate:
       type: object
       additionalProperties: false
@@ -8441,6 +10335,9 @@ components:
             - string
             - "null"
           maxLength: 4000
+        review_required:
+          type: boolean
+          description: "Tasks of the KPIs of this objective require a review. Default false."
     ObjectiveUpdate:
       type: object
       additionalProperties: false
@@ -8465,6 +10362,9 @@ components:
           format: uuid
           maxLength: 36
           description: "Move the objective to another mission: must be an active mission of the objective's division (422 `mission_id` `not_found` / `not_allowed` / `division_has_no_missions` as in `ObjectiveCreate`). Omit to keep the current mission, even when it has been archived since."
+        review_required:
+          type: boolean
+          description: "Applies to tasks added afterwards."
     PersonAssignmentInput:
       type: object
       additionalProperties: false
@@ -8531,6 +10431,7 @@ components:
         - frequency
         - aggregation
         - tracking_only
+        - evidence_required
         - monitoring
         - target_value
         - baseline_value
@@ -8689,6 +10590,9 @@ components:
         tracking_only:
           type: boolean
           description: "Set by the user: the KPI is only monitored (no achievement scoring, no weight)."
+        evidence_required:
+          type: boolean
+          description: "Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`."
         monitoring:
           type: boolean
           description: "True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: \"Dipantau\"."
@@ -8845,6 +10749,9 @@ components:
         tracking_only:
           type: boolean
           description: "Monitor only: no achievement scoring and no weight (default false)."
+        evidence_required:
+          type: boolean
+          description: "Every period actual needs at least one evidence item (default false)."
     KpiUpdate:
       type: object
       additionalProperties: false
@@ -8914,6 +10821,9 @@ components:
         tracking_only:
           type: boolean
           description: "Monitor only: no achievement scoring and no weight. Omitted = unchanged."
+        evidence_required:
+          type: boolean
+          description: "Every period actual needs at least one evidence item. Existing actuals without evidence are kept; changing them needs evidence first. Omitted = unchanged."
     KpiPeriod:
       type: object
       description: "One check-in period of a KPI's objective year."
@@ -9039,6 +10949,8 @@ components:
         - updated_by
         - created_at
         - updated_at
+        - evidence_count
+        - feedback_count
         - version
       properties:
         id:
@@ -9080,6 +10992,18 @@ components:
           type: string
           format: date-time
           maxLength: 35
+        evidence_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 10
+          description: "Supporting evidence items of the check-in (`listKpiCheckinEvidence`)."
+        feedback_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 50
+          description: "Feedback entries on the check-in (`listKpiCheckinFeedback`)."
         version:
           type: integer
           format: int32
@@ -9109,6 +11033,12 @@ components:
             - "null"
           maxLength: 1000
           description: "Optional; trimmed, empty → null. Replaces the stored note when the period already has a check-in."
+        evidence:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/KpiEvidenceDraft"
+          description: "Evidence to add with the value (added to the existing evidence of the period). Needed when `Kpi.evidence_required` is true and the period has no evidence yet."
     KpiCheckinUpdate:
       type: object
       additionalProperties: false
@@ -9786,6 +11716,7 @@ components:
     ProjectDetail:
       type: object
       required:
+        - review_required
         - pics
         - knowledge_links
         - id
@@ -9930,6 +11861,9 @@ components:
             $ref: "#/components/schemas/KnowledgeLinkItem"
           maxItems: 10
           description: "Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`."
+        review_required:
+          type: boolean
+          description: "Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks."
     ProjectCreate:
       type: object
       additionalProperties: false
@@ -9973,6 +11907,9 @@ components:
           format: uuid
           maxLength: 36
           description: When set, tasks and checklists are copied from the template with dates shifted relative to `start_date`.
+        review_required:
+          type: boolean
+          description: "Tasks of this project require a review. Tasks copied from the template get it too. Default false."
     ProjectUpdate:
       type: object
       additionalProperties: false
@@ -10012,6 +11949,9 @@ components:
           minLength: 1
           maxLength: 500
           description: "Optional reason for cancelling, trimmed (1–500 characters after trimming, no other change). Accepted only together with `status: cancelled` in the same request; otherwise 422 with field `status_reason` code `not_allowed`. Stored as `status_reason` while the project stays cancelled (sending it again with `status: cancelled` on a cancelled project replaces it) and recorded in the `project.update` audit event."
+        review_required:
+          type: boolean
+          description: "Changing it requires the rights to manage project people (division supervisor, manager, admin; 403 otherwise). Applies to tasks added afterwards."
     TaskContext:
       type: object
       description: Where the task belongs, with names for display.
@@ -10077,6 +12017,12 @@ components:
     Task:
       type: object
       required:
+        - review_required
+        - revision_requested
+        - awaiting_approval
+        - labels
+        - board_column_id
+        - archived_at
         - id
         - division_id
         - kpi_id
@@ -10092,6 +12038,7 @@ components:
         - due_date
         - position
         - checklist_total
+        - attachment_count
         - checklist_done
         - context
         - completed_at
@@ -10172,6 +12119,12 @@ components:
           format: int32
           minimum: 0
           maximum: 200
+        attachment_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+          description: "Live attachments of the task (`listTaskAttachments`)."
         context:
           $ref: "#/components/schemas/TaskContext"
         completed_at:
@@ -10199,6 +12152,34 @@ components:
         permissions:
           $ref: "#/components/schemas/TaskPermissions"
           description: Display hints for the caller, computed from the row (no extra query).
+        review_required:
+          type: boolean
+          description: "Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`)."
+        revision_requested:
+          type: boolean
+          description: "A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history."
+        awaiting_approval:
+          type: boolean
+          description: "Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it."
+        labels:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/TaskLabel"
+        board_column_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: "Custom project board column of the card; null means the first column of its status category."
+        archived_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+          description: "Set when the done or rejected card is archived from the board."
     TaskAssignee:
       type: object
       description: One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.
@@ -10227,10 +12208,17 @@ components:
         - division_supervisors
         - managers
         - admins
-      description: "Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task's project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC's role. Null when nobody may review the task."
+      description: "Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task's project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC's role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter's role). Null when nobody may review the task."
     TaskDetail:
       type: object
       required:
+        - recurrence
+        - review_required
+        - revision_requested
+        - awaiting_approval
+        - labels
+        - board_column_id
+        - archived_at
         - related_knowledge
         - id
         - division_id
@@ -10247,6 +12235,7 @@ components:
         - due_date
         - position
         - checklist_total
+        - attachment_count
         - checklist_done
         - context
         - completed_at
@@ -10258,7 +12247,13 @@ components:
         - reviews
         - reviewers
         - reviewer_source
+        - review_required_by_parent
       properties:
+        recurrence:
+          oneOf:
+            - $ref: "#/components/schemas/RecurrenceSummary"
+            - type: "null"
+          description: The recurring series that created this task; null for other tasks.
         id:
           type: string
           format: uuid
@@ -10331,6 +12326,12 @@ components:
           format: int32
           minimum: 0
           maximum: 200
+        attachment_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+          description: "Live attachments of the task (`listTaskAttachments`)."
         context:
           $ref: "#/components/schemas/TaskContext"
         completed_at:
@@ -10385,6 +12386,37 @@ components:
             $ref: "#/components/schemas/RelatedKnowledge"
           maxItems: 10
           description: "Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`)."
+        review_required:
+          type: boolean
+          description: "Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`)."
+        revision_requested:
+          type: boolean
+          description: "A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history."
+        awaiting_approval:
+          type: boolean
+          description: "Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it."
+        labels:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/TaskLabel"
+        board_column_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: "Custom project board column of the card; null means the first column of its status category."
+        archived_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+          description: "Set when the done or rejected card is archived from the board."
+        review_required_by_parent:
+          type: boolean
+          description: "The task's project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`)."
     ChecklistItemInput:
       type: object
       additionalProperties: false
@@ -10472,6 +12504,16 @@ components:
           items:
             $ref: "#/components/schemas/ChecklistItemInput"
           maxItems: 200
+        review_required:
+          type: boolean
+          description: "Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise)."
+        status:
+          $ref: "#/components/schemas/TaskCreateStatus"
+        board_column_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: "Custom column of the project board (`GET /projects/{id}/board-columns`); requires `project_id` of that project (422 `not_found`). The status becomes the category of the column; an `in review` column is refused (409 `invalid_status_transition`). New cards go to the bottom of their column."
     TaskUpdate:
       type: object
       additionalProperties: false
@@ -10549,6 +12591,237 @@ components:
           format: int32
           minimum: 0
           maximum: 1000000
+        review_required:
+          type: boolean
+          description: "Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise)."
+    LabelColor:
+      type: string
+      description: "Label color, shown with the status tone tokens."
+      enum:
+        - gray
+        - blue
+        - green
+        - yellow
+        - orange
+        - red
+    TaskLabel:
+      type: object
+      required:
+        - id
+        - name
+        - color
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 40
+        color:
+          $ref: "#/components/schemas/LabelColor"
+    Label:
+      type: object
+      required:
+        - id
+        - division_id
+        - name
+        - color
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        division_id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          maxLength: 40
+        color:
+          $ref: "#/components/schemas/LabelColor"
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 35
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 35
+    LabelList:
+      type: object
+      required:
+        - items
+        - can_manage
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Label"
+        can_manage:
+          type: boolean
+    LabelCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - color
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        color:
+          $ref: "#/components/schemas/LabelColor"
+    LabelUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        color:
+          $ref: "#/components/schemas/LabelColor"
+    TaskLabelsSet:
+      type: object
+      additionalProperties: false
+      required:
+        - label_ids
+      properties:
+        label_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+    TaskCreateStatus:
+      type: string
+      description: "Starting column of a new task."
+      enum:
+        - todo
+        - in_progress
+        - done
+    BoardColumnCategory:
+      type: string
+      description: "Status category of a board column."
+      enum:
+        - todo
+        - in_progress
+        - review
+        - done
+    BoardColumn:
+      type: object
+      required:
+        - id
+        - name
+        - category
+      properties:
+        id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: "Null for the standard columns of a board without custom columns."
+        name:
+          type: string
+          maxLength: 40
+        category:
+          $ref: "#/components/schemas/BoardColumnCategory"
+    BoardColumnList:
+      type: object
+      required:
+        - customized
+        - can_manage
+        - items
+      properties:
+        customized:
+          type: boolean
+        can_manage:
+          type: boolean
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/BoardColumn"
+    BoardColumnInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - category
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        category:
+          $ref: "#/components/schemas/BoardColumnCategory"
+    BoardColumnsReplace:
+      type: object
+      additionalProperties: false
+      required:
+        - columns
+      properties:
+        columns:
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/BoardColumnInput"
+    TaskMove:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: "Move a card on the task board. `status` changes the column; `after_id`/`before_id` place it between neighbouring cards (the card directly above / below it). With `after_id` the card goes right after that card; `before_id` alone puts it right before that card. Neighbours must be live tasks of the same organization (422 `board_neighbor_invalid`)."
+      properties:
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        after_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        before_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        column_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: "Target custom column of the project board; the status becomes the category of the column (`status`, when also sent, must match: 422 `not_allowed` on `column_id`). Unknown column or a task outside that project → 422 `not_found`."
+    ReviewUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - submit_notes
+      properties:
+        submit_notes:
+          type:
+            - string
+            - "null"
+          maxLength: 4000
+          description: The note for the reviewer, replacing the note given at submission.
     TaskSubmit:
       type: object
       additionalProperties: false
@@ -10796,6 +13069,8 @@ components:
         - due_date
         - assignee
         - context
+        - has_description
+        - checklist_total
       properties:
         id:
           type: string
@@ -10815,6 +13090,15 @@ components:
             - type: "null"
         context:
           $ref: "#/components/schemas/TaskContext"
+        has_description:
+          type: boolean
+          description: "Whether the task has a description, so a client can lay out the submitted work before the task loads."
+        checklist_total:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 200
+          description: "Number of checklist items of the task."
     ReviewDecisionRequest:
       type: object
       additionalProperties: false
@@ -12082,6 +14366,768 @@ components:
             - $ref: "#/components/schemas/ActivityCheckin"
             - type: "null"
           description: "Set on KPI check-in entries (`kpi.checkin_upsert`, `kpi.checkin_update`, `kpi.checkin_delete`, entity `kpi`; in the KPI and the objective activity): the period and the value before and after. Null on every other entry. The note is never included (it is free text; `fields` lists `checkin`)."
+    TaskCommentInput:
+      type: object
+      additionalProperties: false
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: "Markdown. Mentions as `@[user:<id>]`. Trimmed; blank → 422."
+    TaskComment:
+      type: object
+      required:
+        - id
+        - task_id
+        - author
+        - body
+        - created_at
+        - edited_at
+        - deleted
+        - version
+        - can_edit
+        - can_delete
+        - mentions
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        author:
+          $ref: "#/components/schemas/UserSummary"
+        body:
+          type: string
+          maxLength: 4000
+          description: "Markdown; empty when `deleted`. Render with the safe Markdown renderer; resolve `@[user:<id>]` with `mentions`."
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: Time of the last edit; null when never edited.
+        deleted:
+          type: boolean
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: Optimistic concurrency version; the ETag is `"<version>"`.
+        can_edit:
+          type: boolean
+          description: Display hint; the server re-checks.
+        can_delete:
+          type: boolean
+          description: Display hint; the server re-checks.
+        mentions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/UserSummary"
+          description: People mentioned in `body`, with current display names.
+    TaskCommentList:
+      type: object
+      required:
+        - items
+        - next_cursor
+        - prev_cursor
+        - can_comment
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/TaskComment"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: Opaque cursor for newer comments; null on the last page.
+        prev_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: Opaque cursor for older comments; null on the first page.
+        can_comment:
+          type: boolean
+          description: Whether the caller may add comments (task team). Display hint; the server re-checks.
+    TaskCommentRevision:
+      type: object
+      required:
+        - id
+        - body
+        - replaced_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        body:
+          type: string
+          maxLength: 4000
+        replaced_at:
+          type: string
+          format: date-time
+          description: When this text was replaced by an edit.
+    TaskCommentRevisionList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/TaskCommentRevision"
+    StoredFileStatus:
+      type: string
+      enum:
+        - pending
+        - available
+      description: "`pending`: waiting for the malware scan (download → 409 `file_not_ready`); `available`: downloadable. Files that fail the scan are removed and no longer listed."
+    StoredFileMediaType:
+      type: string
+      enum:
+        - image/jpeg
+        - image/png
+        - image/webp
+        - application/pdf
+        - text/csv
+        - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        - application/vnd.openxmlformats-officedocument.presentationml.presentation
+      description: "Media type decided from the content at upload."
+    StoredFile:
+      type: object
+      description: "An uploaded file (task attachment or check-in evidence)."
+      required:
+        - name
+        - media_type
+        - size_bytes
+        - sha256
+        - status
+        - previewable
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "Sanitized original file name (display and download name)."
+        media_type:
+          $ref: "#/components/schemas/StoredFileMediaType"
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1073741824
+        sha256:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: ^[0-9a-f]{64}$
+        status:
+          $ref: "#/components/schemas/StoredFileStatus"
+        previewable:
+          type: boolean
+          description: "JPEG, PNG or WebP that is `available`: the client may show it with `inline=true`."
+    UploadLimits:
+      type: object
+      required:
+        - max_bytes
+        - max_files
+        - extensions
+      properties:
+        max_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1073741824
+          description: "Instance limit per file (`PALEMO_UPLOAD_MAX_BYTES`)."
+        max_files:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          description: "Most files on one target (20 per task, 10 per check-in)."
+        extensions:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 8
+          description: "Accepted extensions with the leading dot, e.g. `.pdf`."
+    TaskAttachment:
+      type: object
+      required:
+        - id
+        - task_id
+        - file
+        - uploaded_by
+        - created_at
+        - can_delete
+      properties:
+        id:
+          type: string
+          format: uuid
+        task_id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/StoredFile"
+        uploaded_by:
+          $ref: "#/components/schemas/UserSummary"
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 35
+        can_delete:
+          type: boolean
+          description: Display hint; the server re-checks.
+    TaskAttachmentList:
+      type: object
+      required:
+        - items
+        - can_upload
+        - limits
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TaskAttachment"
+        can_upload:
+          type: boolean
+          description: "Task team and task not done or rejected. Display hint; the server re-checks."
+        limits:
+          $ref: "#/components/schemas/UploadLimits"
+    KpiEvidenceKind:
+      type: string
+      enum:
+        - file
+        - url
+        - knowledge
+    KpiEvidenceKnowledge:
+      type: object
+      required:
+        - id
+        - title
+        - readable
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+          description: "Null when the caller cannot read the item or it was deleted."
+        readable:
+          type: boolean
+    KpiEvidence:
+      type: object
+      required:
+        - id
+        - checkin_id
+        - kind
+        - file
+        - url
+        - title
+        - knowledge
+        - created_by
+        - created_at
+        - can_delete
+      properties:
+        id:
+          type: string
+          format: uuid
+        checkin_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/KpiEvidenceKind"
+        file:
+          oneOf:
+            - $ref: "#/components/schemas/StoredFile"
+            - type: "null"
+          description: "Set when `kind` is `file`."
+        url:
+          type:
+            - string
+            - "null"
+          maxLength: 2048
+          description: "Set when `kind` is `url`; `http` or `https` only. Render as an external link with `rel=\"noopener noreferrer\"`."
+        title:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+          description: "Optional label of a `url` evidence."
+        knowledge:
+          oneOf:
+            - $ref: "#/components/schemas/KpiEvidenceKnowledge"
+            - type: "null"
+          description: "Set when `kind` is `knowledge`."
+        created_by:
+          oneOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+          description: "Who added it; null when the user no longer exists."
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 35
+        can_delete:
+          type: boolean
+          description: Display hint; the server re-checks.
+    KpiEvidenceList:
+      type: object
+      required:
+        - items
+        - can_edit
+        - limits
+      properties:
+        items:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/KpiEvidence"
+        can_edit:
+          type: boolean
+          description: "`KpiPermissions.can_checkin` for this check-in. Display hint; the server re-checks."
+        limits:
+          $ref: "#/components/schemas/UploadLimits"
+    KpiEvidenceLinkInput:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - url
+            - knowledge
+        url:
+          type: string
+          minLength: 8
+          maxLength: 2048
+          description: "Required when `kind` is `url`."
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "Optional label for a `url`; trimmed, blank → omitted."
+        knowledge_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: "Required when `kind` is `knowledge`."
+    KpiEvidenceDraft:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: "#/components/schemas/KpiEvidenceKind"
+        url:
+          type: string
+          minLength: 8
+          maxLength: 2048
+          description: "Required when `kind` is `url`."
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "Optional label for a `url`."
+        knowledge_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: "Required when `kind` is `knowledge`."
+        file_id:
+          type: string
+          format: uuid
+          maxLength: 36
+          description: "Required when `kind` is `file`: `KpiEvidenceUpload.file_id` of an unused upload of the caller."
+    KpiEvidenceUpload:
+      type: object
+      required:
+        - file_id
+        - file
+      properties:
+        file_id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/StoredFile"
+    KpiFeedbackKind:
+      type: string
+      enum:
+        - evidence_missing
+        - note
+      description: "`evidence_missing`: the evidence does not support the actual. `note`: a remark."
+    KpiFeedback:
+      type: object
+      required:
+        - id
+        - checkin_id
+        - kind
+        - note
+        - created_by
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        checkin_id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/KpiFeedbackKind"
+        note:
+          type:
+            - string
+            - "null"
+          maxLength: 1000
+          description: "Plain text. Render as text, never as HTML."
+        created_by:
+          oneOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+          description: "Who gave it; null when the user no longer exists."
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 35
+    KpiFeedbackList:
+      type: object
+      required:
+        - items
+        - can_create
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/KpiFeedback"
+        can_create:
+          type: boolean
+          description: "`KpiPermissions.can_give_feedback`. Display hint; the server re-checks."
+    KpiFeedbackInput:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: "#/components/schemas/KpiFeedbackKind"
+        note:
+          type: string
+          maxLength: 1000
+          description: "Required for `note`, optional for `evidence_missing`; trimmed, blank → omitted."
+    TaskFollow:
+      type: object
+      required:
+        - following
+        - can_comment
+      properties:
+        following:
+          type: boolean
+        reason:
+          $ref: "#/components/schemas/TaskFollowReason"
+        can_comment:
+          type: boolean
+          description: Whether the caller may add comments (task team). Display hint.
+    TaskFollowReason:
+      type: string
+      enum:
+        - creator
+        - pic
+        - reviewer
+        - commenter
+        - mention
+        - manual
+        - added
+      description: "Why the user follows the task; absent when not following. `added`: added by a PIC, the division supervisor or an admin."
+    TaskFollower:
+      type: object
+      required:
+        - user
+        - reason
+        - added_by
+      properties:
+        user:
+          $ref: "#/components/schemas/UserSummary"
+        reason:
+          $ref: "#/components/schemas/TaskFollowReason"
+        added_by:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: "Who added the follower, for `added`."
+    TaskFollowerList:
+      type: object
+      required:
+        - items
+        - can_manage
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/TaskFollower"
+        can_manage:
+          type: boolean
+          description: "A PIC of the task, the division supervisor or admin. Display hint; the server re-checks."
+    MentionCandidateList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/UserSummary"
+    NotificationFilter:
+      type: string
+      enum:
+        - all
+        - unread
+    NotificationKind:
+      type: string
+      enum:
+        - task_assigned
+        - reviewer_assigned
+        - mentioned
+        - comment_added
+        - review_requested
+        - review_approved
+        - review_revision_requested
+        - review_rejected
+        - attachment_added
+        - due_tomorrow
+        - due_today
+        - task_status_changed
+        - kpi_feedback
+        - team_digest
+      description: "`task_status_changed`: a task the recipient follows by choice (`manual`) or was added to (`added`) moved to `latest.task_status`. `kpi_feedback`: a supervisor, manager or admin gave feedback on an actual of a KPI of the recipient (PIC). `team_digest`: once a day after 07:00 organization time, a supervisor gets one per supervised division and a manager one for the organization, with the overdue open tasks and the reviews waiting for the recipient (`latest.digest`); not sent when both are 0. `due_tomorrow`, `due_today`: an open task of the recipient (PIC) is due tomorrow or today in the organization time zone; sent once a day per task and due date. `task_assigned`: added as PIC. `reviewer_assigned`: added as reviewer. `mentioned`: mentioned in a comment. `comment_added`: new comment on a followed task. `review_requested`: a submitted review waits for the recipient. `attachment_added`: a file was attached to a followed task. `review_*`: decision on a review of the recipient's task."
+    NotificationTask:
+      type: object
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+    NotificationSubjectType:
+      type: string
+      enum:
+        - task
+        - kpi
+        - division
+        - organization
+      description: "What a notification group is about. `division` and `organization` are digests (`team_digest`)."
+    NotificationKpi:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+    NotificationDivision:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+    NotificationDigest:
+      type: object
+      required:
+        - overdue_tasks
+        - pending_reviews
+      properties:
+        overdue_tasks:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Open tasks past their due date in the division (`division` digest) or in all active divisions (`organization` digest) when the digest was made. The list: `listTasks` with `division_id` and `overdue=true`."
+        pending_reviews:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          description: "Reviews the recipient could decide when the digest was made (`listMyReviews`), in the division for a `division` digest."
+    NotificationGroup:
+      type: object
+      required:
+        - subject_type
+        - subject_id
+        - task
+        - kpi
+        - division
+        - latest
+        - unread_count
+        - total_count
+      properties:
+        subject_type:
+          $ref: "#/components/schemas/NotificationSubjectType"
+        subject_id:
+          type: string
+          format: uuid
+          description: "Group key: the task, KPI or division id, or the organization id for the organization digest. Send it to `markMyNotificationsRead`."
+        task:
+          oneOf:
+            - $ref: "#/components/schemas/NotificationTask"
+            - type: "null"
+          description: Set for `task` groups the caller can still read.
+        kpi:
+          oneOf:
+            - $ref: "#/components/schemas/NotificationKpi"
+            - type: "null"
+          description: Set for `kpi` groups the caller can still read.
+        division:
+          oneOf:
+            - $ref: "#/components/schemas/NotificationDivision"
+            - type: "null"
+          description: Set for `division` digests of a division the caller still supervises (or any division for a manager or admin).
+        latest:
+          $ref: "#/components/schemas/Notification"
+        unread_count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        total_count:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    Notification:
+      type: object
+      required:
+        - id
+        - kind
+        - actor
+        - comment_id
+        - task_status
+        - digest
+        - created_at
+        - read
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/NotificationKind"
+        actor:
+          oneOf:
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+          description: Who caused it; null for system events.
+        comment_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: The comment for `mentioned` and `comment_added`; open the task focused on it.
+        task_status:
+          oneOf:
+            - $ref: "#/components/schemas/TaskStatus"
+            - type: "null"
+          description: "The status the task moved to, for `task_status_changed`."
+        digest:
+          oneOf:
+            - $ref: "#/components/schemas/NotificationDigest"
+            - type: "null"
+          description: "Counts of a `team_digest`."
+        created_at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+    NotificationGroupList:
+      type: object
+      required:
+        - items
+        - next_cursor
+        - prev_cursor
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/NotificationGroup"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          description: Opaque cursor for older groups; null on the last page.
+        prev_cursor:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+    NotificationUnreadCount:
+      type: object
+      required:
+        - count
+        - capped
+      properties:
+        count:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        capped:
+          type: boolean
+          description: True when there are at least 100 unread notifications.
+    NotificationReadInput:
+      type: object
+      additionalProperties: false
+      required:
+        - subject_ids
+      properties:
+        subject_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
     ActivityList:
       type: object
       required:
@@ -12118,8 +15164,10 @@ components:
         - objective
         - project
         - project_template
+        - recurring_series
         - review
         - task
+        - task_comment
         - team
         - tenant
         - time_entry
@@ -13458,7 +16506,7 @@ components:
           format: int32
           minimum: 0
           maximum: 2147483647
-          description: "Open tasks (todo, in_progress, review, revision) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`."
+          description: "Open tasks (todo, in_progress, review) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`."
         top_objectives:
           type: array
           items:
@@ -13524,7 +16572,7 @@ components:
           format: int32
           minimum: 0
           maximum: 2147483647
-          description: Currently open tasks (todo, in_progress, review, revision) with `due_date` within the week.
+          description: Currently open tasks (todo, in_progress, review) with `due_date` within the week.
         overdue:
           type: integer
           format: int32
@@ -13689,3 +16737,379 @@ components:
         truncated:
           type: boolean
           description: True when more than 200 types exist (the 200 largest are returned).
+    RecurrenceFrequency:
+      type: string
+      enum:
+        - daily
+        - weekly
+        - monthly
+    NonWorkingDayRule:
+      type: string
+      enum:
+        - none
+        - next_working_day
+      description: "`next_working_day`: an occurrence on Saturday or Sunday moves to the next Monday."
+    RecurringSeriesEndReason:
+      type: string
+      enum:
+        - stopped
+        - project_closed
+        - parent_removed
+        - division_archived
+        - end_date
+    RecurrenceWeekdays:
+      type: array
+      description: "ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise."
+      items:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 7
+      maxItems: 7
+    RecurrenceSummary:
+      type: object
+      description: "The series a task was created by."
+      required:
+        - series_id
+        - occurrence_date
+        - frequency
+        - weekdays
+        - month_day
+        - non_working_day_rule
+        - active
+      properties:
+        series_id:
+          type: string
+          format: uuid
+          maxLength: 36
+        occurrence_date:
+          type: string
+          format: date
+          maxLength: 10
+        frequency:
+          $ref: "#/components/schemas/RecurrenceFrequency"
+        weekdays:
+          $ref: "#/components/schemas/RecurrenceWeekdays"
+        month_day:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+          maximum: 31
+        non_working_day_rule:
+          $ref: "#/components/schemas/NonWorkingDayRule"
+        active:
+          type: boolean
+          description: False once the series has ended.
+    RecurringSeries:
+      type: object
+      required:
+        - id
+        - division_id
+        - kpi_id
+        - project_id
+        - parent_name
+        - title
+        - description
+        - priority
+        - assignees
+        - reviewers
+        - review_required
+        - frequency
+        - weekdays
+        - month_day
+        - non_working_day_rule
+        - start_date
+        - end_date
+        - due_offset_days
+        - next_occurrence_date
+        - last_occurrence_date
+        - latest_task_id
+        - ended_at
+        - end_reason
+        - can_manage
+        - created_by
+        - created_at
+        - updated_at
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+          maxLength: 36
+        division_id:
+          type: string
+          format: uuid
+          maxLength: 36
+        kpi_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        project_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        parent_name:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+          description: Name of the KPI or project; null for standalone series.
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 10000
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSummary"
+          maxItems: 10
+          description: PICs of each new task, primary first.
+        reviewers:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSummary"
+          maxItems: 5
+        review_required:
+          type: boolean
+        frequency:
+          $ref: "#/components/schemas/RecurrenceFrequency"
+        weekdays:
+          $ref: "#/components/schemas/RecurrenceWeekdays"
+        month_day:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+          maximum: 31
+          description: "Monthly only; 29–31 fall on the last day of shorter months."
+        non_working_day_rule:
+          $ref: "#/components/schemas/NonWorkingDayRule"
+        start_date:
+          type: string
+          format: date
+          maxLength: 10
+        end_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+          description: Last day an occurrence may fall on; null repeats without end.
+        due_offset_days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 31
+          description: Days from the occurrence date to the task due date.
+        next_occurrence_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+          description: Null when the series has ended or no occurrence is left before `end_date`.
+        last_occurrence_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+        latest_task_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+          description: Task of the latest occurrence, when it still exists.
+        ended_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          maxLength: 35
+        end_reason:
+          oneOf:
+            - $ref: "#/components/schemas/RecurringSeriesEndReason"
+            - type: "null"
+        can_manage:
+          type: boolean
+          description: The caller may change or stop the series.
+        created_by:
+          type: string
+          format: uuid
+          maxLength: 36
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 35
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 35
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+    RecurringSeriesList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecurringSeries"
+          maxItems: 500
+    RecurringSeriesCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - division_id
+        - title
+        - frequency
+        - start_date
+      properties:
+        division_id:
+          type: string
+          format: uuid
+          maxLength: 36
+        kpi_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        project_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          maxLength: 36
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 10000
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
+        assignee_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+          maxItems: 10
+          description: PICs, primary first. Members of the division.
+        reviewer_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+          maxItems: 5
+        review_required:
+          type: boolean
+        frequency:
+          $ref: "#/components/schemas/RecurrenceFrequency"
+        weekdays:
+          $ref: "#/components/schemas/RecurrenceWeekdays"
+        month_day:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+          maximum: 31
+        non_working_day_rule:
+          $ref: "#/components/schemas/NonWorkingDayRule"
+        start_date:
+          type: string
+          format: date
+          maxLength: 10
+          description: First possible occurrence; not before today in the organization time zone.
+        end_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+        due_offset_days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 31
+          default: 0
+    RecurringSeriesPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 10000
+        priority:
+          $ref: "#/components/schemas/TaskPriority"
+        assignee_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+          maxItems: 10
+        reviewer_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            maxLength: 36
+          maxItems: 5
+        review_required:
+          type: boolean
+        frequency:
+          $ref: "#/components/schemas/RecurrenceFrequency"
+        weekdays:
+          $ref: "#/components/schemas/RecurrenceWeekdays"
+        month_day:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+          maximum: 31
+        non_working_day_rule:
+          $ref: "#/components/schemas/NonWorkingDayRule"
+        end_date:
+          type:
+            - string
+            - "null"
+          format: date
+          maxLength: 10
+        due_offset_days:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 31

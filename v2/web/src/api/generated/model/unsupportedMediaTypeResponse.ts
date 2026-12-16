@@ -27,6 +27,6 @@
 import type { Problem } from './problem.ts';
 
 /**
- * Content-Type must be `application/json` (for `PUT /knowledge/{knowledge_id}/document`: a .docx/.docm media type or `application/octet-stream`; for the Excel import: the .xlsx media type or `application/octet-stream`). Code `unsupported_media_type`.
+ * Content-Type must be `application/json` (for `PUT /knowledge/{knowledge_id}/document`: a .docx/.docm media type or `application/octet-stream`; for the Excel import: the .xlsx media type or `application/octet-stream`). Code `unsupported_media_type`. File uploads (`createTaskAttachment`, `createKpiCheckinEvidenceFile`) accept any `Content-Type` and answer 415 `file_type_not_allowed` when the content or extension is not an accepted type.
  */
 export type UnsupportedMediaTypeResponse = Problem;

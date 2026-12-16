@@ -67,10 +67,20 @@ msgstr "{0, plural, other {# jam lalu}}"
 msgid "{0, plural, one {# minute ago} other {# minutes ago}}"
 msgstr "{0, plural, other {# menit lalu}}"
 
+#. placeholder {0}: latest.digest.overdue_tasks
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "{0, plural, one {# overdue} other {# overdue}}"
+msgstr "{0, plural, one {# terlambat} other {# terlambat}}"
+
 #. placeholder {0}: comment.replies
 #: src/features/knowledge/components/comment-list.tsx
 msgid "{0, plural, one {# reply} other {# replies}}"
 msgstr "{0, plural, other {# balasan}}"
+
+#. placeholder {0}: latest.digest.pending_reviews
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "{0, plural, one {# review waiting} other {# reviews waiting}}"
+msgstr "{0, plural, one {# tinjauan menunggu} other {# tinjauan menunggu}}"
 
 #. placeholder {0}: tpl.task_count
 #: src/features/projects/components/templates-page.tsx
@@ -87,6 +97,10 @@ msgstr "{0, plural, other {# tim}}"
 #: src/shared/display/due-date.tsx
 msgid "{0, plural, one {Overdue by # day} other {Overdue by # days}}"
 msgstr "{0, plural, other {Terlambat # hari}}"
+
+#: src/app/shell/notification-bell-count.tsx
+msgid "{added, plural, one {# new notification} other {# new notifications}}"
+msgstr "{added, plural, other {# notifikasi baru}}"
 
 #: src/features/audit/components/record-activity.tsx
 msgid "{addedCount} added"
@@ -109,6 +123,10 @@ msgstr "{caption}. Kolom dengan tombol bisa diurutkan."
 msgid "{count, plural, one {(# of 30 items)} other {(# of 30 items)}}"
 msgstr "{count, plural, one {(# dari 30 item)} other {(# dari 30 item)}}"
 
+#: src/features/tasks/board/board-attachments.tsx
+msgid "{count, plural, one {# attachment} other {# attachments}}"
+msgstr "{count, plural, other {# lampiran}}"
+
 #: src/features/projects/components/template-preview.tsx
 msgid "{count, plural, one {# checklist item} other {# checklist items}}"
 msgstr "{count, plural, other {# item daftar periksa}}"
@@ -116,6 +134,18 @@ msgstr "{count, plural, other {# item daftar periksa}}"
 #: src/features/knowledge/components/comment-list.tsx
 msgid "{count, plural, one {# comment} other {# comments}}"
 msgstr "{count, plural, other {# komentar}}"
+
+#: src/features/objectives/components/period-evidence.tsx
+msgid "{count, plural, one {# evidence item} other {# evidence items}}"
+msgstr "{count, plural, other {# bukti hasil}}"
+
+#: src/features/objectives/components/period-feedback.tsx
+msgid "{count, plural, one {# feedback note} other {# feedback notes}}"
+msgstr "{count, plural, one {# umpan balik} other {# umpan balik}}"
+
+#: src/features/tasks/team/kpi-reminder.tsx
+msgid "{count, plural, one {# KPI to update} other {# KPIs to update}}"
+msgstr "{count, plural, other {# KPI perlu diperbarui}}"
 
 #: src/features/objectives/components/objective-cells.tsx
 msgid "{count, plural, one {# KPI} other {# KPIs}}"
@@ -166,7 +196,6 @@ msgid "{done} of {total, plural, one {# task} other {# tasks}} done"
 msgstr "{done} dari {total, plural, other {# tugas}} selesai"
 
 #: src/features/dashboard/components/division-top-lists.tsx
-#: src/features/my-work/components/my-task-card.tsx
 #: src/features/reviews/components/review-task-summary.tsx
 #: src/features/tasks/components/task-checklist.tsx
 msgid "{done} of {total} done"
@@ -238,7 +267,7 @@ msgstr "{minDays} sampai {maxDays} hari"
 msgid "{minutes} min"
 msgstr "{minutes} mnt"
 
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
 msgid "{missing, plural, one {# period without an actual} other {# periods without actuals}}"
 msgstr "{missing, plural, other {# periode tanpa realisasi}}"
 
@@ -250,6 +279,10 @@ msgstr "{missions, plural, other {Arsipkan # misi?}}"
 #: src/features/objectives/components/objective-page.tsx
 msgid "{monitored} monitoring"
 msgstr "{monitored} dipantau"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "{n, plural, one {# day later} other {# days later}}"
+msgstr "{n, plural, one {# hari kemudian} other {# hari kemudian}}"
 
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "{n} of {all} shown"
@@ -343,6 +376,10 @@ msgstr "{objectives, plural, other {# sasaran di {year}}}"
 msgid "{onTrack} on track"
 msgstr "{onTrack} sesuai rencana"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "{others, plural, one {# more} other {# more}}"
+msgstr "{others, plural, other {# lainnya}}"
+
 #: src/features/objectives/components/division-objectives.tsx
 msgid "{partText} of {wholeText}"
 msgstr "{partText} dari {wholeText}"
@@ -370,6 +407,10 @@ msgstr "{shortest} sampai {longest}"
 #: src/features/knowledge/components/knowledge-version-history.tsx
 msgid "{sizeText} KB"
 msgstr "{sizeText} KB"
+
+#: src/app/shell/notification-bell-count.tsx
+msgid "{text} unread"
+msgstr "{text} belum dibaca"
 
 #: src/features/projects/components/project-cells.tsx
 msgid "{total, plural, one {{doneText} of # task done} other {{doneText} of # tasks done}}"
@@ -418,6 +459,10 @@ msgstr "PIC tidak bisa meninjau tugas sendiri. Pilih orang lain."
 #: src/api/problem-codes.ts
 msgid "A task can belong to a KPI or a project, not both."
 msgstr "Tugas bisa terhubung ke KPI atau proyek, tidak keduanya."
+
+#: src/features/tasks/labels/label-picker.tsx
+msgid "A task can have up to 10 labels."
+msgstr "Satu tugas maksimal 10 label."
 
 #: src/features/projects/use-template-form.ts
 msgid "A template with this name already exists. Choose another name."
@@ -470,7 +515,7 @@ msgid "Account sync with Ecopa stops until a new token is saved; sign-in with Ec
 msgstr "Sinkronisasi akun dengan Ecopa berhenti sampai token baru disimpan; masuk dengan Ecopa tetap berfungsi."
 
 #: src/features/dashboard/components/division-top-lists.tsx
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
@@ -513,6 +558,10 @@ msgstr "Aksi untuk {name}"
 msgid "Actions for {title}"
 msgstr "Aksi untuk {title}"
 
+#: src/features/collaboration/components/comment-item.tsx
+msgid "Actions for comment by {author}"
+msgstr "Tindakan untuk komentar {author}"
+
 #: src/features/users/components/user-action-dialog.tsx
 msgid "Activate {name}?"
 msgstr "Aktifkan {name}?"
@@ -530,6 +579,10 @@ msgstr "Aktifkan pengguna"
 msgid "Active"
 msgstr "Aktif"
 
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Active filters"
+msgstr "Filter aktif"
+
 #: src/features/dashboard/components/division-dashboard-page.tsx
 #: src/features/dashboard/components/overview-page.tsx
 msgid "Active projects"
@@ -538,6 +591,10 @@ msgstr "Proyek aktif"
 #: src/shared/display/risk-help.tsx
 msgid "Active projects only"
 msgstr "Hanya proyek aktif"
+
+#: src/features/tasks/recurring/recurring-series-list-dialog.tsx
+msgid "Active recurring series"
+msgstr "Seri berulang aktif"
 
 #: src/features/audit/record-activity-sheet.tsx
 #: src/features/knowledge/components/activity-sheet.tsx
@@ -575,13 +632,18 @@ msgstr "Realisasi dihapus"
 msgid "Actual due"
 msgstr "Perlu diisi"
 
+#: src/features/audit/labels.ts
+msgid "Actual feedback given"
+msgstr "Umpan balik realisasi diberikan"
+
 #: src/features/objectives/components/checkin-dialog.tsx
 msgid "Actual for {label} saved"
 msgstr "Realisasi {label} disimpan"
 
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-cells.tsx
+#: src/features/tasks/team/kpi-reminder.tsx
 msgid "Actual overdue"
 msgstr "Realisasi terlambat"
 
@@ -614,6 +676,10 @@ msgstr "Realisasi s.d. saat ini dan nilai ekspektasi per periode"
 msgid "Actual to date calculation"
 msgstr "Cara menghitung realisasi s.d. saat ini"
 
+#: src/features/collaboration/components/comment-composer.tsx
+msgid "Add a comment"
+msgstr "Tulis komentar"
+
 #: src/api/field-messages.ts
 msgid "Add a mission to this division first"
 msgstr "Tambahkan misi ke divisi ini dulu"
@@ -622,10 +688,38 @@ msgstr "Tambahkan misi ke divisi ini dulu"
 msgid "Add a note explaining what needs to change."
 msgstr "Tambahkan catatan yang menjelaskan apa yang perlu diubah."
 
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Add at least one evidence item."
+msgstr "Tambahkan minimal satu bukti hasil."
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Add card"
+msgstr "Tambah kartu"
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Add card to {name}"
+msgstr "Tambah kartu ke {name}"
+
 #: src/features/projects/components/template-checklist-editor.tsx
 #: src/features/tasks/components/task-checklist.tsx
 msgid "Add checklist item"
 msgstr "Tambah item daftar periksa"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Add column"
+msgstr "Tambah kolom"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Add file"
+msgstr "Tambah berkas"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Add follower"
+msgstr "Tambah pengikut"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Add knowledge"
+msgstr "Tambah pengetahuan"
 
 #: src/features/objectives/components/kpi-form-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -633,7 +727,13 @@ msgstr "Tambah item daftar periksa"
 msgid "Add KPI"
 msgstr "Tambah KPI"
 
+#: src/features/tasks/labels/label-picker.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Add label"
+msgstr "Tambah label"
+
 #: src/features/knowledge/components/knowledge-link-work-dialog.tsx
+#: src/features/objectives/components/checkin-evidence.tsx
 msgid "Add link"
 msgstr "Tambah tautan"
 
@@ -643,6 +743,10 @@ msgstr "Tambah tautan"
 #: src/features/objectives/components/statement-part-dialog.tsx
 msgid "Add mission"
 msgstr "Tambah misi"
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Add note"
+msgstr "Tambah catatan"
 
 #: src/features/projects/components/template-tasks-editor.tsx
 msgid "Add task"
@@ -659,8 +763,17 @@ msgstr "Tambah pengguna"
 
 #: src/features/audit/components/audit-diff.tsx
 #: src/features/audit/components/record-activity.tsx
+#: src/features/collaboration/components/task-followers.tsx
 msgid "Added"
 msgstr "Ditambahkan"
+
+#: src/features/collaboration/labels.ts
+msgid "Added as PIC"
+msgstr "Ditambahkan sebagai PIC"
+
+#: src/features/collaboration/labels.ts
+msgid "Added as reviewer"
+msgstr "Ditambahkan sebagai peninjau"
 
 #: src/features/objectives/components/kpi-form-page.tsx
 msgid "Adding a KPI splits the weights of all KPIs in this objective evenly again."
@@ -688,6 +801,10 @@ msgstr "Sesudah"
 msgid "Aggregation"
 msgstr "Agregasi"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "All"
+msgstr "Semua"
+
 #: src/features/users/components/users-filters.tsx
 msgid "All accounts"
 msgstr "Semua akun"
@@ -700,9 +817,11 @@ msgstr "Semua admin (bersama)"
 msgid "All at risk ({atRisk})"
 msgstr "Semua yang berisiko ({atRisk})"
 
+#: src/features/collaboration/components/inbox-page.tsx
 #: src/features/dashboard/components/durations-filters.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/projects/components/projects-filters.tsx
+#: src/features/tasks/filters/filter-fields.tsx
 #: src/features/users/components/users-filters.tsx
 msgid "All divisions"
 msgstr "Semua divisi"
@@ -731,6 +850,10 @@ msgstr "Semua KPI"
 msgid "All KPIs ({all})"
 msgstr "Semua KPI ({all})"
 
+#: src/features/tasks/labels/label-filter.tsx
+msgid "All labels"
+msgstr "Semua label"
+
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "All late ({late})"
 msgstr "Semua yang terlambat ({late})"
@@ -751,13 +874,13 @@ msgstr "Semua misi"
 msgid "All objectives ({all})"
 msgstr "Semua sasaran ({all})"
 
-#: src/features/my-work/components/due-filter.tsx
-msgid "All open"
-msgstr "Semua yang terbuka"
-
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "All overdue tasks ({all})"
 msgstr "Semua tugas terlambat ({all})"
+
+#: src/features/tasks/filters/filter-fields.tsx
+msgid "All projects"
+msgstr "Semua project"
 
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-objectives.tsx
@@ -774,6 +897,7 @@ msgid "All rows"
 msgstr "Semua baris"
 
 #: src/features/projects/components/projects-filters.tsx
+#: src/features/tasks/filters/filter-fields.tsx
 #: src/features/users/components/users-filters.tsx
 msgid "All statuses"
 msgstr "Semua status"
@@ -787,13 +911,25 @@ msgstr "Semua tugas harus selesai atau ditolak. Proyek menjadi hanya lihat."
 msgid "All types"
 msgstr "Semua tipe"
 
+#: src/shared/uploads/upload-parts.tsx
+msgid "Allowed: {types}. Max {max} per file."
+msgstr "Diizinkan: {types}. Maks. {max} per berkas."
+
 #: src/features/ecopa/components/login-page.tsx
 msgid "Also sign out of Ecopa"
 msgstr "Keluar juga dari Ecopa"
 
+#: src/api/problem-codes.ts
+msgid "Another label has this name."
+msgstr "Label lain sudah memakai nama ini."
+
 #: src/features/ecopa/labels.ts
 msgid "Another sync was running"
 msgstr "Sinkronisasi lain sedang berjalan"
+
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Any due date"
+msgstr "Semua tenggat"
 
 #: src/features/audit/components/date-range-field.tsx
 msgid "Any time"
@@ -853,6 +989,11 @@ msgstr "Tampilan"
 msgid "Appearance couldn’t be saved"
 msgstr "Tampilan tidak bisa disimpan"
 
+#: src/features/objectives/components/objective-dialog.tsx
+#: src/features/projects/components/project-fields.tsx
+msgid "Applies to tasks added afterwards"
+msgstr "Berlaku untuk tugas yang ditambahkan setelahnya"
+
 #: src/features/tasks/board/board-decision-dialog.tsx
 msgid "Approve “{title}”?"
 msgstr "Setujui “{title}”?"
@@ -876,13 +1017,19 @@ msgstr "Disetujui"
 msgid "Approved “{title}”"
 msgstr "Disetujui “{title}”"
 
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 msgid "Approved {when} by {who}"
 msgstr "Disetujui {when} oleh {who}"
 
 #: src/features/objectives/components/division-statements.tsx
+#: src/features/tasks/board/task-board.tsx
 msgid "Archive"
 msgstr "Arsipkan"
+
+#: src/features/tasks/board/task-board.tsx
+msgctxt "board archived cards"
+msgid "Archive"
+msgstr "Arsip"
 
 #: src/features/org/components/archive-division-dialog.tsx
 msgid "Archive {name}?"
@@ -913,6 +1060,7 @@ msgstr "Arsipkan misi {number}?"
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/components/objective-page.tsx
 #: src/features/org/components/divisions-section.tsx
+#: src/features/tasks/board/task-board.tsx
 #: src/shared/display/archived-badge.tsx
 msgid "Archived"
 msgstr "Diarsipkan"
@@ -924,6 +1072,10 @@ msgstr "Diarsipkan · {text}"
 #: src/shared/display/archived-badge.tsx
 msgid "Archived {date}"
 msgstr "Diarsipkan {date}"
+
+#: src/features/tasks/board/board-archive-sheet.tsx
+msgid "Archived cards"
+msgstr "Kartu diarsipkan"
 
 #: src/features/org/components/divisions-section.tsx
 msgid "Archived divisions"
@@ -955,10 +1107,6 @@ msgstr "Tugaskan"
 msgid "Assign task"
 msgstr "Tetapkan PIC"
 
-#: src/api/problem-codes.ts
-msgid "Assign this task to someone first."
-msgstr "Tetapkan PIC tugas ini dulu."
-
 #: src/features/reviews/components/review-meta.tsx
 #: src/features/reviews/labels.ts
 msgid "Assigned reviewers"
@@ -967,6 +1115,14 @@ msgstr "Peninjau yang ditugaskan"
 #: src/features/users/labels.ts
 msgid "Assigned tasks, time tracking and knowledge"
 msgstr "Tugas yang ditugaskan, pencatatan waktu, dan pengetahuan"
+
+#: src/features/tasks/team/tasks-page.tsx
+msgid "Assigned to me"
+msgstr "Ditugaskan ke saya"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "At most {BOARD_COLUMNS_MAX} columns"
+msgstr "Maksimal {BOARD_COLUMNS_MAX} kolom"
 
 #: src/shared/display/status-badge.tsx
 msgid "At risk"
@@ -987,6 +1143,14 @@ msgstr "Berisiko: tugas selesai tertinggal lebih dari 10 poin dari waktu berjala
 #: src/features/objectives/components/kpi-form.tsx
 msgid "At the start of the year"
 msgstr "Pada awal tahun"
+
+#: src/features/tasks/sheet/task-attachments.tsx
+msgid "Attachments"
+msgstr "Lampiran"
+
+#: src/features/tasks/sheet/task-attachments.tsx
+msgid "Attachments couldn’t be loaded"
+msgstr "Lampiran tidak dapat dimuat"
 
 #: src/features/audit/components/audit-event-sheet.tsx
 msgid "Audit event"
@@ -1032,6 +1196,10 @@ msgstr "Masa retensi log audit diatur ke {n} hari"
 msgid "Aurora gradient"
 msgstr "Gradien aurora"
 
+#: src/features/knowledge/components/info-sheet.tsx
+msgid "Author"
+msgstr "Penulis"
+
 #: src/features/objectives/labels.ts
 msgid "Automatic: % of tasks done"
 msgstr "Otomatis: % tugas selesai"
@@ -1056,7 +1224,7 @@ msgstr "Rata-rata periode, misalnya persentase atau skor"
 msgid "Back"
 msgstr "Kembali"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Back to current version"
 msgstr "Kembali ke versi terkini"
 
@@ -1097,6 +1265,10 @@ msgstr "Dokumen kosong"
 msgid "Blank project"
 msgstr "Proyek kosong"
 
+#: src/features/tasks/labels/label-model.ts
+msgid "Blue"
+msgstr "Biru"
+
 #: src/features/tasks/board/board-view.tsx
 msgid "Board"
 msgstr "Papan"
@@ -1108,6 +1280,10 @@ msgstr "Bobot diabaikan"
 #: src/features/objective-import/components/issue-text.tsx
 msgid "Bobot is used only when every scored KPI of the objective has one and they total 100."
 msgstr "Bobot hanya dipakai bila setiap KPI yang dinilai di sasaran ini punya Bobot dan totalnya 100."
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Bottom of column"
+msgstr "Ke bawah kolom"
 
 #: src/shared/detail/detail-page.tsx
 msgid "Breadcrumb"
@@ -1123,7 +1299,7 @@ msgstr "Bahasa browser"
 msgid "By"
 msgstr "Oleh"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 msgid "by {by}"
 msgstr "oleh {by}"
 
@@ -1156,6 +1332,7 @@ msgstr "Tidak bisa terhubung ke server. Periksa koneksi."
 msgid "Can’t review own work"
 msgstr "Tidak bisa meninjau pekerjaan sendiri"
 
+#: src/features/collaboration/components/comment-composer.tsx
 #: src/features/ecopa/components/api-token-section.tsx
 #: src/features/knowledge/components/delete-knowledge-dialog.tsx
 #: src/features/knowledge/components/details-dialog.tsx
@@ -1165,10 +1342,12 @@ msgstr "Tidak bisa meninjau pekerjaan sendiri"
 #: src/features/knowledge/links/knowledge-link-picker.tsx
 #: src/features/objectives/components/actual-dialog.tsx
 #: src/features/objectives/components/checkin-dialog.tsx
+#: src/features/objectives/components/checkin-evidence.tsx
 #: src/features/objectives/components/delete-dialog.tsx
 #: src/features/objectives/components/kpi-form.tsx
 #: src/features/objectives/components/objective-dialog.tsx
 #: src/features/objectives/components/people-sheet.tsx
+#: src/features/objectives/components/period-feedback.tsx
 #: src/features/objectives/components/statement-dialog.tsx
 #: src/features/objectives/components/statement-part-dialog.tsx
 #: src/features/objectives/components/weight-editor.tsx
@@ -1188,9 +1367,13 @@ msgstr "Tidak bisa meninjau pekerjaan sendiri"
 #: src/features/projects/components/project-status-dialog.tsx
 #: src/features/projects/components/project-task-assignee-editor.tsx
 #: src/features/reviews/components/review-decision-form.tsx
+#: src/features/tasks/board/board-columns-dialog.tsx
+#: src/features/tasks/board/task-board.tsx
 #: src/features/tasks/components/checklist-item-row.tsx
 #: src/features/tasks/components/task-details-dialog.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/features/users/components/create-user-dialog.tsx
 #: src/features/users/components/edit-user-name-dialog.tsx
 #: src/shared/overlays/confirm-dialog.tsx
@@ -1208,6 +1391,10 @@ msgstr "Batalkan proyek"
 msgid "Cancel project “{name}”?"
 msgstr "Batalkan proyek “{name}”?"
 
+#: src/shared/uploads/upload-parts.tsx
+msgid "Cancel upload of {name}"
+msgstr "Batalkan unggahan {name}"
+
 #: src/features/ecopa/labels.ts
 #: src/features/projects/components/project-overview.tsx
 #: src/features/projects/labels.ts
@@ -1221,6 +1408,14 @@ msgstr "Dibatalkan {when}"
 #: src/features/projects/components/project-overview.tsx
 msgid "Cancelled {when} by {by}"
 msgstr "Dibatalkan {when} oleh {by}"
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Card title in {name}"
+msgstr "Judul kartu di {name}"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Category of {name}"
+msgstr "Kategori {name}"
 
 #: src/features/users/components/user-action-dialog.tsx
 msgid "Change {name}’s role to {roleName}?"
@@ -1268,7 +1463,6 @@ msgstr "Diperiksa"
 msgid "Checking the file…"
 msgstr "Memeriksa file…"
 
-#: src/features/my-work/components/my-task-card.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/projects/components/template-checklist-editor.tsx
 #: src/features/reviews/components/review-task-summary.tsx
@@ -1324,6 +1518,11 @@ msgstr "Pilih file .xlsx"
 msgid "Choose {label}"
 msgstr "Pilih {label}"
 
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/tasks/schema.ts
+msgid "Choose a day"
+msgstr "Pilih tanggal"
+
 #: src/features/reviews/schemas.ts
 msgid "Choose a decision"
 msgstr "Pilih keputusan"
@@ -1361,6 +1560,10 @@ msgstr "Pilih rentang maksimal {MAX_RANGE_DAYS} hari"
 msgid "Choose a range of at most 5 years"
 msgstr "Pilih rentang paling lama 5 tahun"
 
+#: src/shared/tasks/schema.ts
+msgid "Choose a start date"
+msgstr "Pilih tanggal mulai"
+
 #: src/features/projects/components/template-preview.tsx
 msgid "Choose a start date to see the task dates"
 msgstr "Pilih tanggal mulai untuk melihat tanggal tugas"
@@ -1388,6 +1591,11 @@ msgstr "Pilih file lain"
 #: src/api/field-messages.ts
 msgid "Choose another value"
 msgstr "Pilih nilai lain"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/tasks/schema.ts
+msgid "Choose at least one day"
+msgstr "Pilih minimal satu hari"
 
 #: src/shared/pickers/date-field.tsx
 msgid "Choose date"
@@ -1422,6 +1630,10 @@ msgstr "Pilih tahun dulu"
 msgid "Choose up to 200 people"
 msgstr "Pilih maksimal 200 orang"
 
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Clear all"
+msgstr "Hapus semua"
+
 #: src/features/audit/components/date-range-calendar.tsx
 msgid "Clear dates"
 msgstr "Hapus tanggal"
@@ -1455,6 +1667,7 @@ msgstr "Rahasia klien"
 #: src/app/workspace-tabs/tab-menu.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
+#: src/features/collaboration/components/task-followers.tsx
 #: src/features/knowledge/components/document-conflict-dialog.tsx
 #: src/features/knowledge/components/editor-link-dialog.tsx
 #: src/features/knowledge/components/knowledge-link-work-dialog.tsx
@@ -1493,6 +1706,10 @@ msgstr "Tahun ditutup · Hanya lihat"
 msgid "Collapse sidebar"
 msgstr "Ciutkan bilah samping"
 
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Color"
+msgstr "Warna"
+
 #: src/features/org/components/appearance-section.tsx
 msgid "Color theme"
 msgstr "Tema warna"
@@ -1505,17 +1722,63 @@ msgstr "Tema warna diubah ke {label}"
 msgid "Column {column}"
 msgstr "Kolom {column}"
 
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Column {position}"
+msgstr "Kolom {position}"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Column name"
+msgstr "Nama kolom"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Columns"
+msgstr "Kolom"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Columns saved"
+msgstr "Kolom disimpan"
+
 #: src/shared/data-table/data-table.tsx
 msgid "Columns with buttons can be sorted."
 msgstr "Kolom dengan tombol bisa diurutkan."
 
+#: src/features/audit/labels.ts
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Comment"
+msgstr "Komentar"
+
+#: src/features/audit/labels.ts
+msgid "Comment added"
+msgstr "Komentar ditambahkan"
+
+#: src/features/collaboration/components/comment-item.tsx
+msgid "Comment by {author}"
+msgstr "Komentar dari {author}"
+
+#: src/features/audit/labels.ts
+#: src/features/collaboration/components/comment-item.tsx
+msgid "Comment deleted"
+msgstr "Komentar dihapus"
+
+#: src/features/audit/labels.ts
+msgid "Comment edited"
+msgstr "Komentar diubah"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Commented"
+msgstr "Berkomentar"
+
+#: src/features/collaboration/components/task-comments.tsx
+#: src/features/collaboration/index.tsx
 #: src/features/knowledge/components/comments-sheet.tsx
 #: src/features/knowledge/components/editor-comments-sheet.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/knowledge/editor/menu-actions.ts
 msgid "Comments"
 msgstr "Komentar"
 
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/components/comments-sheet.tsx
 #: src/features/knowledge/components/editor-comments-sheet.tsx
 msgid "Comments couldn’t be loaded"
@@ -1553,10 +1816,6 @@ msgstr "Konfigurasi belum lengkap"
 #: src/features/ecopa/labels.ts
 msgid "Configured manually (development only)"
 msgstr "Dikonfigurasi manual (khusus pengembangan)"
-
-#: src/features/knowledge/components/knowledge-detail-page.tsx
-msgid "Contents"
-msgstr "Daftar isi"
 
 #: src/shared/async/request-id.tsx
 #: src/shared/display/copy-button.tsx
@@ -1621,11 +1880,10 @@ msgstr "Buat organisasi"
 msgid "Create project"
 msgstr "Buat proyek"
 
-#: src/features/my-work/components/my-work-empty.tsx
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-tasks.tsx
 #: src/features/projects/components/project-detail-page.tsx
+#: src/features/tasks/team/tasks-page.tsx
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Create task"
 msgstr "Buat tugas"
@@ -1646,6 +1904,7 @@ msgid "Create template"
 msgstr "Buat templat"
 
 #: src/features/audit/field-labels.ts
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/shared/detail/detail-info.tsx
 msgid "Created"
 msgstr "Dibuat"
@@ -1655,6 +1914,10 @@ msgstr "Dibuat"
 #: src/shared/detail/detail-owner-meta.tsx
 msgid "Created by"
 msgstr "Dibuat oleh"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Created tasks stay."
+msgstr "Task yang sudah dibuat tetap ada."
 
 #: src/features/ecopa/components/onboarding-page.tsx
 msgid "Creating organization…"
@@ -1669,6 +1932,10 @@ msgstr "Membuat organisasi…"
 msgid "Creating…"
 msgstr "Membuat…"
 
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Creator"
+msgstr "Pembuat"
+
 #: src/features/knowledge/components/knowledge-version-history.tsx
 #: src/features/objective-import/components/replaced-statements.tsx
 #: src/features/org/components/appearance-section.tsx
@@ -1676,6 +1943,7 @@ msgid "Current"
 msgstr "Saat ini"
 
 #: src/features/ecopa/components/reconcile-section.tsx
+#: src/shared/tasks/recurrence.tsx
 msgid "Daily"
 msgstr "Harian"
 
@@ -1715,13 +1983,24 @@ msgstr "Hari {from} sampai {to}"
 msgid "Day 0 = project start date"
 msgstr "Hari 0 = tanggal mulai proyek"
 
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/recurrence.tsx
+msgid "Day of month"
+msgstr "Tanggal"
+
 #: src/features/org/components/audit-retention-section.tsx
 msgid "days"
 msgstr "hari"
 
 #: src/features/projects/components/template-tasks-editor.tsx
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/recurrence.tsx
 msgid "Days"
 msgstr "Hari"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Days 29–31 fall on the last day of shorter months"
+msgstr "Tanggal 29–31 jatuh pada hari terakhir bulan yang lebih pendek"
 
 #: src/features/dashboard/components/durations-page.tsx
 msgid "Days from the start date to completion"
@@ -1782,6 +2061,7 @@ msgid "Decision not saved · The review already has a decision"
 msgstr "Keputusan tidak disimpan · Tinjauan ini sudah diputuskan"
 
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Default"
 msgstr "Bawaan"
@@ -1801,9 +2081,26 @@ msgstr "Bawaan: supervisor divisi"
 msgid "Definition"
 msgstr "Definisi"
 
+#: src/features/collaboration/components/comment-item.tsx
+#: src/features/collaboration/components/task-comments.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+#: src/features/tasks/sheet/task-attachments.tsx
+msgid "Delete"
+msgstr "Hapus"
+
 #: src/features/tasks/components/checklist-item-row.tsx
 msgid "Delete “{title}”"
 msgstr "Hapus “{title}”"
+
+#: src/features/tasks/sheet/task-attachments.tsx
+msgid "Delete {deletingName}?"
+msgstr "Hapus {deletingName}?"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+#: src/shared/uploads/stored-file-row.tsx
+msgid "Delete {name}"
+msgstr "Hapus {name}"
 
 #: src/features/objectives/components/checkin-dialog.tsx
 msgid "Delete actual"
@@ -1845,6 +2142,14 @@ msgstr "Hapus KPI “{deleteName}”?"
 #: src/features/objectives/components/kpi-detail-page.tsx
 msgid "Delete KPI “{name}”?"
 msgstr "Hapus KPI “{name}”?"
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Delete label"
+msgstr "Hapus label"
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Delete label {deletingName}?"
+msgstr "Hapus label {deletingName}?"
 
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/components/objective-page.tsx
@@ -1904,6 +2209,10 @@ msgstr "Hapus realisasi {period}?"
 msgid "Delete the Ecopa API token?"
 msgstr "Hapus token API Ecopa?"
 
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Delete this comment?"
+msgstr "Hapus komentar ini?"
+
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/objective-dialog.tsx
 #: src/features/objectives/components/objective-page.tsx
@@ -1918,7 +2227,6 @@ msgid "Description"
 msgstr "Deskripsi"
 
 #: src/features/knowledge/components/details-dialog.tsx
-#: src/features/knowledge/editor/menu-actions.ts
 #: src/features/objective-import/components/import-page.tsx
 msgid "Details"
 msgstr "Detail"
@@ -1935,6 +2243,10 @@ msgstr "Masuk pengembangan"
 msgid "Different division"
 msgstr "Divisi berbeda"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "Digest unavailable"
+msgstr "Ringkasan tidak tersedia"
+
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form.tsx
@@ -1950,12 +2262,17 @@ msgstr "Buang perubahan"
 msgid "Discard changes?"
 msgstr "Buang perubahan?"
 
+#: src/shared/uploads/upload-parts.tsx
+msgid "Dismiss {name}"
+msgstr "Tutup {name}"
+
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
 #: src/features/dashboard/components/durations-filters.tsx
 #: src/features/dashboard/components/overview-page.tsx
 #: src/features/dashboard/components/workload-page.tsx
 #: src/features/knowledge/components/details-dialog.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/knowledge/components/share-target-picker.tsx
@@ -1969,6 +2286,8 @@ msgstr "Buang perubahan?"
 #: src/features/projects/components/projects-filters.tsx
 #: src/features/projects/components/projects-page.tsx
 #: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/filters/filter-fields.tsx
+#: src/features/tasks/team/tasks-page.tsx
 #: src/features/users/components/users-filters.tsx
 #: src/routes/_app/org/divisions/$divisionId/index.tsx
 #: src/shared/forms/api-field-labels.ts
@@ -1982,11 +2301,11 @@ msgstr "Divisi"
 msgid "Division {0}"
 msgstr "Divisi {0}"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 msgid "Division {division}"
 msgstr "Divisi {division}"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 msgid "Division {division} + {extra}"
 msgstr "Divisi {division} + {extra}"
 
@@ -1995,6 +2314,7 @@ msgid "Division {name} added"
 msgstr "Divisi {name} ditambahkan"
 
 #: src/features/audit/labels.ts
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Division archived"
 msgstr "Divisi diarsipkan"
 
@@ -2144,6 +2464,14 @@ msgstr "Dokumen tidak bisa dimuat"
 msgid "Document editor"
 msgstr "Editor dokumen"
 
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
+msgid "Document text"
+msgstr "Teks dokumen"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Does not repeat"
+msgstr "Tidak berulang"
+
 #: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/workload-page.tsx
 #: src/features/reviews/components/review-task-summary.tsx
@@ -2153,13 +2481,9 @@ msgstr "Editor dokumen"
 msgid "Done"
 msgstr "Selesai"
 
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 msgid "Done {when}"
 msgstr "Selesai {when}"
-
-#: src/features/tasks/board/task-board.tsx
-msgid "Done and rejected tasks stay where they are."
-msgstr "Tugas yang selesai atau ditolak tidak bisa dipindahkan."
 
 #: src/features/audit/field-labels.ts
 msgid "Done at"
@@ -2169,15 +2493,15 @@ msgstr "Selesai pada"
 msgid "Done by"
 msgstr "Diselesaikan oleh"
 
-#: src/features/my-work/components/due-filter.tsx
-msgid "Done or rejected"
-msgstr "Selesai atau ditolak"
-
 #: src/features/knowledge/components/knowledge-version-history.tsx
 msgid "Download .docx"
 msgstr "Unduh .docx"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/shared/uploads/stored-file-row.tsx
+msgid "Download {name}"
+msgstr "Unduh {name}"
+
+#: src/features/knowledge/components/reading-fallback.tsx
 #: src/features/knowledge/editor/menu-actions.ts
 msgid "Download DOCX"
 msgstr "Unduh DOCX"
@@ -2190,6 +2514,7 @@ msgstr "Unduh templat"
 msgid "Download your version"
 msgstr "Unduh versi Anda"
 
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-cells.tsx
 #: src/features/knowledge/editor/editor-top-bar.tsx
 msgid "Draft"
@@ -2199,7 +2524,7 @@ msgstr "Draf"
 msgid "DRAFT"
 msgstr "DRAF"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/share-dialog.tsx
 msgid "Draft · Only you"
 msgstr "Draf · Hanya Anda"
@@ -2210,9 +2535,12 @@ msgstr "Draf hanya terlihat oleh Anda. Dokumen yang diterbitkan terlihat oleh di
 
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/dashboard/components/overdue-tasks-page.tsx
-#: src/features/my-work/components/due-filter.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
 #: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/recurrence.tsx
 msgid "Due"
 msgstr "Tenggat"
 
@@ -2233,8 +2561,9 @@ msgstr "Tenggat {dueText}"
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/division-tasks-page.tsx
 #: src/features/reviews/components/review-detail-page.tsx
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Due date"
@@ -2247,8 +2576,18 @@ msgid "Due day"
 msgstr "Hari tenggat"
 
 #: src/features/dashboard/components/workload-page.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
 msgid "Due this week"
 msgstr "Tenggat minggu ini"
+
+#: src/features/collaboration/labels.ts
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Due today"
+msgstr "Tenggat hari ini"
+
+#: src/features/collaboration/labels.ts
+msgid "Due tomorrow"
+msgstr "Tenggat besok"
 
 #: src/features/dashboard/components/durations-page.tsx
 #: src/features/projects/components/template-detail-page.tsx
@@ -2267,6 +2606,10 @@ msgstr "Durasi (detik)"
 #: src/shared/display/capped-achievement-help.tsx
 msgid "Each KPI counts at most {KPI_ACHIEVEMENT_CAP}%."
 msgstr "Tiap KPI dihitung paling tinggi {KPI_ACHIEVEMENT_CAP}%."
+
+#: src/features/collaboration/components/comment-item.tsx
+msgid "Earlier versions"
+msgstr "Versi sebelumnya"
 
 #: src/features/users/components/users-filters.tsx
 msgid "Ecopa account"
@@ -2314,7 +2657,8 @@ msgstr "Ecopa mengembalikan kesalahan"
 msgid "Ecopa unreachable"
 msgstr "Ecopa tidak bisa dihubungi"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/collaboration/components/comment-item.tsx
+#: src/features/knowledge/editor/editor-top-bar.tsx
 #: src/features/knowledge/editor/knowledge-editor-page.tsx
 #: src/features/objectives/components/division-statements.tsx
 #: src/features/objectives/components/kpi-form-page.tsx
@@ -2323,6 +2667,8 @@ msgstr "Ecopa tidak bisa dihubungi"
 #: src/features/projects/components/edit-project-page.tsx
 #: src/features/projects/components/edit-template-page.tsx
 #: src/features/projects/components/templates-page.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Edit"
 msgstr "Ubah"
 
@@ -2333,6 +2679,10 @@ msgstr "Ubah nama {currentName}"
 #: src/features/org/components/settings-section.tsx
 msgid "Edit {heading}"
 msgstr "Ubah {heading}"
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Edit {name}"
+msgstr "Ubah {name}"
 
 #: src/features/users/components/ecopa-link-dialog.tsx
 msgid "Edit {name}’s Ecopa link"
@@ -2350,14 +2700,20 @@ msgstr "Ubah realisasi"
 msgid "Edit actual for {label}"
 msgstr "Ubah realisasi {label}"
 
+#: src/features/tasks/board/board-columns-dialog.tsx
+#: src/features/tasks/board/task-board.tsx
+msgid "Edit columns"
+msgstr "Ubah kolom"
+
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Edit comment"
+msgstr "Ubah komentar"
+
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/tasks/components/task-actions.tsx
 #: src/features/tasks/components/task-details-dialog.tsx
 msgid "Edit details"
 msgstr "Ubah detail"
-
-#: src/routes/_editor/knowledge/$id/edit.tsx
-msgid "Edit document"
-msgstr "Edit dokumen"
 
 #: src/features/users/components/user-row-actions.tsx
 msgid "Edit Ecopa link"
@@ -2369,6 +2725,10 @@ msgstr "Ubah tautan Ecopa"
 #: src/routes/_app/objectives/$objectiveId/kpis/$kpiId/edit.tsx
 msgid "Edit KPI"
 msgstr "Ubah KPI"
+
+#: src/features/tasks/labels/label-picker.tsx
+msgid "Edit labels"
+msgstr "Ubah label"
 
 #: src/features/objectives/components/statement-part-dialog.tsx
 msgid "Edit mission {missionNumber}"
@@ -2427,6 +2787,14 @@ msgstr "Ubah visi"
 msgid "Edit vision and mission"
 msgstr "Ubah visi dan misi"
 
+#: src/features/collaboration/components/comment-item.tsx
+msgid "Edited"
+msgstr "Diubah"
+
+#: src/features/collaboration/components/comment-item.tsx
+msgid "Edits couldn’t be loaded"
+msgstr "Riwayat perubahan tidak dapat dimuat"
+
 #: src/features/audit/field-labels.ts
 #: src/features/settings/components/settings-page.tsx
 #: src/features/users/components/users-page.tsx
@@ -2450,6 +2818,10 @@ msgstr "Kosong"
 msgid "Empty draft discarded"
 msgstr "Draf kosong dibuang"
 
+#: src/shared/uploads/upload-parts.tsx
+msgid "Empty file"
+msgstr "Berkas kosong"
+
 #: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/projects/components/edit-project-page.tsx
@@ -2458,8 +2830,20 @@ msgstr "Draf kosong dibuang"
 msgid "End date"
 msgstr "Tanggal selesai"
 
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "End date passed"
+msgstr "Tanggal akhir terlewati"
+
 #: src/features/audit/field-labels.ts
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/tasks/recurrence.tsx
 msgid "Ended"
+msgstr "Berakhir"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/create-task-dialog.tsx
+msgid "Ends"
 msgstr "Berakhir"
 
 #: src/features/projects/components/template-end-day.tsx
@@ -2514,12 +2898,25 @@ msgid "Enter a full ID of 36 characters, like 0190f5c2-…"
 msgstr "Masukkan ID lengkap 36 karakter, seperti 0190f5c2-…"
 
 #: src/api/field-messages.ts
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Enter a link starting with http:// or https://"
+msgstr "Masukkan tautan yang diawali http:// atau https://"
+
+#: src/api/field-messages.ts
 msgid "Enter a longer {label}"
 msgstr "Masukkan {label} yang lebih panjang"
 
 #: src/api/field-messages.ts
 msgid "Enter a longer value"
 msgstr "Masukkan nilai yang lebih panjang"
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Enter a name"
+msgstr "Masukkan nama"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Enter a name of 1–{BOARD_COLUMN_NAME_MAX} characters"
+msgstr "Isi nama 1–{BOARD_COLUMN_NAME_MAX} karakter"
 
 #: src/features/objectives/schemas.ts
 msgid "Enter a number between −1 trillion and 1 trillion"
@@ -2534,6 +2931,10 @@ msgstr "Masukkan jumlah hari dari 0 sampai 3.650"
 #: src/features/objectives/schemas.ts
 msgid "Enter a target different from the starting value"
 msgstr "Masukkan target yang berbeda dari nilai awal"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Enter a title"
+msgstr "Isi judul"
 
 #: src/features/ecopa/components/api-token-section.tsx
 msgid "Enter a token of {TOKEN_MIN} to {TOKEN_MAX} characters"
@@ -2567,6 +2968,7 @@ msgstr "Masukkan jumlah hari berupa bilangan bulat dari {minDays} sampai {maxDay
 #: src/features/audit/schemas.ts
 #: src/features/dashboard/components/durations-page.tsx
 #: src/features/projects/schemas.ts
+#: src/shared/tasks/schema.ts
 msgid "Enter an end date on or after the start date"
 msgstr "Masukkan tanggal selesai yang sama dengan atau setelah tanggal mulai"
 
@@ -2637,6 +3039,10 @@ msgstr "Peristiwa tentang pengguna ini dan peristiwa oleh pengguna ini"
 msgid "Every KPI of this objective needs a weight."
 msgstr "Setiap KPI pada sasaran ini perlu bobot."
 
+#: src/features/objectives/components/kpi-form.tsx
+msgid "Every period actual needs at least one evidence item: a file, a link or a knowledge item."
+msgstr "Setiap realisasi periode memerlukan minimal satu bukti hasil: berkas, tautan, atau knowledge."
+
 #: src/api/problem-codes.ts
 msgid "Every PIC must be a member of this division."
 msgstr "Setiap PIC harus anggota divisi ini."
@@ -2646,12 +3052,35 @@ msgid "Every session ends, including this one."
 msgstr "Semua sesi berakhir, termasuk sesi ini."
 
 #: src/features/objectives/components/division-tasks-page.tsx
+#: src/features/tasks/filters/filter-fields.tsx
 msgid "Everyone"
 msgstr "Semua"
 
 #: src/features/users/labels.ts
 msgid "Everything in every division, plus organization, users and audit log"
 msgstr "Semua hal di semua divisi, ditambah organisasi, pengguna, dan log audit"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Evidence"
+msgstr "Bukti hasil"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+#: src/features/objectives/components/period-evidence.tsx
+msgid "Evidence couldn’t be loaded"
+msgstr "Bukti hasil tidak dapat dimuat"
+
+#: src/features/objectives/feedback.ts
+msgid "Evidence missing"
+msgstr "Bukti kurang"
+
+#: src/features/audit/field-labels.ts
+#: src/features/objectives/components/kpi-form.tsx
+msgid "Evidence required"
+msgstr "Bukti wajib"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Evidence to add"
+msgstr "Bukti hasil yang akan ditambahkan"
 
 #: src/app/shell/sidebar-tooltip-nav.tsx
 msgid "Expand sidebar"
@@ -2683,6 +3112,18 @@ msgstr "Mengekspor PDF…"
 msgid "Failed"
 msgstr "Gagal"
 
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Feedback"
+msgstr "Umpan balik"
+
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Feedback couldn’t be loaded"
+msgstr "Umpan balik tidak dapat dimuat"
+
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Feedback sent"
+msgstr "Umpan balik terkirim"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "File"
 msgstr "File"
@@ -2690,6 +3131,10 @@ msgstr "File"
 #: src/features/objective-import/components/import-page.tsx
 msgid "File issues"
 msgstr "Masalah file"
+
+#: src/shared/uploads/upload-parts.tsx
+msgid "File limit reached"
+msgstr "Batas jumlah berkas tercapai"
 
 #: src/features/audit/field-labels.ts
 msgid "File size"
@@ -2699,10 +3144,16 @@ msgstr "Ukuran file"
 msgid "File type"
 msgstr "Jenis file"
 
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/shared/uploads/upload-parts.tsx
+msgid "File type not allowed"
+msgstr "Jenis berkas tidak diizinkan"
+
+#: src/features/my-kpis/components/kpis-to-update.tsx
+#: src/features/tasks/team/kpi-reminder.tsx
 msgid "Fill all ({fillable})"
 msgstr "Isi semua ({fillable})"
 
+#: src/features/tasks/filters/task-filter-bar.tsx
 #: src/features/users/components/users-filters.tsx
 msgid "Filter"
 msgstr "Filter"
@@ -2718,6 +3169,10 @@ msgstr "Filter peristiwa audit"
 #: src/features/org/components/divisions-section.tsx
 msgid "Filter divisions"
 msgstr "Filter divisi"
+
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "Filter notifications"
+msgstr "Saring notifikasi"
 
 #: src/features/objectives/components/division-objectives.tsx
 msgid "Filter objectives"
@@ -2735,13 +3190,19 @@ msgstr "Filter proyek"
 msgid "Filter reviews"
 msgstr "Filter tinjauan"
 
-#: src/features/my-work/components/my-work-page.tsx
+#: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
+#: src/features/tasks/team/tasks-page.tsx
 msgid "Filter tasks"
 msgstr "Filter tugas"
 
 #: src/features/users/components/users-filters.tsx
 msgid "Filter users"
 msgstr "Filter pengguna"
+
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Filter, {count} active"
+msgstr "Filter, {count} aktif"
 
 #: src/features/audit/components/audit-filters.tsx
 #: src/shared/data-table/collapsible-filters.tsx
@@ -2776,6 +3237,34 @@ msgstr "Perbaiki bobot yang ditandai"
 msgid "Fix the rows with errors in the file, then upload it again."
 msgstr "Perbaiki baris yang berisi kesalahan di file, lalu unggah lagi."
 
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Follow"
+msgstr "Ikuti"
+
+#: src/features/audit/labels.ts
+msgid "Follower added"
+msgstr "Pengikut ditambahkan"
+
+#: src/features/audit/labels.ts
+msgid "Follower removed"
+msgstr "Pengikut dihapus"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Followers"
+msgstr "Pengikut"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Followers couldn’t be loaded"
+msgstr "Pengikut tidak dapat dimuat"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Followers: {count}"
+msgstr "Pengikut: {count}"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Follows"
+msgstr "Mengikuti"
+
 #: src/shared/lib/safe-markdown.tsx
 msgid "Footnotes"
 msgstr "Catatan kaki"
@@ -2808,6 +3297,10 @@ msgstr "Misalnya penjualan, output, atau kepuasan"
 msgid "Forest"
 msgstr "Hutan"
 
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Former user"
+msgstr "Mantan pengguna"
+
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-form.tsx
@@ -2818,7 +3311,7 @@ msgstr "Frekuensi"
 msgid "From {baseline}"
 msgstr "Dari {baseline}"
 
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
 msgid "From 6 days before a period ends. Overdue from day 7 after it ends."
 msgstr "Mulai 6 hari sebelum periode berakhir. Terlambat mulai hari ke-7 setelah periode berakhir."
 
@@ -2843,6 +3336,14 @@ msgstr "Dari proyek"
 msgid "Full name"
 msgstr "Nama lengkap"
 
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Give feedback"
+msgstr "Beri umpan balik"
+
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Give feedback for {periodLabel}"
+msgstr "Beri umpan balik untuk {periodLabel}"
+
 #: src/app/access-pages.tsx
 #: src/features/objectives/components/division-page.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
@@ -2860,7 +3361,6 @@ msgstr "Buka ringkasan divisi"
 msgid "Go to home"
 msgstr "Buka beranda"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/knowledge-not-found.tsx
 msgid "Go to Knowledge"
 msgstr "Buka Pengetahuan"
@@ -2868,10 +3368,6 @@ msgstr "Buka Pengetahuan"
 #: src/features/reviews/components/review-queue-cells.tsx
 msgid "Go to KPI"
 msgstr "Buka KPI"
-
-#: src/features/tasks/components/task-page.tsx
-msgid "Go to My work"
-msgstr "Buka Pekerjaan saya"
 
 #: src/features/org/components/division-page.tsx
 msgid "Go to Organization"
@@ -2902,6 +3398,18 @@ msgstr "Buka Antrean tinjauan"
 #: src/features/reviews/components/review-queue-cells.tsx
 msgid "Go to task"
 msgstr "Buka tugas"
+
+#: src/features/tasks/components/task-page.tsx
+msgid "Go to Tasks"
+msgstr "Buka Tugas"
+
+#: src/features/tasks/labels/label-model.ts
+msgid "Gray"
+msgstr "Abu-abu"
+
+#: src/features/tasks/labels/label-model.ts
+msgid "Green"
+msgstr "Hijau"
 
 #: src/features/knowledge/editor/templates.ts
 #: src/features/knowledge/labels.ts
@@ -3004,6 +3512,12 @@ msgstr "Sedang dikerjakan"
 msgid "In review"
 msgstr "Dalam tinjauan"
 
+#: src/app/shell/notification-bell.tsx
+#: src/features/collaboration/components/inbox-page.tsx
+#: src/routes/_app/inbox.tsx
+msgid "Inbox"
+msgstr "Kotak masuk"
+
 #: src/features/objectives/components/weight-editor.tsx
 msgid "Increase weights by {diffText}"
 msgstr "Tambah bobot {diffText}"
@@ -3012,6 +3526,8 @@ msgstr "Tambah bobot {diffText}"
 msgid "Indigo"
 msgstr "Nila"
 
+#: src/features/knowledge/components/info-sheet.tsx
+#: src/features/knowledge/editor/menu-actions.ts
 #: src/shared/detail/detail-info.tsx
 msgid "Info"
 msgstr "Info"
@@ -3058,6 +3574,10 @@ msgstr "Respons Ecopa tidak valid"
 msgid "It doesn’t exist, was deleted, or you don’t have access to it."
 msgstr "Data ini tidak ada, sudah dihapus, atau tidak bisa diakses."
 
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "It is removed from all tasks."
+msgstr "Label dihapus dari semua tugas."
+
 #: src/features/projects/components/project-status-dialog.tsx
 msgid "Its tasks can be changed again."
 msgstr "Tugasnya bisa diubah lagi."
@@ -3088,6 +3608,7 @@ msgstr "Pertahankan proyek"
 
 #: src/features/audit/field-labels.ts
 #: src/features/knowledge/components/details-dialog.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/shared/forms/api-field-labels.ts
@@ -3097,14 +3618,14 @@ msgstr "Jenis"
 #: src/app/navigation.ts
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/knowledge/editor/knowledge-editor-page.tsx
 #: src/features/knowledge/links/knowledge-links-section.tsx
+#: src/features/objectives/components/evidence-item.tsx
 #: src/features/projects/components/template-preview.tsx
 #: src/features/projects/components/template-task-knowledge.tsx
-#: src/routes/_app/knowledge/$id/index.tsx
 #: src/routes/_app/knowledge/index.tsx
+#: src/routes/_editor/knowledge/$id/index.tsx
 msgid "Knowledge"
 msgstr "Pengetahuan"
 
@@ -3112,7 +3633,6 @@ msgstr "Pengetahuan"
 msgid "Knowledge changed"
 msgstr "Pengetahuan diubah"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Knowledge couldn’t be loaded"
@@ -3146,7 +3666,6 @@ msgstr "Versi dokumen pengetahuan disimpan"
 msgid "Knowledge linked"
 msgstr "Pengetahuan ditautkan"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/knowledge-not-found.tsx
 msgid "Knowledge not available"
 msgstr "Pengetahuan tidak tersedia"
@@ -3168,7 +3687,7 @@ msgstr "Tautan pengetahuan dilepas"
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/knowledge/components/knowledge-link-work-dialog.tsx
 #: src/features/knowledge/components/knowledge-linked-targets.tsx
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
@@ -3211,6 +3730,10 @@ msgstr "KPI tidak bisa dimuat"
 msgid "KPI deleted"
 msgstr "KPI dihapus"
 
+#: src/features/collaboration/labels.ts
+msgid "KPI feedback"
+msgstr "Umpan balik KPI"
+
 #: src/features/objectives/components/kpi-form.tsx
 msgid "KPI name"
 msgstr "Nama KPI"
@@ -3220,6 +3743,10 @@ msgstr "Nama KPI"
 msgid "KPI not available"
 msgstr "KPI tidak tersedia"
 
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "KPI or project removed"
+msgstr "KPI atau project dihapus"
+
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
 msgid "KPI pages"
@@ -3228,6 +3755,10 @@ msgstr "Halaman KPI"
 #: src/features/objectives/components/kpi-form-page.tsx
 msgid "KPI saved"
 msgstr "KPI disimpan"
+
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "KPI unavailable"
+msgstr "KPI tidak tersedia"
 
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/weight-editor.tsx
@@ -3259,6 +3790,7 @@ msgid "KPIs"
 msgstr "KPI"
 
 #: src/features/dashboard/components/overview-page.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
 msgid "KPIs {year}"
@@ -3272,7 +3804,7 @@ msgstr "KPI {year} per periode"
 msgid "KPIs are changed by the division’s supervisors, managers and admins. Past years are closed."
 msgstr "KPI diubah oleh supervisor divisi, manager, dan admin. Tahun-tahun sebelumnya sudah ditutup."
 
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -3289,17 +3821,40 @@ msgstr "KPI perlu isi realisasi"
 msgid "KPIs needing attention"
 msgstr "KPI yang perlu perhatian"
 
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
+#: src/features/tasks/team/kpi-reminder.tsx
 msgid "KPIs to update"
 msgstr "KPI yang perlu diperbarui"
 
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
 msgid "KPIs to update couldn’t be loaded"
 msgstr "KPI yang perlu diperbarui tidak bisa dimuat"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "KPIs without a value and monitoring KPIs are left out"
 msgstr "KPI tanpa nilai dan KPI yang hanya dipantau tidak dihitung"
+
+#: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/filters/filter-fields.tsx
+#: src/features/tasks/labels/label-filter.tsx
+#: src/features/tasks/team/tasks-page.tsx
+msgid "Label"
+msgstr "Label"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Label (optional)"
+msgstr "Label (opsional)"
+
+#: src/features/tasks/board/task-board.tsx
+#: src/features/tasks/labels/label-chips.tsx
+#: src/features/tasks/labels/label-picker.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Labels"
+msgstr "Label"
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "Labels in this division"
+msgstr "Label di divisi ini"
 
 #: src/app/shell/preference-controls.tsx
 #: src/features/audit/field-labels.ts
@@ -3313,7 +3868,11 @@ msgstr "Bahasa"
 msgid "Language: {language}"
 msgstr "Bahasa: {language}"
 
-#: src/features/my-work/components/my-kpis.tsx
+#: src/shared/uploads/upload-parts.tsx
+msgid "Larger than {max}"
+msgstr "Lebih dari {max}"
+
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-cells.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
@@ -3335,10 +3894,6 @@ msgstr "Terlambat: melewati tanggal selesai dengan tugas yang masih terbuka"
 #: src/shared/display/risk-help.tsx
 msgid "Late: the year has ended below 100%"
 msgstr "Terlambat: tahun sudah berakhir di bawah 100%"
-
-#: src/features/my-work/components/my-work-page.tsx
-msgid "Later"
-msgstr "Nanti"
 
 #: src/features/objectives/labels.ts
 msgid "Latest"
@@ -3372,6 +3927,10 @@ msgstr "Keluar tanpa menyimpan?"
 #: src/app/shell/preference-labels.ts
 msgid "Light"
 msgstr "Terang"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Link"
+msgstr "Tautan"
 
 #: src/features/users/components/ecopa-link-dialog.tsx
 msgid "Link {name} to an Ecopa account"
@@ -3438,6 +3997,8 @@ msgstr "Daftar"
 msgid "Load latest version"
 msgstr "Muat versi terbaru"
 
+#: src/features/collaboration/components/inbox-page.tsx
+#: src/features/tasks/board/board-archive-sheet.tsx
 #: src/features/tasks/board/task-board.tsx
 msgid "Load more"
 msgstr "Muat lainnya"
@@ -3446,7 +4007,7 @@ msgstr "Muat lainnya"
 msgid "Load more comments"
 msgstr "Muat komentar lainnya"
 
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 msgid "Load more KPIs"
 msgstr "Muat KPI lainnya"
 
@@ -3455,7 +4016,6 @@ msgid "Load more objectives"
 msgstr "Muat sasaran lainnya"
 
 #: src/features/dashboard/components/workload-person-tasks.tsx
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/objectives/components/kpi-tasks.tsx
 msgid "Load more tasks"
 msgstr "Muat tugas lainnya"
@@ -3468,12 +4028,19 @@ msgstr "Muat catatan waktu lainnya"
 msgid "Load more versions"
 msgstr "Muat versi lainnya"
 
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Load newer comments"
+msgstr "Muat komentar berikutnya"
+
 #: src/features/knowledge/components/wordcraft-editor.tsx
 msgid "Loading editor…"
 msgstr "Memuat editor…"
 
+#: src/features/my-kpis/components/my-kpis-page.tsx
+msgid "Loading KPIs…"
+msgstr "Memuat KPI…"
+
 #: src/features/dashboard/components/workload-person-tasks.tsx
-#: src/features/my-work/components/my-work-page.tsx
 msgid "Loading tasks…"
 msgstr "Memuat tugas…"
 
@@ -3484,6 +4051,7 @@ msgstr "Memuat catatan waktu…"
 #: src/features/audit/components/audit-event-sheet.tsx
 #: src/features/objectives/components/division-switchers.tsx
 #: src/features/projects/components/project-cells.tsx
+#: src/features/tasks/labels/label-picker.tsx
 #: src/shared/async/skeletons.tsx
 #: src/shared/pickers/option-multi-picker.tsx
 msgid "Loading…"
@@ -3510,6 +4078,10 @@ msgstr "Utama"
 msgid "Manage"
 msgstr "Kelola"
 
+#: src/features/tasks/labels/label-picker.tsx
+msgid "Manage labels"
+msgstr "Kelola label"
+
 #: src/features/objectives/components/objective-page.tsx
 #: src/features/projects/components/project-detail-page.tsx
 msgid "Manage members and reviewers"
@@ -3528,6 +4100,14 @@ msgstr "Manajer"
 msgid "Manual"
 msgstr "Manual"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "Mark all as read"
+msgstr "Tandai semua dibaca"
+
+#: src/features/tasks/components/task-actions.tsx
+msgid "Mark done"
+msgstr "Tandai selesai"
+
 #: src/features/objective-import/components/issue-text.tsx
 msgid "Matched by similar name: {matchedName}"
 msgstr "Dicocokkan dari nama yang mirip: {matchedName}"
@@ -3535,6 +4115,10 @@ msgstr "Dicocokkan dari nama yang mirip: {matchedName}"
 #: src/features/tasks/components/task-checklist.tsx
 msgid "Maximum of 200 items reached"
 msgstr "Sudah mencapai maksimal 200 item"
+
+#: src/features/tasks/filters/filter-fields.tsx
+msgid "Me"
+msgstr "Saya"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "Mean of KPIs with an actual. Each KPI counts at most {cap}%."
@@ -3604,6 +4188,26 @@ msgstr "Hanya anggota {0}"
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Members of {assigneeDivisionName} only"
 msgstr "Hanya anggota {assigneeDivisionName}"
+
+#: src/api/field-messages.ts
+msgid "Mention at most 20 people"
+msgstr "Sebut paling banyak 20 orang"
+
+#: src/api/field-messages.ts
+msgid "Mention only people who can see this task"
+msgstr "Sebut hanya orang yang dapat melihat task ini"
+
+#: src/features/collaboration/components/task-followers.tsx
+msgid "Mentioned"
+msgstr "Disebut"
+
+#: src/features/collaboration/labels.ts
+msgid "Mentioned you"
+msgstr "Menyebut Anda"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Missing a column for: {missingNames}"
+msgstr "Belum ada kolom untuk: {missingNames}"
 
 #: src/features/audit/field-labels.ts
 #: src/features/objective-import/components/import-page.tsx
@@ -3692,6 +4296,7 @@ msgid "Monitoring only"
 msgstr "Hanya dipantau"
 
 #: src/features/objectives/labels.ts
+#: src/shared/tasks/recurrence.tsx
 msgid "Monthly"
 msgstr "Bulanan"
 
@@ -3729,6 +4334,14 @@ msgstr "Hasil lainnya · Cari untuk mempersempit daftar"
 msgid "Most overdue tasks"
 msgstr "Tugas paling terlambat"
 
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Move {name} down"
+msgstr "Turunkan {name}"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Move {name} up"
+msgstr "Naikkan {name}"
+
 #: src/features/tasks/board/task-board.tsx
 msgid "Move {title} to…"
 msgstr "Pindahkan {title} ke…"
@@ -3736,6 +4349,10 @@ msgstr "Pindahkan {title} ke…"
 #: src/features/tasks/components/task-actions.tsx
 msgid "Move back to To do"
 msgstr "Kembalikan ke Belum dikerjakan"
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Move down"
+msgstr "Turun"
 
 #: src/app/workspace-tabs/tab-menu.tsx
 msgid "Move left"
@@ -3770,8 +4387,16 @@ msgid "Move to In progress"
 msgstr "Pindah ke Sedang dikerjakan"
 
 #: src/features/tasks/board/task-board.tsx
+msgid "Move up"
+msgstr "Naik"
+
+#: src/features/tasks/board/task-board.tsx
 msgid "Moved to {statusName}"
 msgstr "Dipindah ke {statusName}"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Moves to the next Monday"
+msgstr "Pindah ke Senin berikutnya"
 
 #: src/app/navigation.ts
 #: src/features/objectives/division-area.ts
@@ -3783,9 +4408,11 @@ msgstr "Divisi saya"
 msgid "My drafts"
 msgstr "Draf saya"
 
-#: src/features/my-work/components/my-kpis.tsx
-msgid "My KPIs {year}"
-msgstr "KPI saya {year}"
+#: src/app/navigation.ts
+#: src/features/my-kpis/components/my-kpis-page.tsx
+#: src/routes/_app/my-kpis.tsx
+msgid "My KPIs"
+msgstr "KPI saya"
 
 #: src/app/shell/more-sheet.tsx
 #: src/app/shell/user-menu.tsx
@@ -3794,17 +4421,6 @@ msgstr "KPI saya {year}"
 msgid "My settings"
 msgstr "Pengaturan saya"
 
-#: src/features/my-work/components/my-work-page.tsx
-msgid "My tasks"
-msgstr "Tugas saya"
-
-#: src/app/navigation.ts
-#: src/features/my-work/components/my-work-page.tsx
-#: src/features/tasks/components/task-page.tsx
-#: src/routes/_app/my-work.tsx
-msgid "My work"
-msgstr "Pekerjaan saya"
-
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/division-list.tsx
 #: src/features/objectives/components/division-members-page.tsx
@@ -3812,6 +4428,7 @@ msgstr "Pekerjaan saya"
 #: src/features/projects/components/projects-page.tsx
 #: src/features/projects/components/templates-page.tsx
 #: src/features/settings/components/settings-page.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
 #: src/features/users/components/users-page.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Name"
@@ -3838,9 +4455,9 @@ msgstr "Hanya versi bernama"
 msgid "Needs actual"
 msgstr "Perlu isi realisasi"
 
-#: src/shared/display/task-status.tsx
-msgid "Needs revision"
-msgstr "Perlu revisi"
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Never"
+msgstr "Tidak pernah"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "New"
@@ -3854,9 +4471,17 @@ msgstr "Baru {created} · Diperbarui {updated}"
 msgid "New API token"
 msgstr "Token API baru"
 
+#: src/features/collaboration/labels.ts
+msgid "New attachment"
+msgstr "Lampiran baru"
+
 #: src/features/tasks/components/task-checklist.tsx
 msgid "New checklist item"
 msgstr "Item daftar periksa baru"
+
+#: src/features/collaboration/labels.ts
+msgid "New comment"
+msgstr "Komentar baru"
 
 #: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/routes/_app/knowledge/new.tsx
@@ -3867,6 +4492,12 @@ msgstr "Dokumen baru"
 msgid "New role"
 msgstr "Peran baru"
 
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Newest"
+msgstr "Terbaru"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-list-dialog.tsx
 #: src/shared/data-table/cursor-pagination.tsx
 msgid "Next"
 msgstr "Berikutnya"
@@ -3888,11 +4519,15 @@ msgstr "Tidak ada divisi aktif"
 msgid "No active project is late or at risk"
 msgstr "Tidak ada proyek aktif yang terlambat atau berisiko"
 
+#: src/features/tasks/recurring/recurring-series-list-dialog.tsx
+msgid "No active recurring series"
+msgstr "Tidak ada seri berulang aktif"
+
 #: src/features/audit/components/record-activity.tsx
 msgid "No activity yet"
 msgstr "Belum ada aktivitas"
 
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
 msgid "No actual"
@@ -3905,6 +4540,10 @@ msgstr "Belum ada realisasi untuk periode ini. Terlambat mulai hari ke-7 setelah
 #: src/features/objectives/components/kpi-detail-page.tsx
 msgid "No actuals yet"
 msgstr "Belum ada realisasi"
+
+#: src/features/tasks/board/board-archive-sheet.tsx
+msgid "No archived cards"
+msgstr "Belum ada kartu diarsipkan"
 
 #: src/features/org/components/divisions-section.tsx
 msgid "No archived divisions"
@@ -3922,6 +4561,7 @@ msgstr "Tidak ada daftar periksa"
 msgid "No checklist items yet"
 msgstr "Belum ada item daftar periksa"
 
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/components/comments-sheet.tsx
 #: src/features/knowledge/components/editor-comments-sheet.tsx
 msgid "No comments"
@@ -3970,22 +4610,13 @@ msgstr "Tidak ada divisi untuk ditampilkan"
 msgid "No divisions yet"
 msgstr "Belum ada divisi"
 
-#: src/features/my-work/components/my-work-empty.tsx
-msgid "No done or rejected tasks"
-msgstr "Tidak ada tugas selesai atau ditolak"
-
-#. placeholder {0}: search.q
-#: src/features/my-work/components/my-work-page.tsx
-msgid "No done or rejected tasks match “{0}”"
-msgstr "Tidak ada tugas selesai atau ditolak yang cocok dengan “{0}”"
-
 #: src/features/knowledge/components/knowledge-list-page.tsx
 msgid "No drafts"
 msgstr "Belum ada draf"
 
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/objectives/components/kpi-tasks.tsx
 #: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
 #: src/shared/display/due-date.tsx
 msgid "No due date"
 msgstr "Tanpa tenggat"
@@ -4015,12 +4646,22 @@ msgstr "Belum ada pengetahuan"
 msgid "No KPI is late or at risk"
 msgstr "Tidak ada KPI yang terlambat atau berisiko"
 
+#: src/features/my-kpis/components/my-kpi-list.tsx
+msgid "No KPIs in {year}"
+msgstr "Tidak ada KPI pada {year}"
+
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
 #: src/features/objectives/components/objective-page.tsx
 msgid "No KPIs yet"
 msgstr "Belum ada KPI"
 
+#: src/features/tasks/labels/label-picker.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "No labels"
+msgstr "Belum ada label"
+
+#: src/features/tasks/labels/label-picker.tsx
 #: src/shared/forms/select-field.tsx
 #: src/shared/pickers/option-multi-picker.tsx
 #: src/shared/pickers/remote-select.tsx
@@ -4056,6 +4697,10 @@ msgstr "Belum ada versi bernama"
 msgid "No note"
 msgstr "Tanpa catatan"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "No notifications"
+msgstr "Tidak ada notifikasi"
+
 #: src/features/dashboard/components/division-top-lists.tsx
 msgid "No objective is late or at risk"
 msgstr "Tidak ada sasaran yang terlambat atau berisiko"
@@ -4074,27 +4719,9 @@ msgid "No open task is overdue"
 msgstr "Tidak ada tugas terbuka yang terlambat"
 
 #: src/features/dashboard/components/workload-person-tasks.tsx
-#: src/features/my-work/components/my-work-empty.tsx
 #: src/features/objectives/components/division-tasks-page.tsx
 msgid "No open tasks"
 msgstr "Tidak ada tugas terbuka"
-
-#: src/features/my-work/components/my-work-empty.tsx
-msgid "No open tasks due this week"
-msgstr "Tidak ada tugas terbuka dengan tenggat minggu ini"
-
-#: src/features/my-work/components/my-work-empty.tsx
-msgid "No open tasks due today"
-msgstr "Tidak ada tugas terbuka dengan tenggat hari ini"
-
-#. placeholder {0}: search.q
-#: src/features/my-work/components/my-work-page.tsx
-msgid "No open tasks match “{0}”"
-msgstr "Tidak ada tugas terbuka yang cocok dengan “{0}”"
-
-#: src/features/my-work/components/my-work-empty.tsx
-msgid "No overdue tasks"
-msgstr "Tidak ada tugas terlambat"
 
 #: src/shared/pickers/people-picker.tsx
 msgid "No people found"
@@ -4120,16 +4747,15 @@ msgstr "Tanpa penanggung jawab"
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/reviews/components/review-detail-page.tsx
 #: src/features/reviews/components/review-queue-cells.tsx
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/filters/filter-fields.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-list-dialog.tsx
 #: src/shared/display/pic-avatars.tsx
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "No PIC"
 msgstr "Tanpa PIC"
-
-#: src/features/knowledge/components/knowledge-detail-page.tsx
-msgid "No preview for this document"
-msgstr "Tidak ada pratinjau untuk dokumen ini"
 
 #: src/features/projects/components/templates-page.tsx
 msgid "No project templates yet"
@@ -4191,6 +4817,10 @@ msgstr "Tanpa tugas"
 msgid "No tasks match “{0}”"
 msgstr "Tidak ada tugas yang cocok dengan “{0}”"
 
+#: src/features/projects/components/project-tasks-section.tsx
+msgid "No tasks match these filters"
+msgstr "Tidak ada task yang cocok dengan filter ini"
+
 #: src/features/objectives/components/kpi-tasks.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/projects/components/template-tasks-editor.tsx
@@ -4209,7 +4839,6 @@ msgstr "Belum ada tim"
 msgid "No templates yet"
 msgstr "Belum ada templat"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/knowledge-reading.tsx
 msgid "No text yet"
 msgstr "Belum ada teks"
@@ -4226,6 +4855,10 @@ msgstr "Tidak ada timer yang berjalan. Mungkin sudah dihentikan di tab atau pera
 msgid "No type"
 msgstr "Tanpa tipe"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "No unread notifications"
+msgstr "Tidak ada notifikasi belum dibaca"
+
 #: src/features/users/components/users-page.tsx
 msgid "No users yet"
 msgstr "Belum ada pengguna"
@@ -4240,6 +4873,7 @@ msgstr "Belum ada visi"
 
 #: src/features/audit/components/record-activity.tsx
 #: src/features/dashboard/components/division-top-lists.tsx
+#: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
 #: src/features/objectives/components/division-members-page.tsx
 #: src/features/objectives/components/kpi-cells.tsx
@@ -4263,6 +4897,10 @@ msgstr "Normal"
 #: src/features/reviews/components/review-decision-area.tsx
 msgid "Not a reviewer of this task"
 msgstr "Bukan peninjau tugas ini"
+
+#: src/features/objectives/components/evidence-item.tsx
+msgid "Not accessible"
+msgstr "Tidak dapat diakses"
 
 #: src/features/audit/components/record-activity.tsx
 msgid "Not available"
@@ -4307,6 +4945,12 @@ msgstr "Belum terukur: realisasi belum diisi"
 msgid "Not registered"
 msgstr "Belum terdaftar"
 
+#: src/features/objectives/components/objective-page.tsx
+#: src/features/projects/components/project-detail-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
+msgid "Not required"
+msgstr "Tidak wajib"
+
 #: src/features/knowledge/editor/editor-top-bar.tsx
 msgid "Not saved"
 msgstr "Belum tersimpan"
@@ -4336,7 +4980,10 @@ msgstr "Belum dimulai"
 #: src/features/audit/field-labels.ts
 #: src/features/knowledge/labels.ts
 #: src/features/objectives/components/checkin-dialog.tsx
+#: src/features/objectives/components/period-feedback.tsx
+#: src/features/objectives/feedback.ts
 #: src/features/reviews/components/review-task-summary.tsx
+#: src/features/tasks/board/board-note-dialog.tsx
 msgid "Note"
 msgstr "Catatan"
 
@@ -4344,9 +4991,17 @@ msgstr "Catatan"
 msgid "Note (optional)"
 msgstr "Catatan (opsional)"
 
+#: src/features/tasks/board/board-note-dialog.tsx
+msgid "Note added"
+msgstr "Catatan ditambahkan"
+
 #: src/features/reviews/components/submit-review-dialog.tsx
 msgid "Note for the reviewer"
 msgstr "Catatan untuk peninjau"
+
+#: src/features/tasks/board/board-note-dialog.tsx
+msgid "Note for the reviewer of “{taskTitle}”"
+msgstr "Catatan untuk reviewer “{taskTitle}”"
 
 #: src/features/reviews/components/review-task-summary.tsx
 msgid "Note from {submitter}"
@@ -4381,6 +5036,10 @@ msgstr "Tidak ada yang perlu ditinjau"
 #: src/components/ui/toast.tsx
 msgid "Notifications"
 msgstr "Notifikasi"
+
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "Notifications couldn’t be loaded"
+msgstr "Notifikasi tidak dapat dimuat"
 
 #: src/features/audit/field-labels.ts
 #: src/features/audit/labels.ts
@@ -4515,7 +5174,7 @@ msgstr "Gradien samudra"
 msgid "Off"
 msgstr "Mati"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Older version"
 msgstr "Versi lama"
 
@@ -4543,10 +5202,6 @@ msgstr "Satu nilai per periode dari penanggung jawab"
 msgid "Only a PIC of this task can track time on it."
 msgstr "Hanya PIC tugas ini yang bisa mencatat waktu."
 
-#: src/features/tasks/board/task-board.tsx
-msgid "Only a PIC of this task or its supervisor can submit it for review."
-msgstr "Hanya PIC tugas ini atau supervisornya yang bisa mengajukan tinjauan."
-
 #: src/features/projects/components/project-detail-page.tsx
 msgid "Only a project without tasks can be deleted."
 msgstr "Hanya proyek tanpa tugas yang bisa dihapus."
@@ -4554,6 +5209,14 @@ msgstr "Hanya proyek tanpa tugas yang bisa dihapus."
 #: src/features/tasks/board/task-board.tsx
 msgid "Only a reviewer of this task can decide it."
 msgstr "Hanya peninjau tugas ini yang bisa memberi keputusan."
+
+#: src/shared/tasks/review-required-field.tsx
+msgid "Only a supervisor or the person who required it can change it"
+msgstr "Hanya supervisor atau orang yang mewajibkannya yang dapat mengubahnya"
+
+#: src/api/problem-codes.ts
+msgid "Only done or rejected tasks can be archived."
+msgstr "Hanya tugas yang selesai atau ditolak yang bisa diarsipkan."
 
 #: src/api/problem-codes.ts
 msgid "Only platform administrators can open this page."
@@ -4574,6 +5237,10 @@ msgstr "Terbuka"
 #: src/features/reviews/components/submit-review-dialog.tsx
 msgid "Open checklist items"
 msgstr "Item daftar periksa belum selesai"
+
+#: src/features/tasks/sheet/task-sheet.tsx
+msgid "Open full page"
+msgstr "Buka halaman penuh"
 
 #: src/app/workspace-tabs/open-pages-button.tsx
 #: src/app/workspace-tabs/open-pages-list.tsx
@@ -4620,6 +5287,14 @@ msgstr "Tugas terbuka dengan tenggat sampai akhir minggu yang dipilih"
 msgid "Options for {label}"
 msgstr "Opsi untuk {label}"
 
+#: src/features/tasks/labels/label-model.ts
+msgid "Orange"
+msgstr "Oranye"
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Order"
+msgstr "Urutan"
+
 #: src/app/navigation.ts
 #: src/app/workspace-tabs/titles.ts
 #: src/features/audit/labels.ts
@@ -4647,9 +5322,8 @@ msgid "Organization time zone"
 msgstr "Zona waktu organisasi"
 
 #: src/features/dashboard/components/workload-page.tsx
-#: src/features/my-work/components/due-filter.tsx
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/objectives/components/division-kpis-periods.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
 msgid "Overdue"
 msgstr "Terlambat"
 
@@ -4697,10 +5371,12 @@ msgstr "Alamat Palemo"
 #: src/features/objectives/components/division-tasks-page.tsx
 #: src/features/reviews/components/review-detail-page.tsx
 #: src/features/reviews/components/reviews-page.tsx
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Part of"
 msgstr "Bagian dari"
 
+#: src/features/collaboration/components/comment-composer.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "People"
 msgstr "Orang"
@@ -4718,7 +5394,7 @@ msgid "Performance couldn’t be loaded"
 msgstr "Kinerja tidak bisa dimuat"
 
 #: src/features/audit/field-labels.ts
-#: src/features/my-work/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
 #: src/features/objectives/components/checkin-dialog.tsx
 #: src/features/objectives/components/kpi-periods-table.tsx
 msgid "Period"
@@ -4734,7 +5410,7 @@ msgstr "Realisasi per periode"
 msgid "Period actuals"
 msgstr "Realisasi per periode"
 
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 msgid "Period to fill"
 msgstr "Periode yang perlu diisi"
 
@@ -4767,6 +5443,7 @@ msgid "Persons in charge"
 msgstr "Penanggung jawab"
 
 #: src/features/audit/field-labels.ts
+#: src/features/collaboration/components/task-followers.tsx
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/dashboard/components/overdue-tasks-page.tsx
 #: src/features/objectives/components/division-tasks-page.tsx
@@ -4776,8 +5453,11 @@ msgstr "Penanggung jawab"
 #: src/features/projects/components/projects-page.tsx
 #: src/features/reviews/components/review-detail-page.tsx
 #: src/features/reviews/components/reviews-page.tsx
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/filters/filter-fields.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/features/tasks/team/tasks-page.tsx
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "PIC"
@@ -4829,7 +5509,11 @@ msgstr "Preferensi diubah"
 msgid "Preview"
 msgstr "Pratinjau"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/shared/uploads/stored-file-row.tsx
+msgid "Preview {name}"
+msgstr "Pratinjau {name}"
+
+#: src/features/knowledge/components/reading-fallback.tsx
 msgid "Preview shortened"
 msgstr "Pratinjau dipersingkat"
 
@@ -4855,8 +5539,9 @@ msgid "Primary PIC of {title}"
 msgstr "PIC utama {title}"
 
 #: src/features/audit/field-labels.ts
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-details-dialog.tsx
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Priority"
 msgstr "Prioritas"
@@ -4893,6 +5578,8 @@ msgstr "Progres {0}"
 #: src/features/projects/components/project-detail-page.tsx
 #: src/features/reviews/components/review-queue-cells.tsx
 #: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/filters/filter-fields.tsx
+#: src/features/tasks/team/tasks-page.tsx
 #: src/routes/_app/projects/$projectId.tsx
 #: src/shared/display/task-parent.tsx
 #: src/shared/forms/api-field-labels.ts
@@ -4911,6 +5598,10 @@ msgstr "Proyek dibatalkan"
 #: src/features/audit/labels.ts
 msgid "Project changed"
 msgstr "Proyek diubah"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Project closed"
+msgstr "Project ditutup"
 
 #: src/features/time-tracking/components/task-timer-control.tsx
 msgid "Project closed · Time can’t be tracked"
@@ -4956,6 +5647,10 @@ msgstr "Nama proyek"
 #: src/features/projects/components/project-detail-page.tsx
 msgid "Project not available"
 msgstr "Proyek tidak tersedia"
+
+#: src/features/projects/components/project-tasks-section.tsx
+msgid "Project order"
+msgstr "Urutan project"
 
 #: src/features/audit/labels.ts
 msgid "Project people changed"
@@ -5056,7 +5751,7 @@ msgstr "Halaman daftar proyek"
 msgid "Publish"
 msgstr "Terbitkan"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Published"
 msgstr "Diterbitkan"
@@ -5122,12 +5817,13 @@ msgctxt "period actual"
 msgid "Record"
 msgstr "Isi"
 
-#: src/features/my-work/components/kpis-to-update.tsx
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/checkin-dialog.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-row-actions.tsx
 #: src/features/objectives/components/kpi-section.tsx
+#: src/features/tasks/team/kpi-reminder.tsx
 msgid "Record actual"
 msgstr "Isi realisasi"
 
@@ -5135,9 +5831,10 @@ msgstr "Isi realisasi"
 msgid "Record actual for {label}"
 msgstr "Isi realisasi {label}"
 
-#: src/features/my-work/components/kpis-to-update.tsx
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/kpis-to-update.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/kpi-section.tsx
+#: src/features/tasks/team/kpi-reminder.tsx
 msgid "Record actual for {name}"
 msgstr "Isi realisasi untuk {name}"
 
@@ -5153,6 +5850,44 @@ msgstr "Jumlah data"
 msgctxt "SOP section"
 msgid "Records"
 msgstr "Catatan"
+
+#: src/features/tasks/recurring/recurring-series-button.tsx
+msgid "Recurring"
+msgstr "Berulang"
+
+#: src/features/audit/labels.ts
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-list-dialog.tsx
+msgid "Recurring series"
+msgstr "Seri berulang"
+
+#: src/features/audit/labels.ts
+msgid "Recurring series changed"
+msgstr "Seri berulang diubah"
+
+#: src/features/tasks/recurring/recurring-series-list-dialog.tsx
+msgid "Recurring series couldn’t be loaded"
+msgstr "Seri berulang tidak dapat dimuat"
+
+#: src/features/audit/labels.ts
+msgid "Recurring series created"
+msgstr "Seri berulang dibuat"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Recurring series saved"
+msgstr "Seri berulang disimpan"
+
+#: src/features/audit/labels.ts
+msgid "Recurring series stopped"
+msgstr "Seri berulang dihentikan"
+
+#: src/shared/tasks/create-task-dialog.tsx
+msgid "Recurring task created"
+msgstr "Task berulang dibuat"
+
+#: src/features/tasks/labels/label-model.ts
+msgid "Red"
+msgstr "Merah"
 
 #: src/features/ecopa/components/integration-status.tsx
 msgid "Redirect URI"
@@ -5215,7 +5950,7 @@ msgstr "Tolak tugas “{taskTitle}”?"
 
 #: src/features/ecopa/labels.ts
 #: src/features/reviews/labels.ts
-#: src/features/tasks/board/board-view.tsx
+#: src/features/tasks/board/rejected-toggle.tsx
 #: src/shared/display/task-status.tsx
 msgid "Rejected"
 msgstr "Ditolak"
@@ -5225,11 +5960,11 @@ msgstr "Ditolak"
 msgid "Rejected “{title}”"
 msgstr "Ditolak “{title}”"
 
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 msgid "Rejected {when}"
 msgstr "Ditolak {when}"
 
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 msgid "Rejected {when} by {who}"
 msgstr "Ditolak {when} oleh {who}"
 
@@ -5241,20 +5976,44 @@ msgstr "Ditolak di Ecopa"
 msgid "Reload"
 msgstr "Muat ulang"
 
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Remove"
+msgstr "Hapus"
+
+#: src/features/objectives/components/evidence-item.tsx
+msgid "Remove {fileName}"
+msgstr "Hapus {fileName}"
+
+#: src/features/collaboration/components/task-followers.tsx
 #: src/features/knowledge/components/share-target-picker.tsx
+#: src/features/objectives/components/evidence-item.tsx
 #: src/shared/pickers/option-multi-picker.tsx
 #: src/shared/pickers/people-picker.tsx
 msgid "Remove {name}"
 msgstr "Hapus {name}"
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Remove {removingName}?"
+msgstr "Hapus {removingName}?"
 
 #. placeholder {0}: j + 1
 #: src/features/projects/components/template-checklist-editor.tsx
 msgid "Remove checklist item {0} of task {taskNumber}"
 msgstr "Hapus item daftar periksa {0} dari tugas {taskNumber}"
 
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Remove evidence?"
+msgstr "Hapus bukti hasil?"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "Remove file"
 msgstr "Hapus file"
+
+#. placeholder {0}: chip.name
+#. placeholder {1}: chip.value
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Remove filter {0}: {1}"
+msgstr "Hapus filter {0}: {1}"
 
 #: src/features/audit/components/audit-filters.tsx
 msgid "Remove filter: {label}"
@@ -5300,6 +6059,7 @@ msgid "Rename division"
 msgstr "Ubah nama divisi"
 
 #: src/app/workspace-tabs/eviction-notice.tsx
+#: src/features/tasks/components/task-actions.tsx
 msgid "Reopen"
 msgstr "Buka kembali"
 
@@ -5311,6 +6071,28 @@ msgstr "Buka kembali proyek"
 #: src/features/projects/components/project-status-dialog.tsx
 msgid "Reopen project “{name}”?"
 msgstr "Buka kembali proyek “{name}”?"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/recurrence.tsx
+msgid "Repeat"
+msgstr "Ulangi"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Repeats daily"
+msgstr "Berulang setiap hari"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Repeats every weekday"
+msgstr "Berulang setiap hari kerja"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Repeats monthly on day {day}"
+msgstr "Berulang setiap bulan pada tanggal {day}"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Repeats weekly on {days}"
+msgstr "Berulang setiap minggu pada {days}"
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "Replace and import"
@@ -5351,17 +6133,46 @@ msgstr "Minta revisi"
 msgid "Request revision of “{title}”?"
 msgstr "Minta revisi “{title}”?"
 
+#: src/features/objectives/components/objective-dialog.tsx
+#: src/features/projects/components/project-fields.tsx
+msgid "Require review for tasks"
+msgstr "Wajibkan review tugas"
+
 #: src/shared/forms/required.tsx
 msgid "required"
 msgstr "wajib diisi"
 
+#: src/features/objectives/components/objective-page.tsx
+#: src/features/projects/components/project-detail-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/shared/forms/required.tsx
 msgid "Required"
 msgstr "Wajib"
 
+#: src/shared/tasks/review-required-field.tsx
+msgid "Required by the project or objective"
+msgstr "Diwajibkan oleh project atau objective"
+
 #: src/features/reviews/components/review-decision-form.tsx
 msgid "Required to request a revision or reject"
 msgstr "Wajib untuk meminta revisi atau menolak"
+
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/review-required-field.tsx
+msgid "Requires review"
+msgstr "Perlu review"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Reset"
+msgstr "Kembalikan"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Reset to standard columns"
+msgstr "Kembalikan ke kolom standar"
+
+#: src/features/tasks/board/board-columns-dialog.tsx
+msgid "Reset to standard columns?"
+msgstr "Kembalikan ke kolom standar?"
 
 #: src/features/knowledge/components/comment-list.tsx
 msgid "Resolved"
@@ -5373,6 +6184,7 @@ msgstr "Tanggung jawab"
 
 #: src/features/objectives/components/division-header.tsx
 #: src/features/org/components/divisions-section.tsx
+#: src/features/tasks/board/board-archive-sheet.tsx
 msgid "Restore"
 msgstr "Pulihkan"
 
@@ -5380,24 +6192,25 @@ msgstr "Pulihkan"
 msgid "Restore {name}"
 msgstr "Pulihkan {name}"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
-msgid "Restore this version"
-msgstr "Pulihkan versi ini"
+#: src/features/tasks/board/board-archive-sheet.tsx
+msgid "Restore {title}"
+msgstr "Pulihkan {title}"
 
 #: src/features/knowledge/components/knowledge-version-history.tsx
 #: src/features/knowledge/components/restore-version-dialog.tsx
 msgid "Restore version"
 msgstr "Pulihkan versi"
 
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
+msgid "Restore version {number}"
+msgstr "Pulihkan versi {number}"
+
 #: src/features/knowledge/components/restore-version-dialog.tsx
 msgid "Restore version {number}?"
 msgstr "Pulihkan versi {number}?"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
-msgid "Restore version {restoreNumber}"
-msgstr "Pulihkan versi {restoreNumber}"
-
 #: src/features/ecopa/components/reconcile-section.tsx
+#: src/features/tasks/board/task-board.tsx
 msgid "Restored"
 msgstr "Dipulihkan"
 
@@ -5417,6 +6230,14 @@ msgstr "Ajukan tinjauan lagi atas nama {name}"
 msgid "Resubmit for review on behalf of the PIC"
 msgstr "Ajukan ulang tinjauan atas nama PIC"
 
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Results of the work, not proof of activity."
+msgstr "Bukti hasil kerja, bukan bukti aktivitas."
+
+#: src/features/objectives/components/checkin-evidence.tsx
+msgid "Results of the work, not proof of activity. This KPI needs at least one item for every actual."
+msgstr "Bukti hasil kerja, bukan bukti aktivitas. KPI ini memerlukan minimal satu bukti untuk setiap realisasi."
+
 #: src/features/org/components/audit-retention-section.tsx
 msgid "Retention period"
 msgstr "Masa retensi"
@@ -5429,12 +6250,17 @@ msgstr "Masa retensi tidak bisa disimpan"
 msgid "Retry"
 msgstr "Coba lagi"
 
+#: src/shared/uploads/upload-parts.tsx
+msgid "Retry {name}"
+msgstr "Coba lagi {name}"
+
 #: src/features/ecopa/labels.ts
 msgid "Retrying"
 msgstr "Mencoba ulang"
 
 #: src/features/audit/labels.ts
 #: src/features/reviews/components/review-detail-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/routes/_app/reviews/$reviewId.tsx
 msgid "Review"
 msgstr "Tinjauan"
@@ -5475,13 +6301,31 @@ msgstr "Halaman tinjauan"
 msgid "Review queue"
 msgstr "Antrean tinjauan"
 
+#: src/features/collaboration/labels.ts
+#: src/features/tasks/board/board-review-mark.tsx
+msgid "Review requested"
+msgstr "Tinjauan diminta"
+
+#: src/features/collaboration/labels.ts
+msgid "Review: Approved"
+msgstr "Tinjauan: Disetujui"
+
+#: src/features/collaboration/labels.ts
+msgid "Review: Rejected"
+msgstr "Tinjauan: Ditolak"
+
+#: src/features/collaboration/labels.ts
+msgid "Review: Revision requested"
+msgstr "Tinjauan: Revisi diminta"
+
+#: src/features/collaboration/components/task-followers.tsx
 #: src/features/objectives/labels.ts
 #: src/features/reviews/components/review-meta.tsx
 #: src/features/reviews/components/submit-review-dialog.tsx
 #: src/features/reviews/components/task-review-panel.tsx
-#: src/features/tasks/components/task-page.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
 #: src/features/tasks/components/task-reviewer.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Reviewer"
@@ -5496,6 +6340,7 @@ msgstr "Sumber peninjau"
 #: src/features/objectives/components/people-sheet.tsx
 #: src/features/projects/components/project-info-section.tsx
 #: src/features/projects/components/project-people-sheet.tsx
+#: src/features/tasks/components/task-reviewer.tsx
 msgid "Reviewers"
 msgstr "Peninjau"
 
@@ -5509,6 +6354,7 @@ msgstr "Tinjauan menunggu"
 
 #: src/features/reviews/components/task-review-panel.tsx
 #: src/features/reviews/labels.ts
+#: src/features/tasks/board/board-review-mark.tsx
 msgid "Revision requested"
 msgstr "Revisi diminta"
 
@@ -5523,7 +6369,7 @@ msgid "Revoked"
 msgstr "Dicabut"
 
 #: src/features/audit/field-labels.ts
-#: src/features/my-work/components/my-kpis.tsx
+#: src/features/my-kpis/components/my-kpi-list.tsx
 #: src/features/objectives/components/division-kpis-page.tsx
 #: src/features/objectives/components/division-objectives.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -5585,9 +6431,17 @@ msgstr "Berjalan kurang dari 1 menit"
 msgid "Running timer"
 msgstr "Timer berjalan"
 
+#: src/shared/tasks/recurrence.tsx
+msgid "Same day"
+msgstr "Hari yang sama"
+
+#: src/features/collaboration/components/task-comments.tsx
 #: src/features/knowledge/components/details-dialog.tsx
 #: src/features/knowledge/components/share-dialog.tsx
+#: src/features/tasks/board/board-columns-dialog.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 msgid "Save"
 msgstr "Simpan"
 
@@ -5628,6 +6482,10 @@ msgstr "Simpan misi"
 #: src/features/users/components/edit-user-name-dialog.tsx
 msgid "Save name"
 msgstr "Simpan nama"
+
+#: src/features/tasks/board/board-note-dialog.tsx
+msgid "Save note"
+msgstr "Simpan catatan"
 
 #: src/features/objectives/components/objective-dialog.tsx
 msgid "Save objective"
@@ -5689,7 +6547,7 @@ msgstr "Simpan versi Anda"
 msgid "Saved"
 msgstr "Tersimpan"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Saved {date} by {by}"
 msgstr "Disimpan {date} oleh {by}"
 
@@ -5725,9 +6583,14 @@ msgstr "Menyimpan keputusan…"
 #: src/features/projects/components/project-people-sheet.tsx
 #: src/features/tasks/components/task-details-dialog.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/features/users/components/edit-user-name-dialog.tsx
 msgid "Saving…"
 msgstr "Menyimpan…"
+
+#: src/shared/uploads/stored-file-row.tsx
+msgid "Scanning"
+msgstr "Memindai"
 
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Schedule"
@@ -5742,6 +6605,7 @@ msgid "Scope"
 msgstr "Ruang lingkup"
 
 #: src/features/knowledge/components/knowledge-link-work-dialog.tsx
+#: src/features/tasks/labels/label-picker.tsx
 #: src/shared/data-table/list-search-box.tsx
 #: src/shared/forms/select-field.tsx
 #: src/shared/pickers/chips-drawer.tsx
@@ -5770,6 +6634,10 @@ msgstr "Cari divisi dan tim"
 #: src/features/projects/components/template-task-knowledge.tsx
 msgid "Search knowledge"
 msgstr "Cari pengetahuan"
+
+#: src/features/tasks/labels/label-picker.tsx
+msgid "Search labels"
+msgstr "Cari label"
 
 #: src/features/projects/components/project-type-input.tsx
 msgid "Search or type a new type"
@@ -5811,6 +6679,22 @@ msgstr "Pengguna terpilih"
 #: src/shared/pickers/date-field.tsx
 msgid "Selected: {0}"
 msgstr "Dipilih: {0}"
+
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Send feedback"
+msgstr "Kirim umpan balik"
+
+#: src/features/objectives/components/period-feedback.tsx
+msgid "Sending…"
+msgstr "Mengirim…"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Series “{title}” stopped"
+msgstr "Seri “{title}” dihentikan"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Series couldn’t be loaded"
+msgstr "Seri tidak dapat dimuat"
 
 #: src/features/audit/labels.ts
 msgid "Session ended by Ecopa"
@@ -5858,7 +6742,6 @@ msgstr "Pengaturan"
 msgid "Settings couldn’t be loaded"
 msgstr "Pengaturan tidak bisa dimuat"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/share-dialog.tsx
 #: src/features/knowledge/editor/editor-top-bar.tsx
 msgid "Share"
@@ -5874,6 +6757,7 @@ msgid "Shared queue"
 msgstr "Antrean bersama"
 
 #: src/features/audit/field-labels.ts
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Shared with"
 msgstr "Dibagikan ke"
@@ -5882,7 +6766,6 @@ msgstr "Dibagikan ke"
 msgid "Sharing"
 msgstr "Dibagikan"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Sharing saved"
 msgstr "Berbagi disimpan"
@@ -5916,6 +6799,7 @@ msgstr "Persingkat nilai ini"
 msgid "Shortest to longest (days)"
 msgstr "Tersingkat sampai terlama (hari)"
 
+#: src/features/collaboration/components/inbox-page.tsx
 #: src/features/knowledge/components/knowledge-filters.tsx
 #: src/features/reviews/components/review-queue-filter.tsx
 msgid "Show"
@@ -6083,6 +6967,11 @@ msgstr "Dikeluarkan dari semua perangkat"
 msgid "Skip"
 msgstr "Lewati"
 
+#: src/shared/forms/api-field-labels.ts
+#: src/shared/tasks/recurrence.tsx
+msgid "Skip Saturday and Sunday"
+msgstr "Lewati Sabtu dan Minggu"
+
 #: src/app/shell/app-shell.tsx
 msgid "Skip to content"
 msgstr "Lewati ke konten"
@@ -6090,6 +6979,10 @@ msgstr "Lewati ke konten"
 #: src/features/ecopa/components/reconcile-section.tsx
 msgid "Skipped"
 msgstr "Dilewati"
+
+#: src/shared/tasks/recurrence.tsx
+msgid "Skips Saturday and Sunday"
+msgstr "Melewati Sabtu dan Minggu"
 
 #: src/features/org/labels.ts
 msgid "Slate"
@@ -6117,6 +7010,10 @@ msgstr "Orang lain sedang mengubah ini. Coba lagi sebentar lagi."
 #: src/features/knowledge/labels.ts
 msgid "SOP"
 msgstr "SOP"
+
+#: src/features/tasks/filters/task-filter-bar.tsx
+msgid "Sort"
+msgstr "Urutkan"
 
 #: src/features/objectives/components/reading-guide.tsx
 msgid "Sort order"
@@ -6151,7 +7048,7 @@ msgstr "Standar"
 #: src/features/audit/field-labels.ts
 #: src/features/projects/components/edit-project-page.tsx
 #: src/features/projects/components/new-project-page.tsx
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-planning-dialog.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Start date"
@@ -6189,22 +7086,33 @@ msgstr "Nilai awal"
 msgid "Starting…"
 msgstr "Memulai…"
 
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+#: src/shared/tasks/create-task-dialog.tsx
+msgid "Starts"
+msgstr "Mulai"
+
 #: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/division-top-lists.tsx
 #: src/features/dashboard/components/overdue-tasks-page.tsx
 #: src/features/ecopa/components/platform-page.tsx
 #: src/features/ecopa/components/reconcile-section.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-tasks-page.tsx
 #: src/features/org/components/divisions-section.tsx
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/projects/components/projects-filters.tsx
 #: src/features/projects/components/projects-page.tsx
+#: src/features/tasks/filters/filter-fields.tsx
 #: src/features/users/components/users-filters.tsx
 #: src/features/users/components/users-page.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Status"
 msgstr "Status"
+
+#: src/features/collaboration/labels.ts
+msgid "Status changed"
+msgstr "Status berubah"
 
 #: src/features/audit/field-labels.ts
 msgid "Status changed by"
@@ -6218,6 +7126,14 @@ msgstr "Langkah-langkah kerja"
 msgid "Steps"
 msgstr "Langkah"
 
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Stop “{title}”?"
+msgstr "Hentikan “{title}”?"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Stop series"
+msgstr "Hentikan seri"
+
 #: src/features/time-tracking/components/task-timer-control.tsx
 msgid "Stop the other timer and start this one"
 msgstr "Hentikan timer lain dan mulai yang ini"
@@ -6226,6 +7142,10 @@ msgstr "Hentikan timer lain dan mulai yang ini"
 #: src/features/time-tracking/components/task-timer-control.tsx
 msgid "Stop timer"
 msgstr "Hentikan timer"
+
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
+msgid "Stopped"
+msgstr "Dihentikan"
 
 #: src/features/audit/field-labels.ts
 msgid "Stopped automatically"
@@ -6263,15 +7183,11 @@ msgstr "Ajukan tinjauan atas nama {name}"
 msgid "Submit for review on behalf of the PIC"
 msgstr "Ajukan tinjauan atas nama PIC"
 
-#: src/features/tasks/board/task-board.tsx
-msgid "Submit the task for review first. Done and Needs revision follow a reviewer’s decision."
-msgstr "Ajukan tinjauan dulu. Selesai dan Perlu revisi mengikuti keputusan peninjau."
-
 #: src/features/reviews/components/review-detail-page.tsx
 msgid "Submitted"
 msgstr "Diajukan"
 
-#: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 msgid "Submitted {when} by {who}"
 msgstr "Diajukan {when} oleh {who}"
 
@@ -6288,6 +7204,7 @@ msgid "Submitted by {submitter}"
 msgstr "Diajukan oleh {submitter}"
 
 #: src/features/audit/labels.ts
+#: src/features/tasks/board/task-board.tsx
 msgid "Submitted for review"
 msgstr "Diajukan untuk tinjauan"
 
@@ -6386,6 +7303,7 @@ msgstr "Target"
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/reviews/components/reviews-page.tsx
 #: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/sheet/task-sheet.tsx
 #: src/routes/_app/tasks/$taskId.tsx
 msgid "Task"
 msgstr "Tugas"
@@ -6416,6 +7334,7 @@ msgid "Task closed · Time can’t be tracked"
 msgstr "Tugas ditutup · Waktu tidak bisa dicatat"
 
 #: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/sheet/task-sheet.tsx
 msgid "Task couldn’t be loaded"
 msgstr "Tugas tidak bisa dimuat"
 
@@ -6452,18 +7371,26 @@ msgstr "Halaman daftar tugas"
 msgid "Task removed"
 msgstr "Tugas dihapus"
 
+#: src/features/objectives/components/objective-page.tsx
+#: src/features/projects/components/project-detail-page.tsx
+msgid "Task review"
+msgstr "Review tugas"
+
 #: src/features/audit/labels.ts
 msgid "Task submitted"
 msgstr "Tugas diajukan"
 
-#: src/features/my-work/components/my-work-page.tsx
-#: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
 msgid "Task title"
 msgstr "Judul tugas"
 
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "Task unavailable"
+msgstr "Task tidak tersedia"
+
+#: src/app/navigation.ts
 #: src/features/audit/field-labels.ts
 #: src/features/dashboard/components/division-top-lists.tsx
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/objectives/components/division-header.tsx
 #: src/features/objectives/components/division-section-nav.tsx
 #: src/features/objectives/components/kpi-detail-page.tsx
@@ -6471,7 +7398,9 @@ msgstr "Judul tugas"
 #: src/features/projects/components/template-tasks-editor.tsx
 #: src/features/projects/components/templates-page.tsx
 #: src/features/tasks/components/task-page.tsx
+#: src/features/tasks/team/tasks-page.tsx
 #: src/routes/_app/division/tasks.tsx
+#: src/routes/_app/tasks/index.tsx
 #: src/shared/forms/api-field-labels.ts
 msgid "Tasks"
 msgstr "Tugas"
@@ -6493,7 +7422,6 @@ msgid "Tasks completed this week"
 msgstr "Tugas yang selesai minggu ini"
 
 #: src/features/dashboard/components/workload-person-tasks.tsx
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/objectives/components/division-tasks-page.tsx
 #: src/features/objectives/components/kpi-tasks.tsx
 #: src/features/projects/components/project-tasks-section.tsx
@@ -6532,6 +7460,10 @@ msgstr "Tim tidak bisa dimuat"
 #: src/features/audit/labels.ts
 msgid "Team created"
 msgstr "Tim dibuat"
+
+#: src/features/collaboration/labels.ts
+msgid "Team digest"
+msgstr "Ringkasan tim"
 
 #: src/features/audit/labels.ts
 msgid "Team members changed"
@@ -6649,6 +7581,10 @@ msgstr "Aplikasi mengirim permintaan yang tidak lengkap. Muat ulang halaman lalu
 msgid "The app sent an unsupported request. Reload the page and try again."
 msgstr "Aplikasi mengirim permintaan yang tidak didukung. Muat ulang halaman lalu coba lagi."
 
+#: src/api/problem-codes.ts
+msgid "The board changed. Reload and try again."
+msgstr "Papan berubah. Muat ulang lalu coba lagi."
+
 #: src/features/org/components/time-zone-section.tsx
 msgid "The current date, due dates, weekly views and risk follow the new zone for everyone until it’s changed back."
 msgstr "Tanggal hari ini, tenggat, tampilan mingguan, dan risiko mengikuti zona baru untuk semua orang sampai diubah kembali."
@@ -6660,6 +7596,10 @@ msgstr "Editor tidak bisa dimulai di browser ini"
 #: src/app/error-pages.tsx
 msgid "The error has been reported. Try again."
 msgstr "Kesalahan sudah dilaporkan. Coba lagi."
+
+#: src/api/problem-codes.ts
+msgid "The file could not be sent. Try again."
+msgstr "Berkas tidak dapat dikirim. Coba lagi."
 
 #: src/features/objective-import/components/import-page.tsx
 msgid "The file couldn’t be checked"
@@ -6692,6 +7632,10 @@ msgstr "PIC utama harus menjadi PIC pertama di daftar."
 #: src/features/projects/components/project-cancel-dialog.tsx
 msgid "The project becomes view only until it is made active again."
 msgstr "Proyek menjadi hanya lihat sampai diaktifkan lagi."
+
+#: src/api/problem-codes.ts
+msgid "The project or objective requires a review for this task."
+msgstr "Project atau objective mewajibkan review untuk tugas ini."
 
 #: src/features/objectives/components/kpi-detail-page.tsx
 #: src/features/objectives/components/kpi-section.tsx
@@ -6756,9 +7700,22 @@ msgstr "Perubahan ini bertentangan dengan data saat ini. Muat ulang lalu coba la
 msgid "This changed since you opened it."
 msgstr "Ini sudah berubah sejak Anda membukanya."
 
+#: src/api/problem-codes.ts
+msgid "This column’s order is full. Move the card to the top or bottom."
+msgstr "Urutan kolom ini penuh. Pindahkan kartu ke atas atau ke bawah kolom."
+
+#: src/api/problem-codes.ts
+msgid "This comment was deleted."
+msgstr "Komentar ini sudah dihapus."
+
 #: src/features/dashboard/components/dashboard-controls.tsx
 msgid "This division doesn’t exist, or its overview isn’t available to you."
 msgstr "Divisi ini tidak ada, atau ringkasannya tidak tersedia untuk Anda."
+
+#: src/api/problem-codes.ts
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "This division has 30 labels."
+msgstr "Divisi ini sudah memiliki 30 label."
 
 #: src/api/problem-codes.ts
 msgid "This division is already active."
@@ -6772,6 +7729,10 @@ msgstr "Divisi ini diarsipkan. Pulihkan untuk membuat perubahan."
 msgid "This document can’t be saved because it contains unsupported content."
 msgstr "Dokumen ini tidak bisa disimpan karena berisi konten yang tidak didukung."
 
+#: src/api/problem-codes.ts
+msgid "This document has no saved content to keep as a version."
+msgstr "Dokumen ini belum punya isi tersimpan untuk dijadikan versi."
+
 #: src/features/knowledge/components/document-conflict-dialog.tsx
 #: src/features/knowledge/components/restore-version-dialog.tsx
 msgid "This document was changed by someone else"
@@ -6780,6 +7741,10 @@ msgstr "Dokumen ini diubah oleh orang lain"
 #: src/api/problem-codes.ts
 msgid "This Ecopa account is already linked to another user."
 msgstr "Akun Ecopa ini sudah terhubung ke pengguna lain."
+
+#: src/api/problem-codes.ts
+msgid "This evidence is already added to this period."
+msgstr "Bukti ini sudah ditambahkan pada periode ini."
 
 #: src/api/problem-codes.ts
 msgid "This feature isn’t available on the server yet."
@@ -6794,8 +7759,16 @@ msgid "This file can’t be read. Upload an .xlsx file."
 msgstr "File ini tidak bisa dibaca. Unggah file .xlsx."
 
 #: src/api/problem-codes.ts
+msgid "This file is still being scanned. Try again in a moment."
+msgstr "Berkas ini masih dipindai. Coba lagi sebentar lagi."
+
+#: src/api/problem-codes.ts
 msgid "This file isn’t a readable Word document."
 msgstr "File ini bukan dokumen Word yang bisa dibaca."
+
+#: src/api/problem-codes.ts
+msgid "This file type isn’t allowed. Upload a JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint or CSV file."
+msgstr "Jenis berkas ini tidak diizinkan. Unggah berkas JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint, atau CSV."
 
 #: src/api/problem-codes.ts
 #: src/api/problem-messages.ts
@@ -6833,12 +7806,24 @@ msgid "This KPI has period actuals. Delete them on the KPI page to change the fr
 msgstr "KPI ini sudah punya realisasi. Hapus realisasi di halaman KPI untuk mengubah frekuensi."
 
 #: src/api/problem-codes.ts
+msgid "This KPI needs evidence for every actual."
+msgstr "KPI ini memerlukan bukti hasil untuk setiap realisasi."
+
+#: src/api/problem-codes.ts
 msgid "This KPI still has tasks. Move or delete them first."
 msgstr "KPI ini masih punya tugas. Pindahkan atau hapus tugas tersebut dulu."
 
 #: src/api/problem-codes.ts
 msgid "This KPI’s actual is counted from tasks and can’t be edited."
 msgstr "Realisasi KPI ini dihitung dari tugas dan tidak bisa diubah."
+
+#: src/features/tasks/labels/manage-labels-dialog.tsx
+msgid "This label changed. Check it and save again."
+msgstr "Label ini sudah berubah. Periksa lalu simpan lagi."
+
+#: src/api/problem-codes.ts
+msgid "This label is on too many tasks to list. Add another filter."
+msgstr "Label ini ada di terlalu banyak tugas untuk ditampilkan. Tambahkan filter lain."
 
 #: src/api/problem-codes.ts
 msgid "This list changed since you opened it. Showing the first page again."
@@ -6855,6 +7840,14 @@ msgstr "Sasaran ini masih punya KPI. Pindahkan atau hapus KPI tersebut dulu."
 #: src/app/access-pages.tsx
 msgid "This page doesn’t exist, or you don’t have access to it."
 msgstr "Halaman ini tidak ada atau tidak bisa diakses."
+
+#: src/api/problem-codes.ts
+msgid "This period already has the maximum number of evidence items."
+msgstr "Periode ini sudah mencapai jumlah maksimum bukti hasil."
+
+#: src/api/problem-codes.ts
+msgid "This period already has the maximum number of feedback notes."
+msgstr "Periode ini sudah mencapai batas jumlah umpan balik."
 
 #: src/api/problem-codes.ts
 msgid "This person can’t review tasks here."
@@ -6877,6 +7870,10 @@ msgid "This project still has tasks. Move or delete them first."
 msgstr "Proyek ini masih punya tugas. Pindahkan atau hapus tugas tersebut dulu."
 
 #: src/api/problem-codes.ts
+msgid "This recurring series has ended."
+msgstr "Seri berulang ini sudah berakhir."
+
+#: src/api/problem-codes.ts
 msgid "This request was blocked for your security. Reload the page and try again."
 msgstr "Permintaan ini diblokir demi keamanan Anda. Muat ulang halaman lalu coba lagi."
 
@@ -6885,12 +7882,12 @@ msgid "This review has already been decided."
 msgstr "Tinjauan ini sudah diputuskan."
 
 #: src/api/problem-codes.ts
+msgid "This task already has the maximum number of attachments."
+msgstr "Tugas ini sudah mencapai jumlah maksimum lampiran."
+
+#: src/api/problem-codes.ts
 msgid "This task already has the maximum number of checklist items."
 msgstr "Tugas ini sudah mencapai jumlah item daftar periksa maksimal."
-
-#: src/features/tasks/board/task-board.tsx
-msgid "This task can’t move there."
-msgstr "Tugas ini tidak bisa dipindahkan ke sana."
 
 #: src/api/problem-codes.ts
 msgid "This task is done or rejected and can’t be changed."
@@ -6900,17 +7897,12 @@ msgstr "Tugas ini sudah selesai atau ditolak dan tidak bisa diubah."
 msgid "This task is in review and can’t be changed now."
 msgstr "Tugas ini sedang dalam tinjauan dan tidak bisa diubah sekarang."
 
-#: src/features/tasks/board/task-board.tsx
-msgid "This task is in review. Only a reviewer’s decision moves it."
-msgstr "Tugas ini sedang ditinjau. Hanya keputusan peninjau yang bisa memindahkannya."
-
 #: src/features/org/components/archive-division-dialog.tsx
 #: src/shared/forms/form-error-alert.tsx
 msgid "This was changed by someone else"
 msgstr "Ini sudah diubah oleh orang lain"
 
 #: src/features/dashboard/components/week-picker.tsx
-#: src/features/my-work/components/due-filter.tsx
 msgid "This week"
 msgstr "Minggu ini"
 
@@ -6919,6 +7911,7 @@ msgid "This year is closed. Its objectives and KPIs can only be changed by an ad
 msgstr "Tahun ini sudah ditutup. Sasaran dan KPI-nya hanya bisa diubah oleh admin."
 
 #: src/features/audit/components/audit-page.tsx
+#: src/features/tasks/components/task-detail-body.tsx
 #: src/features/tasks/components/task-page.tsx
 msgid "Time"
 msgstr "Waktu"
@@ -6994,6 +7987,8 @@ msgstr "Timer dipindah ke tugas ini"
 #: src/features/knowledge/editor/editor-top-bar.tsx
 #: src/features/projects/components/template-task-row.tsx
 #: src/features/tasks/components/task-details-dialog.tsx
+#: src/features/tasks/filters/task-filter-bar.tsx
+#: src/features/tasks/recurring/recurring-series-dialog.tsx
 #: src/shared/forms/api-field-labels.ts
 #: src/shared/tasks/create-task-dialog.tsx
 msgid "Title"
@@ -7011,8 +8006,6 @@ msgstr "sampai"
 msgid "To do"
 msgstr "Belum dikerjakan"
 
-#: src/features/my-work/components/due-filter.tsx
-#: src/features/my-work/components/my-work-page.tsx
 #: src/features/tasks/board/board-due.tsx
 msgid "Today"
 msgstr "Hari ini"
@@ -7042,6 +8035,10 @@ msgstr "Terlalu banyak permintaan. Coba lagi dalam {seconds} detik."
 #: src/api/problem-messages.ts
 msgid "Too many requests. Wait a moment and try again."
 msgstr "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi."
+
+#: src/features/tasks/board/task-board.tsx
+msgid "Top of column"
+msgstr "Ke atas kolom"
 
 #: src/features/objectives/labels.ts
 msgid "Total"
@@ -7094,6 +8091,7 @@ msgstr "Kurang dari 1 menit"
 #: src/features/knowledge/editor/editor-top-bar.tsx
 #: src/features/knowledge/links/knowledge-links-section.tsx
 #: src/features/org/components/archive-division-dialog.tsx
+#: src/features/tasks/board/task-board.tsx
 #: src/features/tasks/components/checklist-item-row.tsx
 msgid "Undo"
 msgstr "Urungkan"
@@ -7103,6 +8101,10 @@ msgstr "Urungkan"
 msgid "Unexpected error. Try again."
 msgstr "Kesalahan tak terduga. Coba lagi."
 
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Unfollow"
+msgstr "Berhenti ikuti"
+
 #: src/features/audit/field-labels.ts
 #: src/features/objectives/components/division-kpis-periods.tsx
 #: src/features/objectives/components/kpi-form.tsx
@@ -7110,6 +8112,9 @@ msgstr "Kesalahan tak terduga. Coba lagi."
 msgid "Unit"
 msgstr "Satuan"
 
+#: src/features/projects/components/project-tasks-section.tsx
+#: src/features/tasks/labels/label-filter.tsx
+#: src/features/tasks/team/tasks-page.tsx
 #: src/shared/forms/select-field.tsx
 #: src/shared/pickers/remote-select.tsx
 msgid "Unknown"
@@ -7118,6 +8123,11 @@ msgstr "Tidak dikenal"
 #: src/features/projects/components/project-cells.tsx
 msgid "Unknown division"
 msgstr "Divisi tidak dikenal"
+
+#: src/features/collaboration/components/comment-item.tsx
+#: src/features/collaboration/components/task-comments.tsx
+msgid "Unknown person"
+msgstr "Orang tidak dikenal"
 
 #: src/features/audit/components/audit-cells.tsx
 #: src/features/audit/components/record-activity.tsx
@@ -7139,6 +8149,10 @@ msgstr "Tautan {name} dilepas"
 #: src/app/workspace-tabs/tab-menu.tsx
 msgid "Unpin"
 msgstr "Lepas sematan"
+
+#: src/features/collaboration/components/inbox-page.tsx
+msgid "Unread"
+msgstr "Belum dibaca"
 
 #: src/shared/overlays/discard-guard.tsx
 msgid "Unsaved changes will be lost."
@@ -7175,7 +8189,7 @@ msgid "Update actual"
 msgstr "Perbarui realisasi"
 
 #: src/features/audit/field-labels.ts
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/components/info-sheet.tsx
 #: src/features/knowledge/components/knowledge-list-page.tsx
 #: src/features/objective-import/components/import-page.tsx
 #: src/features/objectives/components/division-facts.tsx
@@ -7184,9 +8198,21 @@ msgstr "Perbarui realisasi"
 msgid "Updated"
 msgstr "Diperbarui"
 
+#: src/features/tasks/sheet/task-attachments.tsx
+msgid "Upload"
+msgstr "Unggah"
+
 #: src/features/objective-import/components/import-page.tsx
 msgid "Upload an .xlsx file."
 msgstr "Unggah file .xlsx."
+
+#: src/shared/uploads/upload-parts.tsx
+msgid "Uploading {name}"
+msgstr "Mengunggah {name}"
+
+#: src/shared/uploads/upload-parts.tsx
+msgid "Uploads"
+msgstr "Unggahan"
 
 #: src/shared/display/task-priority.ts
 msgid "Urgent"
@@ -7263,6 +8289,7 @@ msgid "Value of the latest period, for example a headcount or balance"
 msgstr "Nilai periode terakhir, misalnya jumlah karyawan atau saldo"
 
 #: src/features/audit/field-labels.ts
+#: src/features/knowledge/components/info-sheet.tsx
 msgid "Version"
 msgstr "Versi"
 
@@ -7270,8 +8297,8 @@ msgstr "Versi"
 msgid "Version {current} stays in the history"
 msgstr "Versi {current} tetap ada di riwayat"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
 #: src/features/knowledge/components/knowledge-version-history.tsx
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Version {number}"
 msgstr "Versi {number}"
 
@@ -7279,7 +8306,7 @@ msgstr "Versi {number}"
 msgid "Version {number} restored"
 msgstr "Versi {number} dipulihkan"
 
-#: src/features/knowledge/components/knowledge-detail-page.tsx
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
 msgid "Version couldn’t be loaded"
 msgstr "Versi tidak bisa dimuat"
 
@@ -7310,10 +8337,6 @@ msgstr "Tampilan"
 msgid "View all KPIs ({total})"
 msgstr "Lihat semua KPI ({total})"
 
-#: src/features/my-work/components/my-work-empty.tsx
-msgid "View all open tasks"
-msgstr "Lihat semua tugas terbuka"
-
 #: src/features/projects/components/project-tasks-section.tsx
 #: src/features/projects/components/template-detail-page.tsx
 msgid "View all tasks ({total})"
@@ -7328,9 +8351,10 @@ msgstr "Lihat semua tugas ({total})"
 msgid "View only"
 msgstr "Hanya lihat"
 
-#: src/features/my-work/components/my-work-empty.tsx
-msgid "View this week"
-msgstr "Lihat minggu ini"
+#: src/features/knowledge/editor/editor-top-bar.tsx
+#: src/features/knowledge/editor/knowledge-editor-page.tsx
+msgid "Viewing"
+msgstr "Melihat"
 
 #: src/features/knowledge/components/share-dialog.tsx
 msgid "Visible to"
@@ -7399,6 +8423,10 @@ msgstr "Minggu"
 msgid "Week {number}"
 msgstr "Minggu {number}"
 
+#: src/shared/tasks/recurrence.tsx
+msgid "Weekly"
+msgstr "Mingguan"
+
 #: src/features/dashboard/components/division-dashboard-page.tsx
 msgid "Weekly workload"
 msgstr "Beban kerja mingguan"
@@ -7449,6 +8477,10 @@ msgstr "WITA (UTC+8), Indonesia Tengah"
 msgid "With warnings or errors ({issueCount})"
 msgstr "Dengan peringatan atau kesalahan ({issueCount})"
 
+#: src/features/reviews/labels.ts
+msgid "Withdrawn"
+msgstr "Ditarik"
+
 #: src/features/users/components/create-user-dialog.tsx
 msgid "Work email"
 msgstr "Email kerja"
@@ -7490,6 +8522,10 @@ msgstr "Tahun di file"
 msgid "Yearly"
 msgstr "Tahunan"
 
+#: src/features/tasks/labels/label-model.ts
+msgid "Yellow"
+msgstr "Kuning"
+
 #: src/features/audit/components/audit-diff.tsx
 #: src/features/audit/components/record-activity.tsx
 msgid "Yes"
@@ -7507,13 +8543,13 @@ msgstr "Anda"
 msgid "You aren’t a reviewer for this task."
 msgstr "Anda bukan peninjau untuk tugas ini."
 
-#: src/features/tasks/board/task-board.tsx
-msgid "You can’t change the status of this task."
-msgstr "Anda tidak bisa mengubah status tugas ini."
-
 #: src/api/problem-codes.ts
 msgid "You can’t change your own role or status."
 msgstr "Anda tidak bisa mengubah peran atau status Anda sendiri."
+
+#: src/features/tasks/board/task-board.tsx
+msgid "You can’t move this task."
+msgstr "Anda tidak dapat memindahkan tugas ini."
 
 #: src/api/problem-codes.ts
 msgid "You can’t review your own task."
@@ -7557,6 +8593,10 @@ msgstr "Identitas Ecopa Anda tidak bisa diverifikasi. Coba lagi."
 msgid "Your Ecopa session may still be active in this browser."
 msgstr "Sesi Ecopa Anda mungkin masih aktif di browser ini."
 
+#: src/api/problem-codes.ts
+msgid "Your organization has reached the limit of active recurring series. Stop one first."
+msgstr "Organisasi Anda sudah mencapai batas seri berulang aktif. Hentikan salah satu dulu."
+
 #: src/api/ecopa-login-messages.ts
 #: src/api/problem-codes.ts
 msgid "Your organization hasn’t been set up in Palemo yet. Contact the Ecopa organization owner."
@@ -7573,6 +8613,10 @@ msgstr "Organisasi Anda sudah disiapkan di Palemo. Masuk dengan Ecopa lagi."
 #: src/features/ecopa/login-messages.ts
 msgid "Your organization setup link has expired. Sign in with Ecopa again to continue."
 msgstr "Tautan penyiapan organisasi Anda sudah kedaluwarsa. Masuk dengan Ecopa lagi untuk melanjutkan."
+
+#: src/api/problem-codes.ts
+msgid "Your organization’s file storage is full. Remove files or contact an admin."
+msgstr "Penyimpanan berkas organisasi Anda penuh. Hapus berkas atau hubungi admin."
 
 #: src/api/problem-codes.ts
 msgid "Your previous request is still being processed. Wait a moment and try again."

@@ -1,0 +1,147 @@
+export type Signal =
+  | { kind: "task"; id: string }
+  | { kind: "comments"; id: string }
+  | { kind: "attachments"; id: string }
+  | { kind: "board"; id: string }
+  | { kind: "inbox" }
+  | { kind: "resync" }
+  | { kind: "poll" };
+
+export const streamEvents = [
+  "task.changed",
+  "task.comments",
+  "task.attachments",
+  "board.changed",
+  "inbox.changed",
+  "resync",
+] as const;
+
+export type StreamEvent = (typeof streamEvents)[number];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const API = "/api/v1";
+const NOTIFICATIONS = `${API}/me/notifications`;
+const LIVE_PREFIXES = [`${API}/tasks`, NOTIFICATIONS, `${API}/me/reviews`];
+const TASK_LISTS = new Set([`${API}/tasks`, `${API}/me/reviews`]);
+
+function idOf(data: string): string | null {
+  try {
+    const value: unknown = JSON.parse(data);
+    if (typeof value !== "object" || value === null) return null;
+    const id = (value as { id?: unknown }).id;
+    return typeof id === "string" && UUID.test(id) ? id.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseSignal(event: string, data: string): Signal | null {
+  switch (event) {
+    case "inbox.changed":
+      return { kind: "inbox" };
+    case "resync":
+      return { kind: "resync" };
+    case "task.changed":
+    case "task.comments":
+    case "task.attachments":
+    case "board.changed": {
+      const id = idOf(data);
+      if (!id) return null;
+      if (event === "task.changed") return { kind: "task", id };
+      if (event === "task.comments") return { kind: "comments", id };
+      if (event === "task.attachments") return { kind: "attachments", id };
+      return { kind: "board", id };
+    }
+    default:
+      return null;
+  }
+}
+
+export type Batch = {
+  all: boolean;
+  live: boolean;
+  inbox: boolean;
+  tasks: Set<string>;
+  comments: Set<string>;
+  attachments: Set<string>;
+  boards: Set<string>;
+};
+
+export function emptyBatch(): Batch {
+  return {
+    all: false,
+    live: false,
+    inbox: false,
+    tasks: new Set(),
+    comments: new Set(),
+    attachments: new Set(),
+    boards: new Set(),
+  };
+}
+
+export function isEmptyBatch(batch: Batch): boolean {
+  return (
+    !batch.all &&
+    !batch.live &&
+    !batch.inbox &&
+    batch.tasks.size === 0 &&
+    batch.comments.size === 0 &&
+    batch.attachments.size === 0 &&
+    batch.boards.size === 0
+  );
+}
+
+export function addSignal(batch: Batch, signal: Signal): void {
+  switch (signal.kind) {
+    case "resync":
+      batch.all = true;
+      return;
+    case "poll":
+      batch.live = true;
+      return;
+    case "inbox":
+      batch.inbox = true;
+      return;
+    case "task":
+      batch.tasks.add(signal.id);
+      return;
+    case "comments":
+      batch.comments.add(signal.id);
+      return;
+    case "attachments":
+      batch.attachments.add(signal.id);
+      return;
+    case "board":
+      batch.boards.add(signal.id);
+  }
+}
+
+function pathOf(queryKey: readonly unknown[]): string | null {
+  const head = queryKey[0];
+  return typeof head === "string" ? head : null;
+}
+
+export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => boolean {
+  const exact = new Set<string>();
+  const prefixes: string[] = [];
+  if (batch.live) prefixes.push(...LIVE_PREFIXES);
+  if (batch.inbox) prefixes.push(NOTIFICATIONS);
+  if (batch.tasks.size > 0) for (const path of TASK_LISTS) exact.add(path);
+  for (const id of batch.tasks) {
+    exact.add(`${API}/tasks/${id}`);
+    exact.add(`${API}/tasks/${id}/activity`);
+  }
+  for (const id of batch.comments) prefixes.push(`${API}/tasks/${id}/comments`);
+  for (const id of batch.attachments) prefixes.push(`${API}/tasks/${id}/attachments`);
+  for (const id of batch.boards) {
+    exact.add(`${API}/projects/${id}`);
+    exact.add(`${API}/projects/${id}/board-columns`);
+  }
+  return (queryKey) => {
+    if (batch.all) return true;
+    const path = pathOf(queryKey);
+    if (path === null) return false;
+    if (exact.has(path)) return true;
+    return prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  };
+}

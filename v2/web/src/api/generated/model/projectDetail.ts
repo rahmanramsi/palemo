@@ -116,4 +116,6 @@ export interface ProjectDetail {
      * @maxItems 10
      */
   knowledge_links: KnowledgeLinkItem[];
+  /** Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks. */
+  review_required: boolean;
 }

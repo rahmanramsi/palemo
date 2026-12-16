@@ -8,6 +8,7 @@ import { storageKeys, writePreference } from "@/app/preferences-storage";
 import { useSession } from "@/app/session";
 import { BrandMark } from "@/app/shell/brand-mark";
 import { SidebarAccountMenu } from "@/app/shell/lazy-menus";
+import { SidebarInboxLink } from "@/app/shell/notification-bell";
 import { SidebarNavLists } from "@/app/shell/sidebar-link";
 import { SidebarTimer } from "@/features/time-tracking/shell";
 import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
@@ -48,6 +49,9 @@ export function Sidebar() {
           </span>
         </span>
       </Link>
+      <div className="mb-3 border-b border-sidebar-border pb-3">
+        <SidebarInboxLink />
+      </div>
       <nav aria-label={t`Main`} className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
         {isDesktop ? (
           <Suspense fallback={plain}>

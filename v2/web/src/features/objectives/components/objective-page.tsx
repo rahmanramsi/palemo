@@ -159,6 +159,10 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
             </span>
           ),
         },
+        {
+          label: t`Task review`,
+          value: objective.review_required ? t`Required` : t`Not required`,
+        },
       ]}
       main={
         <>

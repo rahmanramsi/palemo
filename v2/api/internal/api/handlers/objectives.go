@@ -25,7 +25,7 @@ type ObjectiveHandlers struct {
 }
 
 func (h *ObjectiveHandlers) objSvc(ctx context.Context) *objectives.Service {
-	return &objectives.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }}
+	return &objectives.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }, Files: h.fileSvc(), Events: h.Events}
 }
 
 const (
@@ -126,7 +126,8 @@ func objCheckinOut(c objectives.Checkin) gen.KpiCheckin {
 	}
 	return gen.KpiCheckin{Id: c.ID, KpiId: c.KpiID, Period: objKpiPeriodOut(c.Period), Value: c.Value,
 		Note: nullableStr(c.Note), CreatedBy: c.CreatedBy, CreatedByUser: userRefOut(&c.CreatedBy, name),
-		UpdatedBy: c.UpdatedBy, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Version: c.Version}
+		UpdatedBy: c.UpdatedBy, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Version: c.Version,
+		EvidenceCount: c.EvidenceCount, FeedbackCount: c.FeedbackCount}
 }
 
 func objPeriodsOut(ps []objectives.PeriodValue) *[]gen.KpiPeriodValue {
@@ -200,7 +201,7 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt, Permissions: perms, KnowledgeLinks: links,
 		ActualSourceV2: gen.KpiActualSourceV2(k.Source), Frequency: gen.KpiFrequency(k.Frequency),
 		Aggregation: gen.KpiAggregation(k.Aggregation), Definition: nullableStr(k.Definition),
-		TrackingOnly: k.TrackingOnly, Monitoring: k.Monitoring,
+		TrackingOnly: k.TrackingOnly, EvidenceRequired: k.EvidenceRequired, Monitoring: k.Monitoring,
 		TargetValue: objFloat(k.Target), BaselineValue: objFloat(k.Baseline), LastCheckinAt: nullableOf(k.LastCheckinAt),
 		CurrentPeriod: objNullablePeriod(k.Checkin.Current), CheckinDue: k.Checkin.Due, CheckinOverdue: k.Checkin.Overdue,
 		NeedsCheckin: k.Checkin.Needs(), MissingCheckinCount: intconv.SaturateInt32(k.Checkin.MissingCount),
@@ -245,7 +246,7 @@ func objDetailOut(ctx context.Context, o objectives.Objective, today time.Time) 
 		Achievement: pctOut(o.Achievement), Risk: legacyRisk(o.Risk), RiskStatus: gen.RiskStatus(o.Risk), Kpis: objKpiSummariesOut(ctx, o.KPIs),
 		Version: o.Version, CreatedBy: o.CreatedBy, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt, People: people,
 		CreatedByUser: userRefOut(&o.CreatedBy, o.CreatedByName), DivisionName: o.DivisionName,
-		ActivityVersion: o.ActivityVersion, KnowledgeLinks: knowledgeLinksOut(o.KnowledgeLinks),
+		ActivityVersion: o.ActivityVersion, KnowledgeLinks: knowledgeLinksOut(o.KnowledgeLinks), ReviewRequired: o.ReviewRequired,
 		MeasuredKpiCount: intconv.SaturateInt32(o.Coverage.Measured), ScoredKpiCount: intconv.SaturateInt32(o.Coverage.Scored),
 		MeasuredWeight: intconv.SaturateInt32(o.Coverage.MeasuredWeight),
 	}
@@ -428,6 +429,7 @@ func (h *ObjectiveHandlers) CreateObjective(ctx context.Context, req gen.CreateO
 	b := req.Body
 	v := &apperr.ValidationError{}
 	in := objectives.ObjectiveInput{DivisionID: b.DivisionId, MissionID: b.MissionId, Year: b.Year, Name: requiredName(v, "name", b.Name, maxNameLen)}
+	in.ReviewRequired = b.ReviewRequired != nil && *b.ReviewRequired
 	if b.DivisionId == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
@@ -465,11 +467,12 @@ func (h *ObjectiveHandlers) UpdateObjective(ctx context.Context, req gen.UpdateO
 		return nil, errEmptyBody
 	}
 	b := req.Body
-	if b.Name == nil && b.Year == nil && !b.Description.IsSpecified() && b.MissionId == nil {
+	if b.Name == nil && b.Year == nil && !b.Description.IsSpecified() && b.MissionId == nil && b.ReviewRequired == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
 	var in objectives.ObjectivePatch
+	in.ReviewRequired = b.ReviewRequired
 	if b.Name != nil {
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n
@@ -629,7 +632,8 @@ func (h *ObjectiveHandlers) CreateKpi(ctx context.Context, req gen.CreateKpiRequ
 		Name: requiredName(v, "name", b.Name, maxNameLen), Unit: objUnit(v, b.Unit),
 		Direction: objDirection(v, b.Direction), Source: objSource(v, b.ActualSource),
 		Frequency: objFrequency(v, b.Frequency), Aggregation: objAggregation(v, b.Aggregation),
-		TrackingOnly: b.TrackingOnly != nil && *b.TrackingOnly,
+		TrackingOnly:     b.TrackingOnly != nil && *b.TrackingOnly,
+		EvidenceRequired: b.EvidenceRequired != nil && *b.EvidenceRequired,
 	}
 	in.Baseline, _ = objOptNumber(v, "baseline", b.Baseline)
 	in.Target, _ = objOptNumber(v, "target", b.Target)
@@ -669,7 +673,7 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 	b := req.Body
 	if b.Name == nil && b.Unit == nil && !b.Baseline.IsSpecified() && !b.Target.IsSpecified() && b.Direction == nil &&
 		!b.PicId.IsSpecified() && b.PicIds == nil && b.ActualSource == nil && !b.Actual.IsSpecified() && !b.Definition.IsSpecified() &&
-		b.Frequency == nil && b.Aggregation == nil && b.TrackingOnly == nil {
+		b.Frequency == nil && b.Aggregation == nil && b.TrackingOnly == nil && b.EvidenceRequired == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
@@ -687,6 +691,7 @@ func (h *ObjectiveHandlers) UpdateKpi(ctx context.Context, req gen.UpdateKpiRequ
 	in.Frequency = objFrequency(v, b.Frequency)
 	in.Aggregation = objAggregation(v, b.Aggregation)
 	in.TrackingOnly = b.TrackingOnly
+	in.EvidenceRequired = b.EvidenceRequired
 	if b.Direction != nil {
 		d := objDirection(v, *b.Direction)
 		in.Direction = &d

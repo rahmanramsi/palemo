@@ -3,12 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { ProjectDetailPage } from "@/features/projects/components/project-detail-page";
+import { picParam, taskDueValues, taskSortValues } from "@/features/tasks/filters/filter-model";
 import {
   type InferSearch,
   listSearchMiddlewares,
   listSearchSchema,
   optionalEnum,
   searchQuery,
+  uuid,
 } from "@/shared/lib/search";
 
 const title = msg`Project`;
@@ -19,8 +21,14 @@ const searchSchema = listSearchSchema({
   tasks: optionalEnum(["all"]),
   view: optionalEnum(["board"]),
   rejected: optionalEnum(["show"]),
+  label: uuid,
+  pic: picParam,
+  due: optionalEnum(taskDueValues),
+  status: optionalEnum(["todo", "in_progress", "review", "done", "rejected"]),
+  sort: optionalEnum(taskSortValues),
   people: optionalEnum(["edit"]),
   new: optionalEnum(["task"]),
+  task: uuid,
   from: originSearchParam,
 });
 

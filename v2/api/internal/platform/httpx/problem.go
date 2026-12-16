@@ -42,6 +42,7 @@ const (
 	CodeMalformedJSON      = "malformed_json"
 	CodePayloadTooLarge    = "payload_too_large"
 	CodeUnsupportedMedia   = "unsupported_media_type"
+	CodeLengthRequired     = "length_required"
 	CodeUnavailable        = "service_unavailable"
 	CodeInternal           = "internal_error"
 	CodeCrossOriginBlocked = "cross_origin_request"
@@ -159,6 +160,8 @@ func ProblemFor(err error) Problem {
 		status, code = http.StatusUnsupportedMediaType, CodeUnsupportedMedia
 	case errors.Is(err, apperr.ErrUnavailable):
 		status, code = http.StatusServiceUnavailable, CodeUnavailable
+	case errors.Is(err, apperr.ErrLengthRequired):
+		status, code = http.StatusLengthRequired, CodeLengthRequired
 	default:
 		return NewProblem(http.StatusInternalServerError, CodeInternal, "An unexpected error occurred.")
 	}

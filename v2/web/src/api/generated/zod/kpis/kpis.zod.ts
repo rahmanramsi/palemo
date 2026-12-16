@@ -247,7 +247,8 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
@@ -342,7 +343,8 @@ export const SetObjectiveKpiWeightsResponse = zod.object({
 }).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(setObjectiveKpiWeightsResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
   "measured_kpi_count": zod.int().min(setObjectiveKpiWeightsResponseMeasuredKpiCountMin).max(setObjectiveKpiWeightsResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(setObjectiveKpiWeightsResponseScoredKpiCountMin).max(setObjectiveKpiWeightsResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(setObjectiveKpiWeightsResponseMeasuredWeightMin).max(setObjectiveKpiWeightsResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
+  "measured_weight": zod.int().min(setObjectiveKpiWeightsResponseMeasuredWeightMin).max(setObjectiveKpiWeightsResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
+  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -484,6 +486,12 @@ export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneCreatedAtMax
 
 export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneUpdatedAtMax = 35;
 
+export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneEvidenceCountMin = 0;
+export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneEvidenceCountMax = 10;
+
+export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneFeedbackCountMin = 0;
+export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneFeedbackCountMax = 50;
+
 export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneVersionMin = 1;
 export const listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneVersionMax = 2147483647;
 
@@ -583,7 +591,8 @@ export const ListObjectiveKpisResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller.'),
   "knowledge_links": zod.array(zod.object({
   "id": zod.uuid().describe('Knowledge item id.'),
@@ -598,6 +607,7 @@ export const ListObjectiveKpisResponse = zod.object({
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(listObjectiveKpisResponseItemsItemTargetValueMin).max(listObjectiveKpisResponseItemsItemTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(listObjectiveKpisResponseItemsItemBaselineValueMin).max(listObjectiveKpisResponseItemsItemBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
@@ -648,6 +658,8 @@ export const ListObjectiveKpisResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneUpdatedAtMax),
+  "evidence_count": zod.int().min(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneEvidenceCountMin).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneFeedbackCountMin).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneVersionMin).max(listObjectiveKpisResponseItemsItemPeriodsItemCheckinOneVersionMax)
 }).describe('The value of a KPI for one period.'),zod.null()]).describe('The period\'s check-in (value, note, version for `If-Match`), null when none.'),
   "expected": zod.number().min(listObjectiveKpisResponseItemsItemPeriodsItemExpectedMin).max(listObjectiveKpisResponseItemsItemPeriodsItemExpectedMax).nullable().describe('Expected value at the end of the period (R1): `sum` → baseline + (target − baseline) × index ÷ periods (stepped cumulative); `average`/`latest` → target. Null without a target.'),
@@ -742,7 +754,8 @@ export const CreateKpiBody = zod.object({
   "definition": zod.string().max(createKpiBodyDefinitionMax).nullish().describe('How the KPI is computed (plain text, trimmed; empty → null).'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).optional().describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).optional().describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
-  "tracking_only": zod.boolean().optional().describe('Monitor only: no achievement scoring and no weight (default false).')
+  "tracking_only": zod.boolean().optional().describe('Monitor only: no achievement scoring and no weight (default false).'),
+  "evidence_required": zod.boolean().optional().describe('Every period actual needs at least one evidence item (default false).')
 }).describe('No `weight`: creating a scored KPI resets the weights of the objective\'s scored KPIs to an equal split (integers, remainder to the first KPIs); creating a monitoring KPI (`tracking_only` or no target) leaves them unchanged. Use `PUT /objectives/{objective_id}/kpi-weights` to set custom weights. Defaults: `frequency` `monthly`, `aggregation` by unit (`%` → `average`, else `sum`), `tracking_only` false, `baseline`/`target` null.')
 
 export const createKpiResponseNameMax = 200;
@@ -859,6 +872,12 @@ export const createKpiResponsePeriodsItemCheckinOneCreatedAtMax = 35;
 
 export const createKpiResponsePeriodsItemCheckinOneUpdatedAtMax = 35;
 
+export const createKpiResponsePeriodsItemCheckinOneEvidenceCountMin = 0;
+export const createKpiResponsePeriodsItemCheckinOneEvidenceCountMax = 10;
+
+export const createKpiResponsePeriodsItemCheckinOneFeedbackCountMin = 0;
+export const createKpiResponsePeriodsItemCheckinOneFeedbackCountMax = 50;
+
 export const createKpiResponsePeriodsItemCheckinOneVersionMin = 1;
 export const createKpiResponsePeriodsItemCheckinOneVersionMax = 2147483647;
 
@@ -951,7 +970,8 @@ export const CreateKpiResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller.'),
   "knowledge_links": zod.array(zod.object({
   "id": zod.uuid().describe('Knowledge item id.'),
@@ -966,6 +986,7 @@ export const CreateKpiResponse = zod.object({
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(createKpiResponseTargetValueMin).max(createKpiResponseTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(createKpiResponseBaselineValueMin).max(createKpiResponseBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
@@ -1016,6 +1037,8 @@ export const CreateKpiResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(createKpiResponsePeriodsItemCheckinOneCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(createKpiResponsePeriodsItemCheckinOneUpdatedAtMax),
+  "evidence_count": zod.int().min(createKpiResponsePeriodsItemCheckinOneEvidenceCountMin).max(createKpiResponsePeriodsItemCheckinOneEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(createKpiResponsePeriodsItemCheckinOneFeedbackCountMin).max(createKpiResponsePeriodsItemCheckinOneFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(createKpiResponsePeriodsItemCheckinOneVersionMin).max(createKpiResponsePeriodsItemCheckinOneVersionMax)
 }).describe('The value of a KPI for one period.'),zod.null()]).describe('The period\'s check-in (value, note, version for `If-Match`), null when none.'),
   "expected": zod.number().min(createKpiResponsePeriodsItemExpectedMin).max(createKpiResponsePeriodsItemExpectedMax).nullable().describe('Expected value at the end of the period (R1): `sum` → baseline + (target − baseline) × index ÷ periods (stepped cumulative); `average`/`latest` → target. Null without a target.'),
@@ -1197,6 +1220,12 @@ export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneCreatedAtMax = 35;
 
 export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneUpdatedAtMax = 35;
 
+export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneEvidenceCountMin = 0;
+export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneEvidenceCountMax = 10;
+
+export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneFeedbackCountMin = 0;
+export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneFeedbackCountMax = 50;
+
 export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneVersionMin = 1;
 export const listKpisResponseItemsItemKpiPeriodsItemCheckinOneVersionMax = 2147483647;
 
@@ -1302,7 +1331,8 @@ export const ListKpisResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller.'),
   "knowledge_links": zod.array(zod.object({
   "id": zod.uuid().describe('Knowledge item id.'),
@@ -1317,6 +1347,7 @@ export const ListKpisResponse = zod.object({
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(listKpisResponseItemsItemKpiTargetValueMin).max(listKpisResponseItemsItemKpiTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(listKpisResponseItemsItemKpiBaselineValueMin).max(listKpisResponseItemsItemKpiBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
@@ -1367,6 +1398,8 @@ export const ListKpisResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneUpdatedAtMax),
+  "evidence_count": zod.int().min(listKpisResponseItemsItemKpiPeriodsItemCheckinOneEvidenceCountMin).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(listKpisResponseItemsItemKpiPeriodsItemCheckinOneFeedbackCountMin).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(listKpisResponseItemsItemKpiPeriodsItemCheckinOneVersionMin).max(listKpisResponseItemsItemKpiPeriodsItemCheckinOneVersionMax)
 }).describe('The value of a KPI for one period.'),zod.null()]).describe('The period\'s check-in (value, note, version for `If-Match`), null when none.'),
   "expected": zod.number().min(listKpisResponseItemsItemKpiPeriodsItemExpectedMin).max(listKpisResponseItemsItemKpiPeriodsItemExpectedMax).nullable().describe('Expected value at the end of the period (R1): `sum` → baseline + (target − baseline) × index ÷ periods (stepped cumulative); `average`/`latest` → target. Null without a target.'),
@@ -1534,6 +1567,12 @@ export const getKpiResponsePeriodsItemCheckinOneCreatedAtMax = 35;
 
 export const getKpiResponsePeriodsItemCheckinOneUpdatedAtMax = 35;
 
+export const getKpiResponsePeriodsItemCheckinOneEvidenceCountMin = 0;
+export const getKpiResponsePeriodsItemCheckinOneEvidenceCountMax = 10;
+
+export const getKpiResponsePeriodsItemCheckinOneFeedbackCountMin = 0;
+export const getKpiResponsePeriodsItemCheckinOneFeedbackCountMax = 50;
+
 export const getKpiResponsePeriodsItemCheckinOneVersionMin = 1;
 export const getKpiResponsePeriodsItemCheckinOneVersionMax = 2147483647;
 
@@ -1626,7 +1665,8 @@ export const GetKpiResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller.'),
   "knowledge_links": zod.array(zod.object({
   "id": zod.uuid().describe('Knowledge item id.'),
@@ -1641,6 +1681,7 @@ export const GetKpiResponse = zod.object({
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(getKpiResponseTargetValueMin).max(getKpiResponseTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(getKpiResponseBaselineValueMin).max(getKpiResponseBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
@@ -1691,6 +1732,8 @@ export const GetKpiResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(getKpiResponsePeriodsItemCheckinOneCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(getKpiResponsePeriodsItemCheckinOneUpdatedAtMax),
+  "evidence_count": zod.int().min(getKpiResponsePeriodsItemCheckinOneEvidenceCountMin).max(getKpiResponsePeriodsItemCheckinOneEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(getKpiResponsePeriodsItemCheckinOneFeedbackCountMin).max(getKpiResponsePeriodsItemCheckinOneFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(getKpiResponsePeriodsItemCheckinOneVersionMin).max(getKpiResponsePeriodsItemCheckinOneVersionMax)
 }).describe('The value of a KPI for one period.'),zod.null()]).describe('The period\'s check-in (value, note, version for `If-Match`), null when none.'),
   "expected": zod.number().min(getKpiResponsePeriodsItemExpectedMin).max(getKpiResponsePeriodsItemExpectedMax).nullable().describe('Expected value at the end of the period (R1): `sum` → baseline + (target − baseline) × index ÷ periods (stepped cumulative); `average`/`latest` → target. Null without a target.'),
@@ -1779,7 +1822,8 @@ export const UpdateKpiBody = zod.object({
   "definition": zod.string().max(updateKpiBodyDefinitionMax).nullish().describe('How the KPI is computed (plain text, trimmed; empty → null).'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).optional().describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).optional().describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
-  "tracking_only": zod.boolean().optional().describe('Monitor only: no achievement scoring and no weight. Omitted = unchanged.')
+  "tracking_only": zod.boolean().optional().describe('Monitor only: no achievement scoring and no weight. Omitted = unchanged.'),
+  "evidence_required": zod.boolean().optional().describe('Every period actual needs at least one evidence item. Existing actuals without evidence are kept; changing them needs evidence first. Omitted = unchanged.')
 }).describe('Weights are not editable here because a single change would break the 100% total; use `PUT /objectives/{objective_id}/kpi-weights`. A change that turns a KPI from monitoring into scored or back (`tracking_only`, `target` set/cleared) resets the scored KPIs\' weights to an equal split. Changing `frequency` while the KPI has check-ins → 409 `kpi_has_checkins` (delete them first). Changing `aggregation` or `actual_source` keeps the check-ins.')
 
 export const updateKpiResponseNameMax = 200;
@@ -1896,6 +1940,12 @@ export const updateKpiResponsePeriodsItemCheckinOneCreatedAtMax = 35;
 
 export const updateKpiResponsePeriodsItemCheckinOneUpdatedAtMax = 35;
 
+export const updateKpiResponsePeriodsItemCheckinOneEvidenceCountMin = 0;
+export const updateKpiResponsePeriodsItemCheckinOneEvidenceCountMax = 10;
+
+export const updateKpiResponsePeriodsItemCheckinOneFeedbackCountMin = 0;
+export const updateKpiResponsePeriodsItemCheckinOneFeedbackCountMax = 50;
+
 export const updateKpiResponsePeriodsItemCheckinOneVersionMin = 1;
 export const updateKpiResponsePeriodsItemCheckinOneVersionMax = 2147483647;
 
@@ -1988,7 +2038,8 @@ export const UpdateKpiResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller.'),
   "knowledge_links": zod.array(zod.object({
   "id": zod.uuid().describe('Knowledge item id.'),
@@ -2003,6 +2054,7 @@ export const UpdateKpiResponse = zod.object({
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
   "tracking_only": zod.boolean().describe('Set by the user: the KPI is only monitored (no achievement scoring, no weight).'),
+  "evidence_required": zod.boolean().describe('Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`.'),
   "monitoring": zod.boolean().describe('True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau".'),
   "target_value": zod.number().min(updateKpiResponseTargetValueMin).max(updateKpiResponseTargetValueMax).nullable().describe('The target; null when the KPI has none (monitoring). Prefer this over the legacy `target`.'),
   "baseline_value": zod.number().min(updateKpiResponseBaselineValueMin).max(updateKpiResponseBaselineValueMax).nullable().describe('The baseline; null when not set (achievement then uses 0). Prefer this over the legacy `baseline`.'),
@@ -2053,6 +2105,8 @@ export const UpdateKpiResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(updateKpiResponsePeriodsItemCheckinOneCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(updateKpiResponsePeriodsItemCheckinOneUpdatedAtMax),
+  "evidence_count": zod.int().min(updateKpiResponsePeriodsItemCheckinOneEvidenceCountMin).max(updateKpiResponsePeriodsItemCheckinOneEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(updateKpiResponsePeriodsItemCheckinOneFeedbackCountMin).max(updateKpiResponsePeriodsItemCheckinOneFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(updateKpiResponsePeriodsItemCheckinOneVersionMin).max(updateKpiResponsePeriodsItemCheckinOneVersionMax)
 }).describe('The value of a KPI for one period.'),zod.null()]).describe('The period\'s check-in (value, note, version for `If-Match`), null when none.'),
   "expected": zod.number().min(updateKpiResponsePeriodsItemExpectedMin).max(updateKpiResponsePeriodsItemExpectedMax).nullable().describe('Expected value at the end of the period (R1): `sum` → baseline + (target − baseline) × index ÷ periods (stepped cumulative); `average`/`latest` → target. Null without a target.'),
@@ -2210,7 +2264,7 @@ export const ListKpiActivityResponse = zod.object({
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
   "action": zod.string().max(listKpiActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'review', 'task', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
   "id": zod.uuid(),
   "name": zod.string().max(listKpiActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
@@ -2290,6 +2344,12 @@ export const listKpiCheckinsResponseItemsItemCreatedAtMax = 35;
 
 export const listKpiCheckinsResponseItemsItemUpdatedAtMax = 35;
 
+export const listKpiCheckinsResponseItemsItemEvidenceCountMin = 0;
+export const listKpiCheckinsResponseItemsItemEvidenceCountMax = 10;
+
+export const listKpiCheckinsResponseItemsItemFeedbackCountMin = 0;
+export const listKpiCheckinsResponseItemsItemFeedbackCountMax = 50;
+
 export const listKpiCheckinsResponseItemsItemVersionMin = 1;
 export const listKpiCheckinsResponseItemsItemVersionMax = 2147483647;
 
@@ -2323,12 +2383,14 @@ export const ListKpiCheckinsResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listKpiCheckinsResponseItemsItemCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listKpiCheckinsResponseItemsItemUpdatedAtMax),
+  "evidence_count": zod.int().min(listKpiCheckinsResponseItemsItemEvidenceCountMin).max(listKpiCheckinsResponseItemsItemEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(listKpiCheckinsResponseItemsItemFeedbackCountMin).max(listKpiCheckinsResponseItemsItemFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(listKpiCheckinsResponseItemsItemVersionMin).max(listKpiCheckinsResponseItemsItemVersionMax)
 }).describe('The value of a KPI for one period.')).max(listKpiCheckinsResponseItemsMax).describe('Ordered by `period_start`.')
 })
 
 /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored.
  * @summary Record the value of a period (create or replace)
  */
 export const upsertKpiCheckinPathKpiIdMax = 36;
@@ -2357,12 +2419,31 @@ export const upsertKpiCheckinBodyValueMax = 1000000000000;
 
 export const upsertKpiCheckinBodyNoteMax = 1000;
 
+export const upsertKpiCheckinBodyEvidenceItemUrlMin = 8;
+export const upsertKpiCheckinBodyEvidenceItemUrlMax = 2048;
+
+export const upsertKpiCheckinBodyEvidenceItemTitleMin = 1;
+export const upsertKpiCheckinBodyEvidenceItemTitleMax = 200;
+
+export const upsertKpiCheckinBodyEvidenceItemKnowledgeIdMax = 36;
+
+export const upsertKpiCheckinBodyEvidenceItemFileIdMax = 36;
+
+export const upsertKpiCheckinBodyEvidenceMax = 10;
+
 
 
 export const UpsertKpiCheckinBody = zod.object({
   "period_start": zod.iso.date().max(upsertKpiCheckinBodyPeriodStartMax).describe('First day of a period of the KPI\'s frequency within the objective\'s year (`Kpi.due_period_start`, `KpiPeriod.start`), not after today.'),
   "value": zod.number().min(upsertKpiCheckinBodyValueMin).max(upsertKpiCheckinBodyValueMax).describe('In the KPI\'s unit (percent points for `%`).'),
-  "note": zod.string().max(upsertKpiCheckinBodyNoteMax).nullish().describe('Optional; trimmed, empty → null. Replaces the stored note when the period already has a check-in.')
+  "note": zod.string().max(upsertKpiCheckinBodyNoteMax).nullish().describe('Optional; trimmed, empty → null. Replaces the stored note when the period already has a check-in.'),
+  "evidence": zod.array(zod.object({
+  "kind": zod.enum(['file', 'url', 'knowledge']),
+  "url": zod.string().min(upsertKpiCheckinBodyEvidenceItemUrlMin).max(upsertKpiCheckinBodyEvidenceItemUrlMax).optional().describe('Required when `kind` is `url`.'),
+  "title": zod.string().min(upsertKpiCheckinBodyEvidenceItemTitleMin).max(upsertKpiCheckinBodyEvidenceItemTitleMax).optional().describe('Optional label for a `url`.'),
+  "knowledge_id": zod.uuid().max(upsertKpiCheckinBodyEvidenceItemKnowledgeIdMax).optional().describe('Required when `kind` is `knowledge`.'),
+  "file_id": zod.uuid().max(upsertKpiCheckinBodyEvidenceItemFileIdMax).optional().describe('Required when `kind` is `file`: `KpiEvidenceUpload.file_id` of an unused upload of the caller.')
+})).max(upsertKpiCheckinBodyEvidenceMax).optional().describe('Evidence to add with the value (added to the existing evidence of the period). Needed when `Kpi.evidence_required` is true and the period has no evidence yet.')
 })
 
 export const upsertKpiCheckinResponsePeriodStartMax = 10;
@@ -2390,6 +2471,12 @@ export const upsertKpiCheckinResponseCreatedByUserOneTeamsMax = 20;
 export const upsertKpiCheckinResponseCreatedAtMax = 35;
 
 export const upsertKpiCheckinResponseUpdatedAtMax = 35;
+
+export const upsertKpiCheckinResponseEvidenceCountMin = 0;
+export const upsertKpiCheckinResponseEvidenceCountMax = 10;
+
+export const upsertKpiCheckinResponseFeedbackCountMin = 0;
+export const upsertKpiCheckinResponseFeedbackCountMax = 50;
 
 export const upsertKpiCheckinResponseVersionMin = 1;
 export const upsertKpiCheckinResponseVersionMax = 2147483647;
@@ -2421,11 +2508,13 @@ export const UpsertKpiCheckinResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(upsertKpiCheckinResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(upsertKpiCheckinResponseUpdatedAtMax),
+  "evidence_count": zod.int().min(upsertKpiCheckinResponseEvidenceCountMin).max(upsertKpiCheckinResponseEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(upsertKpiCheckinResponseFeedbackCountMin).max(upsertKpiCheckinResponseFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(upsertKpiCheckinResponseVersionMin).max(upsertKpiCheckinResponseVersionMax)
 }).describe('The value of a KPI for one period.')
 
 /**
- * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived.
+ * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived. When `Kpi.evidence_required` is true and the check-in has no evidence → 422 `evidence_required` (add evidence first).
  * @summary Change the value or note of a check-in
  */
 export const updateKpiCheckinPathKpiIdMax = 36;
@@ -2485,6 +2574,12 @@ export const updateKpiCheckinResponseCreatedAtMax = 35;
 
 export const updateKpiCheckinResponseUpdatedAtMax = 35;
 
+export const updateKpiCheckinResponseEvidenceCountMin = 0;
+export const updateKpiCheckinResponseEvidenceCountMax = 10;
+
+export const updateKpiCheckinResponseFeedbackCountMin = 0;
+export const updateKpiCheckinResponseFeedbackCountMax = 50;
+
 export const updateKpiCheckinResponseVersionMin = 1;
 export const updateKpiCheckinResponseVersionMax = 2147483647;
 
@@ -2515,6 +2610,8 @@ export const UpdateKpiCheckinResponse = zod.object({
   "updated_by": zod.uuid().describe('Who changed it last.'),
   "created_at": zod.iso.datetime({"offset":true}).max(updateKpiCheckinResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(updateKpiCheckinResponseUpdatedAtMax),
+  "evidence_count": zod.int().min(updateKpiCheckinResponseEvidenceCountMin).max(updateKpiCheckinResponseEvidenceCountMax).describe('Supporting evidence items of the check-in (`listKpiCheckinEvidence`).'),
+  "feedback_count": zod.int().min(updateKpiCheckinResponseFeedbackCountMin).max(updateKpiCheckinResponseFeedbackCountMax).describe('Feedback entries on the check-in (`listKpiCheckinFeedback`).'),
   "version": zod.int().min(updateKpiCheckinResponseVersionMin).max(updateKpiCheckinResponseVersionMax)
 }).describe('The value of a KPI for one period.')
 
@@ -2542,6 +2639,527 @@ export const DeleteKpiCheckinHeader = zod.object({
 })
 
 export const DeleteKpiCheckinResponse = zod.void()
+
+/**
+ * Stores a file before its check-in exists, so `upsertKpiCheckin` can create the check-in and its evidence together (needed when `Kpi.evidence_required` is true). Right: `KpiPermissions.can_checkin` (403; 404 when not readable); the KPI must use period actuals (422 `kpi_not_checkin_source`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Only the uploader can use the returned `file_id`, once; a file not used within 24 hours is deleted. Audited when it becomes evidence (`kpi.checkin_evidence_add`). Rate limited (upload class).
+ * @summary Upload a file for the evidence of a new period actual
+ */
+export const createKpiEvidenceUploadPathKpiIdMax = 36;
+
+
+
+export const CreateKpiEvidenceUploadParams = zod.object({
+  "kpi_id": zod.uuid().max(createKpiEvidenceUploadPathKpiIdMax).describe('KPI id.')
+})
+
+export const createKpiEvidenceUploadQueryNameMin = 1;
+export const createKpiEvidenceUploadQueryNameMax = 255;
+
+
+
+export const CreateKpiEvidenceUploadQueryParams = zod.object({
+  "name": zod.string().min(createKpiEvidenceUploadQueryNameMin).max(createKpiEvidenceUploadQueryNameMax).describe('Original file name, used for display, the extension check and the download name only. Path parts, control characters and leading dots are removed and the result is cut to 200 characters; an empty result or a missing extension → 415 `file_type_not_allowed`.')
+})
+
+export const createKpiEvidenceUploadHeaderIdempotencyKeyMin = 8;
+export const createKpiEvidenceUploadHeaderIdempotencyKeyMax = 255;
+
+
+export const createKpiEvidenceUploadHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const CreateKpiEvidenceUploadHeader = zod.object({
+  "Idempotency-Key": zod.string().min(createKpiEvidenceUploadHeaderIdempotencyKeyMin).max(createKpiEvidenceUploadHeaderIdempotencyKeyMax).regex(createKpiEvidenceUploadHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const createKpiEvidenceUploadResponseFileNameMin = 1;
+export const createKpiEvidenceUploadResponseFileNameMax = 200;
+
+export const createKpiEvidenceUploadResponseFileSizeBytesMin = 1;
+export const createKpiEvidenceUploadResponseFileSizeBytesMax = 1073741824;
+
+export const createKpiEvidenceUploadResponseFileSha256Min = 64;
+export const createKpiEvidenceUploadResponseFileSha256Max = 64;
+
+
+export const createKpiEvidenceUploadResponseFileSha256RegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const CreateKpiEvidenceUploadResponse = zod.object({
+  "file_id": zod.uuid(),
+  "file": zod.object({
+  "name": zod.string().min(createKpiEvidenceUploadResponseFileNameMin).max(createKpiEvidenceUploadResponseFileNameMax).describe('Sanitized original file name (display and download name).'),
+  "media_type": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']).describe('Media type decided from the content at upload.'),
+  "size_bytes": zod.int().min(createKpiEvidenceUploadResponseFileSizeBytesMin).max(createKpiEvidenceUploadResponseFileSizeBytesMax),
+  "sha256": zod.string().min(createKpiEvidenceUploadResponseFileSha256Min).max(createKpiEvidenceUploadResponseFileSha256Max).regex(createKpiEvidenceUploadResponseFileSha256RegExp),
+  "status": zod.enum(['pending', 'available']).describe('`pending`: waiting for the malware scan (download → 409 `file_not_ready`); `available`: downloadable. Files that fail the scan are removed and no longer listed.'),
+  "previewable": zod.boolean().describe('JPEG, PNG or WebP that is `available`: the client may show it with `inline=true`.')
+}).describe('An uploaded file (task attachment or check-in evidence).')
+})
+
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks).
+ * @summary Feedback on a period actual
+ */
+export const listKpiCheckinFeedbackPathKpiIdMax = 36;
+
+export const listKpiCheckinFeedbackPathCheckinIdMax = 36;
+
+
+
+export const ListKpiCheckinFeedbackParams = zod.object({
+  "kpi_id": zod.uuid().max(listKpiCheckinFeedbackPathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(listKpiCheckinFeedbackPathCheckinIdMax).describe('KPI check-in id.')
+})
+
+export const listKpiCheckinFeedbackResponseItemsItemNoteMax = 1000;
+
+export const listKpiCheckinFeedbackResponseItemsItemCreatedByOneNameMax = 200;
+
+export const listKpiCheckinFeedbackResponseItemsItemCreatedByOneDivisionIdsMax = 200;
+
+export const listKpiCheckinFeedbackResponseItemsItemCreatedByOneTeamsItemNameMax = 200;
+
+export const listKpiCheckinFeedbackResponseItemsItemCreatedByOneTeamsMax = 20;
+
+export const listKpiCheckinFeedbackResponseItemsItemCreatedAtMax = 35;
+
+export const listKpiCheckinFeedbackResponseItemsMax = 50;
+
+
+
+export const ListKpiCheckinFeedbackResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "checkin_id": zod.uuid(),
+  "kind": zod.enum(['evidence_missing', 'note']).describe('`evidence_missing`: the evidence does not support the actual. `note`: a remark.'),
+  "note": zod.string().max(listKpiCheckinFeedbackResponseItemsItemNoteMax).nullable().describe('Plain text. Render as text, never as HTML.'),
+  "created_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listKpiCheckinFeedbackResponseItemsItemCreatedByOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(listKpiCheckinFeedbackResponseItemsItemCreatedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listKpiCheckinFeedbackResponseItemsItemCreatedByOneTeamsItemNameMax)
+})).max(listKpiCheckinFeedbackResponseItemsItemCreatedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Who gave it; null when the user no longer exists.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(listKpiCheckinFeedbackResponseItemsItemCreatedAtMax)
+})).max(listKpiCheckinFeedbackResponseItemsMax),
+  "can_create": zod.boolean().describe('`KpiPermissions.can_give_feedback`. Display hint; the server re-checks.')
+})
+
+/**
+ * Records feedback without changing or rejecting the actual. Right: `KpiPermissions.can_give_feedback` (division supervisor, manager, admin; past year: admin only; a PIC who is none of these gets 403; 404 when not readable). The KPI must use period actuals (422 `kpi_not_checkin_source`). `kind` `note` needs a `note` (422 field `note` code `required`); `evidence_missing` takes an optional note. At most 50 entries per check-in (409 `feedback_limit_reached`). 409 `division_archived` when the division is archived. Entries are never changed or deleted; they are removed with the check-in. The KPI's PICs other than the author receive a `kpi_feedback` notification. Requires `Idempotency-Key`. Audited as `kpi.checkin_feedback_add` with the kind and the note length and hash, never the note.
+ * @summary Give feedback on a period actual
+ */
+export const createKpiCheckinFeedbackPathKpiIdMax = 36;
+
+export const createKpiCheckinFeedbackPathCheckinIdMax = 36;
+
+
+
+export const CreateKpiCheckinFeedbackParams = zod.object({
+  "kpi_id": zod.uuid().max(createKpiCheckinFeedbackPathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(createKpiCheckinFeedbackPathCheckinIdMax).describe('KPI check-in id.')
+})
+
+export const createKpiCheckinFeedbackHeaderIdempotencyKeyMin = 8;
+export const createKpiCheckinFeedbackHeaderIdempotencyKeyMax = 255;
+
+
+export const createKpiCheckinFeedbackHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const CreateKpiCheckinFeedbackHeader = zod.object({
+  "Idempotency-Key": zod.string().min(createKpiCheckinFeedbackHeaderIdempotencyKeyMin).max(createKpiCheckinFeedbackHeaderIdempotencyKeyMax).regex(createKpiCheckinFeedbackHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const createKpiCheckinFeedbackBodyNoteMax = 1000;
+
+
+
+export const CreateKpiCheckinFeedbackBody = zod.object({
+  "kind": zod.enum(['evidence_missing', 'note']).describe('`evidence_missing`: the evidence does not support the actual. `note`: a remark.'),
+  "note": zod.string().max(createKpiCheckinFeedbackBodyNoteMax).optional().describe('Required for `note`, optional for `evidence_missing`; trimmed, blank → omitted.')
+})
+
+export const createKpiCheckinFeedbackResponseNoteMax = 1000;
+
+export const createKpiCheckinFeedbackResponseCreatedByOneNameMax = 200;
+
+export const createKpiCheckinFeedbackResponseCreatedByOneDivisionIdsMax = 200;
+
+export const createKpiCheckinFeedbackResponseCreatedByOneTeamsItemNameMax = 200;
+
+export const createKpiCheckinFeedbackResponseCreatedByOneTeamsMax = 20;
+
+export const createKpiCheckinFeedbackResponseCreatedAtMax = 35;
+
+
+
+export const CreateKpiCheckinFeedbackResponse = zod.object({
+  "id": zod.uuid(),
+  "checkin_id": zod.uuid(),
+  "kind": zod.enum(['evidence_missing', 'note']).describe('`evidence_missing`: the evidence does not support the actual. `note`: a remark.'),
+  "note": zod.string().max(createKpiCheckinFeedbackResponseNoteMax).nullable().describe('Plain text. Render as text, never as HTML.'),
+  "created_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createKpiCheckinFeedbackResponseCreatedByOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(createKpiCheckinFeedbackResponseCreatedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createKpiCheckinFeedbackResponseCreatedByOneTeamsItemNameMax)
+})).max(createKpiCheckinFeedbackResponseCreatedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Who gave it; null when the user no longer exists.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(createKpiCheckinFeedbackResponseCreatedAtMax)
+})
+
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks).
+ * @summary Supporting evidence of a check-in
+ */
+export const listKpiCheckinEvidencePathKpiIdMax = 36;
+
+export const listKpiCheckinEvidencePathCheckinIdMax = 36;
+
+
+
+export const ListKpiCheckinEvidenceParams = zod.object({
+  "kpi_id": zod.uuid().max(listKpiCheckinEvidencePathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(listKpiCheckinEvidencePathCheckinIdMax).describe('KPI check-in id.')
+})
+
+export const listKpiCheckinEvidenceResponseItemsItemFileOneNameMin = 1;
+export const listKpiCheckinEvidenceResponseItemsItemFileOneNameMax = 200;
+
+export const listKpiCheckinEvidenceResponseItemsItemFileOneSizeBytesMin = 1;
+export const listKpiCheckinEvidenceResponseItemsItemFileOneSizeBytesMax = 1073741824;
+
+export const listKpiCheckinEvidenceResponseItemsItemFileOneSha256Min = 64;
+export const listKpiCheckinEvidenceResponseItemsItemFileOneSha256Max = 64;
+
+
+export const listKpiCheckinEvidenceResponseItemsItemFileOneSha256RegExp = new RegExp('^[0-9a-f]{64}$');
+export const listKpiCheckinEvidenceResponseItemsItemUrlMax = 2048;
+
+export const listKpiCheckinEvidenceResponseItemsItemTitleMax = 200;
+
+export const listKpiCheckinEvidenceResponseItemsItemKnowledgeOneTitleMax = 200;
+
+export const listKpiCheckinEvidenceResponseItemsItemCreatedByOneNameMax = 200;
+
+export const listKpiCheckinEvidenceResponseItemsItemCreatedByOneDivisionIdsMax = 200;
+
+export const listKpiCheckinEvidenceResponseItemsItemCreatedByOneTeamsItemNameMax = 200;
+
+export const listKpiCheckinEvidenceResponseItemsItemCreatedByOneTeamsMax = 20;
+
+export const listKpiCheckinEvidenceResponseItemsItemCreatedAtMax = 35;
+
+export const listKpiCheckinEvidenceResponseItemsMax = 10;
+
+export const listKpiCheckinEvidenceResponseLimitsMaxBytesMin = 1;
+export const listKpiCheckinEvidenceResponseLimitsMaxBytesMax = 1073741824;
+
+export const listKpiCheckinEvidenceResponseLimitsMaxFilesMin = 1;
+export const listKpiCheckinEvidenceResponseLimitsMaxFilesMax = 100;
+
+export const listKpiCheckinEvidenceResponseLimitsExtensionsItemMax = 8;
+
+export const listKpiCheckinEvidenceResponseLimitsExtensionsMax = 20;
+
+
+
+export const ListKpiCheckinEvidenceResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.uuid(),
+  "checkin_id": zod.uuid(),
+  "kind": zod.enum(['file', 'url', 'knowledge']),
+  "file": zod.union([zod.object({
+  "name": zod.string().min(listKpiCheckinEvidenceResponseItemsItemFileOneNameMin).max(listKpiCheckinEvidenceResponseItemsItemFileOneNameMax).describe('Sanitized original file name (display and download name).'),
+  "media_type": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']).describe('Media type decided from the content at upload.'),
+  "size_bytes": zod.int().min(listKpiCheckinEvidenceResponseItemsItemFileOneSizeBytesMin).max(listKpiCheckinEvidenceResponseItemsItemFileOneSizeBytesMax),
+  "sha256": zod.string().min(listKpiCheckinEvidenceResponseItemsItemFileOneSha256Min).max(listKpiCheckinEvidenceResponseItemsItemFileOneSha256Max).regex(listKpiCheckinEvidenceResponseItemsItemFileOneSha256RegExp),
+  "status": zod.enum(['pending', 'available']).describe('`pending`: waiting for the malware scan (download → 409 `file_not_ready`); `available`: downloadable. Files that fail the scan are removed and no longer listed.'),
+  "previewable": zod.boolean().describe('JPEG, PNG or WebP that is `available`: the client may show it with `inline=true`.')
+}).describe('An uploaded file (task attachment or check-in evidence).'),zod.null()]).describe('Set when `kind` is `file`.'),
+  "url": zod.string().max(listKpiCheckinEvidenceResponseItemsItemUrlMax).nullable().describe('Set when `kind` is `url`; `http` or `https` only. Render as an external link with `rel="noopener noreferrer"`.'),
+  "title": zod.string().max(listKpiCheckinEvidenceResponseItemsItemTitleMax).nullable().describe('Optional label of a `url` evidence.'),
+  "knowledge": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(listKpiCheckinEvidenceResponseItemsItemKnowledgeOneTitleMax).nullable().describe('Null when the caller cannot read the item or it was deleted.'),
+  "readable": zod.boolean()
+}),zod.null()]).describe('Set when `kind` is `knowledge`.'),
+  "created_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listKpiCheckinEvidenceResponseItemsItemCreatedByOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(listKpiCheckinEvidenceResponseItemsItemCreatedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listKpiCheckinEvidenceResponseItemsItemCreatedByOneTeamsItemNameMax)
+})).max(listKpiCheckinEvidenceResponseItemsItemCreatedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Who added it; null when the user no longer exists.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(listKpiCheckinEvidenceResponseItemsItemCreatedAtMax),
+  "can_delete": zod.boolean().describe('Display hint; the server re-checks.')
+})).max(listKpiCheckinEvidenceResponseItemsMax),
+  "can_edit": zod.boolean().describe('`KpiPermissions.can_checkin` for this check-in. Display hint; the server re-checks.'),
+  "limits": zod.object({
+  "max_bytes": zod.int().min(listKpiCheckinEvidenceResponseLimitsMaxBytesMin).max(listKpiCheckinEvidenceResponseLimitsMaxBytesMax).describe('Instance limit per file (`PALEMO_UPLOAD_MAX_BYTES`).'),
+  "max_files": zod.int().min(listKpiCheckinEvidenceResponseLimitsMaxFilesMin).max(listKpiCheckinEvidenceResponseLimitsMaxFilesMax).describe('Most files on one target (20 per task, 10 per check-in).'),
+  "extensions": zod.array(zod.string().max(listKpiCheckinEvidenceResponseLimitsExtensionsItemMax)).max(listKpiCheckinEvidenceResponseLimitsExtensionsMax).describe('Accepted extensions with the leading dot, e.g. `.pdf`.')
+})
+})
+
+/**
+ * Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL).
+ * @summary Add a link as evidence of a check-in
+ */
+export const createKpiCheckinEvidenceLinkPathKpiIdMax = 36;
+
+export const createKpiCheckinEvidenceLinkPathCheckinIdMax = 36;
+
+
+
+export const CreateKpiCheckinEvidenceLinkParams = zod.object({
+  "kpi_id": zod.uuid().max(createKpiCheckinEvidenceLinkPathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(createKpiCheckinEvidenceLinkPathCheckinIdMax).describe('KPI check-in id.')
+})
+
+export const createKpiCheckinEvidenceLinkHeaderIdempotencyKeyMin = 8;
+export const createKpiCheckinEvidenceLinkHeaderIdempotencyKeyMax = 255;
+
+
+export const createKpiCheckinEvidenceLinkHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const CreateKpiCheckinEvidenceLinkHeader = zod.object({
+  "Idempotency-Key": zod.string().min(createKpiCheckinEvidenceLinkHeaderIdempotencyKeyMin).max(createKpiCheckinEvidenceLinkHeaderIdempotencyKeyMax).regex(createKpiCheckinEvidenceLinkHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const createKpiCheckinEvidenceLinkBodyUrlMin = 8;
+export const createKpiCheckinEvidenceLinkBodyUrlMax = 2048;
+
+export const createKpiCheckinEvidenceLinkBodyTitleMin = 1;
+export const createKpiCheckinEvidenceLinkBodyTitleMax = 200;
+
+export const createKpiCheckinEvidenceLinkBodyKnowledgeIdMax = 36;
+
+
+
+export const CreateKpiCheckinEvidenceLinkBody = zod.object({
+  "kind": zod.enum(['url', 'knowledge']),
+  "url": zod.string().min(createKpiCheckinEvidenceLinkBodyUrlMin).max(createKpiCheckinEvidenceLinkBodyUrlMax).optional().describe('Required when `kind` is `url`.'),
+  "title": zod.string().min(createKpiCheckinEvidenceLinkBodyTitleMin).max(createKpiCheckinEvidenceLinkBodyTitleMax).optional().describe('Optional label for a `url`; trimmed, blank → omitted.'),
+  "knowledge_id": zod.uuid().max(createKpiCheckinEvidenceLinkBodyKnowledgeIdMax).optional().describe('Required when `kind` is `knowledge`.')
+})
+
+export const createKpiCheckinEvidenceLinkResponseFileOneNameMin = 1;
+export const createKpiCheckinEvidenceLinkResponseFileOneNameMax = 200;
+
+export const createKpiCheckinEvidenceLinkResponseFileOneSizeBytesMin = 1;
+export const createKpiCheckinEvidenceLinkResponseFileOneSizeBytesMax = 1073741824;
+
+export const createKpiCheckinEvidenceLinkResponseFileOneSha256Min = 64;
+export const createKpiCheckinEvidenceLinkResponseFileOneSha256Max = 64;
+
+
+export const createKpiCheckinEvidenceLinkResponseFileOneSha256RegExp = new RegExp('^[0-9a-f]{64}$');
+export const createKpiCheckinEvidenceLinkResponseUrlMax = 2048;
+
+export const createKpiCheckinEvidenceLinkResponseTitleMax = 200;
+
+export const createKpiCheckinEvidenceLinkResponseKnowledgeOneTitleMax = 200;
+
+export const createKpiCheckinEvidenceLinkResponseCreatedByOneNameMax = 200;
+
+export const createKpiCheckinEvidenceLinkResponseCreatedByOneDivisionIdsMax = 200;
+
+export const createKpiCheckinEvidenceLinkResponseCreatedByOneTeamsItemNameMax = 200;
+
+export const createKpiCheckinEvidenceLinkResponseCreatedByOneTeamsMax = 20;
+
+export const createKpiCheckinEvidenceLinkResponseCreatedAtMax = 35;
+
+
+
+export const CreateKpiCheckinEvidenceLinkResponse = zod.object({
+  "id": zod.uuid(),
+  "checkin_id": zod.uuid(),
+  "kind": zod.enum(['file', 'url', 'knowledge']),
+  "file": zod.union([zod.object({
+  "name": zod.string().min(createKpiCheckinEvidenceLinkResponseFileOneNameMin).max(createKpiCheckinEvidenceLinkResponseFileOneNameMax).describe('Sanitized original file name (display and download name).'),
+  "media_type": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']).describe('Media type decided from the content at upload.'),
+  "size_bytes": zod.int().min(createKpiCheckinEvidenceLinkResponseFileOneSizeBytesMin).max(createKpiCheckinEvidenceLinkResponseFileOneSizeBytesMax),
+  "sha256": zod.string().min(createKpiCheckinEvidenceLinkResponseFileOneSha256Min).max(createKpiCheckinEvidenceLinkResponseFileOneSha256Max).regex(createKpiCheckinEvidenceLinkResponseFileOneSha256RegExp),
+  "status": zod.enum(['pending', 'available']).describe('`pending`: waiting for the malware scan (download → 409 `file_not_ready`); `available`: downloadable. Files that fail the scan are removed and no longer listed.'),
+  "previewable": zod.boolean().describe('JPEG, PNG or WebP that is `available`: the client may show it with `inline=true`.')
+}).describe('An uploaded file (task attachment or check-in evidence).'),zod.null()]).describe('Set when `kind` is `file`.'),
+  "url": zod.string().max(createKpiCheckinEvidenceLinkResponseUrlMax).nullable().describe('Set when `kind` is `url`; `http` or `https` only. Render as an external link with `rel="noopener noreferrer"`.'),
+  "title": zod.string().max(createKpiCheckinEvidenceLinkResponseTitleMax).nullable().describe('Optional label of a `url` evidence.'),
+  "knowledge": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(createKpiCheckinEvidenceLinkResponseKnowledgeOneTitleMax).nullable().describe('Null when the caller cannot read the item or it was deleted.'),
+  "readable": zod.boolean()
+}),zod.null()]).describe('Set when `kind` is `knowledge`.'),
+  "created_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createKpiCheckinEvidenceLinkResponseCreatedByOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(createKpiCheckinEvidenceLinkResponseCreatedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createKpiCheckinEvidenceLinkResponseCreatedByOneTeamsItemNameMax)
+})).max(createKpiCheckinEvidenceLinkResponseCreatedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Who added it; null when the user no longer exists.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(createKpiCheckinEvidenceLinkResponseCreatedAtMax),
+  "can_delete": zod.boolean().describe('Display hint; the server re-checks.')
+})
+
+/**
+ * Same right, limits and conflicts as `createKpiCheckinEvidenceLink` (`can_checkin`, 10 items, `division_archived`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Audited as `kpi.checkin_evidence_add` with kind, size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * @summary Upload a file as evidence of a check-in
+ */
+export const createKpiCheckinEvidenceFilePathKpiIdMax = 36;
+
+export const createKpiCheckinEvidenceFilePathCheckinIdMax = 36;
+
+
+
+export const CreateKpiCheckinEvidenceFileParams = zod.object({
+  "kpi_id": zod.uuid().max(createKpiCheckinEvidenceFilePathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(createKpiCheckinEvidenceFilePathCheckinIdMax).describe('KPI check-in id.')
+})
+
+export const createKpiCheckinEvidenceFileQueryNameMin = 1;
+export const createKpiCheckinEvidenceFileQueryNameMax = 255;
+
+
+
+export const CreateKpiCheckinEvidenceFileQueryParams = zod.object({
+  "name": zod.string().min(createKpiCheckinEvidenceFileQueryNameMin).max(createKpiCheckinEvidenceFileQueryNameMax).describe('Original file name, used for display, the extension check and the download name only. Path parts, control characters and leading dots are removed and the result is cut to 200 characters; an empty result or a missing extension → 415 `file_type_not_allowed`.')
+})
+
+export const createKpiCheckinEvidenceFileHeaderIdempotencyKeyMin = 8;
+export const createKpiCheckinEvidenceFileHeaderIdempotencyKeyMax = 255;
+
+
+export const createKpiCheckinEvidenceFileHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const CreateKpiCheckinEvidenceFileHeader = zod.object({
+  "Idempotency-Key": zod.string().min(createKpiCheckinEvidenceFileHeaderIdempotencyKeyMin).max(createKpiCheckinEvidenceFileHeaderIdempotencyKeyMax).regex(createKpiCheckinEvidenceFileHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const createKpiCheckinEvidenceFileResponseFileOneNameMin = 1;
+export const createKpiCheckinEvidenceFileResponseFileOneNameMax = 200;
+
+export const createKpiCheckinEvidenceFileResponseFileOneSizeBytesMin = 1;
+export const createKpiCheckinEvidenceFileResponseFileOneSizeBytesMax = 1073741824;
+
+export const createKpiCheckinEvidenceFileResponseFileOneSha256Min = 64;
+export const createKpiCheckinEvidenceFileResponseFileOneSha256Max = 64;
+
+
+export const createKpiCheckinEvidenceFileResponseFileOneSha256RegExp = new RegExp('^[0-9a-f]{64}$');
+export const createKpiCheckinEvidenceFileResponseUrlMax = 2048;
+
+export const createKpiCheckinEvidenceFileResponseTitleMax = 200;
+
+export const createKpiCheckinEvidenceFileResponseKnowledgeOneTitleMax = 200;
+
+export const createKpiCheckinEvidenceFileResponseCreatedByOneNameMax = 200;
+
+export const createKpiCheckinEvidenceFileResponseCreatedByOneDivisionIdsMax = 200;
+
+export const createKpiCheckinEvidenceFileResponseCreatedByOneTeamsItemNameMax = 200;
+
+export const createKpiCheckinEvidenceFileResponseCreatedByOneTeamsMax = 20;
+
+export const createKpiCheckinEvidenceFileResponseCreatedAtMax = 35;
+
+
+
+export const CreateKpiCheckinEvidenceFileResponse = zod.object({
+  "id": zod.uuid(),
+  "checkin_id": zod.uuid(),
+  "kind": zod.enum(['file', 'url', 'knowledge']),
+  "file": zod.union([zod.object({
+  "name": zod.string().min(createKpiCheckinEvidenceFileResponseFileOneNameMin).max(createKpiCheckinEvidenceFileResponseFileOneNameMax).describe('Sanitized original file name (display and download name).'),
+  "media_type": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/csv', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']).describe('Media type decided from the content at upload.'),
+  "size_bytes": zod.int().min(createKpiCheckinEvidenceFileResponseFileOneSizeBytesMin).max(createKpiCheckinEvidenceFileResponseFileOneSizeBytesMax),
+  "sha256": zod.string().min(createKpiCheckinEvidenceFileResponseFileOneSha256Min).max(createKpiCheckinEvidenceFileResponseFileOneSha256Max).regex(createKpiCheckinEvidenceFileResponseFileOneSha256RegExp),
+  "status": zod.enum(['pending', 'available']).describe('`pending`: waiting for the malware scan (download → 409 `file_not_ready`); `available`: downloadable. Files that fail the scan are removed and no longer listed.'),
+  "previewable": zod.boolean().describe('JPEG, PNG or WebP that is `available`: the client may show it with `inline=true`.')
+}).describe('An uploaded file (task attachment or check-in evidence).'),zod.null()]).describe('Set when `kind` is `file`.'),
+  "url": zod.string().max(createKpiCheckinEvidenceFileResponseUrlMax).nullable().describe('Set when `kind` is `url`; `http` or `https` only. Render as an external link with `rel="noopener noreferrer"`.'),
+  "title": zod.string().max(createKpiCheckinEvidenceFileResponseTitleMax).nullable().describe('Optional label of a `url` evidence.'),
+  "knowledge": zod.union([zod.object({
+  "id": zod.uuid(),
+  "title": zod.string().max(createKpiCheckinEvidenceFileResponseKnowledgeOneTitleMax).nullable().describe('Null when the caller cannot read the item or it was deleted.'),
+  "readable": zod.boolean()
+}),zod.null()]).describe('Set when `kind` is `knowledge`.'),
+  "created_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createKpiCheckinEvidenceFileResponseCreatedByOneNameMax).describe('Display name.'),
+  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "division_ids": zod.array(zod.uuid()).max(createKpiCheckinEvidenceFileResponseCreatedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createKpiCheckinEvidenceFileResponseCreatedByOneTeamsItemNameMax)
+})).max(createKpiCheckinEvidenceFileResponseCreatedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Who added it; null when the user no longer exists.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(createKpiCheckinEvidenceFileResponseCreatedAtMax),
+  "can_delete": zod.boolean().describe('Display hint; the server re-checks.')
+})
+
+/**
+ * Same right as `createKpiCheckinEvidenceLink` (`can_checkin`). A file is soft deleted (quota released, object removed by a background job). Unknown or already removed evidence → 404. 409 `division_archived` when the division is archived. When `Kpi.evidence_required` is true, removing the last evidence item → 409 `evidence_required`. Audited as `kpi.checkin_evidence_remove`.
+ * @summary Remove evidence from a check-in
+ */
+export const deleteKpiCheckinEvidencePathKpiIdMax = 36;
+
+export const deleteKpiCheckinEvidencePathCheckinIdMax = 36;
+
+export const deleteKpiCheckinEvidencePathEvidenceIdMax = 36;
+
+
+
+export const DeleteKpiCheckinEvidenceParams = zod.object({
+  "kpi_id": zod.uuid().max(deleteKpiCheckinEvidencePathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(deleteKpiCheckinEvidencePathCheckinIdMax).describe('KPI check-in id.'),
+  "evidence_id": zod.uuid().max(deleteKpiCheckinEvidencePathEvidenceIdMax).describe('Check-in evidence id.')
+})
+
+export const DeleteKpiCheckinEvidenceResponse = zod.void()
+
+/**
+ * Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read).
+ * @summary Download a file evidence
+ */
+export const getKpiCheckinEvidenceFilePathKpiIdMax = 36;
+
+export const getKpiCheckinEvidenceFilePathCheckinIdMax = 36;
+
+export const getKpiCheckinEvidenceFilePathEvidenceIdMax = 36;
+
+
+
+export const GetKpiCheckinEvidenceFileParams = zod.object({
+  "kpi_id": zod.uuid().max(getKpiCheckinEvidenceFilePathKpiIdMax).describe('KPI id.'),
+  "checkin_id": zod.uuid().max(getKpiCheckinEvidenceFilePathCheckinIdMax).describe('KPI check-in id.'),
+  "evidence_id": zod.uuid().max(getKpiCheckinEvidenceFilePathEvidenceIdMax).describe('Check-in evidence id.')
+})
+
+export const getKpiCheckinEvidenceFileQueryInlineDefault = false;
+
+export const GetKpiCheckinEvidenceFileQueryParams = zod.object({
+  "inline": zod.boolean().default(getKpiCheckinEvidenceFileQueryInlineDefault).describe('`true` asks for `Content-Disposition: inline`; honoured only for JPEG, PNG and WebP.')
+})
+
+export const GetKpiCheckinEvidenceFileResponse = zod.unknown()
 
 /**
  * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.

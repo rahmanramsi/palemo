@@ -183,21 +183,31 @@
     height: calc(var(--spacing) * 0.5);
     transform-origin: left;
     background-color: var(--color-primary);
-    opacity: 0;
-    animation: route-pending 2.5s var(--ease-out) 300ms forwards;
-  }
-}
-@keyframes route-pending {
-  0% {
-    opacity: 0;
-    scale: 0 1;
-  }
-  10% {
-    opacity: 1;
-  }
-  100% {
     opacity: 1;
     scale: 0.9 1;
+    transition:
+      scale 2.5s var(--ease-out) 300ms,
+      opacity 150ms var(--ease-out) 300ms;
+    @starting-style {
+      opacity: 0;
+      scale: 0 1;
+    }
+  }
+  [data-slot="route-pending"][data-done] {
+    opacity: 0;
+    scale: 1 1;
+    transition:
+      scale 150ms var(--ease-out),
+      opacity 150ms var(--ease-out) 100ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="route-pending"] {
+      scale: 1 1;
+      transition: opacity 150ms var(--ease-out) 300ms;
+    }
+    [data-slot="route-pending"][data-done] {
+      transition: opacity 150ms var(--ease-out);
+    }
   }
 }
 

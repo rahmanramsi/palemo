@@ -372,23 +372,23 @@ func TestMeWorkspaceTabsPreferenceIsOwnAndAudited(t *testing.T) {
 	}
 	staff := f.addUser(t, f.tenant, "tabs-staff@example.test", "staff")
 	staffCookie := f.login(t, staff)
-	if m := me(t, f.cookie, http.MethodGet, ""); m["workspace_tabs"] != false {
-		t.Fatalf("default workspace_tabs = %v; want false", m["workspace_tabs"])
+	if m := me(t, f.cookie, http.MethodGet, ""); m["workspace_tabs"] != true {
+		t.Fatalf("default workspace_tabs = %v; want true", m["workspace_tabs"])
 	}
-	if m := me(t, f.cookie, http.MethodPatch, `{"workspace_tabs":true}`); m["workspace_tabs"] != true {
-		t.Fatalf("after enable = %v", m["workspace_tabs"])
+	if m := me(t, f.cookie, http.MethodPatch, `{"workspace_tabs":false}`); m["workspace_tabs"] != false {
+		t.Fatalf("after disable = %v", m["workspace_tabs"])
 	}
-	if m := me(t, f.cookie, http.MethodPatch, `{"theme":"dark"}`); m["workspace_tabs"] != true || m["theme"] != "dark" {
+	if m := me(t, f.cookie, http.MethodPatch, `{"theme":"dark"}`); m["workspace_tabs"] != false || m["theme"] != "dark" {
 		t.Fatalf("theme change kept workspace_tabs = %v theme %v", m["workspace_tabs"], m["theme"])
 	}
-	if m := me(t, staffCookie, http.MethodGet, ""); m["workspace_tabs"] != false {
+	if m := me(t, staffCookie, http.MethodGet, ""); m["workspace_tabs"] != true {
 		t.Fatalf("another user's preference leaked: %v", m["workspace_tabs"])
 	}
 	if w := do(h, req(http.MethodPatch, "/api/v1/me", f.cookie, `{"workspace_tabs":"yes"}`)); w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid workspace_tabs = %d %s", w.Code, w.Body)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND before->'workspace_tabs' = 'false'::jsonb AND after->'workspace_tabs' = 'true'::jsonb`, f.admin); n != 1 {
-		t.Fatalf("audit events enabling workspace tabs = %d; want 1", n)
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND before->'workspace_tabs' = 'true'::jsonb AND after->'workspace_tabs' = 'false'::jsonb`, f.admin); n != 1 {
+		t.Fatalf("audit events disabling workspace tabs = %d; want 1", n)
 	}
 }
 

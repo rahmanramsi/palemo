@@ -165,7 +165,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -189,40 +189,42 @@ type GetReviewDetailParams struct {
 }
 
 type GetReviewDetailRow struct {
-	ID               uuid.UUID
-	TaskID           uuid.UUID
-	DivisionID       uuid.UUID
-	SubmissionNo     int32
-	AssigneeID       uuid.UUID
-	SubmittedBy      uuid.UUID
-	SubmittedAt      pgtype.Timestamptz
-	ReviewerPool     string
-	Status           string
-	Notes            pgtype.Text
-	SubmitNotes      pgtype.Text
-	DecidedBy        *uuid.UUID
-	DecidedAt        pgtype.Timestamptz
-	SubmitterName    string
-	DeciderName      pgtype.Text
-	ReviewerIds      []uuid.UUID
-	ReviewerNames    []string
-	TaskTitle        string
-	TaskDueDate      pgtype.Date
-	KpiID            *uuid.UUID
-	ProjectID        *uuid.UUID
-	TaskAssigneeID   *uuid.UUID
-	DivisionName     string
-	KpiName          pgtype.Text
-	ObjectiveID      *uuid.UUID
-	ObjectiveName    pgtype.Text
-	ProjectName      pgtype.Text
-	ProjectStatus    pgtype.Text
-	AssigneeName     pgtype.Text
-	AssigneeRole     pgtype.Text
-	TaskPicIds       []uuid.UUID
-	TaskReviewerIds  []uuid.UUID
-	KpiObjectiveYear pgtype.Int2
-	KpiObjectiveLive pgtype.Bool
+	ID                 uuid.UUID
+	TaskID             uuid.UUID
+	DivisionID         uuid.UUID
+	SubmissionNo       int32
+	AssigneeID         uuid.UUID
+	SubmittedBy        uuid.UUID
+	SubmittedAt        pgtype.Timestamptz
+	ReviewerPool       string
+	Status             string
+	Notes              pgtype.Text
+	SubmitNotes        pgtype.Text
+	DecidedBy          *uuid.UUID
+	DecidedAt          pgtype.Timestamptz
+	SubmitterName      string
+	DeciderName        pgtype.Text
+	ReviewerIds        []uuid.UUID
+	ReviewerNames      []string
+	TaskTitle          string
+	TaskDueDate        pgtype.Date
+	TaskHasDescription bool
+	TaskChecklistTotal int32
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	TaskAssigneeID     *uuid.UUID
+	DivisionName       string
+	KpiName            pgtype.Text
+	ObjectiveID        *uuid.UUID
+	ObjectiveName      pgtype.Text
+	ProjectName        pgtype.Text
+	ProjectStatus      pgtype.Text
+	AssigneeName       pgtype.Text
+	AssigneeRole       pgtype.Text
+	TaskPicIds         []uuid.UUID
+	TaskReviewerIds    []uuid.UUID
+	KpiObjectiveYear   pgtype.Int2
+	KpiObjectiveLive   pgtype.Bool
 }
 
 func (q *Queries) GetReviewDetail(ctx context.Context, arg GetReviewDetailParams) (GetReviewDetailRow, error) {
@@ -248,6 +250,8 @@ func (q *Queries) GetReviewDetail(ctx context.Context, arg GetReviewDetailParams
 		&i.ReviewerNames,
 		&i.TaskTitle,
 		&i.TaskDueDate,
+		&i.TaskHasDescription,
+		&i.TaskChecklistTotal,
 		&i.KpiID,
 		&i.ProjectID,
 		&i.TaskAssigneeID,
@@ -339,6 +343,26 @@ func (q *Queries) IsDesignatedReviewer(ctx context.Context, arg IsDesignatedRevi
 	return ok, err
 }
 
+const latestReviewStatus = `-- name: LatestReviewStatus :one
+SELECT status
+FROM reviews
+WHERE tenant_id = $1 AND task_id = $2
+ORDER BY submission_no DESC
+LIMIT 1
+`
+
+type LatestReviewStatusParams struct {
+	TenantID uuid.UUID
+	TaskID   uuid.UUID
+}
+
+func (q *Queries) LatestReviewStatus(ctx context.Context, arg LatestReviewStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, latestReviewStatus, arg.TenantID, arg.TaskID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const listDecidedReviews = `-- name: ListDecidedReviews :many
 SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitted_by, r.submitted_at,
        r.reviewer_pool, r.status, r.notes, r.submit_notes, r.decided_by, r.decided_at,
@@ -359,7 +383,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -397,40 +421,42 @@ type ListDecidedReviewsParams struct {
 }
 
 type ListDecidedReviewsRow struct {
-	ID               uuid.UUID
-	TaskID           uuid.UUID
-	DivisionID       uuid.UUID
-	SubmissionNo     int32
-	AssigneeID       uuid.UUID
-	SubmittedBy      uuid.UUID
-	SubmittedAt      pgtype.Timestamptz
-	ReviewerPool     string
-	Status           string
-	Notes            pgtype.Text
-	SubmitNotes      pgtype.Text
-	DecidedBy        *uuid.UUID
-	DecidedAt        pgtype.Timestamptz
-	SubmitterName    string
-	DeciderName      pgtype.Text
-	ReviewerIds      []uuid.UUID
-	ReviewerNames    []string
-	TaskTitle        string
-	TaskDueDate      pgtype.Date
-	KpiID            *uuid.UUID
-	ProjectID        *uuid.UUID
-	TaskAssigneeID   *uuid.UUID
-	DivisionName     string
-	KpiName          pgtype.Text
-	ObjectiveID      *uuid.UUID
-	ObjectiveName    pgtype.Text
-	ProjectName      pgtype.Text
-	ProjectStatus    pgtype.Text
-	AssigneeName     pgtype.Text
-	AssigneeRole     pgtype.Text
-	TaskPicIds       []uuid.UUID
-	TaskReviewerIds  []uuid.UUID
-	KpiObjectiveYear pgtype.Int2
-	KpiObjectiveLive pgtype.Bool
+	ID                 uuid.UUID
+	TaskID             uuid.UUID
+	DivisionID         uuid.UUID
+	SubmissionNo       int32
+	AssigneeID         uuid.UUID
+	SubmittedBy        uuid.UUID
+	SubmittedAt        pgtype.Timestamptz
+	ReviewerPool       string
+	Status             string
+	Notes              pgtype.Text
+	SubmitNotes        pgtype.Text
+	DecidedBy          *uuid.UUID
+	DecidedAt          pgtype.Timestamptz
+	SubmitterName      string
+	DeciderName        pgtype.Text
+	ReviewerIds        []uuid.UUID
+	ReviewerNames      []string
+	TaskTitle          string
+	TaskDueDate        pgtype.Date
+	TaskHasDescription bool
+	TaskChecklistTotal int32
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	TaskAssigneeID     *uuid.UUID
+	DivisionName       string
+	KpiName            pgtype.Text
+	ObjectiveID        *uuid.UUID
+	ObjectiveName      pgtype.Text
+	ProjectName        pgtype.Text
+	ProjectStatus      pgtype.Text
+	AssigneeName       pgtype.Text
+	AssigneeRole       pgtype.Text
+	TaskPicIds         []uuid.UUID
+	TaskReviewerIds    []uuid.UUID
+	KpiObjectiveYear   pgtype.Int2
+	KpiObjectiveLive   pgtype.Bool
 }
 
 func (q *Queries) ListDecidedReviews(ctx context.Context, arg ListDecidedReviewsParams) ([]ListDecidedReviewsRow, error) {
@@ -468,6 +494,8 @@ func (q *Queries) ListDecidedReviews(ctx context.Context, arg ListDecidedReviews
 			&i.ReviewerNames,
 			&i.TaskTitle,
 			&i.TaskDueDate,
+			&i.TaskHasDescription,
+			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -514,7 +542,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -552,40 +580,42 @@ type ListDecidedReviewsBeforeParams struct {
 }
 
 type ListDecidedReviewsBeforeRow struct {
-	ID               uuid.UUID
-	TaskID           uuid.UUID
-	DivisionID       uuid.UUID
-	SubmissionNo     int32
-	AssigneeID       uuid.UUID
-	SubmittedBy      uuid.UUID
-	SubmittedAt      pgtype.Timestamptz
-	ReviewerPool     string
-	Status           string
-	Notes            pgtype.Text
-	SubmitNotes      pgtype.Text
-	DecidedBy        *uuid.UUID
-	DecidedAt        pgtype.Timestamptz
-	SubmitterName    string
-	DeciderName      pgtype.Text
-	ReviewerIds      []uuid.UUID
-	ReviewerNames    []string
-	TaskTitle        string
-	TaskDueDate      pgtype.Date
-	KpiID            *uuid.UUID
-	ProjectID        *uuid.UUID
-	TaskAssigneeID   *uuid.UUID
-	DivisionName     string
-	KpiName          pgtype.Text
-	ObjectiveID      *uuid.UUID
-	ObjectiveName    pgtype.Text
-	ProjectName      pgtype.Text
-	ProjectStatus    pgtype.Text
-	AssigneeName     pgtype.Text
-	AssigneeRole     pgtype.Text
-	TaskPicIds       []uuid.UUID
-	TaskReviewerIds  []uuid.UUID
-	KpiObjectiveYear pgtype.Int2
-	KpiObjectiveLive pgtype.Bool
+	ID                 uuid.UUID
+	TaskID             uuid.UUID
+	DivisionID         uuid.UUID
+	SubmissionNo       int32
+	AssigneeID         uuid.UUID
+	SubmittedBy        uuid.UUID
+	SubmittedAt        pgtype.Timestamptz
+	ReviewerPool       string
+	Status             string
+	Notes              pgtype.Text
+	SubmitNotes        pgtype.Text
+	DecidedBy          *uuid.UUID
+	DecidedAt          pgtype.Timestamptz
+	SubmitterName      string
+	DeciderName        pgtype.Text
+	ReviewerIds        []uuid.UUID
+	ReviewerNames      []string
+	TaskTitle          string
+	TaskDueDate        pgtype.Date
+	TaskHasDescription bool
+	TaskChecklistTotal int32
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	TaskAssigneeID     *uuid.UUID
+	DivisionName       string
+	KpiName            pgtype.Text
+	ObjectiveID        *uuid.UUID
+	ObjectiveName      pgtype.Text
+	ProjectName        pgtype.Text
+	ProjectStatus      pgtype.Text
+	AssigneeName       pgtype.Text
+	AssigneeRole       pgtype.Text
+	TaskPicIds         []uuid.UUID
+	TaskReviewerIds    []uuid.UUID
+	KpiObjectiveYear   pgtype.Int2
+	KpiObjectiveLive   pgtype.Bool
 }
 
 func (q *Queries) ListDecidedReviewsBefore(ctx context.Context, arg ListDecidedReviewsBeforeParams) ([]ListDecidedReviewsBeforeRow, error) {
@@ -623,6 +653,8 @@ func (q *Queries) ListDecidedReviewsBefore(ctx context.Context, arg ListDecidedR
 			&i.ReviewerNames,
 			&i.TaskTitle,
 			&i.TaskDueDate,
+			&i.TaskHasDescription,
+			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -751,7 +783,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -783,40 +815,42 @@ type ListPendingReviewsParams struct {
 }
 
 type ListPendingReviewsRow struct {
-	ID               uuid.UUID
-	TaskID           uuid.UUID
-	DivisionID       uuid.UUID
-	SubmissionNo     int32
-	AssigneeID       uuid.UUID
-	SubmittedBy      uuid.UUID
-	SubmittedAt      pgtype.Timestamptz
-	ReviewerPool     string
-	Status           string
-	Notes            pgtype.Text
-	SubmitNotes      pgtype.Text
-	DecidedBy        *uuid.UUID
-	DecidedAt        pgtype.Timestamptz
-	SubmitterName    string
-	DeciderName      pgtype.Text
-	ReviewerIds      []uuid.UUID
-	ReviewerNames    []string
-	TaskTitle        string
-	TaskDueDate      pgtype.Date
-	KpiID            *uuid.UUID
-	ProjectID        *uuid.UUID
-	TaskAssigneeID   *uuid.UUID
-	DivisionName     string
-	KpiName          pgtype.Text
-	ObjectiveID      *uuid.UUID
-	ObjectiveName    pgtype.Text
-	ProjectName      pgtype.Text
-	ProjectStatus    pgtype.Text
-	AssigneeName     pgtype.Text
-	AssigneeRole     pgtype.Text
-	TaskPicIds       []uuid.UUID
-	TaskReviewerIds  []uuid.UUID
-	KpiObjectiveYear pgtype.Int2
-	KpiObjectiveLive pgtype.Bool
+	ID                 uuid.UUID
+	TaskID             uuid.UUID
+	DivisionID         uuid.UUID
+	SubmissionNo       int32
+	AssigneeID         uuid.UUID
+	SubmittedBy        uuid.UUID
+	SubmittedAt        pgtype.Timestamptz
+	ReviewerPool       string
+	Status             string
+	Notes              pgtype.Text
+	SubmitNotes        pgtype.Text
+	DecidedBy          *uuid.UUID
+	DecidedAt          pgtype.Timestamptz
+	SubmitterName      string
+	DeciderName        pgtype.Text
+	ReviewerIds        []uuid.UUID
+	ReviewerNames      []string
+	TaskTitle          string
+	TaskDueDate        pgtype.Date
+	TaskHasDescription bool
+	TaskChecklistTotal int32
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	TaskAssigneeID     *uuid.UUID
+	DivisionName       string
+	KpiName            pgtype.Text
+	ObjectiveID        *uuid.UUID
+	ObjectiveName      pgtype.Text
+	ProjectName        pgtype.Text
+	ProjectStatus      pgtype.Text
+	AssigneeName       pgtype.Text
+	AssigneeRole       pgtype.Text
+	TaskPicIds         []uuid.UUID
+	TaskReviewerIds    []uuid.UUID
+	KpiObjectiveYear   pgtype.Int2
+	KpiObjectiveLive   pgtype.Bool
 }
 
 func (q *Queries) ListPendingReviews(ctx context.Context, arg ListPendingReviewsParams) ([]ListPendingReviewsRow, error) {
@@ -856,6 +890,8 @@ func (q *Queries) ListPendingReviews(ctx context.Context, arg ListPendingReviews
 			&i.ReviewerNames,
 			&i.TaskTitle,
 			&i.TaskDueDate,
+			&i.TaskHasDescription,
+			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -984,7 +1020,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -1016,40 +1052,42 @@ type ListPendingReviewsBeforeParams struct {
 }
 
 type ListPendingReviewsBeforeRow struct {
-	ID               uuid.UUID
-	TaskID           uuid.UUID
-	DivisionID       uuid.UUID
-	SubmissionNo     int32
-	AssigneeID       uuid.UUID
-	SubmittedBy      uuid.UUID
-	SubmittedAt      pgtype.Timestamptz
-	ReviewerPool     string
-	Status           string
-	Notes            pgtype.Text
-	SubmitNotes      pgtype.Text
-	DecidedBy        *uuid.UUID
-	DecidedAt        pgtype.Timestamptz
-	SubmitterName    string
-	DeciderName      pgtype.Text
-	ReviewerIds      []uuid.UUID
-	ReviewerNames    []string
-	TaskTitle        string
-	TaskDueDate      pgtype.Date
-	KpiID            *uuid.UUID
-	ProjectID        *uuid.UUID
-	TaskAssigneeID   *uuid.UUID
-	DivisionName     string
-	KpiName          pgtype.Text
-	ObjectiveID      *uuid.UUID
-	ObjectiveName    pgtype.Text
-	ProjectName      pgtype.Text
-	ProjectStatus    pgtype.Text
-	AssigneeName     pgtype.Text
-	AssigneeRole     pgtype.Text
-	TaskPicIds       []uuid.UUID
-	TaskReviewerIds  []uuid.UUID
-	KpiObjectiveYear pgtype.Int2
-	KpiObjectiveLive pgtype.Bool
+	ID                 uuid.UUID
+	TaskID             uuid.UUID
+	DivisionID         uuid.UUID
+	SubmissionNo       int32
+	AssigneeID         uuid.UUID
+	SubmittedBy        uuid.UUID
+	SubmittedAt        pgtype.Timestamptz
+	ReviewerPool       string
+	Status             string
+	Notes              pgtype.Text
+	SubmitNotes        pgtype.Text
+	DecidedBy          *uuid.UUID
+	DecidedAt          pgtype.Timestamptz
+	SubmitterName      string
+	DeciderName        pgtype.Text
+	ReviewerIds        []uuid.UUID
+	ReviewerNames      []string
+	TaskTitle          string
+	TaskDueDate        pgtype.Date
+	TaskHasDescription bool
+	TaskChecklistTotal int32
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	TaskAssigneeID     *uuid.UUID
+	DivisionName       string
+	KpiName            pgtype.Text
+	ObjectiveID        *uuid.UUID
+	ObjectiveName      pgtype.Text
+	ProjectName        pgtype.Text
+	ProjectStatus      pgtype.Text
+	AssigneeName       pgtype.Text
+	AssigneeRole       pgtype.Text
+	TaskPicIds         []uuid.UUID
+	TaskReviewerIds    []uuid.UUID
+	KpiObjectiveYear   pgtype.Int2
+	KpiObjectiveLive   pgtype.Bool
 }
 
 func (q *Queries) ListPendingReviewsBefore(ctx context.Context, arg ListPendingReviewsBeforeParams) ([]ListPendingReviewsBeforeRow, error) {
@@ -1089,6 +1127,8 @@ func (q *Queries) ListPendingReviewsBefore(ctx context.Context, arg ListPendingR
 			&i.ReviewerNames,
 			&i.TaskTitle,
 			&i.TaskDueDate,
+			&i.TaskHasDescription,
+			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -1399,21 +1439,26 @@ const reviewSetTaskStatus = `-- name: ReviewSetTaskStatus :one
 UPDATE tasks
 SET status = $1,
     completed_at = CASE WHEN $1::text = 'done' THEN now() ELSE NULL END,
+    revision_requested_at = CASE WHEN $2::boolean THEN now()
+                                 WHEN $1::text IN ('review', 'done') THEN NULL
+                                 ELSE revision_requested_at END,
     version = version + 1
-WHERE tenant_id = $2 AND id = $3 AND version = $4 AND deleted_at IS NULL
+WHERE tenant_id = $3 AND id = $4 AND version = $5 AND deleted_at IS NULL
 RETURNING version
 `
 
 type ReviewSetTaskStatusParams struct {
-	Status   string
-	TenantID uuid.UUID
-	ID       uuid.UUID
-	Version  int32
+	Status            string
+	RevisionRequested bool
+	TenantID          uuid.UUID
+	ID                uuid.UUID
+	Version           int32
 }
 
 func (q *Queries) ReviewSetTaskStatus(ctx context.Context, arg ReviewSetTaskStatusParams) (int32, error) {
 	row := q.db.QueryRow(ctx, reviewSetTaskStatus,
 		arg.Status,
+		arg.RevisionRequested,
 		arg.TenantID,
 		arg.ID,
 		arg.Version,
@@ -1454,4 +1499,29 @@ func (q *Queries) ReviewUsersWithRole(ctx context.Context, arg ReviewUsersWithRo
 		return nil, err
 	}
 	return items, nil
+}
+
+const withdrawPendingReview = `-- name: WithdrawPendingReview :one
+UPDATE reviews
+SET status = 'withdrawn',
+    decided_at = now()
+WHERE tenant_id = $1 AND task_id = $2 AND status = 'pending'
+RETURNING id, submission_no
+`
+
+type WithdrawPendingReviewParams struct {
+	TenantID uuid.UUID
+	TaskID   uuid.UUID
+}
+
+type WithdrawPendingReviewRow struct {
+	ID           uuid.UUID
+	SubmissionNo int32
+}
+
+func (q *Queries) WithdrawPendingReview(ctx context.Context, arg WithdrawPendingReviewParams) (WithdrawPendingReviewRow, error) {
+	row := q.db.QueryRow(ctx, withdrawPendingReview, arg.TenantID, arg.TaskID)
+	var i WithdrawPendingReviewRow
+	err := row.Scan(&i.ID, &i.SubmissionNo)
+	return i, err
 }

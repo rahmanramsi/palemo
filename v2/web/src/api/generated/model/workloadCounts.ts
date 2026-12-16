@@ -33,7 +33,7 @@ export interface WorkloadCounts {
      */
   done: number;
   /**
-     * Currently open tasks (todo, in_progress, review, revision) with `due_date` within the week.
+     * Currently open tasks (todo, in_progress, review) with `due_date` within the week.
      * @minimum 0
      * @maximum 2147483647
      */

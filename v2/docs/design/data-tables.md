@@ -34,7 +34,7 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
   - tanpa nomor halaman dan tanpa "Halaman X dari Y", kecuali endpoint menyediakan `total`.
 - Pagination disembunyikan bila kedua cursor null.
 - **Muat lagi** (`LoadMoreButton` + `useInfiniteQuery`) hanya dipakai untuk feed, bukan tabel:
-  task dan KPI di Pekerjaan saya, objective divisi, task KPI, aktivitas, dan log waktu. Cursor
+  KPI di KPI saya, objective divisi, task KPI, aktivitas, dan log waktu. Cursor
   terakhir tidak masuk URL, jadi refresh kembali ke awal. Feed tidak memakai scroll tak berujung
   otomatis.
 - Virtualisasi tidak diperlukan, karena satu halaman paling banyak 100 baris dari API dan 50 di UI.
@@ -92,7 +92,7 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
 
 | Layar | Kolom desktop (urutan prioritas untuk ponsel) | Filter di URL | Ponsel |
 |---|---|---|---|
-| Pekerjaan saya | Kartu di semua lebar: judul, asal, tenggat, status, checklist n/m | `due`, `q` | Kartu (lihat [Pekerjaan saya](screen-patterns.md#pekerjaan-saya)) |
+| KPI saya | KPI dan objective, capaian, risiko, realisasi terakhir, **Isi realisasi** | `year` | Kartu berlabel (lihat [KPI saya](screen-patterns.md#kpi-saya)) |
 | Antrean review | Task, KPI atau Project, PIC utama, lama menunggu, **Buka** | `status` | Kartu: task, PIC utama, lama menunggu |
 | Project | Nama (tautan), divisi, risiko, progres %, tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, risiko, progres, tanggal selesai |
 | KPI (di objective dan divisi) | KPI, target, realisasi, capaian %, bobot %, penanggung jawab, sumber, risiko | `year`, `risk`, `view` | Kartu: nama, realisasi dan target, capaian, risiko. Bobot hanya di editor bobot. |

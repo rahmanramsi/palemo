@@ -253,8 +253,8 @@ Aturan token tambahan:
 
 ## Panjang teks dua bahasa
 
-Label Indonesia sering lebih panjang dari padanan Inggrisnya, mis. "Pekerjaan saya" (14 karakter)
-dan "My work" (7), atau "Antrean review" (14) dan "Review queue" (12). Aturannya:
+Label Indonesia sering lebih panjang dari padanan Inggrisnya, mis. "Ditugaskan ke saya" (18 karakter)
+dan "Assigned to me" (14), atau "Antrean review" (14) dan "Review queue" (12). Aturannya:
 
 - Label pendek (tombol, tab, item navigasi, header kolom) diberi ruang +50% dari panjang bahasa
   Inggris.

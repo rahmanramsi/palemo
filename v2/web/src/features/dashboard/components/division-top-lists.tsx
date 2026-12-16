@@ -16,7 +16,7 @@ import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskHeader } from "@/shared/display/risk-help";
 import { RiskBadge } from "@/shared/display/status-badge";
 import { TaskStatusMark } from "@/shared/display/task-status";
-import { useFormat } from "@/shared/lib/format";
+import { completionPercent, useFormat } from "@/shared/lib/format";
 
 type QueryState = {
   error: unknown;
@@ -368,7 +368,10 @@ export function DivisionTopLists({
             header: t`Progress`,
             className: "w-40",
             cell: (p) => (
-              <ProgressBar value={p.task_count > 0 ? p.progress : null} label={t`Progress`} />
+              <ProgressBar
+                value={p.task_count > 0 ? completionPercent(p.done_count, p.task_count) : null}
+                label={t`Progress`}
+              />
             ),
           },
           { id: "tasks", header: t`Tasks`, cell: (p) => doneOf(p, true) },
@@ -389,7 +392,10 @@ export function DivisionTopLists({
         card={(p) => (
           <>
             {projectLink(p)}
-            <ProgressBar value={p.task_count > 0 ? p.progress : null} label={t`Progress`} />
+            <ProgressBar
+              value={p.task_count > 0 ? completionPercent(p.done_count, p.task_count) : null}
+              label={t`Progress`}
+            />
             <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
               {doneOf(p)}
               <span>

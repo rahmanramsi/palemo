@@ -1,5 +1,6 @@
 import { expect, test, type Role } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { findMyTask, laneCard, openTasks } from "../lib/tasks";
 
 const PREPARED_KPI = "Laporan audit internal selesai";
 const PERIODS_TO_EMPTY = ["Oct 2026", "Nov 2026"];
@@ -23,9 +24,9 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
 
   await j.login("supervisor");
 
-  await j.step(1, `Siapkan data: My work › My KPIs › "${PREPARED_KPI}", hapus realisasi ${PERIODS_TO_EMPTY.join(" dan ")}`, async () => {
-    await j.nav("My work");
-    await page.getByRole("region", { name: /^My KPIs/ }).getByRole("link", { name: PREPARED_KPI, exact: true }).click();
+  await j.step(1, `Siapkan data: My KPIs › "${PREPARED_KPI}", hapus realisasi ${PERIODS_TO_EMPTY.join(" dan ")}`, async () => {
+    await j.nav("My KPIs");
+    await page.getByRole("region", { name: /^KPIs \d{4}$/ }).getByRole("link", { name: PREPARED_KPI, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: PREPARED_KPI })).toBeVisible();
     const showAll = page.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();
@@ -114,14 +115,11 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     await j.login(ACCOUNT_BY_PIC[pic] ?? "staff", { as: `PIC KPI (${pic})` });
   }
 
-  await j.step(7, "PIC membuka My work › Due \"All open\": task tampil dengan asal KPI", async () => {
-    if (picIsSupervisor) await j.nav("My work");
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
+  await j.step(7, "PIC membuka Tasks › Assigned to me, cari judul: kartu di kolom To do dengan asal KPI", async () => {
+    await openTasks(j);
+    const card = await findMyTask(page, title);
+    await expect(laneCard(page, "To do", title)).toHaveCount(1);
     await expect(card).toContainText(new RegExp(`KPI\\s*${kpiName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-    await expect(card).toContainText(`Due ${due.shown}`);
+    await expect(card.locator("time:visible")).toHaveText(new RegExp(`(^|Due )${due.shown}$`));
   });
 });

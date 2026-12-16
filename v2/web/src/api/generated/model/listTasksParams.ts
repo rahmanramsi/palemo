@@ -27,6 +27,8 @@
 import type { CursorParameter } from './cursorParameter.ts';
 import type { FilterDivisionIdParameter } from './filterDivisionIdParameter.ts';
 import type { LimitParameter } from './limitParameter.ts';
+import type { ListTasksDue } from './listTasksDue.ts';
+import type { ListTasksSort } from './listTasksSort.ts';
 import type { TaskStatus } from './taskStatus.ts';
 
 export type ListTasksParams = {
@@ -54,9 +56,9 @@ export type ListTasksParams = {
   status?: TaskStatus;
   /** When true, only tasks without KPI and project. */
   standalone?: boolean;
-  /** When true, only open tasks (status todo, in_progress, review or revision) whose `due_date` is before today in the organization time zone (tasks without a due date are excluded), ordered by `due_date` ascending (most overdue first), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `overdue`). `false` or absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). Tasks of projects that are not active (cancelled or completed) are left out. This is the full list behind `DashboardDivision.overdue_task_count` / `top_overdue_tasks`. */
+  /** When true, only open tasks (status todo, in_progress or review) whose `due_date` is before today in the organization time zone (tasks without a due date are excluded), ordered by `due_date` ascending (most overdue first), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `overdue`). `false` or absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). Tasks of projects that are not active (cancelled or completed) are left out. This is the full list behind `DashboardDivision.overdue_task_count` / `top_overdue_tasks`. */
   overdue?: boolean;
-  /** When true, only open tasks (status todo, in_progress, review or revision) that are not in a project that is not active (cancelled or completed), ordered by `due_date` (nulls last), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `overdue` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `open`). `false` or absent = no such filter. Part of the cursor filter set. With `division_id` and `assignee_id` this is the list behind a `DashboardWorkloadPerson` row. */
+  /** When true, only open tasks (status todo, in_progress or review) that are not in a project that is not active (cancelled or completed), ordered by `due_date` (nulls last), then id. Combines (AND) with `division_id`, `project_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `overdue` and `q`; with `project_id` the default order is the due-date order; combining with `kpi_id` → 400 `invalid_parameter` (field `open`). `false` or absent = no such filter. Part of the cursor filter set. With `division_id` and `assignee_id` this is the list behind a `DashboardWorkloadPerson` row. */
   open?: boolean;
   /**
    * Title search (1–200 characters after trimming; 400 `invalid_parameter` otherwise). Case-insensitive word-prefix match: the text is split into words (letters/digits; punctuation separates words) and every word must be the start of some word of the title, e.g. `rep q3` matches `Quarterly report Q3`. Text without any letter or digit matches nothing. Combined with the other filters (AND) and part of the cursor filter set. Rate limited as a search endpoint when set.
@@ -64,6 +66,24 @@ export type ListTasksParams = {
    * @maxLength 200
    */
   q?: string;
+  /** `board` orders by the card order of the task board (set with `POST /tasks/{id}/move`), then id, with every other filter. `due`: due date ascending (tasks without a due date last), then id. `newest`: creation time descending, then id. `title`: title A–Z (case-insensitive), then id. Combining any `sort` with `overdue=true` → 400 `invalid_parameter`. Absent = the default order described above. Part of the cursor filter set. */
+  sort?: ListTasksSort;
+  /** When true, only tasks without any PIC. Combining with `assignee_id` → 400 `invalid_parameter` (field `unassigned`). `false` or absent = no such filter. Part of the cursor filter set. */
+  unassigned?: boolean;
+  /** Due window in the organization time zone (`Tenant.timezone`). `today`: due today; `overdue`: open tasks (todo, in_progress, review) due before today; `week`: due within the current ISO week; `none`: tasks without a due date. Combining with `overdue=true` → 400 `invalid_parameter` (field `due`). Absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). */
+  due?: ListTasksDue;
+  /**
+   * Only tasks with this label. With any `sort`, `unassigned=true` or `due`, any number of tasks; otherwise a label on more than 1000 tasks → 422 `label_filter_too_broad`. Part of the cursor filter set.
+   * @maxLength 36
+   */
+  label_id?: string;
+  /** `false` leaves out archived cards, `true` returns only archived cards; absent returns both. Only with `sort=board` (400 `invalid_parameter` otherwise). Part of the cursor filter set. */
+  archived?: boolean;
+  /**
+   * Cards of one custom project board column (`GET /projects/{id}/board-columns`); requires `project_id` of the same project and `sort=board` (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). The first column of a category also holds the cards without a column. Part of the cursor filter set.
+   * @maxLength 36
+   */
+  board_column_id?: string;
   /**
    * Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.
    * @maxLength 512

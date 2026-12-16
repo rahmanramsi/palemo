@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
+import { boardCard, expectNotOpen, expectTasksPage, laneCard, openTaskPage, searchTasks, showAssignedToMe, showRejected, taskSearch } from "../lib/tasks";
 
 const STAFF_EMAIL = "w2staff-coordsmoke-1796962515@palemo.test";
 const STAFF_LABEL = "Staff (W2 Smoke Staff)";
@@ -72,22 +73,21 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
 
   await j.login("staff", { as: STAFF_LABEL, email: STAFF_EMAIL });
 
-  await j.step(7, "Staff: task tidak lagi ada di My work › All open", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    await expect(main.getByText(`No open tasks match “${title}”`)).toBeVisible();
+  await j.step(7, "Staff: Tasks › Assigned to me, cari judul: task tidak ada di kolom terbuka maupun Done", async () => {
+    await expectTasksPage(page);
+    await showAssignedToMe(page);
+    await searchTasks(page, title);
+    await expect(boardCard(page, title)).toHaveCount(0);
+    await expectNotOpen(page, title);
+    await expect(laneCard(page, "Done", title)).toHaveCount(0);
   });
 
-  await j.step(8, "My work › Due \"Done or rejected\": buka task, status Rejected, banner, dan alasan", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "Done or rejected", exact: true }).click();
-    await expect(main.getByRole("searchbox", { name: "Search" })).toHaveValue(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toHaveCount(1);
-    await expect(card).toContainText("Rejected");
-    await card.getByRole("link", { name: title, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await j.step(8, "Tampilkan Rejected: kartu tepat sekali di kolom Rejected; buka task, status Rejected, banner, dan alasan", async () => {
+    await showRejected(page);
+    await expect(taskSearch(page)).toHaveValue(title);
+    await expect(boardCard(page, title)).toHaveCount(1);
+    await expect(laneCard(page, "Rejected", title)).toHaveCount(1);
+    await openTaskPage(page, title);
     await expect(main.getByText("Rejected", { exact: true }).first()).toBeVisible();
     await expect(main.getByText(new RegExp(`^Rejected ${today}.* by Dev Supervisor$`))).toBeVisible();
     const history = main.getByRole("region", { name: "Review history" });

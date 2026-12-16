@@ -72,7 +72,7 @@ Penempatan form Palemo:
 | Buat atau ubah objective (misi, nama, deskripsi, tahun) | Responsive dialog (`?new=objective`, `?edit=objective`) | Misi dipilih dengan `Combobox` dan wajib. Setelah dibuat, buka halaman objective untuk mengisi KPI. |
 | Buat atau ubah KPI | Route `/objectives/$objectiveId/kpis/new` dan `/objectives/$objectiveId/kpis/$kpiId/edit` | Berisi definisi, nilai awal dan target opsional, opsi **hanya dipantau**, frekuensi dan agregasi, serta bobot. Pilihan 2–3 opsi memakai `RadioGroup`; penanggung jawab memakai `Combobox`. |
 | Editor bobot KPI | Di tempat, di halaman objective | Lihat [Divisi, objective, KPI, dan editor bobot](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot). |
-| Isi realisasi KPI | Responsive dialog (`?kpi=ID&checkin=new`) | Satu field angka dan catatan opsional. Dialog yang sama dipakai dari Pekerjaan saya, halaman objective, dan halaman KPI. |
+| Isi realisasi KPI | Responsive dialog (`?kpi=ID&checkin=new`) | Satu field angka dan catatan opsional. Dialog yang sama dipakai dari KPI saya, halaman objective, dan halaman KPI. |
 | Impor objective dari Excel | Route `/division/import` | Proses dengan beberapa langkah dan pratinjau. |
 | Buat project dari template | Route `/projects/new` | Pilih template, isi nama dan tanggal, lalu pratinjau tanggal task hasil pergeseran. |
 | Buat task lepas | Responsive dialog (`?new=task`) | Judul, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |

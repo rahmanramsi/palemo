@@ -46,4 +46,6 @@ export type ObjectiveUpdate = {
      * @maxLength 36
      */
   mission_id?: string;
-} & ({ name: string; } | { description: string | null; } | { year: number; } | { mission_id: string; });
+  /** Applies to tasks added afterwards. */
+  review_required?: boolean;
+} & ({ name: string; } | { description: string | null; } | { year: number; } | { mission_id: string; } | { review_required: boolean; });

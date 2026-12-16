@@ -5,6 +5,7 @@ import { expect, test } from "../lib/journey";
 import {
   closeEditor,
   expectSaved,
+  expectViewing,
   moreAction,
   newDocument,
   renameDocument,
@@ -85,7 +86,7 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
     await j.reload();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expectViewing(page, title);
     const dl = page.waitForEvent("download");
     await moreAction(page, "Download DOCX");
     const download = await dl;

@@ -54,4 +54,6 @@ export type ProjectUpdate = {
      * @maxLength 500
      */
   status_reason?: string;
-} & ({ name: string; } | { description: string | null; } | { project_type: string | null; } | { start_date: string; } | { finish_date: string; } | { status: ProjectUpdateStatus; } | { status_reason: string; });
+  /** Changing it requires the rights to manage project people (division supervisor, manager, admin; 403 otherwise). Applies to tasks added afterwards. */
+  review_required?: boolean;
+} & ({ name: string; } | { description: string | null; } | { project_type: string | null; } | { start_date: string; } | { finish_date: string; } | { status: ProjectUpdateStatus; } | { status_reason: string; } | { review_required: boolean; });

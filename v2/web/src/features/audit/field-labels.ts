@@ -109,6 +109,7 @@ export const auditFieldLabels: Record<string, MessageDescriptor> = {
   checkin: msg`Period actual`,
   counts: msg`Records`,
   definition: msg`Definition`,
+  evidence_required: msg`Evidence required`,
   extraction_status: msg`Text extraction`,
   frequency: msg`Frequency`,
   knowledge_id: msg`Knowledge`,

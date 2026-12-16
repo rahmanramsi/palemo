@@ -20,6 +20,7 @@ import {
 import { MISSIONS_MAX } from "@/features/objectives/missions";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { DetailFacts, type DetailFactEntry } from "@/shared/detail/detail-page";
+import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 
 export interface StatementEditing {
@@ -182,7 +183,7 @@ export function DivisionAbout({
         />
         {t`About division`}
       </Button>
-      <div id={panelId} hidden={!open} className="grid gap-4">
+      <div id={panelId} hidden={!open} className={cn("grid gap-4", revealOnOpen)}>
         <DetailFacts facts={facts} />
         <dl className="grid gap-4 md:grid-cols-2">
           <Statement

@@ -39,6 +39,7 @@ menjalankan aplikasi, mulai dari [README](../README.md).
 |---|---|
 | [Arsitektur](../ARCHITECTURE.md) | Codemap, batas lapisan, dan invariant. |
 | [Model keamanan tenant](explanation/tenant-security-model.md) | Konteks request, principal, RLS, audit, dan data pribadi. |
+| [Kepentingan setiap peran](explanation/role-interests.md) | Kebutuhan Staff, Supervisor, Manager, dan Admin, serta prinsip bahwa papan tidak menahan pekerjaan Staff. |
 | [Aturan domain](explanation/domain-rules.md) | Check-in KPI, pekerjaan terbuka, draf dan komentar knowledge, serta batas impor dan dokumen. |
 | [Konkurensi dan urutan lock](explanation/concurrency-and-locks.md) | Urutan lock dan pemeriksaan ulang untuk penulisan yang menyentuh banyak baris. |
 

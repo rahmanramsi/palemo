@@ -31,8 +31,10 @@ const (
 	EntityObjective       = "objective"
 	EntityProject         = "project"
 	EntityProjectTemplate = "project_template"
+	EntityRecurringSeries = "recurring_series"
 	EntityReview          = "review"
 	EntityTask            = "task"
+	EntityTaskComment     = "task_comment"
 	EntityTeam            = "team"
 	EntityTenant          = "tenant"
 	EntityTimeEntry       = "time_entry"
@@ -41,7 +43,7 @@ const (
 
 var EntityTypes = []string{
 	EntityChecklistItem, EntityDivision, EntityKnowledgeItem, EntityKPI, EntityObjective, EntityProject,
-	EntityProjectTemplate, EntityReview, EntityTask, EntityTeam, EntityTenant, EntityTimeEntry, EntityUser,
+	EntityProjectTemplate, EntityRecurringSeries, EntityReview, EntityTask, EntityTaskComment, EntityTeam, EntityTenant, EntityTimeEntry, EntityUser,
 }
 
 func ValidEntityType(s string) bool { return slices.Contains(EntityTypes, s) }

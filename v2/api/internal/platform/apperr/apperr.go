@@ -16,6 +16,7 @@ var (
 	ErrBadRequest       = errors.New("bad request")
 	ErrUnsupportedMedia = errors.New("unsupported media type")
 	ErrUnavailable      = errors.New("service unavailable")
+	ErrLengthRequired   = errors.New("length required")
 )
 
 type Error struct {

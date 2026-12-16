@@ -8,13 +8,14 @@ mengikuti [Form dan field](forms.md#form-dan-field), [Tabel data](data-tables.md
 
 | Role | Halaman awal | Alasan |
 |---|---|---|
-| staff | **Pekerjaan saya** (`/my-work`, filter tenggat hari ini) | Task yang harus dikerjakan hari ini. |
+| staff | **Tugas** (`/tasks`) | Papan task tim; **Ditugaskan ke saya** menyaring task milik sendiri. |
 | supervisor | **Divisi saya** (`/division`) | Progres divisi. Jumlah tinjauan yang menunggu tampil sebagai badge **Antrean tinjauan** di navigasi. |
 | manager | **Kinerja** semua divisi | Capaian dan risiko lintas divisi. |
 | admin | **Organisasi** | Struktur organisasi dan user. |
 
-Supervisor dan manager juga bisa menjadi PIC task, jadi **Pekerjaan saya** ada di navigasi
-semua role kecuali admin.
+Supervisor dan manager juga bisa menjadi PIC task dan PIC KPI, jadi **Tugas** dan **KPI saya**
+(`/my-kpis`) ada di navigasi semua role kecuali admin. Di sidebar, **KPI saya** selalu tepat di
+bawah **Tugas**. Lihat [0040](../decisions/0040-halaman-tugas-papan-tim.md).
 
 ## Shell dan navigasi utama
 
@@ -40,10 +41,14 @@ Item bottom nav per role:
 
 | Role | Item bottom nav | Isi sheet **Lainnya** |
 |---|---|---|
-| staff (4) | Pekerjaan saya · Proyek · Pengetahuan · Lainnya | Divisi saya, Antrean tinjauan |
-| supervisor (5) | Divisi saya · Antrean tinjauan · Pekerjaan saya · Proyek · Lainnya | Kinerja, Beban kerja, Pengetahuan |
-| manager (5) | Kinerja · Antrean tinjauan · Proyek · Pekerjaan saya · Lainnya | Divisi, Beban kerja, Durasi proyek, Pengetahuan |
+| staff (5) | Tugas · KPI saya · Proyek · Pengetahuan · Lainnya | Divisi saya, Antrean tinjauan |
+| supervisor (5) | Divisi saya · Antrean tinjauan · Tugas · Proyek · Lainnya | KPI saya, Kinerja, Beban kerja, Pengetahuan |
+| manager (5) | Kinerja · Antrean tinjauan · Proyek · Tugas · Lainnya | KPI saya, Divisi, Beban kerja, Durasi proyek, Pengetahuan |
 | admin (5) | Organisasi · Pengguna · Antrean tinjauan · Log audit · Lainnya | Kinerja, Beban kerja, Durasi proyek, Pengetahuan |
+
+Bottom nav paling banyak 5 item termasuk **Lainnya**. Item sidebar yang tidak muat di bottom nav
+ditandai `moreOnPhone` di `src/app/navigation.ts` dan tampil paling atas di sheet **Lainnya**, dengan
+urutan sidebar tetap.
 
 Item yang izinnya tidak dimiliki user (`/me.permissions`) disembunyikan. Menyembunyikan item hanya
 tampilan; API tetap memeriksa izin. **Integrasi Ecopa** muncul di grup **Instalasi** untuk admin
@@ -99,8 +104,8 @@ itu alih-alih angka sendiri:
 **Halaman terbuka** menyimpan halaman yang sedang dikerjakan user agar bisa kembali tanpa mencari
 ulang. Implementasinya ada di `src/app/workspace-tabs`.
 
-- **Preferensi**: strip tab mati secara bawaan. User menyalakannya di **Pengaturan saya** ›
-  **Bar halaman terbuka**. Nilainya disimpan di server (`/me.workspace_tabs`, `PATCH /me`) seperti
+- **Preferensi**: strip tab menyala secara bawaan (`users.workspace_tabs DEFAULT true`). User
+  mematikannya di **Pengaturan saya** › **Bar halaman terbuka**. Nilainya disimpan di server (`/me.workspace_tabs`, `PATCH /me`) seperti
   tema, dan disalin ke `localStorage` (`palemo-workspace-tabs`) agar `public/theme-init.js` bisa
   menerapkannya sebelum render pertama.
 - **Terakhir dibuka**: bila strip mati, atau di ponsel, menu akun berisi grup **Terakhir dibuka**
@@ -128,7 +133,7 @@ ulang. Implementasinya ada di `src/app/workspace-tabs`.
 
 ### Navigasi utama berisi area, bukan record atau aksi
 
-- **Lakukan**: item sidebar dan bottom nav adalah area tingkat atas (Pekerjaan saya, Project, User).
+- **Lakukan**: item sidebar dan bottom nav adalah area tingkat atas (Tugas, Project, User).
 - **Jangan**: item navigasi ke satu record ("Project Q3") atau ke satu aksi ("Buat task").
 - **Cek**: daftar item navigasi setiap role; semuanya kata benda area.
 - **Sumber**: [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines),

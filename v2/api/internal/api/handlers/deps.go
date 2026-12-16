@@ -11,8 +11,10 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/auth"
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/collab"
 	ecopaconfig "github.com/palemo/palemo/v2/api/internal/ecopa/config"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/oidcrp"
+	"github.com/palemo/palemo/v2/api/internal/files"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/org"
@@ -33,6 +35,8 @@ type Deps struct {
 	Limiter     *ratelimit.Limiter
 	ClientIP    *clientip.Resolver
 	ObjectStore objectstore.Store
+	Files       *files.Service
+	Events      collab.Enqueuer
 	Now         func() time.Time
 
 	EcopaProfileURL func(ctx context.Context) (string, bool)

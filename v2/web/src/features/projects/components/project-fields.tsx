@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ProjectTypeInput } from "@/features/projects/components/project-type-input";
 import { DESCRIPTION_MAX, NAME_MAX, TYPE_MAX } from "@/features/projects/schemas";
 import { DateField } from "@/shared/pickers/date-field";
+import { CheckboxField } from "@/shared/forms/checkbox-field";
 import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
 
@@ -74,6 +75,26 @@ export function ProjectTypeField({ field }: { field: AnyFieldApi }) {
         />
       )}
     </FormField>
+  );
+}
+
+export function ProjectReviewField({
+  field,
+  disabled,
+  editing = false,
+}: {
+  field: AnyFieldApi;
+  disabled?: boolean | undefined;
+  editing?: boolean;
+}) {
+  const { t } = useLingui();
+  return (
+    <CheckboxField
+      field={field}
+      label={t`Require review for tasks`}
+      help={editing ? t`Applies to tasks added afterwards` : undefined}
+      disabled={disabled}
+    />
   );
 }
 

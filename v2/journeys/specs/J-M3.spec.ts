@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { findMyTask, openTaskPage, openTasks } from "../lib/tasks";
 
 test("J-M3 Mereview task supervisor lewat antrean bersama", async ({ j, page }) => {
   const main = page.getByRole("main");
@@ -11,8 +12,8 @@ test("J-M3 Mereview task supervisor lewat antrean bersama", async ({ j, page }) 
 
   await j.login("supervisor", { as: "Supervisor (persiapan)" });
 
-  await j.step(1, `Supervisor: My work › Create task "${title}" untuk diri sendiri`, async () => {
-    await j.nav("My work");
+  await j.step(1, `Supervisor: Tasks › Create task "${title}" untuk diri sendiri`, async () => {
+    await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dlg = page.getByRole("dialog", { name: "Create task" });
     await dlg.getByRole("textbox", { name: /^Title/ }).fill(title);
@@ -21,11 +22,10 @@ test("J-M3 Mereview task supervisor lewat antrean bersama", async ({ j, page }) 
     await expect(dlg).toBeHidden();
   });
 
-  await j.step(2, "Supervisor: buka task lalu Submit for review", async () => {
+  await j.step(2, "Supervisor: Tasks › Assigned to me › buka task dari kartunya lalu Submit for review", async () => {
     if (!(await main.getByRole("heading", { level: 1, name: title }).isVisible())) {
-      await main.getByRole("combobox", { name: "Due" }).click();
-      await page.getByRole("option", { name: /No due date|All/ }).first().click();
-      await main.getByRole("link", { name: title }).first().click();
+      await findMyTask(page, title);
+      await openTaskPage(page, title);
     }
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await main.getByRole("button", { name: "Submit for review" }).click();

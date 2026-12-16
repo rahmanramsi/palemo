@@ -60,7 +60,11 @@ export function DetailBreadcrumb({ crumbs, current }: { crumbs: DetailCrumb[]; c
               <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0 rtl:-scale-x-100" />
             </li>
           ))}
-          <li className="max-w-[32ch] min-w-0 truncate text-foreground" aria-current="page">
+          <li
+            className="max-w-[32ch] min-w-0 truncate text-foreground"
+            aria-current="page"
+            title={current}
+          >
             {current}
           </li>
         </ol>
@@ -201,7 +205,12 @@ export function DetailPage({
         <DetailBreadcrumb crumbs={shownCrumbs} current={title} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="grid min-w-0 flex-1 basis-48 grid-cols-1 gap-2 sm:basis-80">
-            <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
+            <h1
+              id={PAGE_HEADING_ID}
+              tabIndex={-1}
+              title={title}
+              className={cn(detailHeadingClass, "line-clamp-3")}
+            >
               {title}
             </h1>
             {status || meta ? (

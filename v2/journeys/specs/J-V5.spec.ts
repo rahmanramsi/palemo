@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
+import { expectTasksPage, findMyTask, openTaskPage } from "../lib/tasks";
 
 const REVIEWER = "W2 Smoke Sup";
 const REVIEWER_EMAIL = "w2sup-coordsmoke-1796962515@palemo.test";
@@ -79,14 +80,11 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
 
   await j.login("staff", { as: "Anggota project (Staff)" });
 
-  await j.step(6, "Staff: My work › All open › buka task project, Submit for review", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(task);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: task });
+  await j.step(6, "Staff: Tasks › Assigned to me › buka task project dari kartunya, Submit for review", async () => {
+    await expectTasksPage(page);
+    const card = await findMyTask(page, task);
     await expect(card).toContainText(project);
-    await card.getByRole("link", { name: task }).click();
-    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
+    await openTaskPage(page, task);
     await main.getByRole("button", { name: "Submit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Submit “${task}” for review?` });
     await confirm.getByRole("textbox", { name: "Note for the reviewer" }).fill(submitNote);

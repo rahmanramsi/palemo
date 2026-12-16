@@ -1,12 +1,16 @@
 import { expect, test } from "../lib/journey";
 import {
   closeEditor,
+  closeSheet,
   expectSaved,
+  expectViewing,
   moreAction,
   newDocument,
+  openInfo,
   renameDocument,
   shareDocument,
   titleBox,
+  startEditing,
   typeInDocument,
 } from "../lib/knowledge";
 
@@ -28,17 +32,18 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
+    await closeEditor(j, page);
     await j.account("Sign out");
   });
 
   await j.login("supervisor", { as: "Reviewer (Supervisor)" });
 
-  await j.step(2, "Supervisor: Knowledge › cari dokumen › Edit, pilih kalimat, New Comment", async () => {
+  await j.step(2, "Supervisor: Knowledge › cari dokumen › Viewing › Edit, pilih kalimat, New Comment", async () => {
     await j.nav("Knowledge");
     await main.getByRole("searchbox").first().fill(title);
     await main.getByRole("link", { name: title }).first().click();
-    await main.getByRole("link", { name: "Edit", exact: true }).click();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    await expectViewing(page, title);
+    await startEditing(page, title);
     const canvas = j.editor().locator("canvas").first();
     await j.settle(1500);
     await canvas.click();
@@ -77,10 +82,12 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
     await expect(row.getByText("1 comment", { exact: true })).toBeVisible();
   });
 
-  await j.step(5, "Buka dokumen: meta 1 comment, More actions › Comments berisi komentar reviewer", async () => {
+  await j.step(5, "Buka dokumen: Info 1 comment, More actions › Comments berisi komentar reviewer", async () => {
     await main.getByRole("link", { name: title }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByText("1 comment", { exact: true })).toBeVisible();
+    await expectViewing(page, title);
+    const info = await openInfo(page);
+    await expect(info.getByText("1 comment", { exact: true })).toBeVisible();
+    await closeSheet(page, info);
     await moreAction(page, "Comments");
     const sheet = page.getByRole("dialog", { name: "Comments" });
     await expect(sheet.getByText(note)).toBeVisible();
@@ -91,6 +98,8 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
   await j.step(6, "Muat ulang: badge tetap", async () => {
     await page.keyboard.press("Escape");
     await j.reload();
-    await expect(main.getByText("1 comment", { exact: true })).toBeVisible();
+    await expectViewing(page, title);
+    const info = await openInfo(page);
+    await expect(info.getByText("1 comment", { exact: true })).toBeVisible();
   });
 });

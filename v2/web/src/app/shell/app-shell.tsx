@@ -3,7 +3,9 @@ import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { Outlet, useRouter } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 
+import { InboxAnnouncer } from "@/app/shell/notification-bell";
 import { Sidebar } from "@/app/shell/sidebar";
+import { useRealtimeConnection } from "@/app/realtime/use-realtime";
 import { TopBar } from "@/app/shell/top-bar";
 import {
   useAreaLabel,
@@ -24,6 +26,7 @@ if (typeof matchMedia === "function" && !matchMedia(MD_QUERY).matches) void Bott
 export function AppShell() {
   const { t } = useLinguiMacro();
   useFocusHeadingOnNavigate();
+  useRealtimeConnection();
   usePublishDisplayedArea();
   const isMobile = useIsMobile();
   return (
@@ -58,6 +61,7 @@ export function AppShell() {
       <Suspense fallback={null}>
         <WorkspaceTabsController />
       </Suspense>
+      <InboxAnnouncer />
     </div>
   );
 }

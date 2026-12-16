@@ -13,6 +13,7 @@ output-options:
     - ecopaLoginCallback
     - ecopaWebhook
     - oidcBackchannelLogout
+    - openEventStream
   nullable-type: true
   type-mapping:
     string:

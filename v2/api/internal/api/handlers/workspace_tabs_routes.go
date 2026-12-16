@@ -26,11 +26,12 @@ var (
 	sCursor  = searchKind{kind: "cursor"}
 	sBool    = searchKind{kind: "bool"}
 	sAuditET = searchKind{kind: "audit_entity_type"}
+	sPic     = searchKind{kind: "pic"}
 )
 
 func sEnum(values ...string) searchKind { return searchKind{kind: "enum", enum: values} }
 
-var sOriginArea = sEnum("my-work", "division", "reviews", "workload", "overview", "overdue-tasks", "projects",
+var sOriginArea = sEnum("tasks", "division", "reviews", "workload", "overview", "overdue-tasks", "projects",
 	"project-durations", "org", "users", "audit", "knowledge")
 
 type tabRoute struct {
@@ -49,8 +50,8 @@ func listSearch(m map[string]searchKind) map[string]searchKind {
 
 var workspaceTabRoutes = map[gen.WorkspaceTabRouteId]tabRoute{
 	"/_app/": {},
-	"/_app/my-work": {search: map[string]searchKind{"due": sEnum("today", "overdue", "week", "all"), "new": sEnum("task"), "division_id": sUUID,
-		"kpi": sUUID, "checkin": sEnum("new", "all")}},
+	"/_app/tasks/": {search: map[string]searchKind{"due": sEnum("overdue", "today", "week", "none"), "pic": sPic, "label": sUUID,
+		"project": sUUID, "division": sUUID, "new": sEnum("task"), "division_id": sUUID}},
 	"/_app/workload":          {search: map[string]searchKind{"division_id": sUUID, "week": sWeek}},
 	"/_app/project-durations": {search: map[string]searchKind{"division_id": sUUID, "from": sDate, "to": sDate}},
 	"/_app/overview/":         {search: listSearch(map[string]searchKind{"year": sYear, "division": sUUID}), titleSearch: "division"},
@@ -139,6 +140,12 @@ func checkSearchValue(k searchKind, v any) (any, string, string) {
 	s, ok := v.(string)
 	if !ok {
 		return nil, "invalid_type", "Must be a string."
+	}
+	if k.kind == "pic" {
+		if s == "none" {
+			return s, "", ""
+		}
+		k = sUUID
 	}
 	switch k.kind {
 	case "uuid":

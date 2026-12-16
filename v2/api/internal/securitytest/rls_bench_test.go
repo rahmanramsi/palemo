@@ -84,11 +84,11 @@ func TestRLSOverhead(t *testing.T) {
 	const (
 		listSQL = `SELECT id, title, status, due_date FROM tasks
 			WHERE tenant_id = $1 AND assignee_id = $2 AND deleted_at IS NULL
-			  AND status IN ('todo', 'in_progress', 'review', 'revision')
+			  AND status IN ('todo', 'in_progress', 'review')
 			ORDER BY due_date, id LIMIT 50`
 		listNoTenantSQL = `SELECT id, title, status, due_date FROM tasks
 			WHERE assignee_id = $2 AND deleted_at IS NULL
-			  AND status IN ('todo', 'in_progress', 'review', 'revision')
+			  AND status IN ('todo', 'in_progress', 'review')
 			  AND $1::uuid IS NOT NULL
 			ORDER BY due_date, id LIMIT 50`
 		divListSQL = `SELECT id, title, status, due_date FROM tasks

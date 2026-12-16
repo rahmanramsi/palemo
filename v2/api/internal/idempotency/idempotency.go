@@ -72,6 +72,10 @@ func (s *Service) Middleware() func(f HandlerFunc, operation string) HandlerFunc
 			if isPreSessionOperationEnforcingIdempotencyItself(ctx, operation) {
 				return f(ctx, w, r, request)
 			}
+			if StreamedBodyOperations[operation] {
+				d := &Deferred{s: s, w: w, r: r, request: withoutRawBody(request), operation: operation, key: key}
+				return f(context.WithValue(ctx, deferredKey{}, d), w, r, request)
+			}
 			return s.do(ctx, w, r, request, operation, key, f)
 		}
 	}
@@ -92,17 +96,57 @@ func (rolledBackNonSuccessResponse) Error() string {
 }
 
 func (s *Service) do(ctx context.Context, w http.ResponseWriter, r *http.Request, request any, operation, key string, f HandlerFunc) (any, error) {
-	p, err := authz.MustPrincipal(ctx)
-	if err != nil {
+	if _, err := authz.MustPrincipal(ctx); err != nil {
 		return nil, err
 	}
 	request, raw, err := bufferRawBody(request)
 	if err != nil {
 		return nil, err
 	}
-	fp, err := fingerprint(r, request, raw)
+	var digest []byte
+	if raw != nil {
+		sum := sha256.Sum256(raw)
+		digest = sum[:]
+	}
+	fp, err := fingerprint(r, request, digest)
 	if err != nil {
 		return nil, err
+	}
+	_, err = s.run(ctx, w, r, operation, key, fp, func(ctx context.Context) (any, error) { return f(ctx, w, r, request) })
+	return nil, err
+}
+
+var StreamedBodyOperations = map[string]bool{"CreateTaskAttachment": true, "CreateKpiCheckinEvidenceFile": true, "CreateKpiEvidenceUpload": true}
+
+type deferredKey struct{}
+
+type Deferred struct {
+	s         *Service
+	w         http.ResponseWriter
+	r         *http.Request
+	request   any
+	operation string
+	key       string
+}
+
+func DeferredFrom(ctx context.Context) (*Deferred, bool) {
+	d, ok := ctx.Value(deferredKey{}).(*Deferred)
+	return d, ok
+}
+
+func (d *Deferred) Run(ctx context.Context, contentSHA256 []byte, fn func(ctx context.Context) (any, error)) (replayed bool, err error) {
+	fp, err := fingerprint(d.r, d.request, contentSHA256)
+	if err != nil {
+		return false, err
+	}
+	return d.s.run(ctx, d.w, d.r, d.operation, d.key, fp, fn)
+}
+
+func (s *Service) run(ctx context.Context, w http.ResponseWriter, r *http.Request, operation, key string, fp []byte,
+	f func(ctx context.Context) (any, error)) (replayed bool, err error) {
+	p, err := authz.MustPrincipal(ctx)
+	if err != nil {
+		return false, err
 	}
 	ttl := s.TTL
 	if ttl <= 0 {
@@ -154,10 +198,11 @@ func (s *Service) do(ctx context.Context, w http.ResponseWriter, r *http.Request
 				}
 			}
 			out.body.Write(row.ResponseBody)
+			replayed = true
 			return nil
 		}
 
-		resp, err := f(context.WithValue(ctx, txKey{}, tx), w, r, request)
+		resp, err := f(context.WithValue(ctx, txKey{}, tx))
 		if err != nil {
 			return err
 		}
@@ -192,10 +237,10 @@ func (s *Service) do(ctx context.Context, w http.ResponseWriter, r *http.Request
 		out, err = st.rec, nil
 	}
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	out.writeTo(w)
-	return nil, nil
+	return replayed, nil
 }
 
 const (
@@ -236,7 +281,7 @@ func keyOf(request any) (string, bool) {
 	return k.String(), true
 }
 
-func fingerprint(r *http.Request, request any, rawNonJSONBody []byte) ([]byte, error) {
+func fingerprint(r *http.Request, request any, rawBodySHA256 []byte) ([]byte, error) {
 	body, err := json.Marshal(withoutRawBody(request), httpx.MarshalOptions, json.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("idempotency: fingerprint: %w", err)
@@ -244,10 +289,9 @@ func fingerprint(r *http.Request, request any, rawNonJSONBody []byte) ([]byte, e
 	h := sha256.New()
 	h.Write([]byte(r.Method + "\n" + r.Pattern + "\n" + r.URL.EscapedPath() + "\n"))
 	h.Write(body)
-	if rawNonJSONBody != nil {
-		sum := sha256.Sum256(rawNonJSONBody)
+	if rawBodySHA256 != nil {
 		h.Write([]byte("\nraw:"))
-		h.Write(sum[:])
+		h.Write(rawBodySHA256)
 	}
 	return h.Sum(nil), nil
 }

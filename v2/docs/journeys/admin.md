@@ -84,11 +84,11 @@
   2. Organisasi › Operations › Tim › "Ops Team": tambahkan user itu di Anggota, "Simpan tim".
   3. Anggota Operations, muat ulang.
   4. Admin keluar; user baru masuk lewat "Other email", buka My division, lalu keluar.
-  5. Supervisor masuk › My work › "Create task": judul JRN, PIC = user baru saja, buat.
+  5. Supervisor masuk › Tasks › "Create task": judul JRN, PIC = user baru saja, buat.
   6. Muat ulang task.
 - **Kriteria berhasil:**
   - Anggota Operations menampilkan user baru dengan tim "Ops Team" dan role Staff setelah muat ulang.
-  - User baru masuk ke berandanya (My work), dan My division menampilkan Operations.
+  - User baru masuk ke berandanya (Tasks), dan My division menampilkan Operations.
   - User baru muncul sebagai pilihan PIC bagi supervisor Operations; task terbuka dengan PIC
     user baru, juga setelah muat ulang.
 - **Data:** user JRN baru per run; tim seed "Ops Team" di Operations (anggota JRN bertambah per run);

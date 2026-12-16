@@ -15,7 +15,8 @@ import {
 } from "@/features/objectives/components/division-switchers";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import { useDivisionDetail } from "@/features/objectives/queries";
-import { RejectedToggle, TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
+import { TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
+import { LabelFilter } from "@/features/tasks/labels/label-filter";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
 import { DueDate } from "@/shared/display/due-date";
@@ -48,9 +49,11 @@ function TaskLink({ task, stretched = false }: { task: Task; stretched?: boolean
 function DivisionTaskTable({
   divisionId,
   picId,
+  labelId,
 }: {
   divisionId: string;
   picId: string | undefined;
+  labelId: string | undefined;
 }) {
   const { t } = useLingui();
   const search = routeApi.useSearch();
@@ -60,6 +63,7 @@ function DivisionTaskTable({
       open: true,
       limit: search.limit,
       ...(picId ? { assignee_id: picId } : {}),
+      ...(labelId ? { label_id: labelId } : {}),
       ...(search.cursor ? { cursor: search.cursor } : {}),
     },
     { query: { placeholderData: keepPreviousData } },
@@ -97,18 +101,20 @@ function DivisionTaskTable({
         {
           id: "due",
           header: t`Due date`,
-          width: "8rem",
+          width: "11.5rem",
           skeletonWidth: "6rem",
           cell: (task) => <DueDate dueDate={task.due_date} label={false} />,
         },
       ]}
       renderCard={(task) => (
-        <div className="relative grid gap-1.5 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+        <div className="relative grid grid-cols-1 gap-1.5 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
           <div className="flex items-start justify-between gap-2">
-            <TaskLink task={task} stretched />
-            <TaskStatusMark status={task.status} />
+            <span className="min-w-0">
+              <TaskLink task={task} stretched />
+            </span>
+            <TaskStatusMark status={task.status} className="shrink-0" />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
             <PicCell people={task.assignees} />
             <DueDate dueDate={task.due_date} />
           </div>
@@ -153,6 +159,13 @@ export function DivisionTasksPage() {
   const search = routeApi.useSearch();
   const access = useObjectiveAccess();
   const choice = useDivisionChoice(search.division);
+  const navigate = useNavigate({ from: "/division/tasks" });
+  const setLabel = (label: string | undefined) =>
+    void navigate({
+      search: (prev) => ({ ...prev, label, cursor: undefined }),
+      replace: true,
+      resetScroll: false,
+    });
   const divisionId = choice.divisionId;
   const division = useDivisionDetail(divisionId);
   const divisionArea = useDivisionArea();
@@ -179,7 +192,7 @@ export function DivisionTasksPage() {
           <div className="flex flex-wrap items-end gap-3">
             <TaskViewSwitch view={board ? "board" : "list"} />
             <PicFilter divisionId={divisionId} picId={search.pic} />
-            {board ? <RejectedToggle shown={search.rejected === "show"} /> : null}
+            <LabelFilter divisionIds={[divisionId]} value={search.label} onChange={setLabel} />
           </div>
           {board ? (
             <TaskBoardView
@@ -189,9 +202,10 @@ export function DivisionTasksPage() {
               }}
               label={t`Division tasks`}
               showRejected={search.rejected === "show"}
+              filters={{ label: search.label }}
             />
           ) : (
-            <DivisionTaskTable divisionId={divisionId} picId={search.pic} />
+            <DivisionTaskTable divisionId={divisionId} picId={search.pic} labelId={search.label} />
           )}
         </div>
       ) : null}

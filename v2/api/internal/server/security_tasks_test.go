@@ -92,7 +92,8 @@ func TestTaskCrossTenantIs404(t *testing.T) {
 	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?project_id="+s.project.String(), f.cookie, ""))); len(ids) != 0 {
 		t.Fatalf("GET /tasks?project_id leaked %v", ids)
 	}
-	for _, p := range []string{"/api/v1/tasks?q=secret", "/api/v1/tasks?q=sec%20ta&project_id=" + s.project.String(), "/api/v1/me/tasks?q=secret"} {
+	for _, p := range []string{"/api/v1/tasks?q=secret", "/api/v1/tasks?q=sec%20ta&project_id=" + s.project.String(),
+		"/api/v1/tasks?q=secret&assignee_id=" + f.admin.String(), "/api/v1/tasks?q=secret&assignee_id=" + otherAdmin.String()} {
 		if ids := listIDs(t, do(h, req(http.MethodGet, p, f.cookie, ""))); len(ids) != 0 {
 			t.Fatalf("GET %s leaked %v", p, ids)
 		}
@@ -153,8 +154,8 @@ func TestTaskDivisionVisibility(t *testing.T) {
 	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks", supCookie, ""))), sortedStrings(b.task, bMine.task); !slices.Equal(got, want) {
 		t.Fatalf("supervisor GET /tasks = %v, want %v", got, want)
 	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/tasks?due=today", staffCookie, ""))), sortedStrings(a.task, bMine.task); !slices.Equal(got, want) {
-		t.Fatalf("staff GET /me/tasks = %v, want %v", got, want)
+	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?due=today&assignee_id="+staff.String(), staffCookie, ""))), sortedStrings(a.task); !slices.Equal(got, want) {
+		t.Fatalf("staff GET /tasks?assignee_id=me = %v, want %v", got, want)
 	}
 
 	w := do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", staffCookie,

@@ -266,7 +266,7 @@ func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
 		wtTab(ids[0], "/_app/knowledge/$id/", p("id", kGone), `{}`),
 		wtTab(ids[1], "/_app/tasks/$taskId", p("taskId", oS.task), `{}`),
 		wtTab(ids[2], "/_app/reviews/$reviewId", p("reviewId", reviewB), `{}`),
-		wtTab(ids[3], "/_app/my-work", `{}`, `{}`),
+		wtTab(ids[3], "/_app/tasks/", `{}`, `{}`),
 		wtTab(ids[4], "/_app/objectives/$objectiveId/", p("objectiveId", oS.objective), `{}`),
 		wtTab(uuid.NewV7(), "/_app/objectives/$objectiveId/kpis/$kpiId/edit",
 			`{"objectiveId":"`+bMine.objective.String()+`","kpiId":"`+bMine.kpi.String()+`"}`, `{}`))

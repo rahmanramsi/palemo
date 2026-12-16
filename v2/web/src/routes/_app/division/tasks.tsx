@@ -21,10 +21,12 @@ const searchSchema = listSearchSchema({
   pic: uuid,
   view: optionalEnum(["board"]),
   rejected: optionalEnum(["show"]),
+  label: uuid,
   about: optionalEnum(["edit", "mission", "vision"]),
   editMission: uuid,
   rename: optionalEnum(["division"]),
   supervisors: optionalEnum(["edit"]),
+  task: uuid,
   from: originSearchParam,
 });
 

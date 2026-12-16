@@ -60,6 +60,30 @@ import type {
 } from '../../model/conflictResponse.ts';
 
 import type {
+  CreateKpiCheckinEvidenceFileHeaders
+} from '../../model/createKpiCheckinEvidenceFileHeaders.ts';
+
+import type {
+  CreateKpiCheckinEvidenceFileParams
+} from '../../model/createKpiCheckinEvidenceFileParams.ts';
+
+import type {
+  CreateKpiCheckinEvidenceLinkHeaders
+} from '../../model/createKpiCheckinEvidenceLinkHeaders.ts';
+
+import type {
+  CreateKpiCheckinFeedbackHeaders
+} from '../../model/createKpiCheckinFeedbackHeaders.ts';
+
+import type {
+  CreateKpiEvidenceUploadHeaders
+} from '../../model/createKpiEvidenceUploadHeaders.ts';
+
+import type {
+  CreateKpiEvidenceUploadParams
+} from '../../model/createKpiEvidenceUploadParams.ts';
+
+import type {
   CreateKpiHeaders
 } from '../../model/createKpiHeaders.ts';
 
@@ -74,6 +98,10 @@ import type {
 import type {
   ForbiddenResponse
 } from '../../model/forbiddenResponse.ts';
+
+import type {
+  GetKpiCheckinEvidenceFileParams
+} from '../../model/getKpiCheckinEvidenceFileParams.ts';
 
 import type {
   InternalErrorResponse
@@ -116,6 +144,34 @@ import type {
 } from '../../model/kpiCreate.ts';
 
 import type {
+  KpiEvidence
+} from '../../model/kpiEvidence.ts';
+
+import type {
+  KpiEvidenceLinkInput
+} from '../../model/kpiEvidenceLinkInput.ts';
+
+import type {
+  KpiEvidenceList
+} from '../../model/kpiEvidenceList.ts';
+
+import type {
+  KpiEvidenceUpload
+} from '../../model/kpiEvidenceUpload.ts';
+
+import type {
+  KpiFeedback
+} from '../../model/kpiFeedback.ts';
+
+import type {
+  KpiFeedbackInput
+} from '../../model/kpiFeedbackInput.ts';
+
+import type {
+  KpiFeedbackList
+} from '../../model/kpiFeedbackList.ts';
+
+import type {
   KpiList
 } from '../../model/kpiList.ts';
 
@@ -130,6 +186,10 @@ import type {
 import type {
   KpiWithObjectiveList
 } from '../../model/kpiWithObjectiveList.ts';
+
+import type {
+  LengthRequiredResponse
+} from '../../model/lengthRequiredResponse.ts';
 
 import type {
   ListKpiActivityParams
@@ -170,6 +230,10 @@ import type {
 import type {
   SetObjectiveKpiWeightsHeaders
 } from '../../model/setObjectiveKpiWeightsHeaders.ts';
+
+import type {
+  StoredFileBytesResponse
+} from '../../model/storedFileBytesResponse.ts';
 
 import type {
   TimeoutResponse
@@ -1164,7 +1228,7 @@ export const getUpsertKpiCheckinUrl = (kpiId: string,) => {
 }
 
 /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored.
  * @summary Record the value of a period (create or replace)
  */
 export const upsertKpiCheckin = async (kpiId: string,
@@ -1219,7 +1283,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpsertKpiCheckinMutationVariables = {kpiId: string;data: BodyType<KpiCheckinUpsert>;headers: UpsertKpiCheckinHeaders}
 
     /**
- * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived.
+ * One value per KPI per period (R4): creates the check-in of `period_start` (201 + `Location`) or replaces the value and note of the existing one (200; audited before/after as `kpi.checkin_upsert`). Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when the KPI is not readable). The KPI must have `actual_source_v2` `checkins` (422 `kpi_not_checkin_source`). `period_start` must be the first day of a period of the KPI's `frequency` within the objective's year (422 field `period_start` code `invalid_period`) and not after today in the organization time zone (422 `period_start` `out_of_range`; the current period may be filled early). Updates `last_checkin_at`, the derived actual and the objective activity. 409 `division_archived` when the division of the target is archived. `evidence` adds supporting evidence in the same transaction (same rules and limits as `createKpiCheckinEvidenceLink`; a `file` item names a file uploaded with `createKpiEvidenceUpload` by the caller and not used yet, otherwise 422 field `evidence[i].file_id` code `not_found`). When `Kpi.evidence_required` is true, a check-in that would have no evidence after the request is rejected with 422 `evidence_required` and nothing is stored.
  * @summary Record the value of a period (create or replace)
  */
 export const useUpsertKpiCheckin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1242,7 +1306,7 @@ export const useUpsertKpiCheckin = <TError = ErrorType<BadRequestResponse | Unau
 }
 
 /**
- * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived.
+ * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived. When `Kpi.evidence_required` is true and the check-in has no evidence → 422 `evidence_required` (add evidence first).
  * @summary Change the value or note of a check-in
  */
 export const updateKpiCheckin = async (kpiId: string,
@@ -1298,7 +1362,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateKpiCheckinMutationVariables = {kpiId: string;checkinId: string;data: BodyType<KpiCheckinUpdate>;headers: UpdateKpiCheckinHeaders}
 
     /**
- * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived.
+ * Same right as `upsertKpiCheckin` (`can_checkin`). `If-Match` with the check-in ETag (428 / 412). The period cannot change (delete and record another). Audited before/after. 409 `division_archived` when the division of the target is archived. When `Kpi.evidence_required` is true and the check-in has no evidence → 422 `evidence_required` (add evidence first).
  * @summary Change the value or note of a check-in
  */
 export const useUpdateKpiCheckin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1389,7 +1453,804 @@ export const useDeleteKpiCheckin = <TError = ErrorType<BadRequestResponse | Unau
       > => {
       return useMutation(getDeleteKpiCheckinMutationOptions(options), queryClient);
     }
-    export const getAddKpiKnowledgeLinkUrl = (kpiId: string,) => {
+    export const getCreateKpiEvidenceUploadUrl = (kpiId: string,
+    params: CreateKpiEvidenceUploadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/kpis/${kpiId}/evidence-uploads?${stringifiedParams}` : `/api/v1/kpis/${kpiId}/evidence-uploads`
+}
+
+/**
+ * Stores a file before its check-in exists, so `upsertKpiCheckin` can create the check-in and its evidence together (needed when `Kpi.evidence_required` is true). Right: `KpiPermissions.can_checkin` (403; 404 when not readable); the KPI must use period actuals (422 `kpi_not_checkin_source`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Only the uploader can use the returned `file_id`, once; a file not used within 24 hours is deleted. Audited when it becomes evidence (`kpi.checkin_evidence_add`). Rate limited (upload class).
+ * @summary Upload a file for the evidence of a new period actual
+ */
+export const createKpiEvidenceUpload = async (kpiId: string,
+    createKpiEvidenceUploadBody: Blob,
+    params: CreateKpiEvidenceUploadParams,
+    headers: CreateKpiEvidenceUploadHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KpiEvidenceUpload> => {
+
+  return apiFetch<KpiEvidenceUpload>(getCreateKpiEvidenceUploadUrl(kpiId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, headers, options?.headers),
+    body: createKpiEvidenceUploadBody
+  }
+);}
+
+
+
+
+
+export const getCreateKpiEvidenceUploadMutationKey = () => ['createKpiEvidenceUpload'] as const;
+
+export const getCreateKpiEvidenceUploadMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiEvidenceUpload>>, TError,CreateKpiEvidenceUploadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createKpiEvidenceUpload>>, TError,CreateKpiEvidenceUploadMutationVariables, TContext> => {
+
+const mutationKey = getCreateKpiEvidenceUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createKpiEvidenceUpload>>, CreateKpiEvidenceUploadMutationVariables> = (props) => {
+          const {kpiId,data,params,headers} = props ?? {};
+
+          return  createKpiEvidenceUpload(kpiId,data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateKpiEvidenceUploadMutationResult = NonNullable<Awaited<ReturnType<typeof createKpiEvidenceUpload>>>
+    export type CreateKpiEvidenceUploadMutationBody = BodyType<Blob>
+    export type CreateKpiEvidenceUploadMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateKpiEvidenceUploadMutationVariables = {kpiId: string;data: BodyType<Blob>;params: CreateKpiEvidenceUploadParams;headers: CreateKpiEvidenceUploadHeaders}
+
+    /**
+ * Stores a file before its check-in exists, so `upsertKpiCheckin` can create the check-in and its evidence together (needed when `Kpi.evidence_required` is true). Right: `KpiPermissions.can_checkin` (403; 404 when not readable); the KPI must use period actuals (422 `kpi_not_checkin_source`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Only the uploader can use the returned `file_id`, once; a file not used within 24 hours is deleted. Audited when it becomes evidence (`kpi.checkin_evidence_add`). Rate limited (upload class).
+ * @summary Upload a file for the evidence of a new period actual
+ */
+export const useCreateKpiEvidenceUpload = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiEvidenceUpload>>, TError,CreateKpiEvidenceUploadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createKpiEvidenceUpload>>,
+        TError,
+        CreateKpiEvidenceUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateKpiEvidenceUploadMutationOptions(options), queryClient);
+    }
+    export const getListKpiCheckinFeedbackUrl = (kpiId: string,
+    checkinId: string,) => {
+
+
+
+
+  return `/api/v1/kpis/${kpiId}/checkins/${checkinId}/feedback`
+}
+
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks).
+ * @summary Feedback on a period actual
+ */
+export const listKpiCheckinFeedback = async (kpiId: string,
+    checkinId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KpiFeedbackList> => {
+
+  return apiFetch<KpiFeedbackList>(getListKpiCheckinFeedbackUrl(kpiId,checkinId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListKpiCheckinFeedbackQueryKey = (kpiId: string,
+    checkinId: string,) => {
+    return [
+    `/api/v1/kpis/${kpiId}/checkins/${checkinId}/feedback`
+    ] as const;
+    }
+
+
+export const getListKpiCheckinFeedbackQueryOptions = <TData = Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListKpiCheckinFeedbackQueryKey(kpiId,checkinId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listKpiCheckinFeedback>>> = ({ signal }) => listKpiCheckinFeedback(kpiId,checkinId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: kpiId !== null && kpiId !== undefined && checkinId !== null && checkinId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListKpiCheckinFeedbackQueryResult = NonNullable<Awaited<ReturnType<typeof listKpiCheckinFeedback>>>
+export type ListKpiCheckinFeedbackQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks).
+ * @summary Feedback on a period actual
+ */
+export function useListKpiCheckinFeedback<TData = Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKpiCheckinFeedback>>,
+          TError,
+          Awaited<ReturnType<typeof listKpiCheckinFeedback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks).
+ * @summary Feedback on a period actual
+ */
+export function useListKpiCheckinFeedback<TData = Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKpiCheckinFeedback>>,
+          TError,
+          Awaited<ReturnType<typeof listKpiCheckinFeedback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks).
+ * @summary Feedback on a period actual
+ */
+export function useListKpiCheckinFeedback<TData = Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Newest first, at most 50 (the per-check-in limit), never paged. `can_create` is `KpiPermissions.can_give_feedback` (display hint; the server re-checks).
+ * @summary Feedback on a period actual
+ */
+export function useListKpiCheckinFeedback<TData = Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinFeedback>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListKpiCheckinFeedbackQueryOptions(kpiId,checkinId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateKpiCheckinFeedbackUrl = (kpiId: string,
+    checkinId: string,) => {
+
+
+
+
+  return `/api/v1/kpis/${kpiId}/checkins/${checkinId}/feedback`
+}
+
+/**
+ * Records feedback without changing or rejecting the actual. Right: `KpiPermissions.can_give_feedback` (division supervisor, manager, admin; past year: admin only; a PIC who is none of these gets 403; 404 when not readable). The KPI must use period actuals (422 `kpi_not_checkin_source`). `kind` `note` needs a `note` (422 field `note` code `required`); `evidence_missing` takes an optional note. At most 50 entries per check-in (409 `feedback_limit_reached`). 409 `division_archived` when the division is archived. Entries are never changed or deleted; they are removed with the check-in. The KPI's PICs other than the author receive a `kpi_feedback` notification. Requires `Idempotency-Key`. Audited as `kpi.checkin_feedback_add` with the kind and the note length and hash, never the note.
+ * @summary Give feedback on a period actual
+ */
+export const createKpiCheckinFeedback = async (kpiId: string,
+    checkinId: string,
+    kpiFeedbackInput: KpiFeedbackInput,
+    headers: CreateKpiCheckinFeedbackHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KpiFeedback> => {
+
+  return apiFetch<KpiFeedback>(getCreateKpiCheckinFeedbackUrl(kpiId,checkinId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(kpiFeedbackInput)
+  }
+);}
+
+
+
+
+
+export const getCreateKpiCheckinFeedbackMutationKey = () => ['createKpiCheckinFeedback'] as const;
+
+export const getCreateKpiCheckinFeedbackMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinFeedback>>, TError,CreateKpiCheckinFeedbackMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinFeedback>>, TError,CreateKpiCheckinFeedbackMutationVariables, TContext> => {
+
+const mutationKey = getCreateKpiCheckinFeedbackMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createKpiCheckinFeedback>>, CreateKpiCheckinFeedbackMutationVariables> = (props) => {
+          const {kpiId,checkinId,data,headers} = props ?? {};
+
+          return  createKpiCheckinFeedback(kpiId,checkinId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateKpiCheckinFeedbackMutationResult = NonNullable<Awaited<ReturnType<typeof createKpiCheckinFeedback>>>
+    export type CreateKpiCheckinFeedbackMutationBody = BodyType<KpiFeedbackInput>
+    export type CreateKpiCheckinFeedbackMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateKpiCheckinFeedbackMutationVariables = {kpiId: string;checkinId: string;data: BodyType<KpiFeedbackInput>;headers: CreateKpiCheckinFeedbackHeaders}
+
+    /**
+ * Records feedback without changing or rejecting the actual. Right: `KpiPermissions.can_give_feedback` (division supervisor, manager, admin; past year: admin only; a PIC who is none of these gets 403; 404 when not readable). The KPI must use period actuals (422 `kpi_not_checkin_source`). `kind` `note` needs a `note` (422 field `note` code `required`); `evidence_missing` takes an optional note. At most 50 entries per check-in (409 `feedback_limit_reached`). 409 `division_archived` when the division is archived. Entries are never changed or deleted; they are removed with the check-in. The KPI's PICs other than the author receive a `kpi_feedback` notification. Requires `Idempotency-Key`. Audited as `kpi.checkin_feedback_add` with the kind and the note length and hash, never the note.
+ * @summary Give feedback on a period actual
+ */
+export const useCreateKpiCheckinFeedback = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinFeedback>>, TError,CreateKpiCheckinFeedbackMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createKpiCheckinFeedback>>,
+        TError,
+        CreateKpiCheckinFeedbackMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateKpiCheckinFeedbackMutationOptions(options), queryClient);
+    }
+    export const getListKpiCheckinEvidenceUrl = (kpiId: string,
+    checkinId: string,) => {
+
+
+
+
+  return `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence`
+}
+
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks).
+ * @summary Supporting evidence of a check-in
+ */
+export const listKpiCheckinEvidence = async (kpiId: string,
+    checkinId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KpiEvidenceList> => {
+
+  return apiFetch<KpiEvidenceList>(getListKpiCheckinEvidenceUrl(kpiId,checkinId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListKpiCheckinEvidenceQueryKey = (kpiId: string,
+    checkinId: string,) => {
+    return [
+    `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence`
+    ] as const;
+    }
+
+
+export const getListKpiCheckinEvidenceQueryOptions = <TData = Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListKpiCheckinEvidenceQueryKey(kpiId,checkinId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listKpiCheckinEvidence>>> = ({ signal }) => listKpiCheckinEvidence(kpiId,checkinId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: kpiId !== null && kpiId !== undefined && checkinId !== null && checkinId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListKpiCheckinEvidenceQueryResult = NonNullable<Awaited<ReturnType<typeof listKpiCheckinEvidence>>>
+export type ListKpiCheckinEvidenceQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks).
+ * @summary Supporting evidence of a check-in
+ */
+export function useListKpiCheckinEvidence<TData = Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKpiCheckinEvidence>>,
+          TError,
+          Awaited<ReturnType<typeof listKpiCheckinEvidence>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks).
+ * @summary Supporting evidence of a check-in
+ */
+export function useListKpiCheckinEvidence<TData = Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKpiCheckinEvidence>>,
+          TError,
+          Awaited<ReturnType<typeof listKpiCheckinEvidence>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks).
+ * @summary Supporting evidence of a check-in
+ */
+export function useListKpiCheckinEvidence<TData = Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `getKpi` (not readable, another organization's KPI or a check-in of another KPI → 404). Oldest first, at most 10 (the per-check-in limit), never paged. A knowledge link the caller cannot read shows `knowledge.title` null and `knowledge.readable` false. `can_edit` is `KpiPermissions.can_checkin` for this check-in's year (display hint; the server re-checks).
+ * @summary Supporting evidence of a check-in
+ */
+export function useListKpiCheckinEvidence<TData = Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpiCheckinEvidence>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListKpiCheckinEvidenceQueryOptions(kpiId,checkinId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateKpiCheckinEvidenceLinkUrl = (kpiId: string,
+    checkinId: string,) => {
+
+
+
+
+  return `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence`
+}
+
+/**
+ * Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL).
+ * @summary Add a link as evidence of a check-in
+ */
+export const createKpiCheckinEvidenceLink = async (kpiId: string,
+    checkinId: string,
+    kpiEvidenceLinkInput: KpiEvidenceLinkInput,
+    headers: CreateKpiCheckinEvidenceLinkHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KpiEvidence> => {
+
+  return apiFetch<KpiEvidence>(getCreateKpiCheckinEvidenceLinkUrl(kpiId,checkinId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(kpiEvidenceLinkInput)
+  }
+);}
+
+
+
+
+
+export const getCreateKpiCheckinEvidenceLinkMutationKey = () => ['createKpiCheckinEvidenceLink'] as const;
+
+export const getCreateKpiCheckinEvidenceLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinEvidenceLink>>, TError,CreateKpiCheckinEvidenceLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinEvidenceLink>>, TError,CreateKpiCheckinEvidenceLinkMutationVariables, TContext> => {
+
+const mutationKey = getCreateKpiCheckinEvidenceLinkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createKpiCheckinEvidenceLink>>, CreateKpiCheckinEvidenceLinkMutationVariables> = (props) => {
+          const {kpiId,checkinId,data,headers} = props ?? {};
+
+          return  createKpiCheckinEvidenceLink(kpiId,checkinId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateKpiCheckinEvidenceLinkMutationResult = NonNullable<Awaited<ReturnType<typeof createKpiCheckinEvidenceLink>>>
+    export type CreateKpiCheckinEvidenceLinkMutationBody = BodyType<KpiEvidenceLinkInput>
+    export type CreateKpiCheckinEvidenceLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateKpiCheckinEvidenceLinkMutationVariables = {kpiId: string;checkinId: string;data: BodyType<KpiEvidenceLinkInput>;headers: CreateKpiCheckinEvidenceLinkHeaders}
+
+    /**
+ * Right: `KpiPermissions.can_checkin` (the KPI's PIC, division supervisor, manager, admin; past year: admin only; 403 otherwise, 404 when not readable). `kind` `url`: an absolute `http`/`https` URL without credentials (422 field `url` code `invalid_url`); `kind` `knowledge`: a knowledge item the caller can read (422 field `knowledge_id` code `not_found` otherwise). At most 10 evidence items per check-in (409 `evidence_limit_reached`); the same URL or knowledge item twice on one check-in → 409 `evidence_duplicate`. 409 `division_archived` when the division is archived. Evidence is optional and kept when the check-in value is replaced; it is removed with the check-in. Requires `Idempotency-Key`. Audited as `kpi.checkin_evidence_add` (kind, never the URL).
+ * @summary Add a link as evidence of a check-in
+ */
+export const useCreateKpiCheckinEvidenceLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinEvidenceLink>>, TError,CreateKpiCheckinEvidenceLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createKpiCheckinEvidenceLink>>,
+        TError,
+        CreateKpiCheckinEvidenceLinkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateKpiCheckinEvidenceLinkMutationOptions(options), queryClient);
+    }
+    export const getCreateKpiCheckinEvidenceFileUrl = (kpiId: string,
+    checkinId: string,
+    params: CreateKpiCheckinEvidenceFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence/files?${stringifiedParams}` : `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence/files`
+}
+
+/**
+ * Same right, limits and conflicts as `createKpiCheckinEvidenceLink` (`can_checkin`, 10 items, `division_archived`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Audited as `kpi.checkin_evidence_add` with kind, size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * @summary Upload a file as evidence of a check-in
+ */
+export const createKpiCheckinEvidenceFile = async (kpiId: string,
+    checkinId: string,
+    createKpiCheckinEvidenceFileBody: Blob,
+    params: CreateKpiCheckinEvidenceFileParams,
+    headers: CreateKpiCheckinEvidenceFileHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KpiEvidence> => {
+
+  return apiFetch<KpiEvidence>(getCreateKpiCheckinEvidenceFileUrl(kpiId,checkinId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, headers, options?.headers),
+    body: createKpiCheckinEvidenceFileBody
+  }
+);}
+
+
+
+
+
+export const getCreateKpiCheckinEvidenceFileMutationKey = () => ['createKpiCheckinEvidenceFile'] as const;
+
+export const getCreateKpiCheckinEvidenceFileMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinEvidenceFile>>, TError,CreateKpiCheckinEvidenceFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinEvidenceFile>>, TError,CreateKpiCheckinEvidenceFileMutationVariables, TContext> => {
+
+const mutationKey = getCreateKpiCheckinEvidenceFileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createKpiCheckinEvidenceFile>>, CreateKpiCheckinEvidenceFileMutationVariables> = (props) => {
+          const {kpiId,checkinId,data,params,headers} = props ?? {};
+
+          return  createKpiCheckinEvidenceFile(kpiId,checkinId,data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateKpiCheckinEvidenceFileMutationResult = NonNullable<Awaited<ReturnType<typeof createKpiCheckinEvidenceFile>>>
+    export type CreateKpiCheckinEvidenceFileMutationBody = BodyType<Blob>
+    export type CreateKpiCheckinEvidenceFileMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateKpiCheckinEvidenceFileMutationVariables = {kpiId: string;checkinId: string;data: BodyType<Blob>;params: CreateKpiCheckinEvidenceFileParams;headers: CreateKpiCheckinEvidenceFileHeaders}
+
+    /**
+ * Same right, limits and conflicts as `createKpiCheckinEvidenceLink` (`can_checkin`, 10 items, `division_archived`). The body, accepted types, size limit (413), organization quota (409 `storage_quota_exceeded`), `Content-Length` (411), scanning status and `Idempotency-Key` fingerprint follow `createTaskAttachment` exactly (415 `file_type_not_allowed`). Audited as `kpi.checkin_evidence_add` with kind, size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * @summary Upload a file as evidence of a check-in
+ */
+export const useCreateKpiCheckinEvidenceFile = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKpiCheckinEvidenceFile>>, TError,CreateKpiCheckinEvidenceFileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createKpiCheckinEvidenceFile>>,
+        TError,
+        CreateKpiCheckinEvidenceFileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateKpiCheckinEvidenceFileMutationOptions(options), queryClient);
+    }
+    export const getDeleteKpiCheckinEvidenceUrl = (kpiId: string,
+    checkinId: string,
+    evidenceId: string,) => {
+
+
+
+
+  return `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence/${evidenceId}`
+}
+
+/**
+ * Same right as `createKpiCheckinEvidenceLink` (`can_checkin`). A file is soft deleted (quota released, object removed by a background job). Unknown or already removed evidence → 404. 409 `division_archived` when the division is archived. When `Kpi.evidence_required` is true, removing the last evidence item → 409 `evidence_required`. Audited as `kpi.checkin_evidence_remove`.
+ * @summary Remove evidence from a check-in
+ */
+export const deleteKpiCheckinEvidence = async (kpiId: string,
+    checkinId: string,
+    evidenceId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getDeleteKpiCheckinEvidenceUrl(kpiId,checkinId,evidenceId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteKpiCheckinEvidenceMutationKey = () => ['deleteKpiCheckinEvidence'] as const;
+
+export const getDeleteKpiCheckinEvidenceMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteKpiCheckinEvidence>>, TError,DeleteKpiCheckinEvidenceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteKpiCheckinEvidence>>, TError,DeleteKpiCheckinEvidenceMutationVariables, TContext> => {
+
+const mutationKey = getDeleteKpiCheckinEvidenceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteKpiCheckinEvidence>>, DeleteKpiCheckinEvidenceMutationVariables> = (props) => {
+          const {kpiId,checkinId,evidenceId} = props ?? {};
+
+          return  deleteKpiCheckinEvidence(kpiId,checkinId,evidenceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteKpiCheckinEvidenceMutationResult = NonNullable<Awaited<ReturnType<typeof deleteKpiCheckinEvidence>>>
+
+    export type DeleteKpiCheckinEvidenceMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteKpiCheckinEvidenceMutationVariables = {kpiId: string;checkinId: string;evidenceId: string}
+
+    /**
+ * Same right as `createKpiCheckinEvidenceLink` (`can_checkin`). A file is soft deleted (quota released, object removed by a background job). Unknown or already removed evidence → 404. 409 `division_archived` when the division is archived. When `Kpi.evidence_required` is true, removing the last evidence item → 409 `evidence_required`. Audited as `kpi.checkin_evidence_remove`.
+ * @summary Remove evidence from a check-in
+ */
+export const useDeleteKpiCheckinEvidence = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteKpiCheckinEvidence>>, TError,DeleteKpiCheckinEvidenceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteKpiCheckinEvidence>>,
+        TError,
+        DeleteKpiCheckinEvidenceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteKpiCheckinEvidenceMutationOptions(options), queryClient);
+    }
+    export const getGetKpiCheckinEvidenceFileUrl = (kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence/${evidenceId}/file?${stringifiedParams}` : `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence/${evidenceId}/file`
+}
+
+/**
+ * Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read).
+ * @summary Download a file evidence
+ */
+export const getKpiCheckinEvidenceFile = async (kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams, options?: Parameters<typeof apiFetch>[1]): Promise<StoredFileBytesResponse> => {
+
+  return apiFetch<StoredFileBytesResponse>(getGetKpiCheckinEvidenceFileUrl(kpiId,checkinId,evidenceId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetKpiCheckinEvidenceFileQueryKey = (kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams,) => {
+    return [
+    `/api/v1/kpis/${kpiId}/checkins/${checkinId}/evidence/${evidenceId}/file`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetKpiCheckinEvidenceFileQueryOptions = <TData = Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetKpiCheckinEvidenceFileQueryKey(kpiId,checkinId,evidenceId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>> = ({ signal }) => getKpiCheckinEvidenceFile(kpiId,checkinId,evidenceId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: kpiId !== null && kpiId !== undefined && checkinId !== null && checkinId !== undefined && evidenceId !== null && evidenceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetKpiCheckinEvidenceFileQueryResult = NonNullable<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>>
+export type GetKpiCheckinEvidenceFileQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read).
+ * @summary Download a file evidence
+ */
+export function useGetKpiCheckinEvidenceFile<TData = Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params: undefined |  GetKpiCheckinEvidenceFileParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>,
+          TError,
+          Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read).
+ * @summary Download a file evidence
+ */
+export function useGetKpiCheckinEvidenceFile<TData = Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>,
+          TError,
+          Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read).
+ * @summary Download a file evidence
+ */
+export function useGetKpiCheckinEvidenceFile<TData = Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `listKpiCheckinEvidence`, checked on every request (another organization, another division the caller cannot read, a link evidence or a removed file → 404). Headers, `inline` and 409 `file_not_ready` as `getTaskAttachmentFile`. Not audited (read).
+ * @summary Download a file evidence
+ */
+export function useGetKpiCheckinEvidenceFile<TData = Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ kpiId: string,
+    checkinId: string,
+    evidenceId: string,
+    params?: GetKpiCheckinEvidenceFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getKpiCheckinEvidenceFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetKpiCheckinEvidenceFileQueryOptions(kpiId,checkinId,evidenceId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getAddKpiKnowledgeLinkUrl = (kpiId: string,) => {
 
 
 

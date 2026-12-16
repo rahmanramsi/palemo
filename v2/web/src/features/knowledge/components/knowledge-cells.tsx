@@ -7,7 +7,6 @@ import type { KnowledgeKind } from "@/api/generated/model/knowledgeKind";
 import { Badge } from "@/components/ui/badge";
 import { knowledgeKindLabels } from "@/features/knowledge/labels";
 import { RelativeTime } from "@/shared/display/relative-time";
-import { preloadSafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
 import { cn } from "@/shared/lib/utils";
 
 export function KindBadge({ kind }: { kind: KnowledgeKind }) {
@@ -38,8 +37,6 @@ export function KnowledgeLink({
     <Link
       to="/knowledge/$id"
       params={{ id: item.id }}
-      onPointerEnter={preloadSafeMarkdown}
-      onFocus={preloadSafeMarkdown}
       title={item.title}
       className={cn(
         "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",

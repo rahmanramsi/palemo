@@ -121,7 +121,7 @@ sebagai paragraf permanen di layar utama.
 
 ### Badge hanya untuk pengecualian
 
-- **Lakukan**: badge untuk status yang mengubah tindakan (`Needs revision`, `Rejected`, terlambat,
+- **Lakukan**: badge untuk status yang mengubah tindakan (`Rejected`, terlambat,
   risiko), paling banyak dua per baris atau header. Status lain berupa teks.
 - **Jangan**: badge yang sama di setiap baris (`To do`, `Active`); tanggal relatif di samping tanggal
   absolut (`Today` di samping `Dec 15`).
@@ -215,14 +215,13 @@ sebagai paragraf permanen di layar utama.
 
 - **Lakukan**: hilangkan kata ganti bila kalimat tetap jelas: `Check the connection and try again` /
   `Periksa koneksi lalu coba lagi`.
-- **Jangan**: judul `My work` / `Pekerjaan saya` dengan teks `your tasks` / `task Anda` di layar yang
-  sama.
+- **Jangan**: judul `My KPIs` / `KPI saya` dengan teks `your KPIs` / `KPI Anda` di layar yang sama.
 - **Cek**: satu layar tidak memuat "saya" dan "Anda" (atau "my" dan "your") sekaligus, di luar nama
   item navigasi.
 - **Sumber**: [M3 word choice](https://m3.material.io/foundations/content-design/style-guide/word-choice).
 - **Status**: V
 
-Nama area "Pekerjaan saya" dan "Divisi saya" tampil di setiap layar, sedangkan banyak string `id`
+Nama area "KPI saya" dan "Divisi saya" tampil di setiap layar, sedangkan banyak string `id`
 memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 
 ### Tanpa pola tulisan mesin dan penjelasan berlebihan

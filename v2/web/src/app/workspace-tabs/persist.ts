@@ -32,20 +32,23 @@ const DEBOUNCE_MS = 1000;
 const RETRY_MS = 15_000;
 const MAX_STALE_MERGE_ATTEMPTS = 2;
 
-type Form = "uuid" | "date" | "week" | "year" | "limit" | "bool" | readonly string[];
+type Form = "uuid" | "date" | "week" | "year" | "limit" | "bool" | "pic" | readonly string[];
 const U = "uuid",
   D = "date";
 const LIST_PAGE_SIZE_WITHOUT_STORED_CURSOR = { limit: "limit" } as const;
+const SESSION_ONLY_ORIGIN = "my-kpis";
 const ABOUT = ["edit", "mission"],
   EDIT = ["edit"],
-  FROM = navigationOrigins;
+  FROM = navigationOrigins.filter((origin) => origin !== SESSION_ONLY_ORIGIN);
 const SEARCH_ALLOWLIST: Record<string, Record<string, Form>> = {
-  "/_app/my-work": {
-    due: ["today", "overdue", "week", "all"],
+  "/_app/tasks/": {
+    due: ["overdue", "today", "week", "none"],
+    pic: "pic",
+    label: U,
+    project: U,
+    division: U,
     new: ["task"],
     division_id: U,
-    kpi: U,
-    checkin: ["new", "all"],
   },
   "/_app/workload": { division_id: U, week: "week" },
   "/_app/project-durations": { division_id: U, from: D, to: D },
@@ -170,6 +173,11 @@ function intIn(value: unknown, min: number, max: number): number | undefined {
 function valueFor(form: Form, value: unknown): string | number | boolean | undefined {
   if (typeof form !== "string") {
     return typeof value === "string" && form.includes(value) ? value : undefined;
+  }
+  if (form === "pic") {
+    return value === "none" || (typeof value === "string" && PATTERN.uuid!.test(value))
+      ? value
+      : undefined;
   }
   if (form === "year") return intIn(value, 2000, 2100);
   if (form === "limit") return intIn(value, 1, 100);

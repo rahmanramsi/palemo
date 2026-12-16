@@ -28,7 +28,7 @@ v2/web/
   src/
     app/            QueryClient, router, providers, error boundary global, shell
     routes/         file route TanStack Router (tipis: validasi search params, prefetch, halaman)
-    features/       my-work/ tasks/ reviews/ objectives/ projects/ dashboard/ org/ users/
+    features/       tasks/ reviews/ objectives/ projects/ dashboard/ org/ users/
                     audit/ knowledge/ time-tracking/  — tiap fitur: components/, queries.ts,
                     mutations.ts (tanpa file tes; styling lewat kelas Tailwind)
     components/ui/  komponen shadcn/ui (disalin oleh CLI shadcn, boleh diubah)
@@ -47,7 +47,7 @@ Fase web mengikuti fase API di [rencana API](api-plan.md#fase).
 | W0. Kerangka | Bun 1.4, Vite, TS 7, router, Query, Orval + mutator, lint minimal + Prettier, Tailwind + shadcn, Lingui, proxy dev ke API, CSP ketat di build, preview per branch, pelapor error browser | fase 0 (`openapi.yaml` awal) | Typecheck, lint, build hijau; halaman kosong tersaji lewat API |
 | W1. Desain dasar | Ambil gaya dashboard lama (warna, preset tone, font, tata letak shell) jadi token tema shadcn; tema terang/gelap; shell + navigasi mobile-first; Lingui en/id | — | Kontras WCAG 2.2 AA di dua tema (dicek manual); nyaman di ponsel |
 | W2. Sesi & organisasi | Login dev, `/me`, navigasi per role; layar Organisasi dan User | fase 1, 1b | Admin bisa menyiapkan divisi, tim, supervisor divisi, user |
-| W3. Objective, KPI, project, task | Divisi saya (objective + KPI), Project, buat dari template, Pekerjaan saya, Detail task, task lepas | fase 2 | Supervisor mengisi objective dan KPI; project dibuat; staff melihat dan mengerjakan task (dicoba di preview) |
+| W3. Objective, KPI, project, task | Divisi saya (objective + KPI), Project, buat dari template, Tugas, Detail task, task lepas | fase 2 | Supervisor mengisi objective dan KPI; project dibuat; staff melihat dan mengerjakan task (dicoba di preview) |
 | W4. Review | Ajukan review, antrean review, keputusan, riwayat | fase 3 | Alur ajukan → revisi → ajukan ulang → setuju dicoba di preview |
 | W5. Timer | Timer di shell, start/stop dari task, tanda auto-stop | fase 4 | Satu timer aktif tercermin di semua tab |
 | W6. Dashboard | Beban kerja divisi, ringkasan semua divisi (manager), status risiko | fase 5 | Angka sama dengan respons API |

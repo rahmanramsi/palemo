@@ -283,7 +283,7 @@ export function DivisionsSection({
       id: "supervisors",
       header: t`Supervisors`,
       cell: (d) => <SupervisorNames people={d.supervisors} />,
-      skeletonWidth: "50%",
+      skeletonWidth: "16rem",
     },
     {
       id: "team_count",

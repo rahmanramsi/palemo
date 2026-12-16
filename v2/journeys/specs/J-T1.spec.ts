@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { expectTasksPage, findMyTask, laneCard, openTaskPage, openTasks } from "../lib/tasks";
 
 const SECOND_PIC = "W2 Smoke Staff";
 const SECOND_PIC_EMAIL = "w2staff-coordsmoke-1796962515@palemo.test";
@@ -14,8 +15,8 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
 
   await j.login("supervisor");
 
-  await j.step(1, `My work › Create task: PIC Dev Staff dan ${SECOND_PIC}, Reviewer ${REVIEWER}`, async () => {
-    await j.nav("My work");
+  await j.step(1, `Tasks › Create task: PIC Dev Staff dan ${SECOND_PIC}, Reviewer ${REVIEWER}`, async () => {
+    await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
@@ -36,7 +37,7 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
   await j.step(2, "Muat ulang: dua PIC dan reviewer yang ditetapkan di task tersimpan", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(picSummary(main)).toHaveText(new RegExp(`^PIC: Dev Staff, ${SECOND_PIC}[^,]*$`));
+    await expect(picSummary(main)).toHaveText(new RegExp(`^PIC: Dev Staff and ${SECOND_PIC}[^,]*$`));
     await expect(reviewerFact(main)).toHaveText(new RegExp(`^${REVIEWER}[^,]*$`));
     await main.getByRole("button", { name: "Reviewer source" }).click();
     await expect(page.getByText("Set on this task", { exact: true })).toBeVisible();
@@ -50,7 +51,7 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
 
   await j.login("staff", { as: "PIC 1 (Dev Staff)" });
 
-  await j.step(4, "Dev Staff: My work › All open menampilkan task itu", async () => {
+  await j.step(4, "Dev Staff: Tasks › Assigned to me menampilkan task itu di kolom To do", async () => {
     await findCard(page, title);
   });
 
@@ -61,10 +62,9 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
 
   await j.login("staff", { as: `PIC 2 (${SECOND_PIC})`, email: SECOND_PIC_EMAIL });
 
-  await j.step(6, `${SECOND_PIC}: task ada di My work; Submit for review menampilkan reviewer ${REVIEWER}`, async () => {
+  await j.step(6, `${SECOND_PIC}: task ada di Tasks › Assigned to me; Submit for review menampilkan reviewer ${REVIEWER}`, async () => {
     await findCard(page, title);
-    await cards(page, title).getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await openTaskPage(page, title);
     await main.getByRole("button", { name: "Submit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Submit “${title}” for review?` });
     await expect(confirm.getByText(/^Reviewer/).first().locator("xpath=..")).toHaveText(new RegExp(`^Reviewer ${REVIEWER}[^,]* · Set on this task$`));
@@ -110,7 +110,7 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
-    await expect(picSummary(main)).toHaveText(new RegExp(`^PIC: Dev Staff, ${SECOND_PIC}[^,]*$`));
+    await expect(picSummary(main)).toHaveText(new RegExp(`^PIC: Dev Staff and ${SECOND_PIC}[^,]*$`));
   });
 });
 
@@ -118,17 +118,10 @@ function reviewerFact(main: Locator): Locator {
   return main.getByRole("term").filter({ hasText: /^Reviewer$/ }).first().locator("xpath=following-sibling::*[1]");
 }
 
-function cards(page: Page, title: string): Locator {
-  return page.getByRole("main").getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-}
-
 async function findCard(page: Page, title: string): Promise<void> {
-  const main = page.getByRole("main");
-  await main.getByRole("combobox", { name: "Due" }).click();
-  await page.getByRole("option", { name: "All open" }).click();
-  await main.getByRole("searchbox", { name: "Search" }).fill(title);
-  await expect(cards(page, title)).toHaveCount(1);
-  await expect(cards(page, title)).not.toContainText(/In progress|In review|Done/);
+  await expectTasksPage(page);
+  await findMyTask(page, title);
+  await expect(laneCard(page, "To do", title)).toHaveCount(1);
 }
 
 function queueLink(page: Page, title: string) {

@@ -15,7 +15,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppAuditRouteImport } from './routes/_app/audit'
-import { Route as AppMyWorkRouteImport } from './routes/_app/my-work'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
+import { Route as AppMyKpisRouteImport } from './routes/_app/my-kpis'
 import { Route as AppProjectDurationsRouteImport } from './routes/_app/project-durations'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
@@ -38,14 +39,15 @@ import { Route as AppProjectsProjectIdRouteImport } from './routes/_app/projects
 import { Route as AppProjectsNewRouteImport } from './routes/_app/projects/new'
 import { Route as AppReviewsIndexRouteImport } from './routes/_app/reviews/index'
 import { Route as AppReviewsReviewIdRouteImport } from './routes/_app/reviews/$reviewId'
+import { Route as AppTasksIndexRouteImport } from './routes/_app/tasks/index'
 import { Route as AppTasksTaskIdRouteImport } from './routes/_app/tasks/$taskId'
-import { Route as AppKnowledgeIdIndexRouteImport } from './routes/_app/knowledge/$id/index'
 import { Route as AppObjectivesObjectiveIdIndexRouteImport } from './routes/_app/objectives/$objectiveId/index'
 import { Route as AppPlatformEcopaIndexRouteImport } from './routes/_app/platform/ecopa/index'
 import { Route as AppPlatformEcopaSyncRouteImport } from './routes/_app/platform/ecopa/sync'
 import { Route as AppProjectsProjectIdEditRouteImport } from './routes/_app/projects/$projectId_.edit'
 import { Route as AppProjectsTemplatesIndexRouteImport } from './routes/_app/projects/templates/index'
 import { Route as AppProjectsTemplatesNewRouteImport } from './routes/_app/projects/templates/new'
+import { Route as EditorKnowledgeIdIndexRouteImport } from './routes/_editor/knowledge/$id/index'
 import { Route as EditorKnowledgeIdEditRouteImport } from './routes/_editor/knowledge/$id/edit'
 import { Route as AppObjectivesObjectiveIdKpisNewRouteImport } from './routes/_app/objectives/$objectiveId/kpis/new'
 import { Route as AppOrgDivisionsDivisionIdIndexRouteImport } from './routes/_app/org/divisions/$divisionId/index'
@@ -82,9 +84,14 @@ const AppAuditRoute = AppAuditRouteImport.update({
   path: '/audit',
   getParentRoute: () => AppRoute,
 } as any)
-const AppMyWorkRoute = AppMyWorkRouteImport.update({
-  id: '/my-work',
-  path: '/my-work',
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMyKpisRoute = AppMyKpisRouteImport.update({
+  id: '/my-kpis',
+  path: '/my-kpis',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectDurationsRoute = AppProjectDurationsRouteImport.update({
@@ -197,14 +204,14 @@ const AppReviewsReviewIdRoute = AppReviewsReviewIdRouteImport.update({
   path: '/reviews/$reviewId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTasksIndexRoute = AppTasksIndexRouteImport.update({
+  id: '/tasks/',
+  path: '/tasks/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTasksTaskIdRoute = AppTasksTaskIdRouteImport.update({
   id: '/tasks/$taskId',
   path: '/tasks/$taskId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppKnowledgeIdIndexRoute = AppKnowledgeIdIndexRouteImport.update({
-  id: '/knowledge/$id/',
-  path: '/knowledge/$id/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppObjectivesObjectiveIdIndexRoute =
@@ -239,6 +246,11 @@ const AppProjectsTemplatesNewRoute = AppProjectsTemplatesNewRouteImport.update({
   id: '/projects/templates/new',
   path: '/projects/templates/new',
   getParentRoute: () => AppRoute,
+} as any)
+const EditorKnowledgeIdIndexRoute = EditorKnowledgeIdIndexRouteImport.update({
+  id: '/knowledge/$id/',
+  path: '/knowledge/$id/',
+  getParentRoute: () => EditorRoute,
 } as any)
 const EditorKnowledgeIdEditRoute = EditorKnowledgeIdEditRouteImport.update({
   id: '/knowledge/$id/edit',
@@ -287,7 +299,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/$': typeof AppSplatRoute
   '/audit': typeof AppAuditRoute
-  '/my-work': typeof AppMyWorkRoute
+  '/inbox': typeof AppInboxRoute
+  '/my-kpis': typeof AppMyKpisRoute
   '/project-durations': typeof AppProjectDurationsRoute
   '/settings': typeof AppSettingsRoute
   '/users': typeof AppUsersRoute
@@ -311,14 +324,15 @@ export interface FileRoutesByFullPath {
   '/overview/': typeof AppOverviewIndexRoute
   '/projects/': typeof AppProjectsIndexRoute
   '/reviews/': typeof AppReviewsIndexRoute
+  '/tasks/': typeof AppTasksIndexRoute
   '/platform/ecopa/sync': typeof AppPlatformEcopaSyncRoute
   '/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
   '/projects/templates/new': typeof AppProjectsTemplatesNewRoute
   '/knowledge/$id/edit': typeof EditorKnowledgeIdEditRoute
-  '/knowledge/$id/': typeof AppKnowledgeIdIndexRoute
   '/objectives/$objectiveId/': typeof AppObjectivesObjectiveIdIndexRoute
   '/platform/ecopa/': typeof AppPlatformEcopaIndexRoute
   '/projects/templates/': typeof AppProjectsTemplatesIndexRoute
+  '/knowledge/$id/': typeof EditorKnowledgeIdIndexRoute
   '/objectives/$objectiveId/kpis/new': typeof AppObjectivesObjectiveIdKpisNewRoute
   '/org/divisions/$divisionId/edit': typeof AppOrgDivisionsDivisionIdEditRoute
   '/projects/templates/$templateId/edit': typeof AppProjectsTemplatesTemplateIdEditRoute
@@ -331,7 +345,8 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/$': typeof AppSplatRoute
   '/audit': typeof AppAuditRoute
-  '/my-work': typeof AppMyWorkRoute
+  '/inbox': typeof AppInboxRoute
+  '/my-kpis': typeof AppMyKpisRoute
   '/project-durations': typeof AppProjectDurationsRoute
   '/settings': typeof AppSettingsRoute
   '/users': typeof AppUsersRoute
@@ -355,14 +370,15 @@ export interface FileRoutesByTo {
   '/overview': typeof AppOverviewIndexRoute
   '/projects': typeof AppProjectsIndexRoute
   '/reviews': typeof AppReviewsIndexRoute
+  '/tasks': typeof AppTasksIndexRoute
   '/platform/ecopa/sync': typeof AppPlatformEcopaSyncRoute
   '/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
   '/projects/templates/new': typeof AppProjectsTemplatesNewRoute
   '/knowledge/$id/edit': typeof EditorKnowledgeIdEditRoute
-  '/knowledge/$id': typeof AppKnowledgeIdIndexRoute
   '/objectives/$objectiveId': typeof AppObjectivesObjectiveIdIndexRoute
   '/platform/ecopa': typeof AppPlatformEcopaIndexRoute
   '/projects/templates': typeof AppProjectsTemplatesIndexRoute
+  '/knowledge/$id': typeof EditorKnowledgeIdIndexRoute
   '/objectives/$objectiveId/kpis/new': typeof AppObjectivesObjectiveIdKpisNewRoute
   '/org/divisions/$divisionId/edit': typeof AppOrgDivisionsDivisionIdEditRoute
   '/projects/templates/$templateId/edit': typeof AppProjectsTemplatesTemplateIdEditRoute
@@ -377,7 +393,8 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/audit': typeof AppAuditRoute
-  '/_app/my-work': typeof AppMyWorkRoute
+  '/_app/inbox': typeof AppInboxRoute
+  '/_app/my-kpis': typeof AppMyKpisRoute
   '/_app/project-durations': typeof AppProjectDurationsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/users': typeof AppUsersRoute
@@ -402,14 +419,15 @@ export interface FileRoutesById {
   '/_app/overview/': typeof AppOverviewIndexRoute
   '/_app/projects/': typeof AppProjectsIndexRoute
   '/_app/reviews/': typeof AppReviewsIndexRoute
+  '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/platform/ecopa/sync': typeof AppPlatformEcopaSyncRoute
   '/_app/projects/$projectId_/edit': typeof AppProjectsProjectIdEditRoute
   '/_app/projects/templates/new': typeof AppProjectsTemplatesNewRoute
   '/_editor/knowledge/$id/edit': typeof EditorKnowledgeIdEditRoute
-  '/_app/knowledge/$id/': typeof AppKnowledgeIdIndexRoute
   '/_app/objectives/$objectiveId/': typeof AppObjectivesObjectiveIdIndexRoute
   '/_app/platform/ecopa/': typeof AppPlatformEcopaIndexRoute
   '/_app/projects/templates/': typeof AppProjectsTemplatesIndexRoute
+  '/_editor/knowledge/$id/': typeof EditorKnowledgeIdIndexRoute
   '/_app/objectives/$objectiveId/kpis/new': typeof AppObjectivesObjectiveIdKpisNewRoute
   '/_app/org/divisions/$divisionId/edit': typeof AppOrgDivisionsDivisionIdEditRoute
   '/_app/projects/templates/$templateId/edit': typeof AppProjectsTemplatesTemplateIdEditRoute
@@ -424,7 +442,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/$'
     | '/audit'
-    | '/my-work'
+    | '/inbox'
+    | '/my-kpis'
     | '/project-durations'
     | '/settings'
     | '/users'
@@ -448,14 +467,15 @@ export interface FileRouteTypes {
     | '/overview/'
     | '/projects/'
     | '/reviews/'
+    | '/tasks/'
     | '/platform/ecopa/sync'
     | '/projects/$projectId/edit'
     | '/projects/templates/new'
     | '/knowledge/$id/edit'
-    | '/knowledge/$id/'
     | '/objectives/$objectiveId/'
     | '/platform/ecopa/'
     | '/projects/templates/'
+    | '/knowledge/$id/'
     | '/objectives/$objectiveId/kpis/new'
     | '/org/divisions/$divisionId/edit'
     | '/projects/templates/$templateId/edit'
@@ -468,7 +488,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/$'
     | '/audit'
-    | '/my-work'
+    | '/inbox'
+    | '/my-kpis'
     | '/project-durations'
     | '/settings'
     | '/users'
@@ -492,14 +513,15 @@ export interface FileRouteTypes {
     | '/overview'
     | '/projects'
     | '/reviews'
+    | '/tasks'
     | '/platform/ecopa/sync'
     | '/projects/$projectId/edit'
     | '/projects/templates/new'
     | '/knowledge/$id/edit'
-    | '/knowledge/$id'
     | '/objectives/$objectiveId'
     | '/platform/ecopa'
     | '/projects/templates'
+    | '/knowledge/$id'
     | '/objectives/$objectiveId/kpis/new'
     | '/org/divisions/$divisionId/edit'
     | '/projects/templates/$templateId/edit'
@@ -513,7 +535,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/$'
     | '/_app/audit'
-    | '/_app/my-work'
+    | '/_app/inbox'
+    | '/_app/my-kpis'
     | '/_app/project-durations'
     | '/_app/settings'
     | '/_app/users'
@@ -538,14 +561,15 @@ export interface FileRouteTypes {
     | '/_app/overview/'
     | '/_app/projects/'
     | '/_app/reviews/'
+    | '/_app/tasks/'
     | '/_app/platform/ecopa/sync'
     | '/_app/projects/$projectId_/edit'
     | '/_app/projects/templates/new'
     | '/_editor/knowledge/$id/edit'
-    | '/_app/knowledge/$id/'
     | '/_app/objectives/$objectiveId/'
     | '/_app/platform/ecopa/'
     | '/_app/projects/templates/'
+    | '/_editor/knowledge/$id/'
     | '/_app/objectives/$objectiveId/kpis/new'
     | '/_app/org/divisions/$divisionId/edit'
     | '/_app/projects/templates/$templateId/edit'
@@ -605,11 +629,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAuditRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/my-work': {
-      id: '/_app/my-work'
-      path: '/my-work'
-      fullPath: '/my-work'
-      preLoaderRoute: typeof AppMyWorkRouteImport
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/my-kpis': {
+      id: '/_app/my-kpis'
+      path: '/my-kpis'
+      fullPath: '/my-kpis'
+      preLoaderRoute: typeof AppMyKpisRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/project-durations': {
@@ -766,18 +797,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReviewsReviewIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tasks/': {
+      id: '/_app/tasks/'
+      path: '/tasks'
+      fullPath: '/tasks/'
+      preLoaderRoute: typeof AppTasksIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/tasks/$taskId': {
       id: '/_app/tasks/$taskId'
       path: '/tasks/$taskId'
       fullPath: '/tasks/$taskId'
       preLoaderRoute: typeof AppTasksTaskIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/knowledge/$id/': {
-      id: '/_app/knowledge/$id/'
-      path: '/knowledge/$id'
-      fullPath: '/knowledge/$id/'
-      preLoaderRoute: typeof AppKnowledgeIdIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/objectives/$objectiveId/': {
@@ -821,6 +852,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/templates/new'
       preLoaderRoute: typeof AppProjectsTemplatesNewRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_editor/knowledge/$id/': {
+      id: '/_editor/knowledge/$id/'
+      path: '/knowledge/$id'
+      fullPath: '/knowledge/$id/'
+      preLoaderRoute: typeof EditorKnowledgeIdIndexRouteImport
+      parentRoute: typeof EditorRoute
     }
     '/_editor/knowledge/$id/edit': {
       id: '/_editor/knowledge/$id/edit'
@@ -877,7 +915,8 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppAuditRoute: typeof AppAuditRoute
-  AppMyWorkRoute: typeof AppMyWorkRoute
+  AppInboxRoute: typeof AppInboxRoute
+  AppMyKpisRoute: typeof AppMyKpisRoute
   AppProjectDurationsRoute: typeof AppProjectDurationsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppUsersRoute: typeof AppUsersRoute
@@ -901,10 +940,10 @@ interface AppRouteChildren {
   AppOverviewIndexRoute: typeof AppOverviewIndexRoute
   AppProjectsIndexRoute: typeof AppProjectsIndexRoute
   AppReviewsIndexRoute: typeof AppReviewsIndexRoute
+  AppTasksIndexRoute: typeof AppTasksIndexRoute
   AppPlatformEcopaSyncRoute: typeof AppPlatformEcopaSyncRoute
   AppProjectsProjectIdEditRoute: typeof AppProjectsProjectIdEditRoute
   AppProjectsTemplatesNewRoute: typeof AppProjectsTemplatesNewRoute
-  AppKnowledgeIdIndexRoute: typeof AppKnowledgeIdIndexRoute
   AppObjectivesObjectiveIdIndexRoute: typeof AppObjectivesObjectiveIdIndexRoute
   AppPlatformEcopaIndexRoute: typeof AppPlatformEcopaIndexRoute
   AppProjectsTemplatesIndexRoute: typeof AppProjectsTemplatesIndexRoute
@@ -919,7 +958,8 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppAuditRoute: AppAuditRoute,
-  AppMyWorkRoute: AppMyWorkRoute,
+  AppInboxRoute: AppInboxRoute,
+  AppMyKpisRoute: AppMyKpisRoute,
   AppProjectDurationsRoute: AppProjectDurationsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppUsersRoute: AppUsersRoute,
@@ -943,10 +983,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppOverviewIndexRoute: AppOverviewIndexRoute,
   AppProjectsIndexRoute: AppProjectsIndexRoute,
   AppReviewsIndexRoute: AppReviewsIndexRoute,
+  AppTasksIndexRoute: AppTasksIndexRoute,
   AppPlatformEcopaSyncRoute: AppPlatformEcopaSyncRoute,
   AppProjectsProjectIdEditRoute: AppProjectsProjectIdEditRoute,
   AppProjectsTemplatesNewRoute: AppProjectsTemplatesNewRoute,
-  AppKnowledgeIdIndexRoute: AppKnowledgeIdIndexRoute,
   AppObjectivesObjectiveIdIndexRoute: AppObjectivesObjectiveIdIndexRoute,
   AppPlatformEcopaIndexRoute: AppPlatformEcopaIndexRoute,
   AppProjectsTemplatesIndexRoute: AppProjectsTemplatesIndexRoute,
@@ -965,10 +1005,12 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface EditorRouteChildren {
   EditorKnowledgeIdEditRoute: typeof EditorKnowledgeIdEditRoute
+  EditorKnowledgeIdIndexRoute: typeof EditorKnowledgeIdIndexRoute
 }
 
 const EditorRouteChildren: EditorRouteChildren = {
   EditorKnowledgeIdEditRoute: EditorKnowledgeIdEditRoute,
+  EditorKnowledgeIdIndexRoute: EditorKnowledgeIdIndexRoute,
 }
 
 const EditorRouteWithChildren =

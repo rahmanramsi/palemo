@@ -1000,3 +1000,240 @@ sedang berjalan selesai, karena mereka masih memperbarui README, PLAN, dan UX-GU
 - Lima file lama tinggal pengalih 3 baris. `EXECUTION.md` tetap di tempat.
 - `journeys/scripts/report.mjs` membaca `docs/journeys/` dan berjalan dengan exit 0.
 - Status: diterima. Antrean kosong.
+
+### Commit e0595b2
+
+- Semua perubahan `v2/` sejak 6d9fd63 (247 file) di-commit lewat indeks sementara dan di-push ke `origin/v2-checkpoint`. `journeys/test-results` tidak ikut. Pemindaian rahasia bersih.
+
+## Ronde motion dan stabilitas UI (paralel)
+
+Empat thread berjalan bersamaan dengan pembagian file agar tidak bertabrakan (brief: `thr_7yu9vzp8fd/motion-round/`):
+
+| Thread | Skill | Kepemilikan |
+| --- | --- | --- |
+| thr_6ctrwjkfi4 | interrupt-ui | primitif overlay, `shared/overlays`, `base.css`, `theme.css` |
+| thr_trmc88sqpw | find-animation-opportunities, lalu animate | `styles/motion.css`, komponen fitur |
+| thr_2w6qy6nshk | fix-layout-shift | skeleton, `shared/async`, state loading, `styles/stability.css` |
+| thr_kni3mh67xa | break-ui | `src/dev/**`, interceptor dev-only; hanya laporan |
+
+Find dan animate digabung dalam satu thread karena animate memakai hasil find.
+
+### Perbaikan: ribbon Wordcraft tidak tampil
+
+- Penyebab: default pertama kali `ribbonCollapsed = true`. Di dalam iframe, mengklik tab saat ribbon ringkas tidak menampilkan perintah.
+- Perbaikan: `wordcraft-editor.tsx` memakai `ribbonCollapsed = false` dan versi penanda `palemo-editor-defaults` naik ke `2`, sehingga browser lama di-reset sekali. `docs/design/screen-patterns.md` ikut diperbarui.
+- Deploy: build dev dari salinan bersih `e0595b2` ditambah perbaikan ini (pekerjaan thread yang sedang berjalan tidak ikut), lalu 8081 di-restart.
+- Verifikasi: keadaan lama disimulasikan (penanda 1, ribbon ringkas). Saat editor dibuka, penanda menjadi 2 dan ribbon terbuka. Tab Home dan Insert menampilkan perintah (`wordcraft-ribbon/after-insert.jpg`).
+
+## Knowledge langsung ke editor (thr_i39e8hxc4k)
+
+- Keputusan pemilik produk: semua dokumen dibuka langsung di editor, pembaca dalam mode Viewing, halaman baca dihapus. `/edit` tetap ada sebagai redirect.
+- Dijalankan paralel dengan ronde motion. `features/knowledge/**`, `routes/_app/knowledge/**`, dan `routes/_editor/**` sekarang dipegang thread ini; empat thread lain sudah diberi tahu. Snapshot API: `openapi-pre-kbeditor.yaml`. Brief: `kb-editor-only.md`.
+
+### Verifikasi koordinator — thr_trmc88sqpw (find-animation-opportunities + animate)
+
+- 3 kandidat dipasang: kartu kanban yang baru dipindah (fade + scale 0.96, 200 ms), state tekan segmen List/Board (scale 0.97, 100 ms), dan panel collapsible (fade + geser 4 px, 150 ms; menutup seketika). 7 kandidat ditolak dengan alasan; daftarnya di `web/research/animation-opportunities.md`.
+- Dicek koordinator: kelas bersama `shared/lib/motion.ts` memakai `starting:` dengan varian `motion-safe`/`motion-reduce`. Kartu kanban punya `transition-[opacity,scale]` sehingga `starting:` berlaku. Typecheck dan eslint pada file yang diubah lulus di working tree saat ini.
+- Thread melaporkan 65 unit test dan 18 tes journey lulus lewat pool. Tidak ada file Knowledge atau file milik thread lain yang disunting.
+- Catatan: satu task di DB dev 8081 sempat dipindah untuk pengukuran, lalu dikembalikan.
+
+## My work: KPI ke halaman sendiri, List satu kolom (thr_69iu7x8c53)
+
+- Keputusan pemilik produk: KPI saya jadi halaman terpisah. My work hanya berisi tugas, ditambah pengingat KPI yang perlu diisi. List grid (tanpa dasar keputusan tercatat) diganti daftar satu kolom.
+- Dijalankan paralel. Thread ini memegang `features/my-work/**` dan `navigation.ts`; thread lain sudah diberi tahu. Snapshot API: `openapi-pre-mykpis.yaml`.
+
+## Task management lebih longgar, seperti Trello (thr_wjecy542ap)
+
+- Keputusan pemilik produk ("perbolehkan semua"):
+  - review opsional, kecuali diwajibkan tugas atau induknya;
+  - perpindahan bebas untuk tugas tanpa review;
+  - seret ke Dalam review tanpa dialog;
+  - urutan kartu dalam kolom;
+  - anggota tim boleh memindahkan kartu.
+- Menggantikan sebagian ADR 0022 dan 0034. Dijalankan paralel. Thread ini memegang `features/tasks/**`, `features/reviews/**`, dan API task/review. Snapshot API: `openapi-pre-taskloose.yaml`.
+- Tambahan "samakan dengan trello" (tahap 2 di thread yang sama karena file dan tabelnya sama): tambah kartu di kolom, buka kartu di sheet, label berwarna, kolom kustom per project yang dipetakan ke kategori status, dan arsip kartu. Brief: `task-trello-phase2.md`.
+- Pool journey milik thr_trmc88sqpw (sudah selesai, run: none) diturunkan koordinator dengan `down --force` supaya thr_69iu7x8c53 bisa lanjut.
+
+### Verifikasi koordinator — thr_6ctrwjkfi4 (interrupt-ui)
+
+- Tujuh perbaikan overlay:
+  - popover dan select memakai transisi, bukan keyframe;
+  - backdrop dialog, sheet, dan toast yang sedang keluar tidak menangkap klik;
+  - overlay yang di-lazy-load beranimasi saat pertama dibuka (`use-open-after-mount.ts`);
+  - tooltip tetangga dan aksi keyboard tanpa animasi;
+  - route pending bar bisa dibelokkan.
+- Dicek koordinator: typecheck dan eslint lulus pada `components/ui`, `app/shell/top-bar.tsx`, dan seluruh tree. Build produksi lulus.
+- Belum: journey overlay (J-A2, J-A3, J-S1, J-S6, J-V2, J-N1, J-K3, J-M1, J-R1) gagal jalan karena template pool "dirty version 43" dari migrasi thr_wjecy542ap. Regex migrasi sudah diperbaiki thread itu, dan thread itu diminta membangun ulang template. Status "Animasi bisa diinterupsi" di `docs/design/interaction-and-motion.md` masih P.
+
+### Verifikasi koordinator — thr_kni3mh67xa (break-ui)
+
+- Laporan: 6 Broken, 9 Ugly, 1 Fragile; 8 keputusan dengan rekomendasi. Komponen tidak diubah.
+- Kait dev di `api/client.ts:194` aktif hanya bila `import.meta.env.DEV && import.meta.hot` (Vite dev server). Dicek koordinator: build produksi ke `/tmp/prodcheck` tidak mengandung string dev (0 file).
+- Perbaikan menunggu pilihan pemilik produk. Sebagian lokasinya milik thread yang masih berjalan (my-work, Knowledge, tasks).
+- Journey overlay (J-A2, J-A3, J-S1, J-S6, J-V2, J-N1, J-K3, J-M1, J-R1; desktop dan mobile) dijalankan koordinator lewat pool setelah template dibangun ulang: 17 lulus, 0 gagal (2,7 menit, mode fast). Tree saat itu berisi WIP thread lain. Catatan: `pool.sh run` tidak menunggu run lock (`JOURNEY_LOCK_WAIT` hanya untuk pool lock), sehingga perlu loop retry.
+
+### Verifikasi koordinator — thr_69iu7x8c53 (KPI saya terpisah, List satu kolom)
+
+- `/my-kpis`: KPI yang perlu diperbarui + Isi semua, lalu KPI {tahun} dengan pemilih tahun. Sidebar Staff/Supervisor/Manager menaruh KPI saya tepat di bawah My work. Di ponsel, Staff mendapatkannya di bottom nav, Supervisor dan Manager di sheet Lainnya (`moreOnPhone`). My work menampilkan pengingat satu baris. Redirect `/my-work?kpi=&checkin=` ke `/my-kpis`. ADR 0035.
+- Dicek koordinator: file dan route ada (`features/my-kpis/**`, `routes/_app/my-kpis.tsx`, `navigation.ts:41,116-132`). Grid lama tidak tersisa di my-work. Typecheck dan eslint lulus. Screenshot Staff 1280 menunjukkan daftar satu kolom (Tugas, Sumber, Tenggat, Status, PIC).
+- Thread melaporkan: 67 tes unit lulus, build lulus (entry 446,41 kB), dan 10/10 run journey lulus (J-S1, J-K3, J-T1, J-K6, J-K8, J-V0, J-V4).
+- Sisa:
+  - tab `/my-kpis` di Halaman terbuka hanya bertahan per sesi, karena butuh nilai enum baru di allowlist `workspace-tabs` API;
+  - kolom Status kosong untuk To do;
+  - tenggat dan "Overdue by" tampil dua baris;
+  - string id baru milik thread Knowledge masih kosong (sudah diteruskan).
+- Pemilik produk: journey dihentikan dulu dan dijalankan sekali di akhir ronde. Thread thr_2w6qy6nshk, thr_i39e8hxc4k, dan thr_wjecy542ap diminta menghentikan run dan hanya memperbarui spec plus typecheck journeys. Koordinator menjalankan suite lengkap setelah semua thread selesai.
+
+### Verifikasi koordinator — thr_2w6qy6nshk (fix-layout-shift)
+
+- Diukur 54 kombinasi halaman × peran × lebar (Slow 4G, cache mati, CPU 4× di 390 px); 38 kombinasi sudah CLS 0 sejak awal.
+- Hasil perbaikan:
+  - dashboard Manager di ponsel 0.054 → 0.003;
+  - pengaturan org di ponsel 0.048 → 0;
+  - detail KPI di ponsel 0.005 → 0, dan tombol tidak lagi turun 29 px saat hendak diketuk;
+  - header tabel tidak lagi melompat (`DataTable` memakai `minWidth` yang sama di skeleton);
+  - tombol simpan tidak berubah lebar (`PendingLabel`).
+- Dicek koordinator: `shared/async/pending-label.tsx` dipakai `submit-button.tsx:29`, dan `data-table.tsx:59-122` memakai `minWidth`. Typecheck dan eslint (`shared`, `org`, `dashboard`, `objectives`) lulus. Ada 8 video sebelum/sesudah.
+- Sisa:
+  - Knowledge di ponsel 0.229 → 0.10, diteruskan ke thr_i39e8hxc4k;
+  - dashboard Supervisor di ponsel 0.044;
+  - detail review di ponsel ±0.019, area thr_wjecy542ap.
+- Daemon bb sempat restart, sehingga thr_i39e8hxc4k dan thr_wjecy542ap terhenti dengan error. Keduanya dilanjutkan dengan `bb thread retry`.
+
+## Perbaikan temuan break-ui (thr_e8te4j9xid)
+
+- Pemilik produk: "lanjut" berarti semua temuan diperbaiki dengan rekomendasi Part 2.
+- 12 item di area bebas dikerjakan thread ini.
+- Item di area thread lain diteruskan ke pemiliknya:
+  - reviewer jamak, Markdown deskripsi, nama RTL reviewer, batas email, dan skeleton review: ke thr_wjecy542ap;
+  - kartu Knowledge: ke thr_i39e8hxc4k.
+- Brief: `breakui-fix.md`.
+- Pemilik produk: "jalankan di localhost saja". Share BB Connect untuk 8081 dan 8770 dicabut (`bb connect unexpose`); aplikasi hanya di http://localhost:8081 dan galeri di http://localhost:8770. Share port lain tidak disentuh.
+
+### Verifikasi koordinator — thr_i39e8hxc4k (Knowledge langsung ke editor)
+
+- `/knowledge/$id` membuka editor (`routes/_editor/knowledge/$id/index.tsx`), dan `edit.tsx` menjadi redirect. Halaman baca dihapus. Pembaca masuk mode Viewing yang dikunci dengan `review.restrict` readOnly (kata sandi acak yang tidak disimpan), dan bridge tidak pernah menyimpan. ADR 0036.
+- Dicek koordinator:
+  - `go test ./internal/server -run TestKnowledgeReaderCannotWriteTheDocument` lulus;
+  - typecheck lulus;
+  - katalog id: 0 msgstr kosong selain header.
+- Thread melaporkan: lint, 75 tes, build, `make check`, dan typecheck journeys lulus; entry 446,41 kB.
+- Menyimpang dari brief: editor membuka dokumen terbit dalam Viewing, dengan satu klik Edit. Alasannya, head dokumen memakai `coalesce(working, version)`, sehingga autosave langsung terlihat pembaca. Daftar isi halaman baca lama hilang.
+- **Risiko performa** (perlu keputusan pemilik produk): waktu buka dengan cache kosong naik dari ±0,2 detik menjadi 3–4,3 detik di desktop, dan dari 1,6 menjadi ±27 detik di ponsel Fast 4G (wasm Wordcraft 25,5 MB). Kunjungan berikutnya ±2–3 detik.
+- Journey J-W1, J-W2, J-W5, J-W6, J-W8, J-W9, J-W10, J-W11, J-W12, dan J-W13 (baru) belum lulus penuh dan masuk suite akhir. J-W1 dan J-W12 sempat gagal, lalu diperbaiki tanpa dijalankan ulang.
+- Pemilik produk memutuskan waktu muat Knowledge (pertama kali ±27 detik di ponsel 4G) dibiarkan dulu, tanpa mitigasi.
+- Pemilik produk: "tampilkan bar tab". Di DB dev `palemo_v2`, `users.workspace_tabs = true` untuk 56/56 pengguna (UPDATE langsung sebagai superuser, bukan lewat API, jadi tidak masuk audit aplikasi). Dicek sebagai Staff: bar tab tampil (`tabs/tab-bar-on.jpg`). Default untuk pengguna baru (migrasi `DEFAULT true` dan dokumen) menunggu migrasi thr_wjecy542ap selesai, agar nomornya tidak bentrok.
+
+### Verifikasi koordinator — thr_e8te4j9xid (perbaikan break-ui)
+
+- 11 dari 12 temuan hilang. #8 hilang sebagian: tenggat dan keterangan terlambat di My work baru satu baris mulai 1536 px. Halaman yang bisa digeser ke samping turun dari 13 temuan menjadi 0 di mode worst, empty, one, huge, dan demo.
+- Tambahan baru: `NameList` (`Intl.ListFormat` + `<bdi>`), `completionPercent` (99,9% tidak lagi tampil 100%), inisial yang dipakai bersama dengan unit test, dan status To do di My work. Spec J-T1 dan J-V6 diperbarui.
+- Dicek koordinator: file ada, eslint lulus, `bun run test` 96 lulus dan 0 gagal. Typecheck gagal hanya di `features/tasks/board/task-board.tsx:107`: modul `board-archive-sheet` belum ada karena tahap 2 thr_wjecy542ap belum selesai. Bukan dari thread ini.
+- Pemilik produk: kata "Due" dihapus dari kolom tenggat My work di md+ (`my-task-row.tsx:70-71`; di ponsel tetap "Due …" karena tidak ada judul kolom). Kolom tenggat di xl/2xl 16rem, kolom Source xl 12rem. Dicek dengan Playwright di 1440 px: tanggal dan "Overdue by …" berada di satu baris (`tabs/mywork-1440-due.png`). Lint dan prettier lulus. J-V4 langkah 7 kini memeriksa `time:visible` (typecheck journeys lulus).
+
+### Verifikasi koordinator — thr_wjecy542ap (task management seperti Trello, tahap 1 dan 2)
+
+- Tahap 1:
+  - review opsional (`review_required` di task, project, dan objective; task lama yang punya riwayat review tetap wajib);
+  - pindah bebas tanpa review;
+  - seret ke In review tanpa dialog, dengan "Add note";
+  - `board_rank` fraksional;
+  - anggota tim boleh memindahkan kartu.
+- Tahap 2:
+  - kartu cepat di kolom;
+  - sheet kartu;
+  - label per divisi (maksimal 30);
+  - kolom kustom per project yang dipetakan ke kategori status;
+  - arsip.
+- Tambahan break-ui (a–e) dan migrasi 45 (email ≤ 254, `NOT VALID`). ADR 0037 dan 0038.
+- Dicek koordinator:
+  - oasdiff breaking terhadap `openapi-pre-taskloose`, `-mykpis`, dan `-kbeditor`: tidak ada breaking change; changelog: 83 info, 0 warning, 0 error;
+  - web: typecheck, lint, dan 109 tes lulus; katalog id tanpa msgstr kosong;
+  - typecheck journeys lulus.
+- `make check` pertama gagal karena koordinator menambah migrasi 46 saat tes berjalan, sehingga template DB tes `palemo_test_tpl_*` berganti di tengah run. Dijalankan ulang sendirian.
+
+### Default bar tab menyala (koordinator)
+
+- Migrasi `000046_workspace_tabs_default_on`: `DEFAULT true`.
+- `theme-init.js:43` dan `preferences-storage.ts:83` menganggap preferensi kosong sebagai "on".
+- `docs/design/navigation.md` dan `docs/plans/web-screen-map.md` diperbarui.
+- `TestMeWorkspaceTabsPreferenceIsOwnAndAudited` dibalik (default true, nonaktifkan, audit true→false) dan lulus.
+
+### Deploy ke 8081 (akhir ronde)
+
+- Backup `palemo_v2-pre-deploy-1216-1004.dump`. `make migrate-up` 42 → 46 tanpa dirty. Backfill: 72 dari 418 task tetap `review_required`, dan semua task punya `board_rank`.
+- Web mode dev di-build dari working tree ke `web-dist-dev`, API dengan `-tags devlogin`, lalu 8081 di-restart. `readyz` 200, dan index yang disajikan `index-BSGEGS79.js`.
+- Smoke test Playwright pada 1440 px, tanpa page error dan tanpa respons 5xx:
+  - Staff: My work List dan Board, My KPIs, Knowledge, Projects;
+  - Supervisor: Operations, My KPIs, Review queue;
+  - Manager: Performance, My KPIs;
+  - Admin: Organisasi, Pengguna.
+  Screenshot di `deploy-smoke-2/`. Login lewat `localhost:8081` maupun `127.0.0.1:8081` berhasil.
+
+## Safari dan filter task management (paralel)
+
+- Laporan pemilik produk: kartu papan berantakan di Safari. Direproduksi dengan Playwright WebKit: kartu 155 px, judul 1.400 px. Penyebabnya, min-content elemen line-clamp dengan `overflow-wrap:anywhere` di dalam track grid implisit `auto`. Diperbaiki koordinator di `task-board.tsx` (`grid-cols-[minmax(0,1fr)]` pada kartu), lalu dicek ulang di WebKit lewat Vite dev: judul 129 px, kartu rapi (`tabs/webkit-board-fixed.png`). Belum di-deploy ke 8081.
+- Pertanyaan pemilik produk: kenapa tidak ada filter, dan apakah sudah ada riset? Jawabannya, riset khusus filter, urutan, dan pengelompokan task belum ada. Riset lama hanya membahas pengelompokan My work. Board My work juga kehilangan Due dan Search.
+- thr_pg2mn7am75: sapu WebKit di seluruh aplikasi.
+- thr_2ixv7e5h9n: riset filter task (Trello, Asana, Linear, Jira, ClickUp, monday), lalu implementasi yang wajib. Snapshot API: `openapi-pre-taskfilters.yaml`.
+- Keduanya paralel. Kepemilikan file dipisah: file task, my-work, dan papan dipegang thr_2ixv7e5h9n; temuan Safari di sana diteruskan ke thr_2ixv7e5h9n.
+- Pemilik produk: "journey stop dulu". Suite akhir dihentikan di tengah jalan (±74 hasil, 11 baris ✘), lalu pool diturunkan. Hasil parsial ada di `journeys-final.log` dan belum dianalisis. Suite lengkap dijalankan ulang setelah thread Safari dan filter selesai.
+
+## Riset kolaborasi task (thr_uy9qddugpv)
+
+- Pertanyaan pemilik produk: bagaimana kolaborasi seperti Trello? Yang belum ada: komentar task, @mention, notifikasi, follower, pembaruan papan langsung, dan lampiran.
+- Riset dijalankan sekarang, paralel, tanpa tumpang tindih file (hanya `web/research/task-collaboration.md`). Implementasi menyusul setelah thread filter selesai, karena menyentuh area task yang sama.
+- Tambahan pemilik produk: sertakan praktik terbaik implementasi (outbox/River, cek izin notifikasi, SSE vs polling, OWASP, pengujian, rencana per gelombang). Dikirim ke thr_uy9qddugpv (`collab-bestpractice.md`).
+- Arahan pemilik produk: "kita fokus ke bagian staff dulu". thr_2ixv7e5h9n, thr_pg2mn7am75, dan thr_uy9qddugpv diminta mendahulukan layar dan alur Staff; peran lain ditunda tanpa boleh rusak.
+- Pemilik produk: inti Staff adalah tugas dan KPI. Prioritasnya tugas, lalu KPI saya, baru Knowledge. Sudah diteruskan ke tiga thread aktif.
+- Tambahan riset dari pemilik produk ke thr_uy9qddugpv: lampiran tugas, tugas berulang, dan bukti dukung realisasi KPI, lengkap dengan praktik terbaiknya (`collab-extra.md`).
+
+### Verifikasi koordinator — thr_uy9qddugpv (riset kolaborasi)
+
+- `web/research/task-collaboration.md`: 1.539 baris, 150 tautan sumber. Isi: bagian A (A1–A9, perbandingan aplikasi), bagian B (B1–B11, praktik terbaik), bagian C (gelombang 1–7), dan pertanyaan terbuka. Tidak ada kode yang diubah.
+- Gelombang:
+  1. kolaborasi Staff: polling, notifikasi + lonceng, komentar + follow, mention;
+  2. lampiran;
+  3. bukti KPI;
+  4. tenggat dan tugas berulang;
+  5. Supervisor/Manager;
+  6. email (nanti);
+  7. SSE (nanti).
+- Gelombang 1 menunggu thr_2ixv7e5h9n (filter) selesai, karena file task dan API task-nya sama. Lima pertanyaan terbuka diajukan ke pemilik produk.
+
+## Gelombang kolaborasi 1 (thr_s888xn6ud6)
+
+- Pemilik produk: SSE dimajukan ke gelombang 1, supaya papan berubah seketika seperti Trello. Trello memakai WebSocket dengan polling sebagai cadangan, dan message bus Redis → RabbitMQ → Kafka (sumber: blog Trello 2012 dan Atlassian 2018, dibaca koordinator).
+- Cakupan: SSE, notifikasi in-app + lonceng, komentar, follow, dan @mention untuk Staff.
+- Siapa boleh berkomentar: default tim task (rekomendasi riset), belum dikonfirmasi pemilik produk. Empat pertanyaan lain (kuota lampiran, malware, kalender libur, bukti KPI wajib) baru diperlukan di gelombang 2–4.
+- Infrastruktur berjalan paralel. Integrasi ke file task menunggu thr_2ixv7e5h9n. Migrasi 000048 ke atas. Snapshot API: `openapi-pre-collab1.yaml`.
+- Pemilik produk: halaman tugas Staff menjadi papan tim ("bukan My Work", hanya Board, tanpa List), berisi tugas tim dengan filter "Ditugaskan ke saya". Diteruskan ke thr_2ixv7e5h9n (pemilik file; `tasks-board-only.md`) dan diinfokan ke thr_s888xn6ud6. Ini menggantikan sebagian ADR 0035.
+- Pemilik produk (2026-12-16): v2 hanya untuk pengembangan dan tidak dipakai di produksi, jadi perubahan yang memutus kompatibilitas API dan data diizinkan. Aturan "API hanya aditif", gerbang oasdiff breaking, `NOT VALID`, dan lapisan kompatibilitas lama tidak berlaku lagi. Yang tetap berlaku: isolasi tenant/RLS, otorisasi backend, audit, idempotensi, validasi input, rahasia tidak terekspos, dan file migrasi yang sudah diterapkan tidak boleh diubah. Diteruskan ke thr_2ixv7e5h9n dan thr_s888xn6ud6.
+- thr_pg2mn7am75 (sapuan Safari/WebKit, Staff) diverifikasi koordinator: 15 layar Staff diukur pada lebar 1440, 1024, dan 390. Ditemukan satu masalah khusus WebKit: kartu Projects di ponsel membuat halaman melebar jadi 677 px. Perbaikannya `grid-cols-[minmax(0,1fr)]` di `projects-page.tsx:185`; eslint file lulus, dan screenshot sesudah perbaikan menunjukkan halaman 390 px tanpa luapan. Dua temuan di detail tugas (nama reviewer di 1024, label PIC di 390) juga terjadi di Chromium; keduanya diteruskan ke thr_2ixv7e5h9n. Penanda selesai thr_2ixv7e5h9n pukul 10:54 berasal dari tahap sebelum perluasan papan tim, jadi dihapus; thread itu masih berjalan.
+- Pemilik produk: saat kartu diseret, kolom tujuan diberi garis (`ring-2`), dan perilaku ini tidak ada di Trello. Koordinator mengubah `task-board.tsx`: garis kolom dihapus, dan garis tipis penanda posisi diganti slot abu-abu setinggi kartu yang diseret (`--board-drag-h`). Diuji dengan event drag sintetis di Vite dev, Chromium dan WebKit: slot 84 px = tinggi kartu, `box-shadow` kolom `none`. Screenshot `tabs/drag-placeholder-cr.png`. Diteruskan ke thr_2ixv7e5h9n (pemilik file).
+- Pemilik produk: penanda kolom ternyata juga ada di Trello, tetapi versi kita rusak (garisnya terpotong oleh kontainer scroll), dan Trello beranimasi halus. Koordinator mengembalikan penanda kolom sebagai `ring-inset` (`ring-primary/40`, dengan transisi), lalu menambahkan `board/use-flip.ts`: kartu bergeser 180 ms ease-out ketika slot jatuh berpindah atau urutan kartu berubah, dan tidak beranimasi pada `prefers-reduced-motion`. Diuji dengan seret mouse sungguhan lewat Playwright di Chromium dan WebKit: hingga 11 animasi berjalan dalam satu kolom, ring inset tidak terpotong, slot 104 px = tinggi kartu. Lint lulus; typecheck tanpa galat di file ini (galat yang tersisa dari pekerjaan thr_2ixv7e5h9n yang belum selesai). Video `tabs/dragvid-cr/`. Diteruskan ke thr_2ixv7e5h9n.
+- Koordinator mempelajari perilaku seret di board Trello milik pemilik produk (OCS MVP) lewat Yab. Seret ditiru dengan event sintetis lalu dibatalkan dengan `dragend` tanpa `drop`; isi board diperiksa tidak berubah. Hasil ukur Trello: kartu asal tetap di tempat dengan opacity 0.4; list tujuan diberi outline 2 px solid biru pada seluruh list (radius 12 px); slot jatuh setinggi kartu yang diseret (84 px, radius 8 px, latar abu-abu sangat tipis); kartu lain bergeser halus sekitar 160 ms. Penyesuaian di Palemo: kartu asal `opacity-40` (sebelumnya 60%), ring kolom `ring-primary` solid. Ring tetap `ring-inset` karena kontainer scroll memotong outline luar. Diteruskan ke thr_2ixv7e5h9n.
+- Pembersihan disk atas permintaan pemilik produk. Yang dihapus: penyimpanan 580 thread Palemo yang sudah selesai (sekitar 15 GB), artefak journey lama milik koordinator (`test-results-pool`, `traces`, `test-results`), cadangan DB lama `palemo_v2-pre-deploy-1833.dump` (cadangan terbaru `…1216-1004.dump` tetap ada), cache build Go, dan cache build Docker (57 GB). Ruang kosong naik dari 303 GiB menjadi 398 GiB. Yang tidak disentuh: thread yang masih berjalan, dua thread berstatus error, worktree dan data milik proyek lain, dan volume Docker.
+- Pembersihan lanjutan atas permintaan pemilik produk ("bersihkan sisanya juga"). 197 environment worktree bb milik proyek lain (ankoros, nirba, dan lainnya) dihapus lewat `bb environment archive-threads` lalu `bb environment delete`; thread-thread yang sudah selesai di dalamnya ikut diarsipkan. Sebelum dihapus, perubahan yang belum di-commit (`uncommitted.patch` dan `untracked.tgz`) serta commit yang belum di-push (`unpushed.bundle`) dicadangkan ke `~/worktree-backups-2026-12-16` (23 worktree, 24 MB). Volume Docker anonim yang tidak terpakai (25,3 GB) dan image yang tidak dipakai (14,1 GB) juga dihapus. Container yang sedang berjalan tidak tersentuh. Ruang kosong sekarang sekitar 450 GiB.
+- thr_2ixv7e5h9n (papan tim Tasks) diverifikasi koordinator: `/tasks` hanya papan, dengan filter "Ditugaskan ke saya", PIC, Due, dan pencarian. `/my-work` dan `GET /me/tasks` dihapus (breaking, diizinkan). ADR 0040. Perubahan seret-lepas koordinator (`useFlip`, slot setinggi kartu, `ring-inset`, `opacity-40`) tetap utuh.
+- thr_s888xn6ud6 (gelombang kolaborasi 1) diverifikasi koordinator: SSE `GET /stream`, notifikasi + Inbox + lonceng, komentar, follow, dan @mention; migrasi 000048; ADR 0041–0043; journey J-S13 (belum dijalankan).
+- Verifikasi gabungan: `make openapi-baseline` (baseline diterima ulang karena breaking diizinkan), lalu `make check` exit 0. Web: typecheck dan lint lulus; `bun test` 126 lulus; typecheck journeys lulus.
+- Deploy ke 8081: cadangan DB `palemo_v2-pre-deploy-1216-1153.dump`; migrasi 47–48 diterapkan (versi 48, tidak dirty); `web-dist-dev` dan `api-8081` diganti (versi sebelumnya disimpan sebagai `.prev`); `readyz` 200. Smoke test 4 peran di Chromium dan WebKit: semua halaman tampil (Tasks, Inbox, My KPIs, Knowledge, Projects, Operations, Review queue, Performance, Organisasi, Pengguna), 0 page error, 0 respons 5xx. Screenshot di `deploy-smoke-3/`.
+- Gelombang 2+3 (lampiran task + bukti KPI) dijalankan di thr_3kw9qq2ui5 (migrasi 049–052). Gelombang 4 (notifikasi tenggat + tugas berulang) dijalankan paralel di thr_km5bwrfvhp (migrasi 053 ke atas). Default untuk pertanyaan yang belum dijawab: 25 MB per berkas, kuota 5 GB per tenant, pemindai malware opsional dan mati secara bawaan (allowlist tipe dicek dari isi), bukti KPI opsional, belum ada kalender libur (opsi lewati akhir pekan), zona waktu tenant dengan default `Asia/Makassar`.
+- thr_km5bwrfvhp (gelombang 4: notifikasi tenggat + tugas berulang) diverifikasi koordinator. Isinya: migrasi 000053 (`recurring_series` dengan RLS, `tasks.recurring_series_id` + `occurrence_date` unik, jenis notifikasi `due_tomorrow`/`due_today`), job harian per tenant, opsi Ulangi di dialog buat task, ADR 0046, dan journey J-S15 (belum dijalankan). Thread melaporkan `make check` lulus. Diulang koordinator: `go test ./internal/tasks/...` dan tes server `Recurr|Due` lulus, typecheck web lulus. `make check` penuh dan deploy menunggu gelombang 2+3 (thr_3kw9qq2ui5) selesai, karena working tree masih berisi pekerjaannya. Gelombang 5 juga menunggu, karena memakai bukti KPI dari gelombang 3.
+- thr_3kw9qq2ui5 (gelombang 2+3: lampiran task + bukti realisasi KPI) diverifikasi koordinator. Isinya: migrasi 000049–000051 (`stored_files`, `task_attachments`, `kpi_checkin_evidence`, semuanya RLS), layanan berkas `internal/files` (streaming, allowlist tipe dicek dari isi, 25 MB, kuota 5 GB), ADR 0044–0045, dan journey J-S14 dan J-K10 (belum dijalankan). Satu kekurangan diperbaiki koordinator: `api:check-codes` gagal karena empat kode error baru dari gelombang 1, 2 dan 4 (`comment_deleted`, `nothing_to_version`, `recurring_series_ended`, `recurring_series_limit`) belum punya pesan; pesan en dan id ditambahkan di `problem-codes.ts`. Verifikasi gabungan: `make check` exit 0; web typecheck, lint, dan 142 tes lulus; `api:check-codes` mencakup 100 kode; typecheck journeys lulus.
+- Deploy ke 8081: cadangan `palemo_v2-pre-deploy-1216-*.dump`; migrasi 49, 50, 51, 53 diterapkan (versi 53, tidak dirty). Smoke test 4 peran di Chromium dan WebKit: 12 halaman tampil, 0 page error, 0 respons 5xx (`deploy-smoke-4/`).
+- Gelombang 5 (digest tim, umpan balik realisasi KPI, bukti wajib per KPI, follower lain) dijalankan di thr_n2ifvcmdxh, migrasi 000054 ke atas, snapshot `openapi-pre-wave5.yaml`.
+- thr_n2ifvcmdxh (gelombang 5: digest tim harian, umpan balik realisasi KPI, bukti wajib per KPI, pengikut lain + notifikasi status) diverifikasi koordinator. Isinya: migrasi 000054; Inbox digeneralisasi per subjek (`subject_id`: task, KPI, divisi, organisasi), sehingga `markMyNotificationsRead` sekarang memakai `subject_ids` (breaking, diizinkan); ADR 0047; journey J-K11. Diulang koordinator: `make check` exit 0; web typecheck, lint, dan 142 tes lulus; `api:check-codes` mencakup 102 kode; katalog id tanpa msgstr kosong; typecheck journeys lulus.
+- `lint:goto` gagal di J-S13 (dari gelombang 1): spec membuka pengguna kedua dengan `browser.newContext` dan `page.goto`. Koordinator memindahkan login pengguna kedua ke helper `journeys/lib/second-user.ts` (`openSecondUser`), sehingga spec hanya memakai aksi UI. `lint:goto` lulus (79 file), typecheck journeys lulus.
+- Deploy ke 8081: cadangan `palemo_v2-pre-deploy-1216-1402.dump`; migrasi 54 diterapkan (versi 54, tidak dirty). Smoke test 4 peran di Chromium dan WebKit: 12/12 halaman, 0 page error, 0 respons 5xx (`deploy-smoke-5/`). Gelombang 1–5 rencana kolaborasi selesai. Berikutnya: suite journey lengkap di akhir ronde.
+- Suite journey akhir ronde sempat dijalankan koordinator, lalu dihentikan atas permintaan pemilik produk ("ga usah jalankan ini sebelum aku minta"). Pool sudah dimatikan (`pool.sh down --force`), dan tidak ada proses Playwright tersisa. Hasil parsial tidak dipakai. Mulai sekarang journey hanya dijalankan bila pemilik produk memintanya.
+- Pemilik produk: kartu tanpa PIC ditolak masuk In review ("Assign a PIC before submitting for review"), padahal review opsional. Pemblokirnya ada di tiga tempat: `reviews.submitLocked` (`task_unassigned`), `authz.CanSubmit` (`HasAssignee`), dan `move_targets`, ditambah `board-model.ts` di web. Dikerjakan di thr_wkbrnjkqw8. Usulan koordinator: bila task tanpa PIC, pengaju menjadi subjek review; keputusan akhir dicatat di ADR baru yang memperbarui ADR 0037.
+- Pemilik produk: "ini terlalu strict, di trello itu ga seperti ini". Cakupan thr_wkbrnjkqw8 diperluas: setiap kartu bisa dipindah ke kolom mana pun, termasuk keluar dari In review dan dari Done/Rejected (dibuka lagi). Review tetap ada tetapi tidak pernah memblokir. Masuk In review membuka permintaan review, dan keluar dari In review secara manual menarik review itu. Keputusan reviewer tetap memindahkan kartu. `review_required` tidak lagi memblokir. Otorisasi siapa yang boleh memindahkan tetap di backend. ADR baru menggantikan bagian ketat ADR 0037.
+- Pemilik produk: kolom Needs revision tidak perlu ada; kartu kembali ke In progress. Diteruskan ke thr_wkbrnjkqw8. Status `revision` dihapus, dan keputusan "minta revisi" memindahkan task ke `in_progress` dengan penanda teks "Revision requested". Migrasi baru setelah 000054 memindahkan task `revision` yang ada, dijalankan per tenant.
+- Pemilik produk: aturan ketat mengganggu pekerjaan di lapangan; orang sulit melanjutkan pekerjaan lain. Keputusan default koordinator, diteruskan ke thr_wkbrnjkqw8: papan bebas sepenuhnya; progres KPI/objective/misi/project menghitung task Done, kecuali task wajib review yang belum disetujui (kartu bertanda "Belum disetujui", review tetap menunggu di Review queue, tanpa memblokir). Aturan hitung ada di satu predikat bersama, jadi bisa diganti ke "semua Done dihitung" dengan satu perubahan.
+- Pemilik produk menyetujui definisi kepentingan setiap peran. Dokumen ditulis di `docs/explanation/role-interests.md` dan ditautkan dari `docs/README.md`. Prinsipnya: papan task adalah alat kerja Staff dan tidak boleh menahan perpindahan kartu; kebutuhan Supervisor dan Manager dipenuhi lewat Review queue, umpan balik, bukti wajib per KPI, dan cara progres dihitung. Diinfokan ke thr_wkbrnjkqw8 untuk ditautkan dari ADR-nya.
+- Koordinator mempelajari Multica (`multica-ai/multica`, commit `9e965dc`) atas permintaan pemilik produk. Catatan ada di `web/research/multica-comparison.md`. Temuan: workspace Multica = tenant; pemisahan internal memakai project privat, bukan workspace; status bisa diubah bebas; review hanya status `in_review` plus workflow opsional; ada status `blocked`; kolom kustom wajib punya kategori.
+- thr_wkbrnjkqw8 (papan bebas, review tanpa menahan, Needs revision dihapus) diverifikasi koordinator. Isinya: ADR 0048 menggantikan bagian ketat ADR 0037; migrasi 000055 (review `withdrawn`), 000056 (`revision` → `in_progress` per tenant), 000057–000058 (fungsi `task_counts_done`: task wajib review dihitung setelah disetujui); journey J-S16 baru, sedangkan J-S6, J-S8, dan J-V2 diperbarui. Diulang koordinator: `make check` exit 0; web typecheck, lint, dan 143 tes lulus; `api:check-codes` mencakup 101 kode; katalog id lengkap; typecheck journeys dan `lint:goto` (80 file) lulus.
+- Deploy ke 8081: cadangan DB diambil, migrasi 55–58 diterapkan (versi 58, tidak dirty), dan 6 task `revision` pindah ke `in_progress`. Seret mouse sungguhan sebagai Staff di Chromium: kolom papan sekarang To do, In progress, In review, Done. Ketiga perpindahan berhasil: In review → In progress (review #1 menjadi `withdrawn` di DB), Done → To do (dibuka lagi), To do → Done. 0 error. Smoke test 4 peran di Chromium dan WebKit: 12/12 halaman, 0 error (`deploy-smoke-6/`).
+- Pemilik produk: tanda "Belum disetujui" tidak perlu ada. Koordinator menghapus penanda `unapproved` dari kartu papan (`board-review-mark.tsx`, `board-model.ts`) dan banner di sheet (`task-detail-body.tsx`). `awaiting_approval` tetap dipakai untuk perhitungan progres (`task_counts_done`). Tes, J-S16, ADR 0048, `screen-patterns.md`, `glossary.md`, `journeys/staff.md`, dan `role-interests.md` diperbarui; katalog i18n diekstrak ulang. Typecheck, lint, 143 tes, dan typecheck journeys lulus. Build web dideploy ulang ke 8081; papan Staff tidak lagi memuat teks "Not yet approved" (hanya "Review requested" dan "Revision requested"), 0 error.

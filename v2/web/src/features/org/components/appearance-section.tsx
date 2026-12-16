@@ -21,6 +21,7 @@ import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormActions } from "@/shared/forms/form-actions";
 import { DiscardChangesGuard, useDiscardOnCancel } from "@/shared/overlays/discard-guard";
 import { cn } from "@/shared/lib/utils";
+import { PendingLabel } from "@/shared/async/pending-label";
 
 function ToneSwatch({ tone }: { tone: Tone }) {
   return (
@@ -44,6 +45,7 @@ export function AppearanceSection() {
       heading={t`Appearance`}
       editing={editing}
       onEdit={tone ? () => setEditing(true) : undefined}
+      pending={!tone}
       summary={
         tone ? (
           <SettingsSummary>
@@ -54,7 +56,7 @@ export function AppearanceSection() {
             </dd>
           </SettingsSummary>
         ) : (
-          <SettingsSummarySkeleton />
+          <SettingsSummarySkeleton valueClassName="min-h-8 content-center" />
         )
       }
     >
@@ -167,7 +169,9 @@ function AppearanceForm({ onDone }: { onDone: () => void }) {
           {t`Cancel`}
         </Button>
         <Button type="submit" aria-disabled={update.isPending || undefined}>
-          {update.isPending ? t`Saving…` : t`Save color theme`}
+          <PendingLabel pending={update.isPending} pendingLabel={t`Saving…`}>
+            {t`Save color theme`}
+          </PendingLabel>
         </Button>
       </FormActions>
       <DiscardChangesGuard dirty={dirty} allowSamePath cancel={cancel} />

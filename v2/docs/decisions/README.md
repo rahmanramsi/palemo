@@ -26,7 +26,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0019](0019-api-hanya-tes-keamanan-inti.md) | API hanya punya tes keamanan inti | Diterima |
 | [0020](0020-empat-role-tetap.md) | Empat role tetap | Diterima |
 | [0021](0021-satu-aturan-risiko-bawaan.md) | Satu aturan risiko bawaan | Diterima |
-| [0022](0022-supervisor-per-divisi-manager-global-review-per-task.md) | Supervisor per divisi, manager global, dan review per task | Diterima |
+| [0022](0022-supervisor-per-divisi-manager-global-review-per-task.md) | Supervisor per divisi, manager global, dan review per task | Diterima, diganti sebagian oleh 0037 |
 | [0023](0023-hak-akses-struktur-kerja.md) | Hak akses struktur kerja | Diterima |
 | [0024](0024-banyak-pic-dan-reviewer-task.md) | Banyak PIC dan reviewer per task | Diterima |
 | [0025](0025-stack-aplikasi-web.md) | Stack aplikasi web | Diterima |
@@ -38,7 +38,21 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0031](0031-full-bun.md) | Bun sebagai satu-satunya runtime web | Diterima |
 | [0032](0032-kode-orval-di-commit.md) | Kode hasil Orval di-commit | Diterima |
 | [0033](0033-skill-sebagai-patokan-kerja-ui.md) | Skill sebagai patokan kerja UI | Diterima |
-| [0034](0034-papan-task-sebagai-tampilan-daftar-task.md) | Papan task sebagai tampilan kedua daftar task | Diterima |
+| [0034](0034-papan-task-sebagai-tampilan-daftar-task.md) | Papan task sebagai tampilan kedua daftar task | Diterima, diganti sebagian oleh 0037 dan 0040 |
+| [0035](0035-kpi-saya-halaman-sendiri-dan-daftar-task-satu-kolom.md) | KPI saya sebagai halaman sendiri dan daftar task satu kolom | Diterima, diganti sebagian oleh 0040 |
+| [0036](0036-dokumen-knowledge-langsung-di-editor.md) | Dokumen knowledge langsung terbuka di editor | Diterima |
+| [0037](0037-review-opsional-dan-urutan-papan-task.md) | Review opsional dan urutan kartu di papan task | Diterima, diganti sebagian oleh 0048 |
+| [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md) | Kartu cepat, label, kolom kustom, dan arsip di papan task | Diterima |
+| [0039](0039-filter-urutan-task-di-daftar-dan-papan.md) | Filter dan urutan task yang sama di daftar dan papan | Diterima, diganti sebagian oleh 0040 |
+| [0040](0040-halaman-tugas-papan-tim.md) | Halaman Tugas sebagai papan tim | Diterima |
+| [0041](0041-pembaruan-langsung-lewat-sse.md) | Pembaruan langsung lewat SSE | Diterima |
+| [0042](0042-notifikasi-in-app.md) | Notifikasi in-app | Diterima |
+| [0043](0043-komentar-follow-dan-mention-task.md) | Komentar, follow, dan @mention di task | Diterima |
+| [0044](0044-lampiran-task-dan-layanan-berkas.md) | Lampiran task dan layanan berkas bersama | Diterima |
+| [0045](0045-bukti-realisasi-kpi.md) | Bukti hasil pada realisasi KPI | Diterima |
+| [0046](0046-tenggat-dan-tugas-berulang.md) | Notifikasi tenggat dan tugas berulang | Diterima |
+| [0047](0047-digest-feedback-bukti-wajib-dan-pengikut.md) | Digest tim, feedback realisasi, bukti wajib, dan pengikut task | Diterima |
+| [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md) | Papan task bebas dan review yang tidak menahan pekerjaan | Diterima |
 
 ## Tambah keputusan
 

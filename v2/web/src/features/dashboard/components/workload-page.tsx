@@ -215,6 +215,7 @@ export function DashboardWorkloadPage() {
                   id: "person",
                   header: t`Person`,
                   rowHeader: true,
+                  skeletonWidth: "16rem",
                   className: "max-w-72 [overflow-wrap:anywhere]",
                   cell: (p) => <PersonButton person={p} onOpen={openPerson} />,
                 },

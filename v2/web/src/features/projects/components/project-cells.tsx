@@ -5,7 +5,7 @@ import type { ProjectStatus } from "@/api/generated/model/projectStatus";
 import { projectStatusLabels, projectStatusTone } from "@/features/projects/labels";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { StatusBadge } from "@/shared/display/status-badge";
-import { useFormat } from "@/shared/lib/format";
+import { completionPercent, useFormat } from "@/shared/lib/format";
 import type { DivisionLookup } from "@/shared/lookups/divisions";
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
@@ -19,12 +19,10 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
 }
 
 export function ProgressSummary({
-  progress,
   done,
   total,
   label,
 }: {
-  progress: number;
   done: number;
   total: number;
   label: string;
@@ -32,6 +30,7 @@ export function ProgressSummary({
   const { t } = useLinguiMacro();
   const format = useFormat();
   if (total === 0) return <span className="text-sm text-muted-foreground">{t`No tasks`}</span>;
+  const progress = completionPercent(done, total);
   return (
     <div className="grid min-w-0 gap-1">
       <span className="flex flex-wrap gap-x-1.5 text-sm">
@@ -100,9 +99,7 @@ export function TaskCount({
   const doneText = format.number(done);
   if (compact) {
     const totalText = format.number(total);
-    return (
-      <span className="font-numeric tabular-nums whitespace-nowrap">{t`${doneText} of ${totalText}`}</span>
-    );
+    return <span className="font-numeric tabular-nums">{t`${doneText} of ${totalText}`}</span>;
   }
   if (labelled) {
     const totalText = format.number(total);

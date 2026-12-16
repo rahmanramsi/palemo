@@ -3,6 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
 
+import { useListMentionCandidates } from "@/api/generated/endpoints/tasks/tasks";
 import { useListPeople } from "@/api/generated/endpoints/users/users";
 import type { ListPeopleParams } from "@/api/generated/model/listPeopleParams";
 import type { UserSummary } from "@/api/generated/model/userSummary";
@@ -41,6 +42,7 @@ type CommonProps = {
   required?: boolean;
   control?: Partial<FieldControlProps>;
   filters?: PeopleFilters;
+  taskReadersOf?: string;
   disabled?: boolean;
   placeholder?: string;
   onBlur?: () => void;
@@ -63,16 +65,37 @@ export type PeoplePickerProps = CommonProps &
       }
   );
 
-function usePeopleSuggestions(q: string, enabled: boolean, filters: PeopleFilters | undefined) {
+function usePeopleSuggestions(
+  q: string,
+  enabled: boolean,
+  filters: PeopleFilters | undefined,
+  taskId: string | undefined,
+) {
   const params: ListPeopleParams = {
     limit: SUGGESTION_LIMIT,
     ...(filters?.role ? { role: filters.role } : {}),
     ...(filters?.division_id ? { division_id: filters.division_id } : {}),
     ...(q ? { q } : {}),
   };
-  return useListPeople(params, {
-    query: { enabled, placeholderData: keepPreviousData, select: (page) => page.items },
+  const people = useListPeople(params, {
+    query: {
+      enabled: enabled && !taskId,
+      placeholderData: keepPreviousData,
+      select: (page) => page.items,
+    },
   });
+  const readers = useListMentionCandidates(
+    taskId ?? "",
+    { limit: SUGGESTION_LIMIT, ...(q ? { q } : {}) },
+    {
+      query: {
+        enabled: enabled && Boolean(taskId),
+        placeholderData: keepPreviousData,
+        select: (page) => page.items,
+      },
+    },
+  );
+  return taskId ? readers : people;
 }
 
 function PersonOption({
@@ -111,7 +134,7 @@ export function PeoplePicker(props: PeoplePickerProps) {
   const [drawerSearch, setDrawerSearch] = useState("");
   const typed = drawer ? drawerSearch.trim() : input.trim() === selectedName ? "" : input.trim();
   const q = useDebouncedValue(typed.slice(0, Q_MAX));
-  const suggestions = usePeopleSuggestions(q, open && !disabled, filters);
+  const suggestions = usePeopleSuggestions(q, open && !disabled, filters, props.taskReadersOf);
   const divisions = useDivisionLookup({ enabled: open });
   const items = suggestions.data ?? [];
 

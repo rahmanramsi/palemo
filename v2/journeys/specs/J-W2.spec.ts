@@ -1,14 +1,18 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import {
   closeEditor,
   closeSheet,
+  documentText,
   expectSaved,
+  expectViewing,
   moreAction,
   newDocument,
+  openInfo,
   openVersionHistory,
   renameDocument,
   shareDocument,
+  startEditing,
   titleBox,
   typeInDocument,
 } from "../lib/knowledge";
@@ -22,7 +26,11 @@ test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j
   const first = "JRN langkah pertama";
   const second = "JRN langkah kedua";
   const main = page.getByRole("main");
-  const usedIn = main.getByRole("group", { name: "Used in" });
+  async function expectUsedInKpi() {
+    const info = await openInfo(page);
+    await expect(info.getByRole("group", { name: "Used in" }).getByRole("link", { name: KPI })).toBeVisible();
+    await closeSheet(page, info);
+  }
 
   await j.login("staff", { as: "Penulis knowledge (Staff)" });
 
@@ -34,13 +42,20 @@ test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j
     await expectSaved(page);
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByText(first)).toBeVisible();
-    await expect(main.getByText("SOP", { exact: true }).first()).toBeVisible();
-    await expect(main.getByText("Operations", { exact: true }).first()).toBeVisible();
+    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    const draftInfo = await openInfo(page);
+    await expect(draftInfo.getByText("SOP", { exact: true }).first()).toBeVisible();
+    await expect(draftInfo.getByText("Operations", { exact: true }).first()).toBeVisible();
+    await closeSheet(page, draftInfo);
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
-    await expect(main.getByText("Division Operations", { exact: true }).filter({ visible: true })).toBeVisible();
+    await closeEditor(j, page);
+    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await expectViewing(page, title);
+    await expect(documentText(page)).toContainText(first);
+    const info = await openInfo(page);
+    await expect(info.getByText("Division Operations", { exact: true })).toBeVisible();
+    await closeSheet(page, info);
   });
 
   await j.step(2, `More actions › Link to work: KPI "${KPI}" 2026`, async () => {
@@ -52,18 +67,19 @@ test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j
     await page.getByRole("combobox", { name: "KPI" }).last().fill(KPI);
     await page.getByRole("option", { name: `${KPI} · ${OBJECTIVE} 2026` }).click();
     await expect(dialog).toBeHidden();
-    await expect(usedIn.getByRole("link", { name: KPI })).toBeVisible();
+    await expectUsedInKpi();
   });
 
   await j.step(3, `Edit: tambah "${second}", tutup editor (versi 2)`, async () => {
-    await main.getByRole("link", { name: "Edit", exact: true }).click();
-    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    await startEditing(page, title);
     await typeInDocument(j, page, second, { append: true });
     await expectSaved(page);
     await closeEditor(j, page);
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByText(second)).toBeVisible();
+    await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
+    await expectViewing(page, title);
+    await expect(documentText(page)).toContainText(second);
     await expectCurrentVersion(page, 2);
+    await closeEditor(j, page);
   });
 
   await j.step(4, "Penulis keluar", async () => {
@@ -93,16 +109,15 @@ test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j
     const entry = main.getByRole("region", { name: "Standards" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: title }) });
     await expect(entry.getByText("From KPI")).toBeVisible();
     await entry.getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expectViewing(page, title);
   });
 
-  await j.step(7, "Tampilan baca: isi versi 2, versi terkini Version 2; tetap setelah muat ulang", async () => {
-    await expectVersionTwo(page, main, first, second);
+  await j.step(7, "Viewing: isi versi 2, versi terkini Version 2; tetap setelah muat ulang", async () => {
+    await expectVersionTwo(page, first, second);
     await j.reload();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expectVersionTwo(page, main, first, second);
-    await expect(usedIn.getByRole("link", { name: KPI })).toBeVisible();
-    await expect(page.locator('iframe[src*="/editor/"]')).toHaveCount(0);
+    await expectViewing(page, title);
+    await expectVersionTwo(page, first, second);
+    await expectUsedInKpi();
   });
 });
 
@@ -114,8 +129,8 @@ async function expectCurrentVersion(page: Page, number: number) {
   await closeSheet(page, sheet);
 }
 
-async function expectVersionTwo(page: Page, main: Locator, first: string, second: string) {
-  await expect(main.getByText(first)).toBeVisible();
-  await expect(main.getByText(second)).toBeVisible();
+async function expectVersionTwo(page: Page, first: string, second: string) {
+  await expect(documentText(page)).toContainText(first);
+  await expect(documentText(page)).toContainText(second);
   await expectCurrentVersion(page, 2);
 }

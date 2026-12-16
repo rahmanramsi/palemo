@@ -1,6 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
+import { closeEditor, closeSheet, documentText, expectViewing, openInfo } from "../lib/knowledge";
 import { dropPeople, pickPeople } from "../lib/people";
+import { expectTasksPage, findMyTask, openTaskPage, openTasks, searchTasks } from "../lib/tasks";
 
 const INHERITED_SOP = "E2EB SOP sz5e";
 const EXTRA_SOP = "E2EB SOP odit A";
@@ -68,33 +70,33 @@ test("J-W1 Membaca SOP warisan KPI dari task dan menautkan SOP lain", { tag: "@m
 
   await j.login("staff");
 
-  await j.step(4, "Staff membuka task KPI dari My work: Standards berisi SOP warisan \"From KPI\"", async () => {
-    await main.getByRole("searchbox", { name: "Search" }).fill(task);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: task });
+  await j.step(4, "Staff membuka task KPI dari Tasks › Assigned to me: Standards berisi SOP warisan \"From KPI\"", async () => {
+    await expectTasksPage(page);
+    const card = await findMyTask(page, task);
     await expect(card.getByText(kpi)).toBeVisible();
-    await card.getByRole("link", { name: task }).click();
-    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
+    await openTaskPage(page, task);
     const inherited = standardsEntry(INHERITED_SOP);
     await expect(inherited.getByText("From KPI")).toBeVisible();
     await expect(inherited.getByText("SOP", { exact: true })).toBeVisible();
     await expect(inherited.getByRole("button", { name: `Unlink ${INHERITED_SOP}` })).toHaveCount(0);
   });
 
-  await j.step(5, "Buka SOP warisan: tampilan baca berisi judul dan isi, tanpa editor", async () => {
+  await j.step(5, "Buka SOP warisan: terbuka di Viewing dengan isi dokumen dan Used in, lalu kembali", async () => {
     await standardsEntry(INHERITED_SOP).getByRole("link", { name: INHERITED_SOP, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: INHERITED_SOP })).toBeVisible();
-    const body = main.getByRole("article").locator(":is(p, li):not(nav *)");
-    await expect(body.filter({ hasText: /\S{3,}/, visible: true }).first()).toBeVisible();
-    await expect(main.getByText(/^(No text yet|No preview for this document)$/)).toHaveCount(0);
-    await expect(page.locator('iframe[src*="/editor/"]')).toHaveCount(0);
-    await expect(main.getByRole("group", { name: "Used in" }).getByText(kpi)).toBeVisible();
+    await expectViewing(page, INHERITED_SOP);
+    const body = documentText(page).locator(":is(p, li)");
+    await expect(body.filter({ hasText: /\S{3,}/ }).first()).toBeAttached();
+    const info = await openInfo(page);
+    await expect(info.getByRole("group", { name: "Used in" }).getByText(kpi)).toBeVisible();
+    await closeSheet(page, info);
+    await closeEditor(j, page);
+    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
   });
 
   await j.step(6, "Kembali ke task; Link knowledge hanya menawarkan dokumen divisinya, tautkan SOP lain", async () => {
-    await j.nav("My work");
-    await main.getByRole("searchbox", { name: "Search" }).fill(task);
-    await main.getByRole("region", { name: "Tasks", exact: true }).getByRole("link", { name: task }).click();
-    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
+    await openTasks(j);
+    await searchTasks(page, task);
+    await openTaskPage(page, task);
     await standards.getByRole("button", { name: "Link knowledge" }).click();
     const offered = await knowledgeOptions(page, standards, "SOP", j.isMobile);
     expect(offered.length, "the picker offers SOPs").toBeGreaterThan(0);

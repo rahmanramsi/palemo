@@ -208,7 +208,9 @@ func (q *Queries) KpiHasCheckins(ctx context.Context, arg KpiHasCheckinsParams) 
 
 const listKpiCheckins = `-- name: ListKpiCheckins :many
 SELECT c.id, c.kpi_id, c.period_start, c.value::float8 AS value, c.note, c.created_by,
-       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version
+       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version,
+       (SELECT count(*) FROM kpi_checkin_evidence e WHERE e.tenant_id = c.tenant_id AND e.checkin_id = c.id)::integer AS evidence_count,
+       (SELECT count(*) FROM kpi_checkin_feedback fb WHERE fb.tenant_id = c.tenant_id AND fb.checkin_id = c.id)::integer AS feedback_count
 FROM kpi_checkins c
 LEFT JOIN users cu ON cu.tenant_id = c.tenant_id AND cu.id = c.created_by
 WHERE c.tenant_id = $1 AND c.kpi_id = $2
@@ -233,6 +235,8 @@ type ListKpiCheckinsRow struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	Version       int32
+	EvidenceCount int32
+	FeedbackCount int32
 }
 
 func (q *Queries) ListKpiCheckins(ctx context.Context, arg ListKpiCheckinsParams) ([]ListKpiCheckinsRow, error) {
@@ -256,6 +260,8 @@ func (q *Queries) ListKpiCheckins(ctx context.Context, arg ListKpiCheckinsParams
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.EvidenceCount,
+			&i.FeedbackCount,
 		); err != nil {
 			return nil, err
 		}
@@ -269,7 +275,9 @@ func (q *Queries) ListKpiCheckins(ctx context.Context, arg ListKpiCheckinsParams
 
 const listKpiCheckinsForKpis = `-- name: ListKpiCheckinsForKpis :many
 SELECT c.id, c.kpi_id, c.period_start, c.value::float8 AS value, c.note, c.created_by,
-       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version
+       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version,
+       (SELECT count(*) FROM kpi_checkin_evidence e WHERE e.tenant_id = c.tenant_id AND e.checkin_id = c.id)::integer AS evidence_count,
+       (SELECT count(*) FROM kpi_checkin_feedback fb WHERE fb.tenant_id = c.tenant_id AND fb.checkin_id = c.id)::integer AS feedback_count
 FROM kpi_checkins c
 LEFT JOIN users cu ON cu.tenant_id = c.tenant_id AND cu.id = c.created_by
 WHERE c.tenant_id = $1 AND c.kpi_id = ANY($2::uuid[])
@@ -295,6 +303,8 @@ type ListKpiCheckinsForKpisRow struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	Version       int32
+	EvidenceCount int32
+	FeedbackCount int32
 }
 
 func (q *Queries) ListKpiCheckinsForKpis(ctx context.Context, arg ListKpiCheckinsForKpisParams) ([]ListKpiCheckinsForKpisRow, error) {
@@ -318,6 +328,8 @@ func (q *Queries) ListKpiCheckinsForKpis(ctx context.Context, arg ListKpiCheckin
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.EvidenceCount,
+			&i.FeedbackCount,
 		); err != nil {
 			return nil, err
 		}
@@ -330,7 +342,7 @@ func (q *Queries) ListKpiCheckinsForKpis(ctx context.Context, arg ListKpiCheckin
 }
 
 const lockKpiForCheckin = `-- name: LockKpiForCheckin :one
-SELECT id, objective_id, actual_source, frequency, version
+SELECT id, objective_id, actual_source, frequency, version, evidence_required
 FROM kpis
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR UPDATE
@@ -342,11 +354,12 @@ type LockKpiForCheckinParams struct {
 }
 
 type LockKpiForCheckinRow struct {
-	ID           uuid.UUID
-	ObjectiveID  uuid.UUID
-	ActualSource string
-	Frequency    string
-	Version      int32
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	ActualSource     string
+	Frequency        string
+	Version          int32
+	EvidenceRequired bool
 }
 
 func (q *Queries) LockKpiForCheckin(ctx context.Context, arg LockKpiForCheckinParams) (LockKpiForCheckinRow, error) {
@@ -358,12 +371,13 @@ func (q *Queries) LockKpiForCheckin(ctx context.Context, arg LockKpiForCheckinPa
 		&i.ActualSource,
 		&i.Frequency,
 		&i.Version,
+		&i.EvidenceRequired,
 	)
 	return i, err
 }
 
 const lockKpisForCheckin = `-- name: LockKpisForCheckin :many
-SELECT id, objective_id, actual_source, frequency, version
+SELECT id, objective_id, actual_source, frequency, version, evidence_required
 FROM kpis
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
 ORDER BY id
@@ -376,11 +390,12 @@ type LockKpisForCheckinParams struct {
 }
 
 type LockKpisForCheckinRow struct {
-	ID           uuid.UUID
-	ObjectiveID  uuid.UUID
-	ActualSource string
-	Frequency    string
-	Version      int32
+	ID               uuid.UUID
+	ObjectiveID      uuid.UUID
+	ActualSource     string
+	Frequency        string
+	Version          int32
+	EvidenceRequired bool
 }
 
 func (q *Queries) LockKpisForCheckin(ctx context.Context, arg LockKpisForCheckinParams) ([]LockKpisForCheckinRow, error) {
@@ -398,6 +413,7 @@ func (q *Queries) LockKpisForCheckin(ctx context.Context, arg LockKpisForCheckin
 			&i.ActualSource,
 			&i.Frequency,
 			&i.Version,
+			&i.EvidenceRequired,
 		); err != nil {
 			return nil, err
 		}

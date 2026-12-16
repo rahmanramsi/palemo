@@ -56,6 +56,14 @@ import type {
 } from '../../model/badRequestResponse.ts';
 
 import type {
+  BoardColumnList
+} from '../../model/boardColumnList.ts';
+
+import type {
+  BoardColumnsReplace
+} from '../../model/boardColumnsReplace.ts';
+
+import type {
   ConflictResponse
 } from '../../model/conflictResponse.ts';
 
@@ -162,6 +170,10 @@ import type {
 import type {
   ProjectUpdate
 } from '../../model/projectUpdate.ts';
+
+import type {
+  ReplaceBoardColumnsHeaders
+} from '../../model/replaceBoardColumnsHeaders.ts';
 
 import type {
   SetProjectPeopleHeaders
@@ -1290,7 +1302,197 @@ export function useListProjectActivity<TData = Awaited<ReturnType<typeof listPro
 
 
 
-export const getSetProjectPeopleUrl = (projectId: string,) => {
+export const getListBoardColumnsUrl = (projectId: string,) => {
+
+
+
+
+  return `/api/v1/projects/${projectId}/board-columns`
+}
+
+/**
+ * Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`).
+ * @summary List the board columns of a project
+ */
+export const listBoardColumns = async (projectId: string, options?: Parameters<typeof apiFetch>[1]): Promise<BoardColumnList> => {
+
+  return apiFetch<BoardColumnList>(getListBoardColumnsUrl(projectId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBoardColumnsQueryKey = (projectId: string,) => {
+    return [
+    `/api/v1/projects/${projectId}/board-columns`
+    ] as const;
+    }
+
+
+export const getListBoardColumnsQueryOptions = <TData = Awaited<ReturnType<typeof listBoardColumns>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(projectId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardColumns>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBoardColumnsQueryKey(projectId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBoardColumns>>> = ({ signal }) => listBoardColumns(projectId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: projectId !== null && projectId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBoardColumns>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBoardColumnsQueryResult = NonNullable<Awaited<ReturnType<typeof listBoardColumns>>>
+export type ListBoardColumnsQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`).
+ * @summary List the board columns of a project
+ */
+export function useListBoardColumns<TData = Awaited<ReturnType<typeof listBoardColumns>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardColumns>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardColumns>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardColumns>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`).
+ * @summary List the board columns of a project
+ */
+export function useListBoardColumns<TData = Awaited<ReturnType<typeof listBoardColumns>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardColumns>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBoardColumns>>,
+          TError,
+          Awaited<ReturnType<typeof listBoardColumns>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`).
+ * @summary List the board columns of a project
+ */
+export function useListBoardColumns<TData = Awaited<ReturnType<typeof listBoardColumns>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardColumns>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`).
+ * @summary List the board columns of a project
+ */
+export function useListBoardColumns<TData = Awaited<ReturnType<typeof listBoardColumns>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ projectId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBoardColumns>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBoardColumnsQueryOptions(projectId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getReplaceBoardColumnsUrl = (projectId: string,) => {
+
+
+
+
+  return `/api/v1/projects/${projectId}/board-columns`
+}
+
+/**
+ * Requires `Idempotency-Key`. Same people as `updateProject`; the project must be active (409 `project_closed`). The list is the complete ordered board: entries with an `id` keep that column (rename or move), entries without an `id` add a column, missing columns are deleted and their cards return to the first column of the same category. A column keeps its category (422 `not_allowed`). Every category keeps at least one column; at most 12 columns. An empty list restores the standard columns. Audited on the project with the columns before and after.
+ * @summary Replace the board columns of a project
+ */
+export const replaceBoardColumns = async (projectId: string,
+    boardColumnsReplace: BoardColumnsReplace,
+    headers: ReplaceBoardColumnsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<BoardColumnList> => {
+
+  return apiFetch<BoardColumnList>(getReplaceBoardColumnsUrl(projectId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(boardColumnsReplace)
+  }
+);}
+
+
+
+
+
+export const getReplaceBoardColumnsMutationKey = () => ['replaceBoardColumns'] as const;
+
+export const getReplaceBoardColumnsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceBoardColumns>>, TError,ReplaceBoardColumnsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceBoardColumns>>, TError,ReplaceBoardColumnsMutationVariables, TContext> => {
+
+const mutationKey = getReplaceBoardColumnsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceBoardColumns>>, ReplaceBoardColumnsMutationVariables> = (props) => {
+          const {projectId,data,headers} = props ?? {};
+
+          return  replaceBoardColumns(projectId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceBoardColumnsMutationResult = NonNullable<Awaited<ReturnType<typeof replaceBoardColumns>>>
+    export type ReplaceBoardColumnsMutationBody = BodyType<BoardColumnsReplace>
+    export type ReplaceBoardColumnsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type ReplaceBoardColumnsMutationVariables = {projectId: string;data: BodyType<BoardColumnsReplace>;headers: ReplaceBoardColumnsHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Same people as `updateProject`; the project must be active (409 `project_closed`). The list is the complete ordered board: entries with an `id` keep that column (rename or move), entries without an `id` add a column, missing columns are deleted and their cards return to the first column of the same category. A column keeps its category (422 `not_allowed`). Every category keeps at least one column; at most 12 columns. An empty list restores the standard columns. Audited on the project with the columns before and after.
+ * @summary Replace the board columns of a project
+ */
+export const useReplaceBoardColumns = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceBoardColumns>>, TError,ReplaceBoardColumnsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof replaceBoardColumns>>,
+        TError,
+        ReplaceBoardColumnsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReplaceBoardColumnsMutationOptions(options), queryClient);
+    }
+    export const getSetProjectPeopleUrl = (projectId: string,) => {
 
 
 

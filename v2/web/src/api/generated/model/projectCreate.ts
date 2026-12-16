@@ -56,4 +56,6 @@ export interface ProjectCreate {
      * @nullable
      */
   template_id?: string | null;
+  /** Tasks of this project require a review. Tasks copied from the template get it too. Default false. */
+  review_required?: boolean;
 }

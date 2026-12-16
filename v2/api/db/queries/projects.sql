@@ -14,7 +14,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -45,7 +45,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -76,7 +76,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -107,7 +107,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -138,7 +138,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -169,7 +169,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -200,7 +200,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -230,7 +230,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -261,7 +261,7 @@ FROM (
     FROM projects p
     CROSS JOIN LATERAL (
         SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = @tenant_id
@@ -301,7 +301,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.finish_date, s.id;
@@ -331,7 +331,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.finish_date DESC, s.id DESC;
@@ -361,7 +361,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.start_date, s.id;
@@ -391,7 +391,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.start_date DESC, s.id DESC;
@@ -421,7 +421,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.name, s.id;
@@ -451,7 +451,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.name DESC, s.id DESC;
@@ -480,7 +480,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.name DESC, s.id DESC;
@@ -510,7 +510,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.created_at, s.id;
@@ -540,7 +540,7 @@ FROM (
 ) s
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.created_at DESC, s.id DESC;
@@ -552,7 +552,7 @@ SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_dat
 FROM projects p
 CROSS JOIN LATERAL (
     SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE t.status = 'done'))::integer AS tasks_done
+           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
 WHERE p.tenant_id = @tenant_id

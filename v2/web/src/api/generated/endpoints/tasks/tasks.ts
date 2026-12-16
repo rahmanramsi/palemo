@@ -52,6 +52,10 @@ import type {
 } from '../../model/addTaskKnowledgeLinkHeaders.ts';
 
 import type {
+  ArchiveTaskHeaders
+} from '../../model/archiveTaskHeaders.ts';
+
+import type {
   BadRequestResponse
 } from '../../model/badRequestResponse.ts';
 
@@ -76,6 +80,26 @@ import type {
 } from '../../model/createChecklistItemHeaders.ts';
 
 import type {
+  CreateLabelHeaders
+} from '../../model/createLabelHeaders.ts';
+
+import type {
+  CreateRecurringSeriesHeaders
+} from '../../model/createRecurringSeriesHeaders.ts';
+
+import type {
+  CreateTaskAttachmentHeaders
+} from '../../model/createTaskAttachmentHeaders.ts';
+
+import type {
+  CreateTaskAttachmentParams
+} from '../../model/createTaskAttachmentParams.ts';
+
+import type {
+  CreateTaskCommentHeaders
+} from '../../model/createTaskCommentHeaders.ts';
+
+import type {
   CreateTaskHeaders
 } from '../../model/createTaskHeaders.ts';
 
@@ -84,12 +108,24 @@ import type {
 } from '../../model/deleteChecklistItemHeaders.ts';
 
 import type {
+  DeleteTaskCommentHeaders
+} from '../../model/deleteTaskCommentHeaders.ts';
+
+import type {
   DeleteTaskHeaders
 } from '../../model/deleteTaskHeaders.ts';
 
 import type {
+  EndRecurringSeriesHeaders
+} from '../../model/endRecurringSeriesHeaders.ts';
+
+import type {
   ForbiddenResponse
 } from '../../model/forbiddenResponse.ts';
+
+import type {
+  GetTaskAttachmentFileParams
+} from '../../model/getTaskAttachmentFileParams.ts';
 
 import type {
   InternalErrorResponse
@@ -108,12 +144,52 @@ import type {
 } from '../../model/knowledgeLinkCreate.ts';
 
 import type {
+  Label
+} from '../../model/label.ts';
+
+import type {
+  LabelCreate
+} from '../../model/labelCreate.ts';
+
+import type {
+  LabelList
+} from '../../model/labelList.ts';
+
+import type {
+  LabelUpdate
+} from '../../model/labelUpdate.ts';
+
+import type {
+  LengthRequiredResponse
+} from '../../model/lengthRequiredResponse.ts';
+
+import type {
+  ListMentionCandidatesParams
+} from '../../model/listMentionCandidatesParams.ts';
+
+import type {
+  ListRecurringSeriesParams
+} from '../../model/listRecurringSeriesParams.ts';
+
+import type {
   ListTaskActivityParams
 } from '../../model/listTaskActivityParams.ts';
 
 import type {
+  ListTaskCommentsParams
+} from '../../model/listTaskCommentsParams.ts';
+
+import type {
   ListTasksParams
 } from '../../model/listTasksParams.ts';
+
+import type {
+  MentionCandidateList
+} from '../../model/mentionCandidateList.ts';
+
+import type {
+  MoveTaskHeaders
+} from '../../model/moveTaskHeaders.ts';
 
 import type {
   NoContentResponse
@@ -136,8 +212,56 @@ import type {
 } from '../../model/preconditionRequiredResponse.ts';
 
 import type {
+  RecurringSeries
+} from '../../model/recurringSeries.ts';
+
+import type {
+  RecurringSeriesCreate
+} from '../../model/recurringSeriesCreate.ts';
+
+import type {
+  RecurringSeriesList
+} from '../../model/recurringSeriesList.ts';
+
+import type {
+  RecurringSeriesPatch
+} from '../../model/recurringSeriesPatch.ts';
+
+import type {
+  SetTaskLabelsHeaders
+} from '../../model/setTaskLabelsHeaders.ts';
+
+import type {
+  StoredFileBytesResponse
+} from '../../model/storedFileBytesResponse.ts';
+
+import type {
   SubmitTaskHeaders
 } from '../../model/submitTaskHeaders.ts';
+
+import type {
+  TaskAttachment
+} from '../../model/taskAttachment.ts';
+
+import type {
+  TaskAttachmentList
+} from '../../model/taskAttachmentList.ts';
+
+import type {
+  TaskComment
+} from '../../model/taskComment.ts';
+
+import type {
+  TaskCommentInput
+} from '../../model/taskCommentInput.ts';
+
+import type {
+  TaskCommentList
+} from '../../model/taskCommentList.ts';
+
+import type {
+  TaskCommentRevisionList
+} from '../../model/taskCommentRevisionList.ts';
 
 import type {
   TaskCreate
@@ -148,8 +272,24 @@ import type {
 } from '../../model/taskDetail.ts';
 
 import type {
+  TaskFollow
+} from '../../model/taskFollow.ts';
+
+import type {
+  TaskFollowerList
+} from '../../model/taskFollowerList.ts';
+
+import type {
+  TaskLabelsSet
+} from '../../model/taskLabelsSet.ts';
+
+import type {
   TaskList
 } from '../../model/taskList.ts';
+
+import type {
+  TaskMove
+} from '../../model/taskMove.ts';
 
 import type {
   TaskSubmit
@@ -168,6 +308,10 @@ import type {
 } from '../../model/tooManyRequestsResponse.ts';
 
 import type {
+  UnarchiveTaskHeaders
+} from '../../model/unarchiveTaskHeaders.ts';
+
+import type {
   UnauthorizedResponse
 } from '../../model/unauthorizedResponse.ts';
 
@@ -182,6 +326,18 @@ import type {
 import type {
   UpdateChecklistItemHeaders
 } from '../../model/updateChecklistItemHeaders.ts';
+
+import type {
+  UpdateLabelHeaders
+} from '../../model/updateLabelHeaders.ts';
+
+import type {
+  UpdateRecurringSeriesHeaders
+} from '../../model/updateRecurringSeriesHeaders.ts';
+
+import type {
+  UpdateTaskCommentHeaders
+} from '../../model/updateTaskCommentHeaders.ts';
 
 import type {
   UpdateTaskHeaders
@@ -230,7 +386,349 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getListTasksUrl = (params?: ListTasksParams,) => {
+export const getListDivisionLabelsUrl = (divisionId: string,) => {
+
+
+
+
+  return `/api/v1/divisions/${divisionId}/labels`
+}
+
+/**
+ * Readable by everyone who can read the division. At most 30 labels per division, ordered by name. `can_manage` tells whether the caller may create, rename, recolor and delete them (division supervisor, manager, admin).
+ * @summary List the task labels of a division
+ */
+export const listDivisionLabels = async (divisionId: string, options?: Parameters<typeof apiFetch>[1]): Promise<LabelList> => {
+
+  return apiFetch<LabelList>(getListDivisionLabelsUrl(divisionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDivisionLabelsQueryKey = (divisionId: string,) => {
+    return [
+    `/api/v1/divisions/${divisionId}/labels`
+    ] as const;
+    }
+
+
+export const getListDivisionLabelsQueryOptions = <TData = Awaited<ReturnType<typeof listDivisionLabels>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(divisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionLabels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDivisionLabelsQueryKey(divisionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDivisionLabels>>> = ({ signal }) => listDivisionLabels(divisionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: divisionId !== null && divisionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDivisionLabels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDivisionLabelsQueryResult = NonNullable<Awaited<ReturnType<typeof listDivisionLabels>>>
+export type ListDivisionLabelsQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Readable by everyone who can read the division. At most 30 labels per division, ordered by name. `can_manage` tells whether the caller may create, rename, recolor and delete them (division supervisor, manager, admin).
+ * @summary List the task labels of a division
+ */
+export function useListDivisionLabels<TData = Awaited<ReturnType<typeof listDivisionLabels>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionLabels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDivisionLabels>>,
+          TError,
+          Awaited<ReturnType<typeof listDivisionLabels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by everyone who can read the division. At most 30 labels per division, ordered by name. `can_manage` tells whether the caller may create, rename, recolor and delete them (division supervisor, manager, admin).
+ * @summary List the task labels of a division
+ */
+export function useListDivisionLabels<TData = Awaited<ReturnType<typeof listDivisionLabels>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionLabels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDivisionLabels>>,
+          TError,
+          Awaited<ReturnType<typeof listDivisionLabels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by everyone who can read the division. At most 30 labels per division, ordered by name. `can_manage` tells whether the caller may create, rename, recolor and delete them (division supervisor, manager, admin).
+ * @summary List the task labels of a division
+ */
+export function useListDivisionLabels<TData = Awaited<ReturnType<typeof listDivisionLabels>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionLabels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by everyone who can read the division. At most 30 labels per division, ordered by name. `can_manage` tells whether the caller may create, rename, recolor and delete them (division supervisor, manager, admin).
+ * @summary List the task labels of a division
+ */
+export function useListDivisionLabels<TData = Awaited<ReturnType<typeof listDivisionLabels>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionLabels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDivisionLabelsQueryOptions(divisionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateLabelUrl = (divisionId: string,) => {
+
+
+
+
+  return `/api/v1/divisions/${divisionId}/labels`
+}
+
+/**
+ * Requires `Idempotency-Key`. Division supervisor, manager or admin. Names are unique per division, case-insensitive (409 `label_name_taken`); at most 30 labels per division (409 `label_limit_reached`). Audited on the division.
+ * @summary Create a task label in a division
+ */
+export const createLabel = async (divisionId: string,
+    labelCreate: LabelCreate,
+    headers: CreateLabelHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<Label> => {
+
+  return apiFetch<Label>(getCreateLabelUrl(divisionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(labelCreate)
+  }
+);}
+
+
+
+
+
+export const getCreateLabelMutationKey = () => ['createLabel'] as const;
+
+export const getCreateLabelMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLabel>>, TError,CreateLabelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createLabel>>, TError,CreateLabelMutationVariables, TContext> => {
+
+const mutationKey = getCreateLabelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createLabel>>, CreateLabelMutationVariables> = (props) => {
+          const {divisionId,data,headers} = props ?? {};
+
+          return  createLabel(divisionId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateLabelMutationResult = NonNullable<Awaited<ReturnType<typeof createLabel>>>
+    export type CreateLabelMutationBody = BodyType<LabelCreate>
+    export type CreateLabelMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateLabelMutationVariables = {divisionId: string;data: BodyType<LabelCreate>;headers: CreateLabelHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Division supervisor, manager or admin. Names are unique per division, case-insensitive (409 `label_name_taken`); at most 30 labels per division (409 `label_limit_reached`). Audited on the division.
+ * @summary Create a task label in a division
+ */
+export const useCreateLabel = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLabel>>, TError,CreateLabelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createLabel>>,
+        TError,
+        CreateLabelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateLabelMutationOptions(options), queryClient);
+    }
+    export const getUpdateLabelUrl = (labelId: string,) => {
+
+
+
+
+  return `/api/v1/labels/${labelId}`
+}
+
+/**
+ * Division supervisor, manager or admin. If-Match uses the label ETag. 409 `label_name_taken`. Audited on the division.
+ * @summary Rename or recolor a task label
+ */
+export const updateLabel = async (labelId: string,
+    labelUpdate: LabelUpdate,
+    headers: UpdateLabelHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<Label> => {
+
+  return apiFetch<Label>(getUpdateLabelUrl(labelId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(labelUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateLabelMutationKey = () => ['updateLabel'] as const;
+
+export const getUpdateLabelMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLabel>>, TError,UpdateLabelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateLabel>>, TError,UpdateLabelMutationVariables, TContext> => {
+
+const mutationKey = getUpdateLabelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateLabel>>, UpdateLabelMutationVariables> = (props) => {
+          const {labelId,data,headers} = props ?? {};
+
+          return  updateLabel(labelId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateLabelMutationResult = NonNullable<Awaited<ReturnType<typeof updateLabel>>>
+    export type UpdateLabelMutationBody = BodyType<LabelUpdate>
+    export type UpdateLabelMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UpdateLabelMutationVariables = {labelId: string;data: BodyType<LabelUpdate>;headers: UpdateLabelHeaders}
+
+    /**
+ * Division supervisor, manager or admin. If-Match uses the label ETag. 409 `label_name_taken`. Audited on the division.
+ * @summary Rename or recolor a task label
+ */
+export const useUpdateLabel = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLabel>>, TError,UpdateLabelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateLabel>>,
+        TError,
+        UpdateLabelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateLabelMutationOptions(options), queryClient);
+    }
+    export const getDeleteLabelUrl = (labelId: string,) => {
+
+
+
+
+  return `/api/v1/labels/${labelId}`
+}
+
+/**
+ * Division supervisor, manager or admin. The label is removed from every task that has it. Audited on the division with the number of tasks that had it.
+ * @summary Delete a task label
+ */
+export const deleteLabel = async (labelId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteLabelUrl(labelId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteLabelMutationKey = () => ['deleteLabel'] as const;
+
+export const getDeleteLabelMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLabel>>, TError,DeleteLabelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteLabel>>, TError,DeleteLabelMutationVariables, TContext> => {
+
+const mutationKey = getDeleteLabelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteLabel>>, DeleteLabelMutationVariables> = (props) => {
+          const {labelId} = props ?? {};
+
+          return  deleteLabel(labelId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteLabelMutationResult = NonNullable<Awaited<ReturnType<typeof deleteLabel>>>
+
+    export type DeleteLabelMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteLabelMutationVariables = {labelId: string}
+
+    /**
+ * Division supervisor, manager or admin. The label is removed from every task that has it. Audited on the division with the number of tasks that had it.
+ * @summary Delete a task label
+ */
+export const useDeleteLabel = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteLabel>>, TError,DeleteLabelMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteLabel>>,
+        TError,
+        DeleteLabelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteLabelMutationOptions(options), queryClient);
+    }
+    export const getListTasksUrl = (params?: ListTasksParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -820,6 +1318,1567 @@ export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskAc
 
 
 
+export const getListTaskCommentsUrl = (taskId: string,
+    params?: ListTaskCommentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/${taskId}/comments?${stringifiedParams}` : `/api/v1/tasks/${taskId}/comments`
+}
+
+/**
+ * Oldest first (`created_at`, then `id`), cursor-paged (`limit` 1–100, default 50). Readable by anyone who may read the task; otherwise 404. A deleted comment stays in the list with `deleted: true` and an empty `body`. `mentions` resolves the `@[user:<id>]` tokens of the page to display names at read time.
+ * @summary Comments of a task
+ */
+export const listTaskComments = async (taskId: string,
+    params?: ListTaskCommentsParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskCommentList> => {
+
+  return apiFetch<TaskCommentList>(getListTaskCommentsUrl(taskId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskCommentsQueryKey = (taskId: string,
+    params?: ListTaskCommentsParams,) => {
+    return [
+    `/api/v1/tasks/${taskId}/comments`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListTaskCommentsQueryOptions = <TData = Awaited<ReturnType<typeof listTaskComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string,
+    params?: ListTaskCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskComments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskCommentsQueryKey(taskId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskComments>>> = ({ signal }) => listTaskComments(taskId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskComments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskCommentsQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskComments>>>
+export type ListTaskCommentsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Oldest first (`created_at`, then `id`), cursor-paged (`limit` 1–100, default 50). Readable by anyone who may read the task; otherwise 404. A deleted comment stays in the list with `deleted: true` and an empty `body`. `mentions` resolves the `@[user:<id>]` tokens of the page to display names at read time.
+ * @summary Comments of a task
+ */
+export function useListTaskComments<TData = Awaited<ReturnType<typeof listTaskComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: undefined |  ListTaskCommentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskComments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskComments>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskComments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Oldest first (`created_at`, then `id`), cursor-paged (`limit` 1–100, default 50). Readable by anyone who may read the task; otherwise 404. A deleted comment stays in the list with `deleted: true` and an empty `body`. `mentions` resolves the `@[user:<id>]` tokens of the page to display names at read time.
+ * @summary Comments of a task
+ */
+export function useListTaskComments<TData = Awaited<ReturnType<typeof listTaskComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListTaskCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskComments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskComments>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskComments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Oldest first (`created_at`, then `id`), cursor-paged (`limit` 1–100, default 50). Readable by anyone who may read the task; otherwise 404. A deleted comment stays in the list with `deleted: true` and an empty `body`. `mentions` resolves the `@[user:<id>]` tokens of the page to display names at read time.
+ * @summary Comments of a task
+ */
+export function useListTaskComments<TData = Awaited<ReturnType<typeof listTaskComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListTaskCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskComments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Oldest first (`created_at`, then `id`), cursor-paged (`limit` 1–100, default 50). Readable by anyone who may read the task; otherwise 404. A deleted comment stays in the list with `deleted: true` and an empty `body`. `mentions` resolves the `@[user:<id>]` tokens of the page to display names at read time.
+ * @summary Comments of a task
+ */
+export function useListTaskComments<TData = Awaited<ReturnType<typeof listTaskComments>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListTaskCommentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskComments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskCommentsQueryOptions(taskId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateTaskCommentUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/comments`
+}
+
+/**
+ * Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification.
+ * @summary Comment on a task
+ */
+export const createTaskComment = async (taskId: string,
+    taskCommentInput: TaskCommentInput,
+    headers: CreateTaskCommentHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskComment> => {
+
+  return apiFetch<TaskComment>(getCreateTaskCommentUrl(taskId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(taskCommentInput)
+  }
+);}
+
+
+
+
+
+export const getCreateTaskCommentMutationKey = () => ['createTaskComment'] as const;
+
+export const getCreateTaskCommentMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskComment>>, TError,CreateTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTaskComment>>, TError,CreateTaskCommentMutationVariables, TContext> => {
+
+const mutationKey = getCreateTaskCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTaskComment>>, CreateTaskCommentMutationVariables> = (props) => {
+          const {taskId,data,headers} = props ?? {};
+
+          return  createTaskComment(taskId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTaskCommentMutationResult = NonNullable<Awaited<ReturnType<typeof createTaskComment>>>
+    export type CreateTaskCommentMutationBody = BodyType<TaskCommentInput>
+    export type CreateTaskCommentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateTaskCommentMutationVariables = {taskId: string;data: BodyType<TaskCommentInput>;headers: CreateTaskCommentHeaders}
+
+    /**
+ * Allowed for the task team: PICs, reviewers, the creator, project members (project task) or division members (standalone or KPI task), and supervisors of the division, managers and admins. Other readers → 403. `body` is Markdown, 1–4000 characters after trimming. Mentions are written as `@[user:<id>]`; at most 20 per comment, each must be able to read the task, otherwise 422 field `body` code `mention_not_allowed`. The author and mentioned people follow the task. Followers (except the author) receive a `comment_added` notification, mentioned people a `mentioned` notification.
+ * @summary Comment on a task
+ */
+export const useCreateTaskComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskComment>>, TError,CreateTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTaskComment>>,
+        TError,
+        CreateTaskCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTaskCommentMutationOptions(options), queryClient);
+    }
+    export const getUpdateTaskCommentUrl = (taskId: string,
+    commentId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/comments/${commentId}`
+}
+
+/**
+ * Only the author. If-Match uses the comment `version`. The previous text is kept as a revision. Only people newly mentioned by the edit are notified. A deleted comment → 409 `comment_deleted`.
+ * @summary Edit a comment
+ */
+export const updateTaskComment = async (taskId: string,
+    commentId: string,
+    taskCommentInput: TaskCommentInput,
+    headers: UpdateTaskCommentHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskComment> => {
+
+  return apiFetch<TaskComment>(getUpdateTaskCommentUrl(taskId,commentId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(taskCommentInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateTaskCommentMutationKey = () => ['updateTaskComment'] as const;
+
+export const getUpdateTaskCommentMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTaskComment>>, TError,UpdateTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTaskComment>>, TError,UpdateTaskCommentMutationVariables, TContext> => {
+
+const mutationKey = getUpdateTaskCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTaskComment>>, UpdateTaskCommentMutationVariables> = (props) => {
+          const {taskId,commentId,data,headers} = props ?? {};
+
+          return  updateTaskComment(taskId,commentId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTaskCommentMutationResult = NonNullable<Awaited<ReturnType<typeof updateTaskComment>>>
+    export type UpdateTaskCommentMutationBody = BodyType<TaskCommentInput>
+    export type UpdateTaskCommentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UpdateTaskCommentMutationVariables = {taskId: string;commentId: string;data: BodyType<TaskCommentInput>;headers: UpdateTaskCommentHeaders}
+
+    /**
+ * Only the author. If-Match uses the comment `version`. The previous text is kept as a revision. Only people newly mentioned by the edit are notified. A deleted comment → 409 `comment_deleted`.
+ * @summary Edit a comment
+ */
+export const useUpdateTaskComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTaskComment>>, TError,UpdateTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateTaskComment>>,
+        TError,
+        UpdateTaskCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateTaskCommentMutationOptions(options), queryClient);
+    }
+    export const getDeleteTaskCommentUrl = (taskId: string,
+    commentId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/comments/${commentId}`
+}
+
+/**
+ * The author, or an admin (moderation). Soft delete: the comment stays in the list as deleted, its text and revisions are removed. Deleting an already deleted comment is a no-op (204).
+ * @summary Delete a comment
+ */
+export const deleteTaskComment = async (taskId: string,
+    commentId: string,
+    headers?: DeleteTaskCommentHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getDeleteTaskCommentUrl(taskId,commentId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getDeleteTaskCommentMutationKey = () => ['deleteTaskComment'] as const;
+
+export const getDeleteTaskCommentMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskComment>>, TError,DeleteTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteTaskComment>>, TError,DeleteTaskCommentMutationVariables, TContext> => {
+
+const mutationKey = getDeleteTaskCommentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteTaskComment>>, DeleteTaskCommentMutationVariables> = (props) => {
+          const {taskId,commentId,headers} = props ?? {};
+
+          return  deleteTaskComment(taskId,commentId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteTaskCommentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteTaskComment>>>
+
+    export type DeleteTaskCommentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteTaskCommentMutationVariables = {taskId: string;commentId: string;headers?: DeleteTaskCommentHeaders}
+
+    /**
+ * The author, or an admin (moderation). Soft delete: the comment stays in the list as deleted, its text and revisions are removed. Deleting an already deleted comment is a no-op (204).
+ * @summary Delete a comment
+ */
+export const useDeleteTaskComment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskComment>>, TError,DeleteTaskCommentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteTaskComment>>,
+        TError,
+        DeleteTaskCommentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteTaskCommentMutationOptions(options), queryClient);
+    }
+    export const getListTaskCommentRevisionsUrl = (taskId: string,
+    commentId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/comments/${commentId}/revisions`
+}
+
+/**
+ * Earlier texts of the comment, newest first, at most 50. Same read rule as the task. Empty for a deleted comment.
+ * @summary Edit history of a comment
+ */
+export const listTaskCommentRevisions = async (taskId: string,
+    commentId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskCommentRevisionList> => {
+
+  return apiFetch<TaskCommentRevisionList>(getListTaskCommentRevisionsUrl(taskId,commentId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskCommentRevisionsQueryKey = (taskId: string,
+    commentId: string,) => {
+    return [
+    `/api/v1/tasks/${taskId}/comments/${commentId}/revisions`
+    ] as const;
+    }
+
+
+export const getListTaskCommentRevisionsQueryOptions = <TData = Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string,
+    commentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskCommentRevisionsQueryKey(taskId,commentId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskCommentRevisions>>> = ({ signal }) => listTaskCommentRevisions(taskId,commentId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined && commentId !== null && commentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskCommentRevisionsQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskCommentRevisions>>>
+export type ListTaskCommentRevisionsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Earlier texts of the comment, newest first, at most 50. Same read rule as the task. Empty for a deleted comment.
+ * @summary Edit history of a comment
+ */
+export function useListTaskCommentRevisions<TData = Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    commentId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskCommentRevisions>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskCommentRevisions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Earlier texts of the comment, newest first, at most 50. Same read rule as the task. Empty for a deleted comment.
+ * @summary Edit history of a comment
+ */
+export function useListTaskCommentRevisions<TData = Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    commentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskCommentRevisions>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskCommentRevisions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Earlier texts of the comment, newest first, at most 50. Same read rule as the task. Empty for a deleted comment.
+ * @summary Edit history of a comment
+ */
+export function useListTaskCommentRevisions<TData = Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    commentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Earlier texts of the comment, newest first, at most 50. Same read rule as the task. Empty for a deleted comment.
+ * @summary Edit history of a comment
+ */
+export function useListTaskCommentRevisions<TData = Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    commentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskCommentRevisions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskCommentRevisionsQueryOptions(taskId,commentId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListTaskAttachmentsUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/attachments`
+}
+
+/**
+ * Readable by anyone who may read the task; otherwise 404. Oldest first, at most 20 (the per-task limit), never paged. Deleted attachments are not listed. `can_upload` tells whether the caller may add files (task team, task not done or rejected); `limits` carries the instance limits for client-side checks (the server re-checks).
+ * @summary Attachments of a task
+ */
+export const listTaskAttachments = async (taskId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskAttachmentList> => {
+
+  return apiFetch<TaskAttachmentList>(getListTaskAttachmentsUrl(taskId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskAttachmentsQueryKey = (taskId: string,) => {
+    return [
+    `/api/v1/tasks/${taskId}/attachments`
+    ] as const;
+    }
+
+
+export const getListTaskAttachmentsQueryOptions = <TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskAttachmentsQueryKey(taskId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskAttachments>>> = ({ signal }) => listTaskAttachments(taskId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskAttachmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskAttachments>>>
+export type ListTaskAttachmentsQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Readable by anyone who may read the task; otherwise 404. Oldest first, at most 20 (the per-task limit), never paged. Deleted attachments are not listed. `can_upload` tells whether the caller may add files (task team, task not done or rejected); `limits` carries the instance limits for client-side checks (the server re-checks).
+ * @summary Attachments of a task
+ */
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskAttachments>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskAttachments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by anyone who may read the task; otherwise 404. Oldest first, at most 20 (the per-task limit), never paged. Deleted attachments are not listed. `can_upload` tells whether the caller may add files (task team, task not done or rejected); `limits` carries the instance limits for client-side checks (the server re-checks).
+ * @summary Attachments of a task
+ */
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskAttachments>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskAttachments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by anyone who may read the task; otherwise 404. Oldest first, at most 20 (the per-task limit), never paged. Deleted attachments are not listed. `can_upload` tells whether the caller may add files (task team, task not done or rejected); `limits` carries the instance limits for client-side checks (the server re-checks).
+ * @summary Attachments of a task
+ */
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by anyone who may read the task; otherwise 404. Oldest first, at most 20 (the per-task limit), never paged. Deleted attachments are not listed. `can_upload` tells whether the caller may add files (task team, task not done or rejected); `limits` carries the instance limits for client-side checks (the server re-checks).
+ * @summary Attachments of a task
+ */
+export function useListTaskAttachments<TData = Awaited<ReturnType<typeof listTaskAttachments>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskAttachments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskAttachmentsQueryOptions(taskId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateTaskAttachmentUrl = (taskId: string,
+    params: CreateTaskAttachmentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/${taskId}/attachments?${stringifiedParams}` : `/api/v1/tasks/${taskId}/attachments`
+}
+
+/**
+ * Allowed for the task team (same people as `createTaskComment`: PICs, reviewers, the creator, project or division members, division supervisors, managers, admins); other readers → 403, not readable → 404. The task must not be done or rejected (409 `task_closed`); at most 20 attachments per task (409 `attachment_limit_reached`).
+ * Body: the raw file bytes (not multipart), streamed to object storage without being held in memory. `Content-Length` is required (411 `length_required`). Accepted types are decided from the content and the extension of `name` together, never from `Content-Type` (which may be any value; `application/octet-stream` is declared): JPEG (`.jpg`, `.jpeg`), PNG (`.png`), WebP (`.webp`), PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and CSV (`.csv`, UTF-8 text). The signature must match the extension, Office files must be OOXML packages whose `[Content_Types].xml` declares the main part of that format without macros and whose uncompressed size stays within 250 MiB and 10000 entries, and CSV must be valid UTF-8 without NUL bytes or markup. Anything else (HTML, SVG, executables, ZIP or other archives, a `.pdf` holding HTML, a fake `.docx`) → 415 `file_type_not_allowed`.
+ * Limits are instance settings: `PALEMO_UPLOAD_MAX_BYTES` (default 26214400, 25 MiB) per file → 413 `payload_too_large`; `PALEMO_UPLOAD_TENANT_QUOTA_BYTES` (default 5368709120, 5 GiB) for all live files of the organization → 409 `storage_quota_exceeded`.
+ * Requires `Idempotency-Key`; the key's fingerprint includes the SHA-256 of the streamed bytes, so a retry with the same file replays the first answer and a different file with the same key → 422 `idempotency_key_reused`.
+ * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Followers of the task (except the uploader) receive an `attachment_added` notification. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * @summary Upload a file to a task
+ */
+export const createTaskAttachment = async (taskId: string,
+    createTaskAttachmentBody: Blob,
+    params: CreateTaskAttachmentParams,
+    headers: CreateTaskAttachmentHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskAttachment> => {
+
+  return apiFetch<TaskAttachment>(getCreateTaskAttachmentUrl(taskId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, headers, options?.headers),
+    body: createTaskAttachmentBody
+  }
+);}
+
+
+
+
+
+export const getCreateTaskAttachmentMutationKey = () => ['createTaskAttachment'] as const;
+
+export const getCreateTaskAttachmentMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskAttachment>>, TError,CreateTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTaskAttachment>>, TError,CreateTaskAttachmentMutationVariables, TContext> => {
+
+const mutationKey = getCreateTaskAttachmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTaskAttachment>>, CreateTaskAttachmentMutationVariables> = (props) => {
+          const {taskId,data,params,headers} = props ?? {};
+
+          return  createTaskAttachment(taskId,data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTaskAttachmentMutationResult = NonNullable<Awaited<ReturnType<typeof createTaskAttachment>>>
+    export type CreateTaskAttachmentMutationBody = BodyType<Blob>
+    export type CreateTaskAttachmentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateTaskAttachmentMutationVariables = {taskId: string;data: BodyType<Blob>;params: CreateTaskAttachmentParams;headers: CreateTaskAttachmentHeaders}
+
+    /**
+ * Allowed for the task team (same people as `createTaskComment`: PICs, reviewers, the creator, project or division members, division supervisors, managers, admins); other readers → 403, not readable → 404. The task must not be done or rejected (409 `task_closed`); at most 20 attachments per task (409 `attachment_limit_reached`).
+ * Body: the raw file bytes (not multipart), streamed to object storage without being held in memory. `Content-Length` is required (411 `length_required`). Accepted types are decided from the content and the extension of `name` together, never from `Content-Type` (which may be any value; `application/octet-stream` is declared): JPEG (`.jpg`, `.jpeg`), PNG (`.png`), WebP (`.webp`), PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and CSV (`.csv`, UTF-8 text). The signature must match the extension, Office files must be OOXML packages whose `[Content_Types].xml` declares the main part of that format without macros and whose uncompressed size stays within 250 MiB and 10000 entries, and CSV must be valid UTF-8 without NUL bytes or markup. Anything else (HTML, SVG, executables, ZIP or other archives, a `.pdf` holding HTML, a fake `.docx`) → 415 `file_type_not_allowed`.
+ * Limits are instance settings: `PALEMO_UPLOAD_MAX_BYTES` (default 26214400, 25 MiB) per file → 413 `payload_too_large`; `PALEMO_UPLOAD_TENANT_QUOTA_BYTES` (default 5368709120, 5 GiB) for all live files of the organization → 409 `storage_quota_exceeded`.
+ * Requires `Idempotency-Key`; the key's fingerprint includes the SHA-256 of the streamed bytes, so a retry with the same file replays the first answer and a different file with the same key → 422 `idempotency_key_reused`.
+ * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Followers of the task (except the uploader) receive an `attachment_added` notification. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * @summary Upload a file to a task
+ */
+export const useCreateTaskAttachment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTaskAttachment>>, TError,CreateTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTaskAttachment>>,
+        TError,
+        CreateTaskAttachmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTaskAttachmentMutationOptions(options), queryClient);
+    }
+    export const getDeleteTaskAttachmentUrl = (taskId: string,
+    attachmentId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/attachments/${attachmentId}`
+}
+
+/**
+ * The uploader (while they can read the task) or an admin (moderation); others → 403. Once the task is done (approved), only an admin may delete (403), because the file is review evidence. Soft delete: the attachment disappears at once, the organization quota is released, and the stored object is removed by a background job. Deleting an already deleted attachment → 204 (idempotent). Not readable task or unknown attachment → 404. Audited as `task_attachment.delete`.
+ * @summary Delete an attachment
+ */
+export const deleteTaskAttachment = async (taskId: string,
+    attachmentId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getDeleteTaskAttachmentUrl(taskId,attachmentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteTaskAttachmentMutationKey = () => ['deleteTaskAttachment'] as const;
+
+export const getDeleteTaskAttachmentMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskAttachment>>, TError,DeleteTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteTaskAttachment>>, TError,DeleteTaskAttachmentMutationVariables, TContext> => {
+
+const mutationKey = getDeleteTaskAttachmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteTaskAttachment>>, DeleteTaskAttachmentMutationVariables> = (props) => {
+          const {taskId,attachmentId} = props ?? {};
+
+          return  deleteTaskAttachment(taskId,attachmentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteTaskAttachmentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteTaskAttachment>>>
+
+    export type DeleteTaskAttachmentMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteTaskAttachmentMutationVariables = {taskId: string;attachmentId: string}
+
+    /**
+ * The uploader (while they can read the task) or an admin (moderation); others → 403. Once the task is done (approved), only an admin may delete (403), because the file is review evidence. Soft delete: the attachment disappears at once, the organization quota is released, and the stored object is removed by a background job. Deleting an already deleted attachment → 204 (idempotent). Not readable task or unknown attachment → 404. Audited as `task_attachment.delete`.
+ * @summary Delete an attachment
+ */
+export const useDeleteTaskAttachment = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteTaskAttachment>>, TError,DeleteTaskAttachmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteTaskAttachment>>,
+        TError,
+        DeleteTaskAttachmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteTaskAttachmentMutationOptions(options), queryClient);
+    }
+    export const getGetTaskAttachmentFileUrl = (taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/${taskId}/attachments/${attachmentId}/file?${stringifiedParams}` : `/api/v1/tasks/${taskId}/attachments/${attachmentId}/file`
+}
+
+/**
+ * Same visibility as `listTaskAttachments`, checked on every request: another organization's attachment, a task the caller cannot read (for example another division's task) or a deleted attachment → 404 (one indistinguishable answer). A file whose scan is not finished → 409 `file_not_ready`. The bytes are streamed with `Content-Length`, the media type decided at upload, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*`. `inline=true` returns `Content-Disposition: inline` for JPEG, PNG and WebP only (image preview); other types stay `attachment`. Not audited (read).
+ * @summary Download an attachment
+ */
+export const getTaskAttachmentFile = async (taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams, options?: Parameters<typeof apiFetch>[1]): Promise<StoredFileBytesResponse> => {
+
+  return apiFetch<StoredFileBytesResponse>(getGetTaskAttachmentFileUrl(taskId,attachmentId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTaskAttachmentFileQueryKey = (taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams,) => {
+    return [
+    `/api/v1/tasks/${taskId}/attachments/${attachmentId}/file`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTaskAttachmentFileQueryOptions = <TData = Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTaskAttachmentFileQueryKey(taskId,attachmentId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTaskAttachmentFile>>> = ({ signal }) => getTaskAttachmentFile(taskId,attachmentId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined && attachmentId !== null && attachmentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTaskAttachmentFileQueryResult = NonNullable<Awaited<ReturnType<typeof getTaskAttachmentFile>>>
+export type GetTaskAttachmentFileQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Same visibility as `listTaskAttachments`, checked on every request: another organization's attachment, a task the caller cannot read (for example another division's task) or a deleted attachment → 404 (one indistinguishable answer). A file whose scan is not finished → 409 `file_not_ready`. The bytes are streamed with `Content-Length`, the media type decided at upload, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*`. `inline=true` returns `Content-Disposition: inline` for JPEG, PNG and WebP only (image preview); other types stay `attachment`. Not audited (read).
+ * @summary Download an attachment
+ */
+export function useGetTaskAttachmentFile<TData = Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    attachmentId: string,
+    params: undefined |  GetTaskAttachmentFileParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskAttachmentFile>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskAttachmentFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `listTaskAttachments`, checked on every request: another organization's attachment, a task the caller cannot read (for example another division's task) or a deleted attachment → 404 (one indistinguishable answer). A file whose scan is not finished → 409 `file_not_ready`. The bytes are streamed with `Content-Length`, the media type decided at upload, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*`. `inline=true` returns `Content-Disposition: inline` for JPEG, PNG and WebP only (image preview); other types stay `attachment`. Not audited (read).
+ * @summary Download an attachment
+ */
+export function useGetTaskAttachmentFile<TData = Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskAttachmentFile>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskAttachmentFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `listTaskAttachments`, checked on every request: another organization's attachment, a task the caller cannot read (for example another division's task) or a deleted attachment → 404 (one indistinguishable answer). A file whose scan is not finished → 409 `file_not_ready`. The bytes are streamed with `Content-Length`, the media type decided at upload, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*`. `inline=true` returns `Content-Disposition: inline` for JPEG, PNG and WebP only (image preview); other types stay `attachment`. Not audited (read).
+ * @summary Download an attachment
+ */
+export function useGetTaskAttachmentFile<TData = Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same visibility as `listTaskAttachments`, checked on every request: another organization's attachment, a task the caller cannot read (for example another division's task) or a deleted attachment → 404 (one indistinguishable answer). A file whose scan is not finished → 409 `file_not_ready`. The bytes are streamed with `Content-Length`, the media type decided at upload, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*`. `inline=true` returns `Content-Disposition: inline` for JPEG, PNG and WebP only (image preview); other types stay `attachment`. Not audited (read).
+ * @summary Download an attachment
+ */
+export function useGetTaskAttachmentFile<TData = Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    attachmentId: string,
+    params?: GetTaskAttachmentFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskAttachmentFile>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTaskAttachmentFileQueryOptions(taskId,attachmentId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetTaskFollowUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/follow`
+}
+
+/**
+ * Whether the caller follows the task and may comment on it. Readable by anyone who may read the task; otherwise 404.
+ * @summary Follow state of the caller
+ */
+export const getTaskFollow = async (taskId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFollow> => {
+
+  return apiFetch<TaskFollow>(getGetTaskFollowUrl(taskId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTaskFollowQueryKey = (taskId: string,) => {
+    return [
+    `/api/v1/tasks/${taskId}/follow`
+    ] as const;
+    }
+
+
+export const getGetTaskFollowQueryOptions = <TData = Awaited<ReturnType<typeof getTaskFollow>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskFollow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTaskFollowQueryKey(taskId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTaskFollow>>> = ({ signal }) => getTaskFollow(taskId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTaskFollow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTaskFollowQueryResult = NonNullable<Awaited<ReturnType<typeof getTaskFollow>>>
+export type GetTaskFollowQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Whether the caller follows the task and may comment on it. Readable by anyone who may read the task; otherwise 404.
+ * @summary Follow state of the caller
+ */
+export function useGetTaskFollow<TData = Awaited<ReturnType<typeof getTaskFollow>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskFollow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskFollow>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskFollow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Whether the caller follows the task and may comment on it. Readable by anyone who may read the task; otherwise 404.
+ * @summary Follow state of the caller
+ */
+export function useGetTaskFollow<TData = Awaited<ReturnType<typeof getTaskFollow>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskFollow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskFollow>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskFollow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Whether the caller follows the task and may comment on it. Readable by anyone who may read the task; otherwise 404.
+ * @summary Follow state of the caller
+ */
+export function useGetTaskFollow<TData = Awaited<ReturnType<typeof getTaskFollow>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskFollow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Whether the caller follows the task and may comment on it. Readable by anyone who may read the task; otherwise 404.
+ * @summary Follow state of the caller
+ */
+export function useGetTaskFollow<TData = Awaited<ReturnType<typeof getTaskFollow>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskFollow>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTaskFollowQueryOptions(taskId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getFollowTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/follow`
+}
+
+/**
+ * Idempotent. Anyone who may read the task. Following turns `comment_added` notifications on.
+ * @summary Follow a task
+ */
+export const followTask = async (taskId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFollow> => {
+
+  return apiFetch<TaskFollow>(getFollowTaskUrl(taskId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getFollowTaskMutationKey = () => ['followTask'] as const;
+
+export const getFollowTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followTask>>, TError,FollowTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof followTask>>, TError,FollowTaskMutationVariables, TContext> => {
+
+const mutationKey = getFollowTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof followTask>>, FollowTaskMutationVariables> = (props) => {
+          const {taskId} = props ?? {};
+
+          return  followTask(taskId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FollowTaskMutationResult = NonNullable<Awaited<ReturnType<typeof followTask>>>
+
+    export type FollowTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type FollowTaskMutationVariables = {taskId: string}
+
+    /**
+ * Idempotent. Anyone who may read the task. Following turns `comment_added` notifications on.
+ * @summary Follow a task
+ */
+export const useFollowTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof followTask>>, TError,FollowTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof followTask>>,
+        TError,
+        FollowTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFollowTaskMutationOptions(options), queryClient);
+    }
+    export const getUnfollowTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/follow`
+}
+
+/**
+ * Idempotent. Stops `comment_added` notifications; assignments, review requests, review decisions and mentions still notify. Commenting or being mentioned again resumes following.
+ * @summary Stop following a task
+ */
+export const unfollowTask = async (taskId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFollow> => {
+
+  return apiFetch<TaskFollow>(getUnfollowTaskUrl(taskId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getUnfollowTaskMutationKey = () => ['unfollowTask'] as const;
+
+export const getUnfollowTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unfollowTask>>, TError,UnfollowTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unfollowTask>>, TError,UnfollowTaskMutationVariables, TContext> => {
+
+const mutationKey = getUnfollowTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unfollowTask>>, UnfollowTaskMutationVariables> = (props) => {
+          const {taskId} = props ?? {};
+
+          return  unfollowTask(taskId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnfollowTaskMutationResult = NonNullable<Awaited<ReturnType<typeof unfollowTask>>>
+
+    export type UnfollowTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UnfollowTaskMutationVariables = {taskId: string}
+
+    /**
+ * Idempotent. Stops `comment_added` notifications; assignments, review requests, review decisions and mentions still notify. Commenting or being mentioned again resumes following.
+ * @summary Stop following a task
+ */
+export const useUnfollowTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unfollowTask>>, TError,UnfollowTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unfollowTask>>,
+        TError,
+        UnfollowTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnfollowTaskMutationOptions(options), queryClient);
+    }
+    export const getListTaskFollowersUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/followers`
+}
+
+/**
+ * Active followers who can still read the task, by name, at most 200. Readable by anyone who may read the task; otherwise 404. `can_manage`: the caller may add or remove followers (a PIC of the task, the division supervisor, admin). Display hint; the server re-checks.
+ * @summary Followers of a task
+ */
+export const listTaskFollowers = async (taskId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFollowerList> => {
+
+  return apiFetch<TaskFollowerList>(getListTaskFollowersUrl(taskId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskFollowersQueryKey = (taskId: string,) => {
+    return [
+    `/api/v1/tasks/${taskId}/followers`
+    ] as const;
+    }
+
+
+export const getListTaskFollowersQueryOptions = <TData = Awaited<ReturnType<typeof listTaskFollowers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFollowers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskFollowersQueryKey(taskId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskFollowers>>> = ({ signal }) => listTaskFollowers(taskId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskFollowers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskFollowersQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskFollowers>>>
+export type ListTaskFollowersQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Active followers who can still read the task, by name, at most 200. Readable by anyone who may read the task; otherwise 404. `can_manage`: the caller may add or remove followers (a PIC of the task, the division supervisor, admin). Display hint; the server re-checks.
+ * @summary Followers of a task
+ */
+export function useListTaskFollowers<TData = Awaited<ReturnType<typeof listTaskFollowers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFollowers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskFollowers>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskFollowers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active followers who can still read the task, by name, at most 200. Readable by anyone who may read the task; otherwise 404. `can_manage`: the caller may add or remove followers (a PIC of the task, the division supervisor, admin). Display hint; the server re-checks.
+ * @summary Followers of a task
+ */
+export function useListTaskFollowers<TData = Awaited<ReturnType<typeof listTaskFollowers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFollowers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskFollowers>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskFollowers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active followers who can still read the task, by name, at most 200. Readable by anyone who may read the task; otherwise 404. `can_manage`: the caller may add or remove followers (a PIC of the task, the division supervisor, admin). Display hint; the server re-checks.
+ * @summary Followers of a task
+ */
+export function useListTaskFollowers<TData = Awaited<ReturnType<typeof listTaskFollowers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFollowers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active followers who can still read the task, by name, at most 200. Readable by anyone who may read the task; otherwise 404. `can_manage`: the caller may add or remove followers (a PIC of the task, the division supervisor, admin). Display hint; the server re-checks.
+ * @summary Followers of a task
+ */
+export function useListTaskFollowers<TData = Awaited<ReturnType<typeof listTaskFollowers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFollowers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskFollowersQueryOptions(taskId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getAddTaskFollowerUrl = (taskId: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/followers/${userId}`
+}
+
+/**
+ * Right: a PIC of the task, the division supervisor, or admin (403; 404 when the task is not readable). The user must be able to read the task (422 field `user_id` code `not_allowed`; pick candidates from `listMentionCandidates`). Sets the follow reason to `added` unless the user already follows by choice (`manual`), and undoes an earlier unfollow. Followers with reason `manual` or `added` receive `task_status_changed`. Naturally idempotent. 409 `division_archived` when the division is archived. Audited as `task.follower_add` when something changed.
+ * @summary Add a follower
+ */
+export const addTaskFollower = async (taskId: string,
+    userId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFollowerList> => {
+
+  return apiFetch<TaskFollowerList>(getAddTaskFollowerUrl(taskId,userId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getAddTaskFollowerMutationKey = () => ['addTaskFollower'] as const;
+
+export const getAddTaskFollowerMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addTaskFollower>>, TError,AddTaskFollowerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addTaskFollower>>, TError,AddTaskFollowerMutationVariables, TContext> => {
+
+const mutationKey = getAddTaskFollowerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addTaskFollower>>, AddTaskFollowerMutationVariables> = (props) => {
+          const {taskId,userId} = props ?? {};
+
+          return  addTaskFollower(taskId,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddTaskFollowerMutationResult = NonNullable<Awaited<ReturnType<typeof addTaskFollower>>>
+
+    export type AddTaskFollowerMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type AddTaskFollowerMutationVariables = {taskId: string;userId: string}
+
+    /**
+ * Right: a PIC of the task, the division supervisor, or admin (403; 404 when the task is not readable). The user must be able to read the task (422 field `user_id` code `not_allowed`; pick candidates from `listMentionCandidates`). Sets the follow reason to `added` unless the user already follows by choice (`manual`), and undoes an earlier unfollow. Followers with reason `manual` or `added` receive `task_status_changed`. Naturally idempotent. 409 `division_archived` when the division is archived. Audited as `task.follower_add` when something changed.
+ * @summary Add a follower
+ */
+export const useAddTaskFollower = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addTaskFollower>>, TError,AddTaskFollowerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addTaskFollower>>,
+        TError,
+        AddTaskFollowerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddTaskFollowerMutationOptions(options), queryClient);
+    }
+    export const getRemoveTaskFollowerUrl = (taskId: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/followers/${userId}`
+}
+
+/**
+ * Same right as `addTaskFollower`. Stores the unfollow like `DELETE /tasks/{task_id}/follow`: a later comment or mention by the user follows again. Removing someone who does not follow changes nothing. 409 `division_archived` when the division is archived. Audited as `task.follower_remove` when something changed.
+ * @summary Remove a follower
+ */
+export const removeTaskFollower = async (taskId: string,
+    userId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFollowerList> => {
+
+  return apiFetch<TaskFollowerList>(getRemoveTaskFollowerUrl(taskId,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveTaskFollowerMutationKey = () => ['removeTaskFollower'] as const;
+
+export const getRemoveTaskFollowerMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTaskFollower>>, TError,RemoveTaskFollowerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeTaskFollower>>, TError,RemoveTaskFollowerMutationVariables, TContext> => {
+
+const mutationKey = getRemoveTaskFollowerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTaskFollower>>, RemoveTaskFollowerMutationVariables> = (props) => {
+          const {taskId,userId} = props ?? {};
+
+          return  removeTaskFollower(taskId,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveTaskFollowerMutationResult = NonNullable<Awaited<ReturnType<typeof removeTaskFollower>>>
+
+    export type RemoveTaskFollowerMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type RemoveTaskFollowerMutationVariables = {taskId: string;userId: string}
+
+    /**
+ * Same right as `addTaskFollower`. Stores the unfollow like `DELETE /tasks/{task_id}/follow`: a later comment or mention by the user follows again. Removing someone who does not follow changes nothing. 409 `division_archived` when the division is archived. Audited as `task.follower_remove` when something changed.
+ * @summary Remove a follower
+ */
+export const useRemoveTaskFollower = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTaskFollower>>, TError,RemoveTaskFollowerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeTaskFollower>>,
+        TError,
+        RemoveTaskFollowerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveTaskFollowerMutationOptions(options), queryClient);
+    }
+    export const getListMentionCandidatesUrl = (taskId: string,
+    params?: ListMentionCandidatesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/${taskId}/mention-candidates?${stringifiedParams}` : `/api/v1/tasks/${taskId}/mention-candidates`
+}
+
+/**
+ * Only people of the caller's organization who can read the task and appear in its context: PICs, reviewers, the creator, followers, project members (project task) or division members, and division supervisors. Ordered PICs, reviewers, followers, then others, then by name. Without `q` only PICs, reviewers and followers. No email addresses. Search rate-limit class. A task the caller may not read → 404.
+ * @summary People who can be mentioned on a task
+ */
+export const listMentionCandidates = async (taskId: string,
+    params?: ListMentionCandidatesParams, options?: Parameters<typeof apiFetch>[1]): Promise<MentionCandidateList> => {
+
+  return apiFetch<MentionCandidateList>(getListMentionCandidatesUrl(taskId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMentionCandidatesQueryKey = (taskId: string,
+    params?: ListMentionCandidatesParams,) => {
+    return [
+    `/api/v1/tasks/${taskId}/mention-candidates`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMentionCandidatesQueryOptions = <TData = Awaited<ReturnType<typeof listMentionCandidates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string,
+    params?: ListMentionCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentionCandidates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMentionCandidatesQueryKey(taskId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMentionCandidates>>> = ({ signal }) => listMentionCandidates(taskId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMentionCandidates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMentionCandidatesQueryResult = NonNullable<Awaited<ReturnType<typeof listMentionCandidates>>>
+export type ListMentionCandidatesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Only people of the caller's organization who can read the task and appear in its context: PICs, reviewers, the creator, followers, project members (project task) or division members, and division supervisors. Ordered PICs, reviewers, followers, then others, then by name. Without `q` only PICs, reviewers and followers. No email addresses. Search rate-limit class. A task the caller may not read → 404.
+ * @summary People who can be mentioned on a task
+ */
+export function useListMentionCandidates<TData = Awaited<ReturnType<typeof listMentionCandidates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: undefined |  ListMentionCandidatesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentionCandidates>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMentionCandidates>>,
+          TError,
+          Awaited<ReturnType<typeof listMentionCandidates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Only people of the caller's organization who can read the task and appear in its context: PICs, reviewers, the creator, followers, project members (project task) or division members, and division supervisors. Ordered PICs, reviewers, followers, then others, then by name. Without `q` only PICs, reviewers and followers. No email addresses. Search rate-limit class. A task the caller may not read → 404.
+ * @summary People who can be mentioned on a task
+ */
+export function useListMentionCandidates<TData = Awaited<ReturnType<typeof listMentionCandidates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListMentionCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentionCandidates>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMentionCandidates>>,
+          TError,
+          Awaited<ReturnType<typeof listMentionCandidates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Only people of the caller's organization who can read the task and appear in its context: PICs, reviewers, the creator, followers, project members (project task) or division members, and division supervisors. Ordered PICs, reviewers, followers, then others, then by name. Without `q` only PICs, reviewers and followers. No email addresses. Search rate-limit class. A task the caller may not read → 404.
+ * @summary People who can be mentioned on a task
+ */
+export function useListMentionCandidates<TData = Awaited<ReturnType<typeof listMentionCandidates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListMentionCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentionCandidates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Only people of the caller's organization who can read the task and appear in its context: PICs, reviewers, the creator, followers, project members (project task) or division members, and division supervisors. Ordered PICs, reviewers, followers, then others, then by name. Without `q` only PICs, reviewers and followers. No email addresses. Search rate-limit class. A task the caller may not read → 404.
+ * @summary People who can be mentioned on a task
+ */
+export function useListMentionCandidates<TData = Awaited<ReturnType<typeof listMentionCandidates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListMentionCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMentionCandidates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMentionCandidatesQueryOptions(taskId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export const getSubmitTaskUrl = (taskId: string,) => {
 
 
@@ -829,7 +2888,7 @@ export const getSubmitTaskUrl = (taskId: string,) => {
 }
 
 /**
- * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
+ * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const submitTask = async (taskId: string,
@@ -884,7 +2943,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SubmitTaskMutationVariables = {taskId: string;headers: SubmitTaskHeaders;data?: BodyType<TaskSubmit>}
 
     /**
- * Allowed from `todo`, `in_progress`, `revision` by the assignee (or a supervisor/manager/admin on their behalf). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). 409 `invalid_status_transition`, `project_closed`; 422 `task_unassigned`, `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
+ * Allowed from every status except `review` for the callers of `moveTask` (a PIC, the creator, a team member, a division supervisor, manager or admin). Sets status `review` and appends a `pending` review (`submission_no` + 1) routed per PLAN Q4 (see `ReviewerScope`). Submitting a `done` or `rejected` task reopens it (`completed_at` cleared; a `done` task under a KPI of a past objective year: admin only, 403 `objective_year_closed`). Clears `revision_requested`. The review's subject (`assignee_id`) is the primary PIC; a task without a PIC can be submitted too, and then the submitter is the subject: the chain follows the submitter's role and the submitter may not decide. 409 `invalid_status_transition` (already in review), `project_closed`; 422 `no_eligible_reviewer`. The response includes the review history. 409 `division_archived` when the division of the target is archived.
  * @summary Submit a task for review
  */
 export const useSubmitTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -896,6 +2955,312 @@ export const useSubmitTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
         TContext
       > => {
       return useMutation(getSubmitTaskMutationOptions(options), queryClient);
+    }
+    export const getMoveTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/move`
+}
+
+/**
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_move`); actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. Reordering alone does not change `version`.
+ * @summary Move a task on the board
+ */
+export const moveTask = async (taskId: string,
+    taskMove: TaskMove,
+    headers: MoveTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
+
+  return apiFetch<TaskDetail>(getMoveTaskUrl(taskId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(taskMove)
+  }
+);}
+
+
+
+
+
+export const getMoveTaskMutationKey = () => ['moveTask'] as const;
+
+export const getMoveTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveTask>>, TError,MoveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moveTask>>, TError,MoveTaskMutationVariables, TContext> => {
+
+const mutationKey = getMoveTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveTask>>, MoveTaskMutationVariables> = (props) => {
+          const {taskId,data,headers} = props ?? {};
+
+          return  moveTask(taskId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MoveTaskMutationResult = NonNullable<Awaited<ReturnType<typeof moveTask>>>
+    export type MoveTaskMutationBody = BodyType<TaskMove>
+    export type MoveTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type MoveTaskMutationVariables = {taskId: string;data: BodyType<TaskMove>;headers: MoveTaskHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_move`); actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. Reordering alone does not change `version`.
+ * @summary Move a task on the board
+ */
+export const useMoveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveTask>>, TError,MoveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moveTask>>,
+        TError,
+        MoveTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMoveTaskMutationOptions(options), queryClient);
+    }
+    export const getSetTaskLabelsUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/labels`
+}
+
+/**
+ * Requires `Idempotency-Key`. Same people as `moveTask` (`permissions.can_move`). Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
+ * @summary Replace the labels of a task
+ */
+export const setTaskLabels = async (taskId: string,
+    taskLabelsSet: TaskLabelsSet,
+    headers: SetTaskLabelsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
+
+  return apiFetch<TaskDetail>(getSetTaskLabelsUrl(taskId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(taskLabelsSet)
+  }
+);}
+
+
+
+
+
+export const getSetTaskLabelsMutationKey = () => ['setTaskLabels'] as const;
+
+export const getSetTaskLabelsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTaskLabels>>, TError,SetTaskLabelsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setTaskLabels>>, TError,SetTaskLabelsMutationVariables, TContext> => {
+
+const mutationKey = getSetTaskLabelsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setTaskLabels>>, SetTaskLabelsMutationVariables> = (props) => {
+          const {taskId,data,headers} = props ?? {};
+
+          return  setTaskLabels(taskId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetTaskLabelsMutationResult = NonNullable<Awaited<ReturnType<typeof setTaskLabels>>>
+    export type SetTaskLabelsMutationBody = BodyType<TaskLabelsSet>
+    export type SetTaskLabelsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type SetTaskLabelsMutationVariables = {taskId: string;data: BodyType<TaskLabelsSet>;headers: SetTaskLabelsHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Same people as `moveTask` (`permissions.can_move`). Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
+ * @summary Replace the labels of a task
+ */
+export const useSetTaskLabels = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTaskLabels>>, TError,SetTaskLabelsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setTaskLabels>>,
+        TError,
+        SetTaskLabelsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetTaskLabelsMutationOptions(options), queryClient);
+    }
+    export const getArchiveTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/archive`
+}
+
+/**
+ * Requires `Idempotency-Key`. Same people as `moveTask`. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive.
+ * @summary Archive a done or rejected task
+ */
+export const archiveTask = async (taskId: string,
+    headers: ArchiveTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
+
+  return apiFetch<TaskDetail>(getArchiveTaskUrl(taskId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getArchiveTaskMutationKey = () => ['archiveTask'] as const;
+
+export const getArchiveTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveTask>>, TError,ArchiveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveTask>>, TError,ArchiveTaskMutationVariables, TContext> => {
+
+const mutationKey = getArchiveTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveTask>>, ArchiveTaskMutationVariables> = (props) => {
+          const {taskId,headers} = props ?? {};
+
+          return  archiveTask(taskId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveTaskMutationResult = NonNullable<Awaited<ReturnType<typeof archiveTask>>>
+
+    export type ArchiveTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type ArchiveTaskMutationVariables = {taskId: string;headers: ArchiveTaskHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Same people as `moveTask`. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive.
+ * @summary Archive a done or rejected task
+ */
+export const useArchiveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveTask>>, TError,ArchiveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof archiveTask>>,
+        TError,
+        ArchiveTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveTaskMutationOptions(options), queryClient);
+    }
+    export const getUnarchiveTaskUrl = (taskId: string,) => {
+
+
+
+
+  return `/api/v1/tasks/${taskId}/unarchive`
+}
+
+/**
+ * Requires `Idempotency-Key`. Same people as `moveTask`. Restoring a task that is not archived changes nothing.
+ * @summary Restore an archived task to the board
+ */
+export const unarchiveTask = async (taskId: string,
+    headers: UnarchiveTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
+
+  return apiFetch<TaskDetail>(getUnarchiveTaskUrl(taskId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getUnarchiveTaskMutationKey = () => ['unarchiveTask'] as const;
+
+export const getUnarchiveTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveTask>>, TError,UnarchiveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unarchiveTask>>, TError,UnarchiveTaskMutationVariables, TContext> => {
+
+const mutationKey = getUnarchiveTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unarchiveTask>>, UnarchiveTaskMutationVariables> = (props) => {
+          const {taskId,headers} = props ?? {};
+
+          return  unarchiveTask(taskId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnarchiveTaskMutationResult = NonNullable<Awaited<ReturnType<typeof unarchiveTask>>>
+
+    export type UnarchiveTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UnarchiveTaskMutationVariables = {taskId: string;headers: UnarchiveTaskHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Same people as `moveTask`. Restoring a task that is not archived changes nothing.
+ * @summary Restore an archived task to the board
+ */
+export const useUnarchiveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveTask>>, TError,UnarchiveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unarchiveTask>>,
+        TError,
+        UnarchiveTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnarchiveTaskMutationOptions(options), queryClient);
     }
     export const getCreateChecklistItemUrl = (taskId: string,) => {
 
@@ -1284,4 +3649,466 @@ export const useRemoveTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse
         TContext
       > => {
       return useMutation(getRemoveTaskKnowledgeLinkMutationOptions(options), queryClient);
+    }
+    export const getListRecurringSeriesUrl = (params?: ListRecurringSeriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/recurring-series?${stringifiedParams}` : `/api/v1/recurring-series`
+}
+
+/**
+ * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * @summary List active recurring task series
+ */
+export const listRecurringSeries = async (params?: ListRecurringSeriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeriesList> => {
+
+  return apiFetch<RecurringSeriesList>(getListRecurringSeriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListRecurringSeriesQueryKey = (params?: ListRecurringSeriesParams,) => {
+    return [
+    `/api/v1/recurring-series`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListRecurringSeriesQueryOptions = <TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListRecurringSeriesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRecurringSeries>>> = ({ signal }) => listRecurringSeries(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListRecurringSeriesQueryResult = NonNullable<Awaited<ReturnType<typeof listRecurringSeries>>>
+export type ListRecurringSeriesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * @summary List active recurring task series
+ */
+export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: undefined |  ListRecurringSeriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRecurringSeries>>,
+          TError,
+          Awaited<ReturnType<typeof listRecurringSeries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * @summary List active recurring task series
+ */
+export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRecurringSeries>>,
+          TError,
+          Awaited<ReturnType<typeof listRecurringSeries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * @summary List active recurring task series
+ */
+export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * @summary List active recurring task series
+ */
+export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListRecurringSeriesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateRecurringSeriesUrl = () => {
+
+
+
+
+  return `/api/v1/recurring-series`
+}
+
+/**
+ * Requires `Idempotency-Key`. Same people and parent rules as `createTask`. The series creates one task per occurrence date in the organization time zone (`Tenant.timezone`), shortly after midnight, in To do, with the PICs, reviewers, priority and review setting of the series; `due_date` is the occurrence date plus `due_offset_days`. When the first occurrence is today, its task is created with the series (`latest_task_id`). Monthly days 29–31 fall on the last day of shorter months. `non_working_day_rule=next_working_day` moves an occurrence on Saturday or Sunday to the next Monday; two occurrences that land on the same day create one task. 409 `recurring_series_limit` when the organization already has 500 active series; 409 `project_closed` for a completed or cancelled project.
+ * @summary Create a recurring task series
+ */
+export const createRecurringSeries = async (recurringSeriesCreate: RecurringSeriesCreate,
+    headers: CreateRecurringSeriesHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeries> => {
+
+  return apiFetch<RecurringSeries>(getCreateRecurringSeriesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(recurringSeriesCreate)
+  }
+);}
+
+
+
+
+
+export const getCreateRecurringSeriesMutationKey = () => ['createRecurringSeries'] as const;
+
+export const getCreateRecurringSeriesMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRecurringSeries>>, TError,CreateRecurringSeriesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRecurringSeries>>, TError,CreateRecurringSeriesMutationVariables, TContext> => {
+
+const mutationKey = getCreateRecurringSeriesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRecurringSeries>>, CreateRecurringSeriesMutationVariables> = (props) => {
+          const {data,headers} = props ?? {};
+
+          return  createRecurringSeries(data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRecurringSeriesMutationResult = NonNullable<Awaited<ReturnType<typeof createRecurringSeries>>>
+    export type CreateRecurringSeriesMutationBody = BodyType<RecurringSeriesCreate>
+    export type CreateRecurringSeriesMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateRecurringSeriesMutationVariables = {data: BodyType<RecurringSeriesCreate>;headers: CreateRecurringSeriesHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Same people and parent rules as `createTask`. The series creates one task per occurrence date in the organization time zone (`Tenant.timezone`), shortly after midnight, in To do, with the PICs, reviewers, priority and review setting of the series; `due_date` is the occurrence date plus `due_offset_days`. When the first occurrence is today, its task is created with the series (`latest_task_id`). Monthly days 29–31 fall on the last day of shorter months. `non_working_day_rule=next_working_day` moves an occurrence on Saturday or Sunday to the next Monday; two occurrences that land on the same day create one task. 409 `recurring_series_limit` when the organization already has 500 active series; 409 `project_closed` for a completed or cancelled project.
+ * @summary Create a recurring task series
+ */
+export const useCreateRecurringSeries = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRecurringSeries>>, TError,CreateRecurringSeriesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createRecurringSeries>>,
+        TError,
+        CreateRecurringSeriesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateRecurringSeriesMutationOptions(options), queryClient);
+    }
+    export const getGetRecurringSeriesUrl = (seriesId: string,) => {
+
+
+
+
+  return `/api/v1/recurring-series/${seriesId}`
+}
+
+/**
+ * Readable by whoever may read tasks of its division. Ended series stay readable. Returns `ETag`.
+ * @summary Get a recurring task series
+ */
+export const getRecurringSeries = async (seriesId: string, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeries> => {
+
+  return apiFetch<RecurringSeries>(getGetRecurringSeriesUrl(seriesId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRecurringSeriesQueryKey = (seriesId: string,) => {
+    return [
+    `/api/v1/recurring-series/${seriesId}`
+    ] as const;
+    }
+
+
+export const getGetRecurringSeriesQueryOptions = <TData = Awaited<ReturnType<typeof getRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(seriesId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRecurringSeriesQueryKey(seriesId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRecurringSeries>>> = ({ signal }) => getRecurringSeries(seriesId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: seriesId !== null && seriesId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRecurringSeries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetRecurringSeriesQueryResult = NonNullable<Awaited<ReturnType<typeof getRecurringSeries>>>
+export type GetRecurringSeriesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Readable by whoever may read tasks of its division. Ended series stay readable. Returns `ETag`.
+ * @summary Get a recurring task series
+ */
+export function useGetRecurringSeries<TData = Awaited<ReturnType<typeof getRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ seriesId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringSeries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRecurringSeries>>,
+          TError,
+          Awaited<ReturnType<typeof getRecurringSeries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by whoever may read tasks of its division. Ended series stay readable. Returns `ETag`.
+ * @summary Get a recurring task series
+ */
+export function useGetRecurringSeries<TData = Awaited<ReturnType<typeof getRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ seriesId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringSeries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRecurringSeries>>,
+          TError,
+          Awaited<ReturnType<typeof getRecurringSeries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by whoever may read tasks of its division. Ended series stay readable. Returns `ETag`.
+ * @summary Get a recurring task series
+ */
+export function useGetRecurringSeries<TData = Awaited<ReturnType<typeof getRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ seriesId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Readable by whoever may read tasks of its division. Ended series stay readable. Returns `ETag`.
+ * @summary Get a recurring task series
+ */
+export function useGetRecurringSeries<TData = Awaited<ReturnType<typeof getRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ seriesId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetRecurringSeriesQueryOptions(seriesId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getUpdateRecurringSeriesUrl = (seriesId: string,) => {
+
+
+
+
+  return `/api/v1/recurring-series/${seriesId}`
+}
+
+/**
+ * Requires `If-Match` (412 `version_mismatch` when stale, 428 when missing). Creator of the series, division supervisor, manager or admin (`can_manage`). Changes apply to occurrences created afterwards; tasks already created stay as they are. 409 `recurring_series_ended` for an ended series. The parent, division and start date do not change.
+ * @summary Change a recurring task series
+ */
+export const updateRecurringSeries = async (seriesId: string,
+    recurringSeriesPatch: RecurringSeriesPatch,
+    headers: UpdateRecurringSeriesHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeries> => {
+
+  return apiFetch<RecurringSeries>(getUpdateRecurringSeriesUrl(seriesId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(recurringSeriesPatch)
+  }
+);}
+
+
+
+
+
+export const getUpdateRecurringSeriesMutationKey = () => ['updateRecurringSeries'] as const;
+
+export const getUpdateRecurringSeriesMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRecurringSeries>>, TError,UpdateRecurringSeriesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateRecurringSeries>>, TError,UpdateRecurringSeriesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateRecurringSeriesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateRecurringSeries>>, UpdateRecurringSeriesMutationVariables> = (props) => {
+          const {seriesId,data,headers} = props ?? {};
+
+          return  updateRecurringSeries(seriesId,data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateRecurringSeriesMutationResult = NonNullable<Awaited<ReturnType<typeof updateRecurringSeries>>>
+    export type UpdateRecurringSeriesMutationBody = BodyType<RecurringSeriesPatch>
+    export type UpdateRecurringSeriesMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UpdateRecurringSeriesMutationVariables = {seriesId: string;data: BodyType<RecurringSeriesPatch>;headers: UpdateRecurringSeriesHeaders}
+
+    /**
+ * Requires `If-Match` (412 `version_mismatch` when stale, 428 when missing). Creator of the series, division supervisor, manager or admin (`can_manage`). Changes apply to occurrences created afterwards; tasks already created stay as they are. 409 `recurring_series_ended` for an ended series. The parent, division and start date do not change.
+ * @summary Change a recurring task series
+ */
+export const useUpdateRecurringSeries = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRecurringSeries>>, TError,UpdateRecurringSeriesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateRecurringSeries>>,
+        TError,
+        UpdateRecurringSeriesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateRecurringSeriesMutationOptions(options), queryClient);
+    }
+    export const getEndRecurringSeriesUrl = (seriesId: string,) => {
+
+
+
+
+  return `/api/v1/recurring-series/${seriesId}/end`
+}
+
+/**
+ * Requires `Idempotency-Key`. Same people as `updateRecurringSeries`. No further tasks are created; tasks already created stay. Ending an ended series changes nothing. A series also ends by itself when its project is completed or cancelled, its KPI or division is removed or archived, or its end date has passed (`end_reason`).
+ * @summary Stop a recurring task series
+ */
+export const endRecurringSeries = async (seriesId: string,
+    headers: EndRecurringSeriesHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeries> => {
+
+  return apiFetch<RecurringSeries>(getEndRecurringSeriesUrl(seriesId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getEndRecurringSeriesMutationKey = () => ['endRecurringSeries'] as const;
+
+export const getEndRecurringSeriesMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endRecurringSeries>>, TError,EndRecurringSeriesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endRecurringSeries>>, TError,EndRecurringSeriesMutationVariables, TContext> => {
+
+const mutationKey = getEndRecurringSeriesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endRecurringSeries>>, EndRecurringSeriesMutationVariables> = (props) => {
+          const {seriesId,headers} = props ?? {};
+
+          return  endRecurringSeries(seriesId,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndRecurringSeriesMutationResult = NonNullable<Awaited<ReturnType<typeof endRecurringSeries>>>
+
+    export type EndRecurringSeriesMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type EndRecurringSeriesMutationVariables = {seriesId: string;headers: EndRecurringSeriesHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Same people as `updateRecurringSeries`. No further tasks are created; tasks already created stay. Ending an ended series changes nothing. A series also ends by itself when its project is completed or cancelled, its KPI or division is removed or archived, or its end date has passed (`end_reason`).
+ * @summary Stop a recurring task series
+ */
+export const useEndRecurringSeries = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endRecurringSeries>>, TError,EndRecurringSeriesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof endRecurringSeries>>,
+        TError,
+        EndRecurringSeriesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEndRecurringSeriesMutationOptions(options), queryClient);
     }

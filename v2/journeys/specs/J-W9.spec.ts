@@ -1,10 +1,18 @@
 import { expect, test } from "../lib/journey";
 import {
   closeEditor,
+  closeSheet,
+  documentMode,
+  documentText,
+  editorText,
+  expectDocumentOpen,
   expectSaved,
+  expectViewing,
   newDocument,
+  openInfo,
   renameDocument,
   shareDocument,
+  titleBox,
   typeInDocument,
 } from "../lib/knowledge";
 
@@ -60,9 +68,14 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
 
   await j.step(3, "Buka draf: isi tersimpan, status \"Draft · Only you\"; keluar", async () => {
     await results.getByRole("link", { name: title, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByText(body)).toBeVisible();
-    await expect(main.getByText("Draft · Only you").filter({ visible: true })).toBeVisible();
+    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    await expect(documentMode(page)).toHaveAttribute("data-mode", "editing");
+    await expectDocumentOpen(page);
+    expect(await editorText(j)).toContain(body);
+    const info = await openInfo(page);
+    await expect(info.getByText("Draft · Only you")).toBeVisible();
+    await closeSheet(page, info);
+    await closeEditor(j, page);
     await signOut();
   });
 
@@ -81,11 +94,14 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
     await j.nav("Knowledge");
     await showMyDrafts();
     await results.getByRole("link", { name: title, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
     await shareDocument(page, { publish: true });
     await expect(page.getByText("Published", { exact: true })).toBeVisible();
-    await expect(main.getByText("Division Operations", { exact: true }).filter({ visible: true })).toBeVisible();
-    await expect(main.getByText("Draft · Only you")).toHaveCount(0);
+    const info = await openInfo(page);
+    await expect(info.getByText("Division Operations", { exact: true })).toBeVisible();
+    await expect(info.getByText("Draft · Only you")).toHaveCount(0);
+    await closeSheet(page, info);
+    await closeEditor(j, page);
   });
 
   await j.step(6, "Filter My drafts tidak lagi memuatnya; keluar", async () => {
@@ -93,18 +109,20 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
     await showMyDrafts();
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
     await j.settle(600);
-    await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+    await expect(results.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+    await expect(main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title })).toBeVisible();
     await signOut();
   });
 
   await j.login("supervisor");
 
-  await j.step(7, "Supervisor menemukan dan membaca dokumen tanpa memuat editor", async () => {
+  await j.step(7, "Supervisor menemukan dokumen dan membacanya di Viewing", async () => {
     await searchKnowledge(title);
     await results.getByRole("link", { name: title, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByText(body)).toBeVisible();
-    await expect(main.getByText(/Updated .* by Dev Staff/)).toBeVisible();
-    await expect(page.locator('iframe[src*="/editor/"]')).toHaveCount(0);
+    await expectViewing(page, title);
+    await expect(documentText(page)).toContainText(body);
+    const info = await openInfo(page);
+    await expect(info.getByText(/\bby Dev Staff$/)).toBeVisible();
+    await closeSheet(page, info);
   });
 });

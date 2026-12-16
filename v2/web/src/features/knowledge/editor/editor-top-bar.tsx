@@ -3,8 +3,10 @@ import {
   ArrowLeftIcon,
   CloudAlertIcon,
   CloudCheckIcon,
+  EyeIcon,
   LinkIcon,
   LoaderCircleIcon,
+  PencilIcon,
   Redo2Icon,
   Share2Icon,
   Undo2Icon,
@@ -123,6 +125,106 @@ function TitleInput({
   );
 }
 
+function ShareButton({ compact, onShare }: { compact: boolean; onShare: () => void }) {
+  const { t } = useLingui();
+  if (compact) {
+    return (
+      <Button
+        type="button"
+        size="icon"
+        aria-label={t`Share`}
+        className="shrink-0 pointer-coarse:size-11"
+        onClick={onShare}
+      >
+        <Share2Icon aria-hidden="true" />
+      </Button>
+    );
+  }
+  return (
+    <Button type="button" className="shrink-0" onClick={onShare}>
+      <Share2Icon aria-hidden="true" data-icon="inline-start" />
+      {t`Share`}
+    </Button>
+  );
+}
+
+function BackButton({ onBack }: { onBack: () => void }) {
+  const { t } = useLingui();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label={t`Back`}
+      aria-keyshortcuts="Escape"
+      className="shrink-0 pointer-coarse:size-11"
+      onClick={onBack}
+    >
+      <ArrowLeftIcon aria-hidden="true" />
+    </Button>
+  );
+}
+
+const barClass =
+  "flex h-14 shrink-0 items-center gap-1 border-b bg-background px-2 sm:gap-2 sm:px-3";
+
+export function ViewerTopBar({
+  title,
+  draft,
+  compact,
+  actions,
+  onBack,
+  onEdit,
+  onShare,
+}: {
+  title: string;
+  draft: boolean;
+  compact: boolean;
+  actions: readonly DetailAction[];
+  onBack: () => void;
+  onEdit?: (() => void) | undefined;
+  onShare?: (() => void) | undefined;
+}) {
+  const { t } = useLingui();
+  return (
+    <header data-slot="editor-top-bar" data-mode="viewing" className={barClass}>
+      <BackButton onBack={onBack} />
+      <h1
+        title={title}
+        className="min-w-0 flex-1 truncate px-2 font-heading text-base font-semibold"
+      >
+        {title}
+      </h1>
+      {draft && !compact ? <Badge variant="outline">{t`Draft`}</Badge> : null}
+      <Badge variant="secondary" data-slot="document-mode" className="shrink-0">
+        <EyeIcon aria-hidden="true" />
+        <span className={compact ? "sr-only" : undefined}>{t`Viewing`}</span>
+      </Badge>
+      {onEdit ? (
+        compact ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={t`Edit`}
+            className="shrink-0 pointer-coarse:size-11"
+            onClick={onEdit}
+          >
+            <PencilIcon aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" className="shrink-0" onClick={onEdit}>
+            <PencilIcon aria-hidden="true" data-icon="inline-start" />
+            {t`Edit`}
+          </Button>
+        )
+      ) : null}
+      {onShare ? <ShareButton compact={compact} onShare={onShare} /> : null}
+      <DetailOverflowMenu actions={actions} variant="ghost" />
+    </header>
+  );
+}
+
 export function EditorTopBar({
   title,
   draft,
@@ -152,21 +254,8 @@ export function EditorTopBar({
 }) {
   const { t } = useLingui();
   return (
-    <header
-      data-slot="editor-top-bar"
-      className="flex h-14 shrink-0 items-center gap-1 border-b bg-background px-2 sm:gap-2 sm:px-3"
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={t`Back`}
-        aria-keyshortcuts="Escape"
-        className="shrink-0 pointer-coarse:size-11"
-        onClick={onBack}
-      >
-        <ArrowLeftIcon aria-hidden="true" />
-      </Button>
+    <header data-slot="editor-top-bar" data-mode="editing" className={barClass}>
+      <BackButton onBack={onBack} />
       <TitleInput key={title} title={title} onRename={onRename} />
       {draft && !compact ? <Badge variant="outline">{t`Draft`}</Badge> : null}
       <Button
@@ -215,24 +304,7 @@ export function EditorTopBar({
         </Tooltip>
       ) : null}
       <SaveStatus state={state} onRetry={onRetry} compact={compact} />
-      {onShare ? (
-        compact ? (
-          <Button
-            type="button"
-            size="icon"
-            aria-label={t`Share`}
-            className="shrink-0 pointer-coarse:size-11"
-            onClick={onShare}
-          >
-            <Share2Icon aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button type="button" className="shrink-0" onClick={onShare}>
-            <Share2Icon aria-hidden="true" data-icon="inline-start" />
-            {t`Share`}
-          </Button>
-        )
-      ) : null}
+      {onShare ? <ShareButton compact={compact} onShare={onShare} /> : null}
       <DetailOverflowMenu actions={actions} variant="ghost" />
     </header>
   );

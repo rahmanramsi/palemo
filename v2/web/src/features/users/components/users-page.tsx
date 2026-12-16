@@ -34,6 +34,25 @@ const UserActionDialog = lazyWithRetry(
 
 const title = msg`Users`;
 
+function EmailText({ email }: { email: string }) {
+  const at = email.lastIndexOf("@");
+  if (at <= 0) {
+    return (
+      <span className="block min-w-0 truncate" title={email}>
+        {email}
+      </span>
+    );
+  }
+  return (
+    <span className="flex min-w-0" title={email} dir="ltr">
+      <span className={at <= 3 ? "shrink-0" : "min-w-[3ch] truncate"}>
+        {email.slice(0, at)}
+      </span>
+      <span className="min-w-0 shrink-[0.001] truncate">{email.slice(at)}</span>
+    </span>
+  );
+}
+
 export function UsersPage() {
   const { t } = useLingui();
   const { me } = useSession();
@@ -101,11 +120,7 @@ export function UsersPage() {
             {
               id: "email",
               header: t`Email`,
-              cell: (u) => (
-                <span className="block min-w-0 truncate" title={u.email}>
-                  {u.email}
-                </span>
-              ),
+              cell: (u) => <EmailText email={u.email} />,
             },
             {
               id: "role",

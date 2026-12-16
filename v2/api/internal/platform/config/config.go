@@ -55,6 +55,7 @@ type Config struct {
 	JobsEnabled            bool
 	LocalInsecureCookies   bool
 	ObjectStore            ObjectStore
+	Upload                 Upload
 }
 
 type PKCEMode string
@@ -306,6 +307,7 @@ func (c *Config) LogValue() slog.Value {
 		slog.String("oidc_pkce", string(c.OIDCPKCE)),
 		slog.Bool("jobs_enabled", c.JobsEnabled),
 		slog.Any("object_store", c.ObjectStore),
+		slog.Any("upload", c.Upload),
 	)
 }
 

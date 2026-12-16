@@ -25,6 +25,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * `withdrawn`: the task was moved out of `review` before a decision.
+ */
 export type ReviewStatus = typeof ReviewStatus[keyof typeof ReviewStatus];
 
 
@@ -33,4 +36,5 @@ export const ReviewStatus = {
   approved: 'approved',
   revision_requested: 'revision_requested',
   rejected: 'rejected',
+  withdrawn: 'withdrawn',
 } as const;

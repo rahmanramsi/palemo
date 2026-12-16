@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 
 import { isConflictError } from "@/api/client";
@@ -18,7 +18,9 @@ import {
   useUpdateCheckin,
   useUpsertCheckin,
 } from "@/features/objectives/checkins";
+import { CheckinEvidence } from "@/features/objectives/components/checkin-evidence";
 import { KpiValue } from "@/features/objectives/components/kpi-cells";
+import { useEvidenceDraft } from "@/features/objectives/evidence-draft";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { fetchLatestKpi } from "@/features/objectives/queries";
 import { decimalText, kpiTakesNegativeValues } from "@/features/objectives/schemas";
@@ -96,6 +98,12 @@ function CheckinForm({
   const del = useDeleteCheckin(target);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<unknown>(undefined);
+  const [evidenceMissing, setEvidenceMissing] = useState(false);
+  const draft = useEvidenceDraft(kpi.id);
+  const hasDraft = draft.count > 0;
+  useEffect(() => {
+    if (hasDraft) onDirty(true);
+  }, [hasDraft, onDirty]);
 
   const periods = startedPeriods(kpi, todayInZone(format.timeZone));
   const startPeriod = initialPeriod(kpi, periods, wantedPeriod);
@@ -123,18 +131,38 @@ function CheckinForm({
       const number = parseDecimal(locale, value.value) ?? 0;
       const note = value.note.trim() === "" ? null : value.note.trim();
       const existing = periodOf(value.period_start)?.checkin ?? null;
+      const required = kpi.evidence_required;
+      const missing = required && draft.count === 0 && (existing?.evidence_count ?? 0) === 0;
+      setEvidenceMissing(missing);
+      if (missing) return;
       try {
-        const checkin =
-          editing && existing
-            ? await update(existing, { value: number, note })
-            : await upsert({
-                kpiId: kpi.id,
-                period_start: value.period_start,
-                value: number,
-                note,
-              });
+        let checkin: KpiCheckin;
+        let failed = 0;
+        if (editing && existing) {
+          if (required && draft.count > 0) {
+            failed = await draft.flush(existing.id);
+            if (failed > 0) return;
+          }
+          checkin = await update(existing, { value: number, note });
+          if (!required && draft.count > 0) failed = await draft.flush(checkin.id);
+        } else if (required) {
+          const staged = await draft.stage();
+          if (staged.failed > 0) return;
+          checkin = await upsert({
+            kpiId: kpi.id,
+            period_start: value.period_start,
+            value: number,
+            note,
+            evidence: staged.evidence,
+          });
+          await draft.committed(checkin.id);
+        } else {
+          checkin = await upsert({ kpiId: kpi.id, period_start: value.period_start, value: number, note });
+          if (draft.count > 0) failed = await draft.flush(checkin.id);
+        }
         const label = periodText(checkin.period.label, true);
         toast.add({ type: "success", title: t`Actual for ${label} saved` });
+        if (failed > 0) return;
         onSaved?.({ kpiId: kpi.id, checkin });
         if (!sequence) onClose({ force: true });
       } catch (e) {
@@ -275,6 +303,12 @@ function CheckinForm({
             </FormField>
           )}
         </form.Field>
+        <CheckinEvidence
+          kpi={kpi}
+          checkin={selectedCheckin}
+          draft={draft}
+          missing={evidenceMissing && draft.count === 0}
+        />
       </OverlayBody>
       <OverlayFooter>
         {editing && selectedCheckin ? (

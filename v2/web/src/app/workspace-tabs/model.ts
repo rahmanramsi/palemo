@@ -11,7 +11,7 @@ export function currentRouteId(routeId: string): string {
   return LEGACY_ROUTE_IDS_STILL_ACCEPTED[routeId] ?? routeId;
 }
 
-const SESSION_ONLY = new Set<string>();
+const SESSION_ONLY = new Set<string>(["/_app/my-kpis"]);
 
 export function isTabRoute(routeId: string): boolean {
   return isStoredRoute(routeId) || SESSION_ONLY.has(routeId);

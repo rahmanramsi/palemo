@@ -133,8 +133,11 @@ func TestTaskMultiplePICsAndReviewerOverride(t *testing.T) {
 	taskID := uuid.MustParse(tk.ID)
 	tp := "/api/v1/tasks/" + tk.ID
 
-	for _, c := range []string{s1C, s2C} {
-		ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/tasks", c, "")))
+	for _, c := range []struct {
+		user   uuid.UUID
+		cookie string
+	}{{s1, s1C}, {s2, s2C}} {
+		ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?assignee_id="+c.user.String(), c.cookie, "")))
 		if n := countOf(ids, tk.ID); n != 1 {
 			t.Fatalf("my tasks has the shared task %d times: %v", n, ids)
 		}

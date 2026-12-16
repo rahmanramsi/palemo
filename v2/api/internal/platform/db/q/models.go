@@ -257,29 +257,30 @@ type KnowledgeShare struct {
 }
 
 type Kpi struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	DivisionID   uuid.UUID
-	ObjectiveID  uuid.UUID
-	Name         string
-	Unit         pgtype.Text
-	Baseline     pgtype.Numeric
-	Target       pgtype.Numeric
-	ActualSource string
-	Actual       pgtype.Numeric
-	Direction    string
-	Weight       int32
-	PicID        *uuid.UUID
-	CreatedBy    uuid.UUID
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	DeletedAt    pgtype.Timestamptz
-	Version      int32
-	Position     int32
-	Frequency    string
-	Aggregation  string
-	Definition   pgtype.Text
-	TrackingOnly bool
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	DivisionID       uuid.UUID
+	ObjectiveID      uuid.UUID
+	Name             string
+	Unit             pgtype.Text
+	Baseline         pgtype.Numeric
+	Target           pgtype.Numeric
+	ActualSource     string
+	Actual           pgtype.Numeric
+	Direction        string
+	Weight           int32
+	PicID            *uuid.UUID
+	CreatedBy        uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+	Version          int32
+	Position         int32
+	Frequency        string
+	Aggregation      string
+	Definition       pgtype.Text
+	TrackingOnly     bool
+	EvidenceRequired bool
 }
 
 type KpiCheckin struct {
@@ -296,6 +297,31 @@ type KpiCheckin struct {
 	Version     int32
 }
 
+type KpiCheckinEvidence struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	KpiID       uuid.UUID
+	CheckinID   uuid.UUID
+	Kind        string
+	FileID      *uuid.UUID
+	Url         pgtype.Text
+	Title       pgtype.Text
+	KnowledgeID *uuid.UUID
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+}
+
+type KpiCheckinFeedback struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	KpiID     uuid.UUID
+	CheckinID uuid.UUID
+	Kind      string
+	Note      pgtype.Text
+	CreatedBy uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
 type KpiPic struct {
 	TenantID  uuid.UUID
 	KpiID     uuid.UUID
@@ -305,19 +331,39 @@ type KpiPic struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Notification struct {
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	RecipientID  uuid.UUID
+	Kind         string
+	TaskID       *uuid.UUID
+	SourceID     uuid.UUID
+	ActorID      *uuid.UUID
+	CreatedAt    pgtype.Timestamptz
+	ReadAt       pgtype.Timestamptz
+	KpiID        *uuid.UUID
+	DivisionID   *uuid.UUID
+	DigestScope  pgtype.Text
+	TaskStatus   pgtype.Text
+	OverdueCount pgtype.Int4
+	ReviewCount  pgtype.Int4
+	SubjectID    *uuid.UUID
+}
+
 type Objective struct {
-	ID          uuid.UUID
-	TenantID    uuid.UUID
-	DivisionID  uuid.UUID
-	Year        int16
-	Name        string
-	Description pgtype.Text
-	CreatedBy   uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	DeletedAt   pgtype.Timestamptz
-	Version     int32
-	MissionID   uuid.UUID
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	DivisionID     uuid.UUID
+	Year           int16
+	Name           string
+	Description    pgtype.Text
+	CreatedBy      uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+	Version        int32
+	MissionID      uuid.UUID
+	ReviewRequired bool
 }
 
 type ObjectivePerson struct {
@@ -396,6 +442,19 @@ type Project struct {
 	StatusChangedAt pgtype.Timestamptz
 	StatusChangedBy *uuid.UUID
 	StatusReason    pgtype.Text
+	ReviewRequired  bool
+}
+
+type ProjectBoardColumn struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	ProjectID uuid.UUID
+	Name      string
+	Category  string
+	Position  int16
+	CreatedBy uuid.UUID
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
 }
 
 type ProjectPerson struct {
@@ -419,6 +478,35 @@ type ProjectTemplate struct {
 	UpdatedAt     pgtype.Timestamptz
 	DeletedAt     pgtype.Timestamptz
 	Version       int32
+}
+
+type RecurringSeries struct {
+	ID                 uuid.UUID
+	TenantID           uuid.UUID
+	DivisionID         uuid.UUID
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	Title              string
+	Description        pgtype.Text
+	Priority           string
+	AssigneeIds        []uuid.UUID
+	ReviewerIds        []uuid.UUID
+	ReviewRequired     bool
+	Frequency          string
+	Weekdays           []int16
+	MonthDay           pgtype.Int2
+	NonWorkingDayRule  string
+	StartDate          pgtype.Date
+	EndDate            pgtype.Date
+	DueOffsetDays      int16
+	LastOccurrenceDate pgtype.Date
+	CreatedBy          uuid.UUID
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	EndedAt            pgtype.Timestamptz
+	EndedBy            *uuid.UUID
+	EndReason          pgtype.Text
+	Version            int32
 }
 
 type Review struct {
@@ -503,28 +591,56 @@ type Session struct {
 	IdentityProvider string
 }
 
+type StoredFile struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Purpose     string
+	ObjectKey   string
+	MediaType   string
+	SizeBytes   int64
+	Sha256      []byte
+	DisplayName string
+	Status      string
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	ScannedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+	DeletedBy   *uuid.UUID
+	PurgedAt    pgtype.Timestamptz
+}
+
 type Task struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	DivisionID   uuid.UUID
-	KpiID        *uuid.UUID
-	ProjectID    *uuid.UUID
-	Title        string
-	Description  pgtype.Text
-	AssigneeID   *uuid.UUID
-	Status       string
-	Priority     string
-	DueDate      pgtype.Date
-	Position     int32
-	CompletedAt  pgtype.Timestamptz
-	CreatedBy    uuid.UUID
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	DeletedAt    pgtype.Timestamptz
-	Version      int32
-	StartDate    pgtype.Date
-	PriorityRank int16
-	DueSort      pgtype.Date
+	ID                  uuid.UUID
+	TenantID            uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	AssigneeID          *uuid.UUID
+	Status              string
+	Priority            string
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	DeletedAt           pgtype.Timestamptz
+	Version             int32
+	StartDate           pgtype.Date
+	PriorityRank        int16
+	DueSort             pgtype.Date
+	ReviewRequired      bool
+	ReviewRequiredBy    *uuid.UUID
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	ArchivedBy          *uuid.UUID
+	AttachmentCount     int32
+	RecurringSeriesID   *uuid.UUID
+	OccurrenceDate      pgtype.Date
+	RevisionRequestedAt pgtype.Timestamptz
 }
 
 type TaskAssignee struct {
@@ -533,6 +649,76 @@ type TaskAssignee struct {
 	UserID    uuid.UUID
 	IsPrimary bool
 	Position  int16
+	CreatedAt pgtype.Timestamptz
+}
+
+type TaskAttachment struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	CreatedBy uuid.UUID
+	CreatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	DeletedBy *uuid.UUID
+}
+
+type TaskComment struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	AuthorID  uuid.UUID
+	Body      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	EditedAt  pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	DeletedBy *uuid.UUID
+	Version   int32
+}
+
+type TaskCommentMention struct {
+	TenantID  uuid.UUID
+	CommentID uuid.UUID
+	UserID    uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type TaskCommentRevision struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	CommentID uuid.UUID
+	Body      string
+	EditedBy  uuid.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type TaskFollower struct {
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	UserID    uuid.UUID
+	Reason    string
+	CreatedAt pgtype.Timestamptz
+	MutedAt   pgtype.Timestamptz
+	AddedBy   *uuid.UUID
+}
+
+type TaskLabel struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Color      string
+	CreatedBy  uuid.UUID
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+}
+
+type TaskLabelLink struct {
+	TenantID  uuid.UUID
+	TaskID    uuid.UUID
+	LabelID   uuid.UUID
+	CreatedBy uuid.UUID
 	CreatedAt pgtype.Timestamptz
 }
 
@@ -582,6 +768,13 @@ type Tenant struct {
 	Tone                string
 	Timezone            string
 	AuditRetentionDays  int32
+}
+
+type TenantFileUsage struct {
+	TenantID  uuid.UUID
+	UsedBytes int64
+	FileCount int32
+	UpdatedAt pgtype.Timestamptz
 }
 
 type TimeEntry struct {

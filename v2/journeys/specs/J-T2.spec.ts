@@ -68,12 +68,12 @@ test("J-T2 Memindahkan task project di Board sampai Done", { tag: "@mobile" }, a
     await expect(card(page, "To do", title)).toHaveCount(0);
   });
 
-  await j.step(5, "Move to… In review: konfirmasi Submit for review, kartu pindah ke In review", async () => {
+  await j.step(5, "Move to… In review: tanpa dialog, toast Submitted for review dengan aksi Add note, kartu pindah ke In review", async () => {
     await moveTo(page, title, "In review");
-    const confirm = page.getByRole("alertdialog", { name: `Submit “${title}” for review?` });
-    await expect(confirm).toBeVisible();
-    await confirm.getByRole("button", { name: "Submit for review" }).click();
-    await expect(confirm).toBeHidden();
+    await expect(page.getByRole("alertdialog", { name: `Submit “${title}” for review?` })).toHaveCount(0);
+    const notifications = page.getByRole("region", { name: "Notifications" });
+    await expect(notifications.getByText("Submitted for review").first()).toBeVisible();
+    await expect(notifications.getByRole("button", { name: "Add note" }).first()).toBeVisible();
     await expect(card(page, "In review", title)).toBeVisible();
     await expect(card(page, "In progress", title)).toHaveCount(0);
   });

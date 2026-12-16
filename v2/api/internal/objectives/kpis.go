@@ -44,7 +44,7 @@ func kpiFromGet(r q.GetKpiRow, today time.Time, loc *time.Location) KPI {
 		Direction: r.Direction, Weight: r.Weight, PicID: r.PicID, PicName: r.PicName, Position: r.Position,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly,
-		CheckinStarts: r.CheckinStarts, CheckinValues: r.CheckinValues, LastCheckinAt: r.LastCheckinAt,
+		EvidenceRequired: r.EvidenceRequired, CheckinStarts: r.CheckinStarts, CheckinValues: r.CheckinValues, LastCheckinAt: r.LastCheckinAt,
 	}, int(r.ObjectiveYear), today, loc)
 }
 
@@ -294,19 +294,20 @@ func periodsOf(k KPI, checkins []Checkin, today time.Time) []PeriodValue {
 }
 
 type KPIInput struct {
-	Name         string
-	Unit         *string
-	Baseline     *float64
-	Target       *float64
-	Direction    progress.Direction
-	PicID        *uuid.UUID
-	PicIDs       []uuid.UUID
-	Source       progress.Source
-	Actual       *float64
-	Definition   *string
-	Frequency    *kpiperiod.Frequency
-	Aggregation  *kpiperiod.Aggregation
-	TrackingOnly bool
+	Name             string
+	Unit             *string
+	Baseline         *float64
+	Target           *float64
+	Direction        progress.Direction
+	PicID            *uuid.UUID
+	PicIDs           []uuid.UUID
+	Source           progress.Source
+	Actual           *float64
+	Definition       *string
+	Frequency        *kpiperiod.Frequency
+	Aggregation      *kpiperiod.Aggregation
+	TrackingOnly     bool
+	EvidenceRequired bool
 }
 
 func checkRules(r KPIRules, actualSent bool) error {
@@ -346,26 +347,27 @@ func numOrNil(f *float64) any {
 }
 
 type kpiState struct {
-	Name         string
-	Unit         *string
-	Baseline     *float64
-	Target       *float64
-	Source       string
-	Actual       *float64
-	Direction    string
-	PicID        *uuid.UUID
-	PicIDs       []uuid.UUID
-	Frequency    string
-	Aggregation  string
-	Definition   *string
-	TrackingOnly bool
+	Name             string
+	Unit             *string
+	Baseline         *float64
+	Target           *float64
+	Source           string
+	Actual           *float64
+	Direction        string
+	PicID            *uuid.UUID
+	PicIDs           []uuid.UUID
+	Frequency        string
+	Aggregation      string
+	Definition       *string
+	TrackingOnly     bool
+	EvidenceRequired bool
 }
 
 func (k kpiState) audit() audit.Fields {
 	f := audit.Fields{"name": k.Name, "unit": strOrNil(k.Unit), "baseline": numOrNil(k.Baseline), "target": numOrNil(k.Target),
 		"actual_source": k.Source, "direction": k.Direction, "actual": numOrNil(k.Actual), "pic_id": nil,
 		"frequency": k.Frequency, "aggregation": k.Aggregation, "definition": strOrNil(k.Definition),
-		"tracking_only": k.TrackingOnly}
+		"tracking_only": k.TrackingOnly, "evidence_required": k.EvidenceRequired}
 	if k.PicID != nil {
 		f["pic_id"] = k.PicID.String()
 	}
@@ -381,7 +383,7 @@ func (k kpiState) equal(o kpiState) bool {
 	return k.Name == o.Name && eqPtr(k.Unit, o.Unit) && eqPtr(k.Baseline, o.Baseline) && eqPtr(k.Target, o.Target) &&
 		k.Source == o.Source && eqPtr(k.Actual, o.Actual) && k.Direction == o.Direction && eqPtr(k.PicID, o.PicID) && slices.Equal(k.PicIDs, o.PicIDs) &&
 		k.Frequency == o.Frequency && k.Aggregation == o.Aggregation && eqPtr(k.Definition, o.Definition) &&
-		k.TrackingOnly == o.TrackingOnly
+		k.TrackingOnly == o.TrackingOnly && k.EvidenceRequired == o.EvidenceRequired
 }
 
 func eqPtr[T comparable](a, b *T) bool {
@@ -404,7 +406,8 @@ func (k kpiState) rules() KPIRules {
 func stateOf(r q.GetKpiRow) kpiState {
 	return kpiState{Name: r.Name, Unit: textPtr(r.Unit), Baseline: numPtr(r.Baseline), Target: numPtr(r.Target),
 		Source: r.ActualSource, Actual: numPtr(r.Actual), Direction: r.Direction, PicID: r.PicID, PicIDs: r.PicIds,
-		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly}
+		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly,
+		EvidenceRequired: r.EvidenceRequired}
 }
 
 func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIInput) (KPI, error) {
@@ -415,7 +418,7 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 	today := s.today()
 	st := kpiState{Name: in.Name, Unit: in.Unit, Baseline: in.Baseline, Target: in.Target, Source: string(in.Source),
 		Actual: in.Actual, Direction: string(in.Direction), PicID: in.PicID, PicIDs: kpiPicList(in.PicID, in.PicIDs), Frequency: string(kpiperiod.DefaultFrequency),
-		Definition: in.Definition, TrackingOnly: in.TrackingOnly}
+		Definition: in.Definition, TrackingOnly: in.TrackingOnly, EvidenceRequired: in.EvidenceRequired}
 	if in.Frequency != nil {
 		st.Frequency = string(*in.Frequency)
 	}
@@ -474,6 +477,11 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 		if err := writeKpiPics(ctx, qq, p.TenantID, id, st.PicIDs); err != nil {
 			return err
 		}
+		if in.EvidenceRequired {
+			if err := qq.SetKpiEvidenceRequired(ctx, q.SetKpiEvidenceRequiredParams{TenantID: p.TenantID, ID: id, EvidenceRequired: true}); err != nil {
+				return err
+			}
+		}
 		var wb, wa map[string]int32
 		if !progress.Monitoring(in.TrackingOnly, in.Target) {
 			if wb, wa, err = resplit(ctx, qq, p.TenantID, objectiveID); err != nil {
@@ -511,32 +519,33 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 }
 
 type KPIPatch struct {
-	Name          *string
-	SetUnit       bool
-	Unit          *string
-	SetBaseline   bool
-	Baseline      *float64
-	SetTarget     bool
-	Target        *float64
-	Direction     *progress.Direction
-	SetPic        bool
-	PicID         *uuid.UUID
-	SetPics       bool
-	PicIDs        []uuid.UUID
-	Source        *progress.Source
-	SetActual     bool
-	Actual        *float64
-	SetDefinition bool
-	Definition    *string
-	Frequency     *kpiperiod.Frequency
-	Aggregation   *kpiperiod.Aggregation
-	TrackingOnly  *bool
+	Name             *string
+	SetUnit          bool
+	Unit             *string
+	SetBaseline      bool
+	Baseline         *float64
+	SetTarget        bool
+	Target           *float64
+	Direction        *progress.Direction
+	SetPic           bool
+	PicID            *uuid.UUID
+	SetPics          bool
+	PicIDs           []uuid.UUID
+	Source           *progress.Source
+	SetActual        bool
+	Actual           *float64
+	SetDefinition    bool
+	Definition       *string
+	Frequency        *kpiperiod.Frequency
+	Aggregation      *kpiperiod.Aggregation
+	TrackingOnly     *bool
+	EvidenceRequired *bool
 }
 
 func (in KPIPatch) ActualOnly() bool {
 	return in.SetActual && in.Name == nil && !in.SetUnit && !in.SetBaseline && !in.SetTarget &&
 		in.Direction == nil && !in.SetPic && !in.SetPics && in.Source == nil && !in.SetDefinition && in.Frequency == nil &&
-		in.Aggregation == nil && in.TrackingOnly == nil
+		in.Aggregation == nil && in.TrackingOnly == nil && in.EvidenceRequired == nil
 }
 
 func (in KPIPatch) apply(cur kpiState) kpiState {
@@ -588,6 +597,9 @@ func (in KPIPatch) apply(cur kpiState) kpiState {
 	}
 	if in.TrackingOnly != nil {
 		n.TrackingOnly = *in.TrackingOnly
+	}
+	if in.EvidenceRequired != nil {
+		n.EvidenceRequired = *in.EvidenceRequired
 	}
 	if progress.Source(n.Source) != progress.SourceManual {
 		n.Actual = nil
@@ -684,6 +696,12 @@ func (s *Service) UpdateKPI(ctx context.Context, id uuid.UUID, version int32, in
 		}
 		if n == 0 {
 			return ErrVersionMismatch
+		}
+		if next.EvidenceRequired != before.EvidenceRequired {
+			if err := qq.SetKpiEvidenceRequired(ctx, q.SetKpiEvidenceRequiredParams{TenantID: p.TenantID, ID: id,
+				EvidenceRequired: next.EvidenceRequired}); err != nil {
+				return err
+			}
 		}
 		if !slices.Equal(next.PicIDs, before.PicIDs) {
 			if err := writeKpiPics(ctx, qq, p.TenantID, id, next.PicIDs); err != nil {

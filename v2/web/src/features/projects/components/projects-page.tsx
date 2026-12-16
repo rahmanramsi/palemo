@@ -27,6 +27,7 @@ import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskBadge } from "@/shared/display/status-badge";
+import { completionPercent } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 import { useDivisionLookup } from "@/shared/lookups/divisions";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
@@ -159,11 +160,10 @@ export function ProjectsPage() {
             {
               id: "progress",
               header: t`Progress`,
-              width: "7.5rem",
+              width: "9.5rem",
               skeletonWidth: "6rem",
               cell: (p) => (
                 <ProgressSummary
-                  progress={p.progress}
                   done={p.tasks_done}
                   total={p.tasks_total}
                   label={progressLabel(p)}
@@ -176,24 +176,32 @@ export function ProjectsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <ProjectLink project={p} stretched />
-                  <p className="text-sm text-muted-foreground">
-                    <DivisionName
-                      lookup={divisions.data}
-                      divisionId={p.division_id}
-                      isPending={divisions.isPending}
-                    />
-                  </p>
-                  {p.pics.length > 0 ? (
-                    <PicAvatars people={p.pics} withName className="text-sm" />
-                  ) : null}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <ProjectStatusBadge status={p.status} />
                   {p.status === "active" ? <RiskBadge risk={p.risk} /> : null}
                 </div>
               </div>
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
+                <p
+                  className="line-clamp-2 text-sm text-muted-foreground"
+                  title={divisions.data?.byId.get(p.division_id)?.name}
+                >
+                  <DivisionName
+                    lookup={divisions.data}
+                    divisionId={p.division_id}
+                    isPending={divisions.isPending}
+                  />
+                </p>
+                {p.pics.length > 0 ? (
+                  <PicAvatars people={p.pics} withName className="w-fit text-sm" />
+                ) : null}
+              </div>
               {p.tasks_total > 0 ? (
-                <ProgressBar value={p.progress} label={progressLabel(p)} />
+                <ProgressBar
+                  value={completionPercent(p.tasks_done, p.tasks_total)}
+                  label={progressLabel(p)}
+                />
               ) : null}
               <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
                 <DateRange start={p.start_date} finish={p.finish_date} />

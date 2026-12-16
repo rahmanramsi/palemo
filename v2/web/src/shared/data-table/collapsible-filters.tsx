@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { inlineFilterCount } from "@/shared/data-table/filter-layout";
+import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
 
@@ -80,7 +81,10 @@ export function CollapsibleFilters({
       </div>
       <div
         id={panelId}
-        className={cn(expanded ? "grid items-start gap-3 sm:grid-cols-2" : "hidden", "md:contents")}
+        className={cn(
+          expanded ? ["grid items-start gap-3 sm:grid-cols-2", revealOnOpen] : "hidden",
+          "md:contents",
+        )}
       >
         {children}
       </div>
@@ -140,7 +144,9 @@ function DesktopFilters({
     <div role="search" aria-label={label} className={cn("grid items-start gap-3", className)}>
       <div className="col-span-full grid gap-3">
         <div className="flex flex-wrap items-end gap-3">
-          {search ? <div className="grid min-w-56 flex-1 basis-64 lg:max-w-md">{search}</div> : null}
+          {search ? (
+            <div className="grid min-w-56 flex-1 basis-64 lg:max-w-md">{search}</div>
+          ) : null}
           {inline.map((field, i) => (
             <div key={i} className="grid w-52 min-w-0">
               {field}
@@ -184,7 +190,9 @@ function DesktopFilters({
           id={panelId}
           onKeyDown={closeOnEscape}
           className={cn(
-            expanded ? "grid items-start gap-3 md:grid-cols-2 lg:grid-cols-4" : "hidden",
+            expanded
+              ? ["grid items-start gap-3 md:grid-cols-2 lg:grid-cols-4", revealOnOpen]
+              : "hidden",
           )}
         >
           {more}

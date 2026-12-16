@@ -1,14 +1,18 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { Columns3Icon, EyeIcon, EyeOffIcon, Rows3Icon } from "lucide-react";
-import { Suspense, useId } from "react";
+import { Columns3Icon, Rows3Icon } from "lucide-react";
+import { Suspense, useId, useState } from "react";
 
 import type { BoardScope } from "@/features/tasks/board/board-model";
+import type { TaskFilters } from "@/features/tasks/filters/filter-model";
+import { useTaskSheet } from "@/features/tasks/sheet/use-task-sheet";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { segmentItemMotion } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 
 const TaskBoard = lazyWithRetry(() => import("@/features/tasks/board/task-board"));
+const TaskSheet = lazyWithRetry(() => import("@/features/tasks/sheet/task-sheet"));
 
 export type TaskView = "list" | "board";
 
@@ -22,6 +26,7 @@ export function TaskViewSwitch({ view }: { view: TaskView }) {
   const item = (active: boolean) =>
     cn(
       "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium pointer-coarse:h-11",
+      segmentItemMotion,
       active
         ? "bg-background text-foreground shadow-sm"
         : "text-muted-foreground hover:text-foreground",
@@ -78,53 +83,37 @@ export function TaskBoardView({
   scope,
   label,
   showRejected = false,
+  filters,
 }: {
   scope: BoardScope;
   label: string;
   showRejected?: boolean;
+  filters?: TaskFilters | undefined;
 }) {
+  const { taskId } = useTaskSheet();
+  const [sheetUsed, setSheetUsed] = useState(false);
+  if (taskId && !sheetUsed) setSheetUsed(true);
   return (
-    <Suspense
-      fallback={
-        <div className="flex gap-3 overflow-hidden" aria-hidden="true">
-          {Array.from({ length: 5 }, (_, i) => (
-            <SkeletonBlock
-              key={i}
-              className="h-64 w-[min(85vw,18rem)] shrink-0 rounded-xl md:w-auto md:min-w-40 md:flex-1"
-            />
-          ))}
-        </div>
-      }
-    >
-      <TaskBoard scope={scope} label={label} showRejected={showRejected} />
-    </Suspense>
-  );
-}
-
-export function RejectedToggle({ shown }: { shown: boolean }) {
-  const { t } = useLingui();
-  return (
-    <Link
-      to="."
-      search={(prev: Record<string, unknown>) => ({
-        ...prev,
-        rejected: shown ? undefined : ("show" as const),
-      })}
-      resetScroll={false}
-      replace
-      aria-pressed={shown}
-      className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium pointer-coarse:h-11",
-        shown ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
-      )}
-      data-board-rejected=""
-    >
-      {shown ? (
-        <EyeOffIcon aria-hidden="true" className="size-4" />
-      ) : (
-        <EyeIcon aria-hidden="true" className="size-4" />
-      )}
-      {t`Rejected`}
-    </Link>
+    <>
+      <Suspense
+        fallback={
+          <div className="flex gap-3 overflow-hidden" aria-hidden="true">
+            {Array.from({ length: 5 }, (_, i) => (
+              <SkeletonBlock
+                key={i}
+                className="h-64 w-[min(85vw,18rem)] shrink-0 rounded-xl md:w-auto md:min-w-40 md:flex-1"
+              />
+            ))}
+          </div>
+        }
+      >
+        <TaskBoard scope={scope} label={label} showRejected={showRejected} filters={filters} />
+      </Suspense>
+      {sheetUsed ? (
+        <Suspense fallback={null}>
+          <TaskSheet />
+        </Suspense>
+      ) : null}
+    </>
   );
 }

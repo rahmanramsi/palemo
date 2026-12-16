@@ -1,5 +1,5 @@
 -- name: LockKpiForCheckin :one
-SELECT id, objective_id, actual_source, frequency, version
+SELECT id, objective_id, actual_source, frequency, version, evidence_required
 FROM kpis
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 FOR UPDATE;
@@ -12,7 +12,9 @@ RETURNING version;
 
 -- name: ListKpiCheckins :many
 SELECT c.id, c.kpi_id, c.period_start, c.value::float8 AS value, c.note, c.created_by,
-       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version
+       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version,
+       (SELECT count(*) FROM kpi_checkin_evidence e WHERE e.tenant_id = c.tenant_id AND e.checkin_id = c.id)::integer AS evidence_count,
+       (SELECT count(*) FROM kpi_checkin_feedback fb WHERE fb.tenant_id = c.tenant_id AND fb.checkin_id = c.id)::integer AS feedback_count
 FROM kpi_checkins c
 LEFT JOIN users cu ON cu.tenant_id = c.tenant_id AND cu.id = c.created_by
 WHERE c.tenant_id = @tenant_id AND c.kpi_id = @kpi_id
@@ -21,7 +23,9 @@ LIMIT 100;
 
 -- name: ListKpiCheckinsForKpis :many
 SELECT c.id, c.kpi_id, c.period_start, c.value::float8 AS value, c.note, c.created_by,
-       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version
+       cu.display_name AS created_by_name, c.updated_by, c.created_at, c.updated_at, c.version,
+       (SELECT count(*) FROM kpi_checkin_evidence e WHERE e.tenant_id = c.tenant_id AND e.checkin_id = c.id)::integer AS evidence_count,
+       (SELECT count(*) FROM kpi_checkin_feedback fb WHERE fb.tenant_id = c.tenant_id AND fb.checkin_id = c.id)::integer AS feedback_count
 FROM kpi_checkins c
 LEFT JOIN users cu ON cu.tenant_id = c.tenant_id AND cu.id = c.created_by
 WHERE c.tenant_id = @tenant_id AND c.kpi_id = ANY(@kpi_ids::uuid[])
@@ -72,7 +76,7 @@ SELECT EXISTS (
 ) AS has_checkins;
 
 -- name: LockKpisForCheckin :many
-SELECT id, objective_id, actual_source, frequency, version
+SELECT id, objective_id, actual_source, frequency, version, evidence_required
 FROM kpis
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL
 ORDER BY id

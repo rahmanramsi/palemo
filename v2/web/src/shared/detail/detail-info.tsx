@@ -8,6 +8,7 @@ import { shortRecordId } from "@/shared/detail/detail-id";
 import type { DetailFact, DetailFactEntry } from "@/shared/detail/detail-page";
 import { CopyButton } from "@/shared/display/copy-button";
 import { useFormat } from "@/shared/lib/format";
+import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 
 export interface DetailInfoProps {
@@ -73,6 +74,7 @@ export function DetailInfoPanel({
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(defaultOpen);
+  const [toggled, setToggled] = useState(false);
   const headingId = useId();
   const panelId = useId();
   if (rows.length === 0) return null;
@@ -88,7 +90,10 @@ export function DetailInfoPanel({
           variant="ghost"
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            setOpen((v) => !v);
+            setToggled(true);
+          }}
           className="h-auto min-h-11 w-full justify-between rounded-xl px-4 text-base font-semibold"
         >
           {t`Info`}
@@ -102,7 +107,7 @@ export function DetailInfoPanel({
           />
         </Button>
       </h2>
-      <div id={panelId} hidden={!open} className="px-4 pb-4">
+      <div id={panelId} hidden={!open} className={cn("px-4 pb-4", toggled && revealOnOpen)}>
         <dl className="grid grid-cols-[fit-content(50%)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
           {rows.map((row) => (
             <InfoRow key={row.label} label={row.label}>

@@ -67,28 +67,38 @@ function NewDocumentButton() {
   );
 }
 
+const recentCardClass = "h-[5.75rem] w-[min(16rem,75vw)] shrink-0 snap-start rounded-xl";
+
 function RecentDocuments() {
   const { t } = useLingui();
   const query = useRecentKnowledge();
   const items = query.data?.items ?? [];
-  if (query.isSuccess && items.length === 0) return null;
-  if (query.isError) return null;
   return (
-    <section aria-labelledby="knowledge-recent-heading" className="grid gap-2">
+    <section
+      aria-labelledby="knowledge-recent-heading"
+      className="grid min-w-0 gap-2"
+      data-slot="knowledge-recent"
+    >
       <h2 id="knowledge-recent-heading" className="font-heading text-base font-semibold">
         {t`Recently opened`}
       </h2>
-      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-        {query.isPending
-          ? Array.from({ length: 3 }, (_, i) => (
-              <li key={i} aria-hidden="true">
-                <Skeleton className="h-[4.5rem] rounded-xl" />
+      <div className="h-[6.5rem] min-w-0">
+        {query.isPending ? (
+          <ul className="flex h-full gap-2 overflow-hidden" aria-hidden="true">
+            {Array.from({ length: 6 }, (_, i) => (
+              <li key={i}>
+                <Skeleton className={recentCardClass} />
               </li>
-            ))
-          : items.map((k) => (
+            ))}
+          </ul>
+        ) : query.isError ? null : items.length === 0 ? (
+          <p className="flex h-[5.75rem] items-center text-sm text-muted-foreground">{t`None`}</p>
+        ) : (
+          <ul className="flex h-full snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin]">
+            {items.map((k) => (
               <li
                 key={k.id}
-                className="relative grid min-h-[4.5rem] content-between gap-1 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
+                className={`${recentCardClass} relative grid min-w-0 grid-cols-1 content-between gap-1 overflow-hidden border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring`}
               >
                 <KnowledgeLink item={k} stretched />
                 <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -97,7 +107,9 @@ function RecentDocuments() {
                 </span>
               </li>
             ))}
-      </ul>
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -157,7 +169,7 @@ export function KnowledgeListPage() {
       />
 
       <div className="grid gap-4">
-        {search.q || search.cursor || drafts ? null : <RecentDocuments />}
+        <RecentDocuments />
         <KnowledgeFilters showDrafts={access.canWrite} />
         <DataTable<KnowledgeItem>
           caption={t`Knowledge`}
@@ -216,8 +228,8 @@ export function KnowledgeListPage() {
             },
           ]}
           renderCard={(k) => (
-            <div className="relative grid gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-              <div className="flex items-start justify-between gap-2">
+            <div className="relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+              <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0">
                   <KnowledgeLink item={k} stretched />
                 </div>

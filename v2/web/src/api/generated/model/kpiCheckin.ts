@@ -55,6 +55,18 @@ export interface KpiCheckin {
   /** @maxLength 35 */
   updated_at: string;
   /**
+     * Supporting evidence items of the check-in (`listKpiCheckinEvidence`).
+     * @minimum 0
+     * @maximum 10
+     */
+  evidence_count: number;
+  /**
+     * Feedback entries on the check-in (`listKpiCheckinFeedback`).
+     * @minimum 0
+     * @maximum 50
+     */
+  feedback_count: number;
+  /**
      * @minimum 1
      * @maximum 2147483647
      */

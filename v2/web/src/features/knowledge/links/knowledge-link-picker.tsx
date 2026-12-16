@@ -16,7 +16,7 @@ export default function KnowledgeLinkPicker({
 }: {
   divisionId?: string | undefined;
   excludeIds: readonly string[];
-  onPick: (knowledgeId: string) => Promise<void>;
+  onPick: (knowledgeId: string, title: string) => Promise<void>;
   onCancel: () => void;
 }) {
   const { t } = useLingui();
@@ -63,7 +63,7 @@ export default function KnowledgeLinkPicker({
               setError(null);
               if (!next) return;
               setBusy(true);
-              onPick(next)
+              onPick(next, result.items?.find((k) => k.id === next)?.title ?? "")
                 .catch((e: unknown) => {
                   setError(e);
                   setValue(undefined);

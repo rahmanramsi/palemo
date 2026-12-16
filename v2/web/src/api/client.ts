@@ -190,7 +190,12 @@ async function apiFetchOnce<T>(url: string, apiInit: ApiRequestInit): Promise<T>
       requestId: requestId ?? undefined,
     });
   }
-  return (await response.json()) as T;
+  const body: unknown = await response.json();
+  if (import.meta.env.DEV && import.meta.hot) {
+    const { shapeDevResponse } = await import("@/dev/data-boundary");
+    return shapeDevResponse(url, method, body) as T;
+  }
+  return body as T;
 }
 
 export default apiFetch;

@@ -4,11 +4,13 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
   await j.login("staff", { as: "PIC KPI (Staff)" });
   const kpi = "Tiket selesai tepat waktu";
   const main = page.getByRole("main");
-  const myKpis = main.getByRole("region", { name: /^My KPIs \d{4}$/ });
+  const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
   const valueDifferentEachRun = String(81 + (Math.floor(Date.now() / 1000) % 13));
   let period = "";
 
-  await j.step(1, `Temukan "${kpi}" di My KPIs`, async () => {
+  await j.step(1, `Dari beranda buka My KPIs, temukan "${kpi}"`, async () => {
+    await j.nav("My KPIs");
+    await expect(main.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
     await expect(myKpis).toBeVisible();
     await expect(myKpis.getByRole("link", { name: kpi, exact: true })).toBeVisible();
   });
@@ -33,27 +35,27 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
 
   await j.step(4, "Lihat tabel periode, Last actual, dan Activity", async () => {
     await expectSaved();
-    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^My work$/, visible: true }).first()).toBeVisible();
-    await expectBackToMyWork();
+    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^My KPIs$/, visible: true }).first()).toBeVisible();
+    await expectBackToMyKpis();
     const activity = await openActivity(page);
     await expect(activity, "KPI detail should show an Activity history").toBeVisible();
     await expect(activity.getByText(/Actual (saved|changed)/).first()).toBeVisible();
     await closeActivity(page);
   });
 
-  await j.step(5, "Muat ulang: nilai tetap; nav tetap My work", async () => {
+  await j.step(5, "Muat ulang: nilai tetap; nav tetap My KPIs", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     await expectSaved();
-    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^My work$/, visible: true }).first()).toBeVisible();
-    await expectBackToMyWork();
+    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^My KPIs$/, visible: true }).first()).toBeVisible();
+    await expectBackToMyKpis();
   });
 
-  async function expectBackToMyWork() {
+  async function expectBackToMyKpis() {
     if (j.isMobile) {
-      await expect(main.getByRole("link", { name: "My work", exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(main.getByRole("link", { name: "My KPIs", exact: true }).filter({ visible: true })).toBeVisible();
     } else {
-      await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first()).toHaveText("My work");
+      await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").first()).toHaveText("My KPIs");
     }
   }
 

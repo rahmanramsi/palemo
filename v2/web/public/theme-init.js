@@ -40,7 +40,7 @@
   var locale = readPreference(storageKeys.locale);
   if (locale === "en" || locale === "id") root.lang = locale;
 
-  if (readPreference(storageKeys.workspaceTabs) === "on")
+  if (readPreference(storageKeys.workspaceTabs) !== "off")
     root.setAttribute("data-workspace-tabs", "on");
 
   if (readPreference(storageKeys.sidebar) === "collapsed")

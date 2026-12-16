@@ -14,6 +14,7 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/db"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
@@ -229,4 +230,22 @@ func (s *Service) cleanupOnce(ctx context.Context, batch int32) {
 			break
 		}
 	}
+}
+
+func (s *Service) Recheck(ctx context.Context, tenantID, userID, sessionID uuid.UUID) (authz.Principal, error) {
+	err := db.InTenantTx(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
+		_, err := q.New(tx).GetActiveSessionByID(ctx, q.GetActiveSessionByIDParams{TenantID: tenantID, ID: sessionID, UserID: userID})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return authz.Principal{}, ErrNoSession
+	}
+	if err != nil {
+		return authz.Principal{}, fmt.Errorf("session recheck: %w", err)
+	}
+	id, err := s.load(ctx, tenantID, userID, sessionID, false)
+	if err != nil {
+		return authz.Principal{}, err
+	}
+	return id.Principal, nil
 }

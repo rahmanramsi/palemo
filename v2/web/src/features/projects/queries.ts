@@ -23,6 +23,13 @@ import {
 import type { ListTasksParams } from "@/api/generated/model/listTasksParams";
 import type { ListProjectsParams } from "@/api/generated/model/listProjectsParams";
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
+import type { TaskStatus } from "@/api/generated/model/taskStatus";
+import {
+  hasTaskFilters,
+  taskFilterParams,
+  type TaskFilters,
+  type TaskSort,
+} from "@/features/tasks/filters/filter-model";
 import type { PageSize } from "@/shared/lib/search";
 
 export const projectsRoute = getRouteApi("/_app/projects/");
@@ -47,17 +54,24 @@ export function useProject(projectId: string) {
   return useGetProject(projectId);
 }
 
-type ProjectTasksSearch = {
+type ProjectTasksSearch = TaskFilters & {
   cursor?: string | undefined;
   limit: PageSize;
-  q?: string | undefined;
   tasks?: "all" | undefined;
+  status?: TaskStatus | undefined;
+  sort?: TaskSort | undefined;
 };
 
 export const PROJECT_TASKS_PREVIEW = 10;
 
 export function isProjectTasksPreview(search: ProjectTasksSearch): boolean {
-  return search.tasks !== "all" && !search.q && !search.cursor;
+  return (
+    search.tasks !== "all" &&
+    !search.cursor &&
+    !search.status &&
+    !search.sort &&
+    !hasTaskFilters(search)
+  );
 }
 
 function projectTasksParams(projectId: string, search: ProjectTasksSearch): ListTasksParams {
@@ -65,7 +79,9 @@ function projectTasksParams(projectId: string, search: ProjectTasksSearch): List
     project_id: projectId,
     limit: isProjectTasksPreview(search) ? PROJECT_TASKS_PREVIEW : search.limit,
     ...(search.cursor ? { cursor: search.cursor } : {}),
-    ...(search.q ? { q: search.q } : {}),
+    ...taskFilterParams({ q: search.q, due: search.due, pic: search.pic, label: search.label }),
+    ...(search.status ? { status: search.status } : {}),
+    ...(search.sort ? { sort: search.sort } : {}),
   };
 }
 

@@ -14,25 +14,32 @@ import (
 
 const createTask = `-- name: CreateTask :one
 INSERT INTO tasks (tenant_id, division_id, kpi_id, project_id, title, description, assignee_id,
-                   priority, start_date, due_date, position, created_by)
+                   priority, start_date, due_date, position, created_by, review_required, review_required_by,
+                   status, completed_at, board_column_id)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, $9, $10, $11, $12)
+        $7, $8, $9, $10, $11, $12,
+        $13, $14,
+        $15, CASE WHEN $15::text = 'done' THEN now() END, $16)
 RETURNING id
 `
 
 type CreateTaskParams struct {
-	TenantID    uuid.UUID
-	DivisionID  uuid.UUID
-	KpiID       *uuid.UUID
-	ProjectID   *uuid.UUID
-	Title       string
-	Description pgtype.Text
-	AssigneeID  *uuid.UUID
-	Priority    string
-	StartDate   pgtype.Date
-	DueDate     pgtype.Date
-	Position    int32
-	CreatedBy   uuid.UUID
+	TenantID         uuid.UUID
+	DivisionID       uuid.UUID
+	KpiID            *uuid.UUID
+	ProjectID        *uuid.UUID
+	Title            string
+	Description      pgtype.Text
+	AssigneeID       *uuid.UUID
+	Priority         string
+	StartDate        pgtype.Date
+	DueDate          pgtype.Date
+	Position         int32
+	CreatedBy        uuid.UUID
+	ReviewRequired   bool
+	ReviewRequiredBy *uuid.UUID
+	Status           string
+	BoardColumnID    *uuid.UUID
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UUID, error) {
@@ -49,6 +56,10 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UU
 		arg.DueDate,
 		arg.Position,
 		arg.CreatedBy,
+		arg.ReviewRequired,
+		arg.ReviewRequiredBy,
+		arg.Status,
+		arg.BoardColumnID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -58,13 +69,14 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (uuid.UU
 const getTask = `-- name: GetTask :one
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -81,39 +93,46 @@ type GetTaskParams struct {
 }
 
 type GetTaskRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, error) {
@@ -138,6 +157,12 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReviewRequired,
+		&i.RevisionRequestedAt,
+		&i.AwaitingApproval,
+		&i.BoardRank,
+		&i.BoardColumnID,
+		&i.ArchivedAt,
 		&i.DivisionName,
 		&i.KpiName,
 		&i.ObjectiveID,
@@ -152,6 +177,7 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 		&i.KpiYear,
 		&i.KpiPicIds,
 		&i.ChecklistTotal,
+		&i.AttachmentCount,
 		&i.ChecklistDone,
 	)
 	return i, err
@@ -160,13 +186,14 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 const listKpiTasks = `-- name: ListKpiTasks :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -200,39 +227,46 @@ type ListKpiTasksParams struct {
 }
 
 type ListKpiTasksRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListKpiTasks(ctx context.Context, arg ListKpiTasksParams) ([]ListKpiTasksRow, error) {
@@ -274,6 +308,12 @@ func (q *Queries) ListKpiTasks(ctx context.Context, arg ListKpiTasksParams) ([]L
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -288,6 +328,7 @@ func (q *Queries) ListKpiTasks(ctx context.Context, arg ListKpiTasksParams) ([]L
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -303,13 +344,14 @@ func (q *Queries) ListKpiTasks(ctx context.Context, arg ListKpiTasksParams) ([]L
 const listKpiTasksBefore = `-- name: ListKpiTasksBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -343,39 +385,46 @@ type ListKpiTasksBeforeParams struct {
 }
 
 type ListKpiTasksBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListKpiTasksBefore(ctx context.Context, arg ListKpiTasksBeforeParams) ([]ListKpiTasksBeforeRow, error) {
@@ -417,6 +466,12 @@ func (q *Queries) ListKpiTasksBefore(ctx context.Context, arg ListKpiTasksBefore
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -431,576 +486,7 @@ func (q *Queries) ListKpiTasksBefore(ctx context.Context, arg ListKpiTasksBefore
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
-			&i.ChecklistDone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listMyClosedTasks = `-- name: ListMyClosedTasks :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = $1
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('done', 'rejected')
-  AND NOT ($3::boolean AND NOT (t.id = ANY($4::uuid[])))
-  AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
-  AND (t.updated_at, t.id) < ($7::timestamptz, $8::uuid)
-ORDER BY t.updated_at DESC, t.id DESC
-LIMIT $9
-`
-
-type ListMyClosedTasksParams struct {
-	TenantID   uuid.UUID
-	AssigneeID uuid.UUID
-	ByIds      bool
-	MatchIds   []uuid.UUID
-	ByText     bool
-	Q          string
-	BoundAt    pgtype.Timestamptz
-	BoundID    uuid.UUID
-	RowLimit   int32
-}
-
-type ListMyClosedTasksRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
-}
-
-func (q *Queries) ListMyClosedTasks(ctx context.Context, arg ListMyClosedTasksParams) ([]ListMyClosedTasksRow, error) {
-	rows, err := q.db.Query(ctx, listMyClosedTasks,
-		arg.TenantID,
-		arg.AssigneeID,
-		arg.ByIds,
-		arg.MatchIds,
-		arg.ByText,
-		arg.Q,
-		arg.BoundAt,
-		arg.BoundID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListMyClosedTasksRow{}
-	for rows.Next() {
-		var i ListMyClosedTasksRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.KpiID,
-			&i.ProjectID,
-			&i.Title,
-			&i.Description,
-			&i.Status,
-			&i.Priority,
-			&i.PriorityRank,
-			&i.AssigneeID,
-			&i.StartDate,
-			&i.DueDate,
-			&i.Position,
-			&i.CompletedAt,
-			&i.Version,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DivisionName,
-			&i.KpiName,
-			&i.ObjectiveID,
-			&i.ObjectiveName,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.AssigneeName,
-			&i.AssigneeRole,
-			&i.KpiLive,
-			&i.KpiDivisionID,
-			&i.KpiPicID,
-			&i.KpiYear,
-			&i.KpiPicIds,
-			&i.ChecklistTotal,
-			&i.ChecklistDone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listMyClosedTasksAfter = `-- name: ListMyClosedTasksAfter :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = $1
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('done', 'rejected')
-  AND NOT ($3::boolean AND NOT (t.id = ANY($4::uuid[])))
-  AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
-  AND (t.updated_at, t.id) > ($7::timestamptz, $8::uuid)
-ORDER BY t.updated_at, t.id
-LIMIT $9
-`
-
-type ListMyClosedTasksAfterParams struct {
-	TenantID   uuid.UUID
-	AssigneeID uuid.UUID
-	ByIds      bool
-	MatchIds   []uuid.UUID
-	ByText     bool
-	Q          string
-	BoundAt    pgtype.Timestamptz
-	BoundID    uuid.UUID
-	RowLimit   int32
-}
-
-type ListMyClosedTasksAfterRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
-}
-
-func (q *Queries) ListMyClosedTasksAfter(ctx context.Context, arg ListMyClosedTasksAfterParams) ([]ListMyClosedTasksAfterRow, error) {
-	rows, err := q.db.Query(ctx, listMyClosedTasksAfter,
-		arg.TenantID,
-		arg.AssigneeID,
-		arg.ByIds,
-		arg.MatchIds,
-		arg.ByText,
-		arg.Q,
-		arg.BoundAt,
-		arg.BoundID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListMyClosedTasksAfterRow{}
-	for rows.Next() {
-		var i ListMyClosedTasksAfterRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.KpiID,
-			&i.ProjectID,
-			&i.Title,
-			&i.Description,
-			&i.Status,
-			&i.Priority,
-			&i.PriorityRank,
-			&i.AssigneeID,
-			&i.StartDate,
-			&i.DueDate,
-			&i.Position,
-			&i.CompletedAt,
-			&i.Version,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DivisionName,
-			&i.KpiName,
-			&i.ObjectiveID,
-			&i.ObjectiveName,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.AssigneeName,
-			&i.AssigneeRole,
-			&i.KpiLive,
-			&i.KpiDivisionID,
-			&i.KpiPicID,
-			&i.KpiYear,
-			&i.KpiPicIds,
-			&i.ChecklistTotal,
-			&i.ChecklistDone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listMyTasks = `-- name: ListMyTasks :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = $1
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-  AND t.due_sort BETWEEN $3::date AND $4::date
-  AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
-  AND (t.due_sort, t.priority_rank, t.id) > ($7::date, $8::smallint, $9::uuid)
-ORDER BY t.due_sort, t.priority_rank, t.id
-LIMIT $10
-`
-
-type ListMyTasksParams struct {
-	TenantID   uuid.UUID
-	AssigneeID uuid.UUID
-	DueFrom    pgtype.Date
-	DueTo      pgtype.Date
-	ByText     bool
-	Q          string
-	AfterDue   pgtype.Date
-	AfterRank  int16
-	AfterID    uuid.UUID
-	RowLimit   int32
-}
-
-type ListMyTasksRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
-}
-
-func (q *Queries) ListMyTasks(ctx context.Context, arg ListMyTasksParams) ([]ListMyTasksRow, error) {
-	rows, err := q.db.Query(ctx, listMyTasks,
-		arg.TenantID,
-		arg.AssigneeID,
-		arg.DueFrom,
-		arg.DueTo,
-		arg.ByText,
-		arg.Q,
-		arg.AfterDue,
-		arg.AfterRank,
-		arg.AfterID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListMyTasksRow{}
-	for rows.Next() {
-		var i ListMyTasksRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.KpiID,
-			&i.ProjectID,
-			&i.Title,
-			&i.Description,
-			&i.Status,
-			&i.Priority,
-			&i.PriorityRank,
-			&i.AssigneeID,
-			&i.StartDate,
-			&i.DueDate,
-			&i.Position,
-			&i.CompletedAt,
-			&i.Version,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DivisionName,
-			&i.KpiName,
-			&i.ObjectiveID,
-			&i.ObjectiveName,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.AssigneeName,
-			&i.AssigneeRole,
-			&i.KpiLive,
-			&i.KpiDivisionID,
-			&i.KpiPicID,
-			&i.KpiYear,
-			&i.KpiPicIds,
-			&i.ChecklistTotal,
-			&i.ChecklistDone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listMyTasksBefore = `-- name: ListMyTasksBefore :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = $1
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $2::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-  AND t.due_sort BETWEEN $3::date AND $4::date
-  AND NOT ($5::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($6::text))))
-  AND (t.due_sort, t.priority_rank, t.id) < ($7::date, $8::smallint, $9::uuid)
-ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
-LIMIT $10
-`
-
-type ListMyTasksBeforeParams struct {
-	TenantID   uuid.UUID
-	AssigneeID uuid.UUID
-	DueFrom    pgtype.Date
-	DueTo      pgtype.Date
-	ByText     bool
-	Q          string
-	BeforeDue  pgtype.Date
-	BeforeRank int16
-	BeforeID   uuid.UUID
-	RowLimit   int32
-}
-
-type ListMyTasksBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
-}
-
-func (q *Queries) ListMyTasksBefore(ctx context.Context, arg ListMyTasksBeforeParams) ([]ListMyTasksBeforeRow, error) {
-	rows, err := q.db.Query(ctx, listMyTasksBefore,
-		arg.TenantID,
-		arg.AssigneeID,
-		arg.DueFrom,
-		arg.DueTo,
-		arg.ByText,
-		arg.Q,
-		arg.BeforeDue,
-		arg.BeforeRank,
-		arg.BeforeID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListMyTasksBeforeRow{}
-	for rows.Next() {
-		var i ListMyTasksBeforeRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.KpiID,
-			&i.ProjectID,
-			&i.Title,
-			&i.Description,
-			&i.Status,
-			&i.Priority,
-			&i.PriorityRank,
-			&i.AssigneeID,
-			&i.StartDate,
-			&i.DueDate,
-			&i.Position,
-			&i.CompletedAt,
-			&i.Version,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DivisionName,
-			&i.KpiName,
-			&i.ObjectiveID,
-			&i.ObjectiveName,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.AssigneeName,
-			&i.AssigneeRole,
-			&i.KpiLive,
-			&i.KpiDivisionID,
-			&i.KpiPicID,
-			&i.KpiYear,
-			&i.KpiPicIds,
-			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1016,13 +502,14 @@ func (q *Queries) ListMyTasksBefore(ctx context.Context, arg ListMyTasksBeforePa
 const listProjectTasks = `-- name: ListProjectTasks :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -1056,39 +543,46 @@ type ListProjectTasksParams struct {
 }
 
 type ListProjectTasksRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListProjectTasks(ctx context.Context, arg ListProjectTasksParams) ([]ListProjectTasksRow, error) {
@@ -1130,6 +624,12 @@ func (q *Queries) ListProjectTasks(ctx context.Context, arg ListProjectTasksPara
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -1144,6 +644,7 @@ func (q *Queries) ListProjectTasks(ctx context.Context, arg ListProjectTasksPara
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1159,13 +660,14 @@ func (q *Queries) ListProjectTasks(ctx context.Context, arg ListProjectTasksPara
 const listProjectTasksBefore = `-- name: ListProjectTasksBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -1199,39 +701,46 @@ type ListProjectTasksBeforeParams struct {
 }
 
 type ListProjectTasksBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListProjectTasksBefore(ctx context.Context, arg ListProjectTasksBeforeParams) ([]ListProjectTasksBeforeRow, error) {
@@ -1273,6 +782,12 @@ func (q *Queries) ListProjectTasksBefore(ctx context.Context, arg ListProjectTas
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -1287,6 +802,7 @@ func (q *Queries) ListProjectTasksBefore(ctx context.Context, arg ListProjectTas
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1302,16 +818,17 @@ func (q *Queries) ListProjectTasksBefore(ctx context.Context, arg ListProjectTas
 const listTasksByDue = `-- name: ListTasksByDue :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -1337,39 +854,46 @@ type ListTasksByDueParams struct {
 }
 
 type ListTasksByDueRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) ([]ListTasksByDueRow, error) {
@@ -1406,6 +930,12 @@ func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) 
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -1420,6 +950,7 @@ func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) 
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1435,16 +966,17 @@ func (q *Queries) ListTasksByDue(ctx context.Context, arg ListTasksByDueParams) 
 const listTasksByDueBefore = `-- name: ListTasksByDueBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -1470,39 +1002,46 @@ type ListTasksByDueBeforeParams struct {
 }
 
 type ListTasksByDueBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueBefore(ctx context.Context, arg ListTasksByDueBeforeParams) ([]ListTasksByDueBeforeRow, error) {
@@ -1539,6 +1078,12 @@ func (q *Queries) ListTasksByDueBefore(ctx context.Context, arg ListTasksByDueBe
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -1553,6 +1098,7 @@ func (q *Queries) ListTasksByDueBefore(ctx context.Context, arg ListTasksByDueBe
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1568,16 +1114,17 @@ func (q *Queries) ListTasksByDueBefore(ctx context.Context, arg ListTasksByDueBe
 const listTasksByDueFiltered = `-- name: ListTasksByDueFiltered :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -1618,39 +1165,46 @@ type ListTasksByDueFilteredParams struct {
 }
 
 type ListTasksByDueFilteredRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDueFilteredParams) ([]ListTasksByDueFilteredRow, error) {
@@ -1696,6 +1250,12 @@ func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDue
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -1710,6 +1270,7 @@ func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDue
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1725,16 +1286,17 @@ func (q *Queries) ListTasksByDueFiltered(ctx context.Context, arg ListTasksByDue
 const listTasksByDueFilteredBefore = `-- name: ListTasksByDueFilteredBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -1775,39 +1337,46 @@ type ListTasksByDueFilteredBeforeParams struct {
 }
 
 type ListTasksByDueFilteredBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTasksByDueFilteredBeforeParams) ([]ListTasksByDueFilteredBeforeRow, error) {
@@ -1853,6 +1422,12 @@ func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTask
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -1867,6 +1442,7 @@ func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTask
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -1882,16 +1458,17 @@ func (q *Queries) ListTasksByDueFilteredBefore(ctx context.Context, arg ListTask
 const listTasksByDueFilteredInDivisions = `-- name: ListTasksByDueFilteredInDivisions :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -1934,39 +1511,46 @@ type ListTasksByDueFilteredInDivisionsParams struct {
 }
 
 type ListTasksByDueFilteredInDivisionsRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg ListTasksByDueFilteredInDivisionsParams) ([]ListTasksByDueFilteredInDivisionsRow, error) {
@@ -2013,6 +1597,12 @@ func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg Lis
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -2027,6 +1617,7 @@ func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg Lis
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -2042,16 +1633,17 @@ func (q *Queries) ListTasksByDueFilteredInDivisions(ctx context.Context, arg Lis
 const listTasksByDueFilteredInDivisionsBefore = `-- name: ListTasksByDueFilteredInDivisionsBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -2094,39 +1686,46 @@ type ListTasksByDueFilteredInDivisionsBeforeParams struct {
 }
 
 type ListTasksByDueFilteredInDivisionsBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, arg ListTasksByDueFilteredInDivisionsBeforeParams) ([]ListTasksByDueFilteredInDivisionsBeforeRow, error) {
@@ -2173,6 +1772,12 @@ func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, a
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -2187,6 +1792,7 @@ func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, a
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -2202,16 +1808,17 @@ func (q *Queries) ListTasksByDueFilteredInDivisionsBefore(ctx context.Context, a
 const listTasksByDueInDivisions = `-- name: ListTasksByDueInDivisions :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -2239,39 +1846,46 @@ type ListTasksByDueInDivisionsParams struct {
 }
 
 type ListTasksByDueInDivisionsRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueInDivisions(ctx context.Context, arg ListTasksByDueInDivisionsParams) ([]ListTasksByDueInDivisionsRow, error) {
@@ -2309,6 +1923,12 @@ func (q *Queries) ListTasksByDueInDivisions(ctx context.Context, arg ListTasksBy
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -2323,6 +1943,7 @@ func (q *Queries) ListTasksByDueInDivisions(ctx context.Context, arg ListTasksBy
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -2338,16 +1959,17 @@ func (q *Queries) ListTasksByDueInDivisions(ctx context.Context, arg ListTasksBy
 const listTasksByDueInDivisionsBefore = `-- name: ListTasksByDueInDivisionsBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -2375,39 +1997,46 @@ type ListTasksByDueInDivisionsBeforeParams struct {
 }
 
 type ListTasksByDueInDivisionsBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) ListTasksByDueInDivisionsBefore(ctx context.Context, arg ListTasksByDueInDivisionsBeforeParams) ([]ListTasksByDueInDivisionsBeforeRow, error) {
@@ -2445,6 +2074,12 @@ func (q *Queries) ListTasksByDueInDivisionsBefore(ctx context.Context, arg ListT
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -2459,6 +2094,7 @@ func (q *Queries) ListTasksByDueInDivisionsBefore(ctx context.Context, arg ListT
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -2473,7 +2109,7 @@ func (q *Queries) ListTasksByDueInDivisionsBefore(ctx context.Context, arg ListT
 
 const lockTask = `-- name: LockTask :one
 SELECT id, division_id, kpi_id, project_id, title, description, status, priority, assignee_id,
-       start_date, due_date, position, version, created_by
+       start_date, due_date, position, version, created_by, review_required, review_required_by
 FROM tasks
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR UPDATE
@@ -2485,20 +2121,22 @@ type LockTaskParams struct {
 }
 
 type LockTaskRow struct {
-	ID          uuid.UUID
-	DivisionID  uuid.UUID
-	KpiID       *uuid.UUID
-	ProjectID   *uuid.UUID
-	Title       string
-	Description pgtype.Text
-	Status      string
-	Priority    string
-	AssigneeID  *uuid.UUID
-	StartDate   pgtype.Date
-	DueDate     pgtype.Date
-	Position    int32
-	Version     int32
-	CreatedBy   uuid.UUID
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	KpiID            *uuid.UUID
+	ProjectID        *uuid.UUID
+	Title            string
+	Description      pgtype.Text
+	Status           string
+	Priority         string
+	AssigneeID       *uuid.UUID
+	StartDate        pgtype.Date
+	DueDate          pgtype.Date
+	Position         int32
+	Version          int32
+	CreatedBy        uuid.UUID
+	ReviewRequired   bool
+	ReviewRequiredBy *uuid.UUID
 }
 
 func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow, error) {
@@ -2519,315 +2157,26 @@ func (q *Queries) LockTask(ctx context.Context, arg LockTaskParams) (LockTaskRow
 		&i.Position,
 		&i.Version,
 		&i.CreatedBy,
+		&i.ReviewRequired,
+		&i.ReviewRequiredBy,
 	)
 	return i, err
-}
-
-const searchMyTasks = `-- name: SearchMyTasks :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
-    FROM tasks t
-    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-    WHERE t.tenant_id = $1
-      AND d.archived_at IS NULL
-      AND t.id = ANY($2::uuid[])
-      AND t.deleted_at IS NULL
-      AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $3::uuid)
-      AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-      AND t.due_sort BETWEEN $4::date AND $5::date
-      AND (t.due_sort, t.priority_rank, t.id) > ($6::date, $7::smallint, $8::uuid)
-    ORDER BY t.due_sort, t.priority_rank, t.id
-    LIMIT $9
-) t
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-ORDER BY t.due_sort, t.priority_rank, t.id
-`
-
-type SearchMyTasksParams struct {
-	TenantID   uuid.UUID
-	MatchIds   []uuid.UUID
-	AssigneeID uuid.UUID
-	DueFrom    pgtype.Date
-	DueTo      pgtype.Date
-	AfterDue   pgtype.Date
-	AfterRank  int16
-	AfterID    uuid.UUID
-	RowLimit   int32
-}
-
-type SearchMyTasksRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
-}
-
-func (q *Queries) SearchMyTasks(ctx context.Context, arg SearchMyTasksParams) ([]SearchMyTasksRow, error) {
-	rows, err := q.db.Query(ctx, searchMyTasks,
-		arg.TenantID,
-		arg.MatchIds,
-		arg.AssigneeID,
-		arg.DueFrom,
-		arg.DueTo,
-		arg.AfterDue,
-		arg.AfterRank,
-		arg.AfterID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SearchMyTasksRow{}
-	for rows.Next() {
-		var i SearchMyTasksRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.KpiID,
-			&i.ProjectID,
-			&i.Title,
-			&i.Description,
-			&i.Status,
-			&i.Priority,
-			&i.PriorityRank,
-			&i.AssigneeID,
-			&i.StartDate,
-			&i.DueDate,
-			&i.Position,
-			&i.CompletedAt,
-			&i.Version,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DivisionName,
-			&i.KpiName,
-			&i.ObjectiveID,
-			&i.ObjectiveName,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.AssigneeName,
-			&i.AssigneeRole,
-			&i.KpiLive,
-			&i.KpiDivisionID,
-			&i.KpiPicID,
-			&i.KpiYear,
-			&i.KpiPicIds,
-			&i.ChecklistTotal,
-			&i.ChecklistDone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchMyTasksBefore = `-- name: SearchMyTasksBefore :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
-    FROM tasks t
-    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-    WHERE t.tenant_id = $1
-      AND d.archived_at IS NULL
-      AND t.id = ANY($2::uuid[])
-      AND t.deleted_at IS NULL
-      AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = $1 AND ta.user_id = $3::uuid)
-      AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-      AND t.due_sort BETWEEN $4::date AND $5::date
-      AND (t.due_sort, t.priority_rank, t.id) < ($6::date, $7::smallint, $8::uuid)
-    ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
-    LIMIT $9
-) t
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
-`
-
-type SearchMyTasksBeforeParams struct {
-	TenantID   uuid.UUID
-	MatchIds   []uuid.UUID
-	AssigneeID uuid.UUID
-	DueFrom    pgtype.Date
-	DueTo      pgtype.Date
-	BeforeDue  pgtype.Date
-	BeforeRank int16
-	BeforeID   uuid.UUID
-	RowLimit   int32
-}
-
-type SearchMyTasksBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
-}
-
-func (q *Queries) SearchMyTasksBefore(ctx context.Context, arg SearchMyTasksBeforeParams) ([]SearchMyTasksBeforeRow, error) {
-	rows, err := q.db.Query(ctx, searchMyTasksBefore,
-		arg.TenantID,
-		arg.MatchIds,
-		arg.AssigneeID,
-		arg.DueFrom,
-		arg.DueTo,
-		arg.BeforeDue,
-		arg.BeforeRank,
-		arg.BeforeID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SearchMyTasksBeforeRow{}
-	for rows.Next() {
-		var i SearchMyTasksBeforeRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.KpiID,
-			&i.ProjectID,
-			&i.Title,
-			&i.Description,
-			&i.Status,
-			&i.Priority,
-			&i.PriorityRank,
-			&i.AssigneeID,
-			&i.StartDate,
-			&i.DueDate,
-			&i.Position,
-			&i.CompletedAt,
-			&i.Version,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DivisionName,
-			&i.KpiName,
-			&i.ObjectiveID,
-			&i.ObjectiveName,
-			&i.ProjectName,
-			&i.ProjectStatus,
-			&i.AssigneeName,
-			&i.AssigneeRole,
-			&i.KpiLive,
-			&i.KpiDivisionID,
-			&i.KpiPicID,
-			&i.KpiYear,
-			&i.KpiPicIds,
-			&i.ChecklistTotal,
-			&i.ChecklistDone,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const searchTasksByDue = `-- name: SearchTasksByDue :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -2870,39 +2219,46 @@ type SearchTasksByDueParams struct {
 }
 
 type SearchTasksByDueRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDueParams) ([]SearchTasksByDueRow, error) {
@@ -2949,6 +2305,12 @@ func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDuePara
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -2963,6 +2325,7 @@ func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDuePara
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -2978,16 +2341,17 @@ func (q *Queries) SearchTasksByDue(ctx context.Context, arg SearchTasksByDuePara
 const searchTasksByDueBefore = `-- name: SearchTasksByDueBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -3030,39 +2394,46 @@ type SearchTasksByDueBeforeParams struct {
 }
 
 type SearchTasksByDueBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByDueBeforeParams) ([]SearchTasksByDueBeforeRow, error) {
@@ -3109,6 +2480,12 @@ func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByD
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -3123,6 +2500,7 @@ func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByD
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -3138,16 +2516,17 @@ func (q *Queries) SearchTasksByDueBefore(ctx context.Context, arg SearchTasksByD
 const searchTasksByPosition = `-- name: SearchTasksByPosition :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -3189,39 +2568,46 @@ type SearchTasksByPositionParams struct {
 }
 
 type SearchTasksByPositionRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) SearchTasksByPosition(ctx context.Context, arg SearchTasksByPositionParams) ([]SearchTasksByPositionRow, error) {
@@ -3268,6 +2654,12 @@ func (q *Queries) SearchTasksByPosition(ctx context.Context, arg SearchTasksByPo
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -3282,6 +2674,7 @@ func (q *Queries) SearchTasksByPosition(ctx context.Context, arg SearchTasksByPo
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -3297,16 +2690,17 @@ func (q *Queries) SearchTasksByPosition(ctx context.Context, arg SearchTasksByPo
 const searchTasksByPositionBefore = `-- name: SearchTasksByPositionBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
@@ -3348,39 +2742,46 @@ type SearchTasksByPositionBeforeParams struct {
 }
 
 type SearchTasksByPositionBeforeRow struct {
-	ID             uuid.UUID
-	DivisionID     uuid.UUID
-	KpiID          *uuid.UUID
-	ProjectID      *uuid.UUID
-	Title          string
-	Description    pgtype.Text
-	Status         string
-	Priority       string
-	PriorityRank   int16
-	AssigneeID     *uuid.UUID
-	StartDate      pgtype.Date
-	DueDate        pgtype.Date
-	Position       int32
-	CompletedAt    pgtype.Timestamptz
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DivisionName   string
-	KpiName        pgtype.Text
-	ObjectiveID    *uuid.UUID
-	ObjectiveName  pgtype.Text
-	ProjectName    pgtype.Text
-	ProjectStatus  pgtype.Text
-	AssigneeName   pgtype.Text
-	AssigneeRole   pgtype.Text
-	KpiLive        bool
-	KpiDivisionID  *uuid.UUID
-	KpiPicID       *uuid.UUID
-	KpiYear        pgtype.Int2
-	KpiPicIds      []uuid.UUID
-	ChecklistTotal int32
-	ChecklistDone  int32
+	ID                  uuid.UUID
+	DivisionID          uuid.UUID
+	KpiID               *uuid.UUID
+	ProjectID           *uuid.UUID
+	Title               string
+	Description         pgtype.Text
+	Status              string
+	Priority            string
+	PriorityRank        int16
+	AssigneeID          *uuid.UUID
+	StartDate           pgtype.Date
+	DueDate             pgtype.Date
+	Position            int32
+	CompletedAt         pgtype.Timestamptz
+	Version             int32
+	CreatedBy           uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	ReviewRequired      bool
+	RevisionRequestedAt pgtype.Timestamptz
+	AwaitingApproval    bool
+	BoardRank           string
+	BoardColumnID       *uuid.UUID
+	ArchivedAt          pgtype.Timestamptz
+	DivisionName        string
+	KpiName             pgtype.Text
+	ObjectiveID         *uuid.UUID
+	ObjectiveName       pgtype.Text
+	ProjectName         pgtype.Text
+	ProjectStatus       pgtype.Text
+	AssigneeName        pgtype.Text
+	AssigneeRole        pgtype.Text
+	KpiLive             bool
+	KpiDivisionID       *uuid.UUID
+	KpiPicID            *uuid.UUID
+	KpiYear             pgtype.Int2
+	KpiPicIds           []uuid.UUID
+	ChecklistTotal      int32
+	AttachmentCount     int32
+	ChecklistDone       int32
 }
 
 func (q *Queries) SearchTasksByPositionBefore(ctx context.Context, arg SearchTasksByPositionBeforeParams) ([]SearchTasksByPositionBeforeRow, error) {
@@ -3427,6 +2828,12 @@ func (q *Queries) SearchTasksByPositionBefore(ctx context.Context, arg SearchTas
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
 			&i.DivisionName,
 			&i.KpiName,
 			&i.ObjectiveID,
@@ -3441,6 +2848,7 @@ func (q *Queries) SearchTasksByPositionBefore(ctx context.Context, arg SearchTas
 			&i.KpiYear,
 			&i.KpiPicIds,
 			&i.ChecklistTotal,
+			&i.AttachmentCount,
 			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
@@ -3503,7 +2911,7 @@ func (q *Queries) TaskAssigneeInDivision(ctx context.Context, arg TaskAssigneeIn
 }
 
 const taskKpiParent = `-- name: TaskKpiParent :one
-SELECT k.id, k.division_id, k.pic_id, o.year,
+SELECT k.id, k.division_id, k.pic_id, o.year, o.review_required,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
@@ -3517,11 +2925,12 @@ type TaskKpiParentParams struct {
 }
 
 type TaskKpiParentRow struct {
-	ID         uuid.UUID
-	DivisionID uuid.UUID
-	PicID      *uuid.UUID
-	Year       int16
-	PicIds     []uuid.UUID
+	ID             uuid.UUID
+	DivisionID     uuid.UUID
+	PicID          *uuid.UUID
+	Year           int16
+	ReviewRequired bool
+	PicIds         []uuid.UUID
 }
 
 func (q *Queries) TaskKpiParent(ctx context.Context, arg TaskKpiParentParams) (TaskKpiParentRow, error) {
@@ -3532,6 +2941,7 @@ func (q *Queries) TaskKpiParent(ctx context.Context, arg TaskKpiParentParams) (T
 		&i.DivisionID,
 		&i.PicID,
 		&i.Year,
+		&i.ReviewRequired,
 		&i.PicIds,
 	)
 	return i, err
@@ -3574,7 +2984,7 @@ func (q *Queries) TaskNextProjectPosition(ctx context.Context, arg TaskNextProje
 }
 
 const taskProjectParent = `-- name: TaskProjectParent :one
-SELECT id, division_id, status
+SELECT id, division_id, status, review_required
 FROM projects
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR SHARE
@@ -3586,15 +2996,21 @@ type TaskProjectParentParams struct {
 }
 
 type TaskProjectParentRow struct {
-	ID         uuid.UUID
-	DivisionID uuid.UUID
-	Status     string
+	ID             uuid.UUID
+	DivisionID     uuid.UUID
+	Status         string
+	ReviewRequired bool
 }
 
 func (q *Queries) TaskProjectParent(ctx context.Context, arg TaskProjectParentParams) (TaskProjectParentRow, error) {
 	row := q.db.QueryRow(ctx, taskProjectParent, arg.TenantID, arg.ID)
 	var i TaskProjectParentRow
-	err := row.Scan(&i.ID, &i.DivisionID, &i.Status)
+	err := row.Scan(
+		&i.ID,
+		&i.DivisionID,
+		&i.Status,
+		&i.ReviewRequired,
+	)
 	return i, err
 }
 
@@ -3629,25 +3045,29 @@ SET kpi_id = $1,
     start_date = $8,
     due_date = $9,
     position = $10,
+    review_required = $11,
+    review_required_by = $12,
     version = version + 1
-WHERE tenant_id = $11 AND id = $12 AND version = $13 AND deleted_at IS NULL
+WHERE tenant_id = $13 AND id = $14 AND version = $15 AND deleted_at IS NULL
 RETURNING id
 `
 
 type UpdateTaskParams struct {
-	KpiID       *uuid.UUID
-	ProjectID   *uuid.UUID
-	Title       string
-	Description pgtype.Text
-	Status      string
-	Priority    string
-	AssigneeID  *uuid.UUID
-	StartDate   pgtype.Date
-	DueDate     pgtype.Date
-	Position    int32
-	TenantID    uuid.UUID
-	ID          uuid.UUID
-	Version     int32
+	KpiID            *uuid.UUID
+	ProjectID        *uuid.UUID
+	Title            string
+	Description      pgtype.Text
+	Status           string
+	Priority         string
+	AssigneeID       *uuid.UUID
+	StartDate        pgtype.Date
+	DueDate          pgtype.Date
+	Position         int32
+	ReviewRequired   bool
+	ReviewRequiredBy *uuid.UUID
+	TenantID         uuid.UUID
+	ID               uuid.UUID
+	Version          int32
 }
 
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (uuid.UUID, error) {
@@ -3662,6 +3082,8 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (uuid.UU
 		arg.StartDate,
 		arg.DueDate,
 		arg.Position,
+		arg.ReviewRequired,
+		arg.ReviewRequiredBy,
 		arg.TenantID,
 		arg.ID,
 		arg.Version,

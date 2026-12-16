@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { expectNotOpen, expectTasksPage, findMyTask, laneCard, openTaskPage } from "../lib/tasks";
 import type { Locator, Page } from "@playwright/test";
 
 test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async ({ j, page }) => {
@@ -61,12 +62,11 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
 
   await j.login("staff");
 
-  await j.step(3, "Staff membuka task \"Needs revision\" dari My work dan mengajukan ulang", async () => {
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card.getByText("Needs revision")).toBeVisible();
-    await card.getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await j.step(3, "Staff membuka task dari kolom \"In progress\" (penanda Revision requested) di Tasks dan mengajukan ulang", async () => {
+    await expectTasksPage(page);
+    await findMyTask(page, title);
+    await expect(laneCard(page, "In progress", title)).toContainText("Revision requested");
+    await openTaskPage(page, title);
     await expect(main.getByRole("alert").filter({ hasText: "Revision requested" })).toContainText(revisionNote);
     await main.getByRole("button", { name: "Resubmit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: /for review\?$/ });
@@ -94,23 +94,15 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
 
   await j.login("staff");
 
-  await j.step(6, "My work (All open): task tidak lagi di daftar task terbuka", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open", exact: true }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    await expect(main.getByText(`No open tasks match “${title}”`)).toBeVisible();
-    await expect(main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title })).toHaveCount(0);
+  await j.step(6, "Tasks › Assigned to me, cari judul: kartu hanya di kolom Done, tidak di kolom terbuka", async () => {
+    await expectTasksPage(page);
+    await findMyTask(page, title);
+    await expect(laneCard(page, "Done", title)).toHaveCount(1);
+    await expectNotOpen(page, title);
   });
 
-  await j.step(7, "My work › Due \"Done or rejected\": buka task, status Done, riwayat dua pengajuan", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "Done or rejected", exact: true }).click();
-    await expect(main.getByRole("searchbox", { name: "Search" })).toHaveValue(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toHaveCount(1);
-    await expect(card).toContainText("Done");
-    await card.getByRole("link", { name: title, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await j.step(7, "Buka task dari kolom Done: status Done, riwayat dua pengajuan", async () => {
+    await openTaskPage(page, title);
     await expectDoneWithFullHistory();
   });
 

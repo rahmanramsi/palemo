@@ -38,4 +38,12 @@ export interface ReviewTask {
   due_date: string | null;
   assignee: UserSummary | null;
   context: TaskContext;
+  /** Whether the task has a description, so a client can lay out the submitted work before the task loads. */
+  has_description: boolean;
+  /**
+     * Number of checklist items of the task.
+     * @minimum 0
+     * @maximum 200
+     */
+  checklist_total: number;
 }

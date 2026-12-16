@@ -652,7 +652,8 @@ export const CreateProjectBody = zod.object({
   "project_type": zod.string().max(createProjectBodyProjectTypeMax).nullish(),
   "start_date": zod.iso.date().max(createProjectBodyStartDateMax),
   "finish_date": zod.iso.date().max(createProjectBodyFinishDateMax).describe('Must be on or after `start_date` (422 `date_range_invalid`).'),
-  "template_id": zod.uuid().max(createProjectBodyTemplateIdMax).nullish().describe('When set, tasks and checklists are copied from the template with dates shifted relative to `start_date`.')
+  "template_id": zod.uuid().max(createProjectBodyTemplateIdMax).nullish().describe('When set, tasks and checklists are copied from the template with dates shifted relative to `start_date`.'),
+  "review_required": zod.boolean().optional().describe('Tasks of this project require a review. Tasks copied from the template get it too. Default false.')
 })
 
 export const createProjectResponsePicsItemNameMax = 200;
@@ -813,7 +814,8 @@ export const CreateProjectResponse = zod.object({
   "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
   "linked_at": zod.iso.datetime({"offset":true}).max(createProjectResponseKnowledgeLinksItemLinkedAtMax),
   "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(createProjectResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.')
+}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(createProjectResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.'),
+  "review_required": zod.boolean().describe('Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -986,7 +988,8 @@ export const GetProjectResponse = zod.object({
   "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
   "linked_at": zod.iso.datetime({"offset":true}).max(getProjectResponseKnowledgeLinksItemLinkedAtMax),
   "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(getProjectResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.')
+}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(getProjectResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.'),
+  "review_required": zod.boolean().describe('Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -1032,7 +1035,8 @@ export const UpdateProjectBody = zod.object({
   "start_date": zod.iso.date().max(updateProjectBodyStartDateMax).optional(),
   "finish_date": zod.iso.date().max(updateProjectBodyFinishDateMax).optional(),
   "status": zod.enum(['active', 'completed', 'cancelled']).optional().describe('`completed` or `cancelled` closes an active project (409 `project_has_pending_reviews` while a task waits for review; running timers on its tasks are stopped and audited). `completed` additionally requires every live task to be `done` or `rejected` (409 `project_has_open_tasks`; a project without tasks may be completed); the server sets `completed_at` from its clock. `active` reopens a closed project and clears `completed_at`. Leaving `completed` (to `active` or `cancelled`) is allowed for admins and managers only (403 `forbidden` otherwise); reopening a `cancelled` project needs the same rights as editing it. Every actual change of `status` sets `status_changed_at` and `status_changed_by`; changing to anything but `cancelled` clears `status_reason`.'),
-  "status_reason": zod.string().min(updateProjectBodyStatusReasonMin).max(updateProjectBodyStatusReasonMax).optional().describe('Optional reason for cancelling, trimmed (1–500 characters after trimming, no other change). Accepted only together with `status: cancelled` in the same request; otherwise 422 with field `status_reason` code `not_allowed`. Stored as `status_reason` while the project stays cancelled (sending it again with `status: cancelled` on a cancelled project replaces it) and recorded in the `project.update` audit event.')
+  "status_reason": zod.string().min(updateProjectBodyStatusReasonMin).max(updateProjectBodyStatusReasonMax).optional().describe('Optional reason for cancelling, trimmed (1–500 characters after trimming, no other change). Accepted only together with `status: cancelled` in the same request; otherwise 422 with field `status_reason` code `not_allowed`. Stored as `status_reason` while the project stays cancelled (sending it again with `status: cancelled` on a cancelled project replaces it) and recorded in the `project.update` audit event.'),
+  "review_required": zod.boolean().optional().describe('Changing it requires the rights to manage project people (division supervisor, manager, admin; 403 otherwise). Applies to tasks added afterwards.')
 })
 
 export const updateProjectResponsePicsItemNameMax = 200;
@@ -1193,7 +1197,8 @@ export const UpdateProjectResponse = zod.object({
   "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
   "linked_at": zod.iso.datetime({"offset":true}).max(updateProjectResponseKnowledgeLinksItemLinkedAtMax),
   "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(updateProjectResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.')
+}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(updateProjectResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.'),
+  "review_required": zod.boolean().describe('Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -1322,7 +1327,7 @@ export const ListProjectActivityResponse = zod.object({
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
   "action": zod.string().max(listProjectActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'review', 'task', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
   "id": zod.uuid(),
   "name": zod.string().max(listProjectActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
@@ -1362,6 +1367,94 @@ export const ListProjectActivityResponse = zod.object({
 }).describe('One recorded change of a record or of one of its children, derived from the audit trail.')).max(listProjectActivityResponseItemsMax),
   "next_cursor": zod.string().max(listProjectActivityResponseNextCursorMax).nullable().describe('Opaque cursor for older entries; null on the last page.'),
   "prev_cursor": zod.string().max(listProjectActivityResponsePrevCursorMax).nullable().describe('Opaque cursor for newer entries; null on the first page.')
+})
+
+/**
+ * Without custom columns (`customized` false) the standard columns are returned with a null `id`. Every column maps to one status category, so KPI, reports and review rules keep using the task status. Tasks in `rejected` keep their own standard column. `can_manage` tells whether the caller may change the columns (same people as `updateProject`).
+ * @summary List the board columns of a project
+ */
+export const listBoardColumnsPathProjectIdMax = 36;
+
+
+
+export const ListBoardColumnsParams = zod.object({
+  "project_id": zod.uuid().max(listBoardColumnsPathProjectIdMax).describe('Project id.')
+})
+
+export const listBoardColumnsResponseItemsItemIdMax = 36;
+
+export const listBoardColumnsResponseItemsItemNameMax = 40;
+
+export const listBoardColumnsResponseItemsMax = 20;
+
+
+
+export const ListBoardColumnsResponse = zod.object({
+  "customized": zod.boolean(),
+  "can_manage": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.uuid().max(listBoardColumnsResponseItemsItemIdMax).nullable().describe('Null for the standard columns of a board without custom columns.'),
+  "name": zod.string().max(listBoardColumnsResponseItemsItemNameMax),
+  "category": zod.enum(['todo', 'in_progress', 'review', 'done']).describe('Status category of a board column.')
+})).max(listBoardColumnsResponseItemsMax)
+})
+
+/**
+ * Requires `Idempotency-Key`. Same people as `updateProject`; the project must be active (409 `project_closed`). The list is the complete ordered board: entries with an `id` keep that column (rename or move), entries without an `id` add a column, missing columns are deleted and their cards return to the first column of the same category. A column keeps its category (422 `not_allowed`). Every category keeps at least one column; at most 12 columns. An empty list restores the standard columns. Audited on the project with the columns before and after.
+ * @summary Replace the board columns of a project
+ */
+export const replaceBoardColumnsPathProjectIdMax = 36;
+
+
+
+export const ReplaceBoardColumnsParams = zod.object({
+  "project_id": zod.uuid().max(replaceBoardColumnsPathProjectIdMax).describe('Project id.')
+})
+
+export const replaceBoardColumnsHeaderIdempotencyKeyMin = 8;
+export const replaceBoardColumnsHeaderIdempotencyKeyMax = 255;
+
+
+export const replaceBoardColumnsHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const ReplaceBoardColumnsHeader = zod.object({
+  "Idempotency-Key": zod.string().min(replaceBoardColumnsHeaderIdempotencyKeyMin).max(replaceBoardColumnsHeaderIdempotencyKeyMax).regex(replaceBoardColumnsHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const replaceBoardColumnsBodyColumnsItemIdMax = 36;
+
+export const replaceBoardColumnsBodyColumnsItemNameMin = 1;
+export const replaceBoardColumnsBodyColumnsItemNameMax = 40;
+
+export const replaceBoardColumnsBodyColumnsMax = 12;
+
+
+
+export const ReplaceBoardColumnsBody = zod.object({
+  "columns": zod.array(zod.object({
+  "id": zod.uuid().max(replaceBoardColumnsBodyColumnsItemIdMax).optional(),
+  "name": zod.string().min(replaceBoardColumnsBodyColumnsItemNameMin).max(replaceBoardColumnsBodyColumnsItemNameMax),
+  "category": zod.enum(['todo', 'in_progress', 'review', 'done']).describe('Status category of a board column.')
+})).max(replaceBoardColumnsBodyColumnsMax)
+})
+
+export const replaceBoardColumnsResponseItemsItemIdMax = 36;
+
+export const replaceBoardColumnsResponseItemsItemNameMax = 40;
+
+export const replaceBoardColumnsResponseItemsMax = 20;
+
+
+
+export const ReplaceBoardColumnsResponse = zod.object({
+  "customized": zod.boolean(),
+  "can_manage": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.uuid().max(replaceBoardColumnsResponseItemsItemIdMax).nullable().describe('Null for the standard columns of a board without custom columns.'),
+  "name": zod.string().max(replaceBoardColumnsResponseItemsItemNameMax),
+  "category": zod.enum(['todo', 'in_progress', 'review', 'done']).describe('Status category of a board column.')
+})).max(replaceBoardColumnsResponseItemsMax)
 })
 
 /**
@@ -1556,7 +1649,8 @@ export const SetProjectPeopleResponse = zod.object({
   "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
   "linked_at": zod.iso.datetime({"offset":true}).max(setProjectPeopleResponseKnowledgeLinksItemLinkedAtMax),
   "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(setProjectPeopleResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.')
+}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(setProjectPeopleResponseKnowledgeLinksMax).describe('Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.'),
+  "review_required": zod.boolean().describe('Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**

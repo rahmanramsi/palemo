@@ -7,6 +7,7 @@ import {
   UserCheckIcon,
   UsersIcon,
   XIcon,
+  Undo2Icon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -20,6 +21,7 @@ export const reviewLabels: Record<ReviewStatus, MessageDescriptor> = {
   approved: msg`Approved`,
   revision_requested: msg`Revision requested`,
   rejected: msg`Rejected`,
+  withdrawn: msg`Withdrawn`,
 };
 
 export const reviewTones: Record<ReviewStatus, StatusTone> = {
@@ -27,6 +29,7 @@ export const reviewTones: Record<ReviewStatus, StatusTone> = {
   approved: "on_track",
   revision_requested: "at_risk",
   rejected: "danger",
+  withdrawn: "neutral",
 };
 
 export const reviewIcons: Record<ReviewStatus, LucideIcon> = {
@@ -34,6 +37,7 @@ export const reviewIcons: Record<ReviewStatus, LucideIcon> = {
   approved: CheckIcon,
   revision_requested: RotateCcwIcon,
   rejected: XIcon,
+  withdrawn: Undo2Icon,
 };
 
 export const scopeLabels: Record<ReviewerScope, MessageDescriptor> = {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/collab"
 	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
@@ -26,7 +27,6 @@ import (
 const (
 	CodeNoEligibleReviewer   = "no_eligible_reviewer"
 	CodeReviewNotesRequired  = "review_notes_required"
-	CodeTaskUnassigned       = "task_unassigned"
 	CodeReviewAlreadyDecided = "review_already_decided"
 )
 
@@ -39,6 +39,7 @@ const (
 	StatusApproved          = "approved"
 	StatusRevisionRequested = "revision_requested"
 	StatusRejected          = "rejected"
+	StatusWithdrawn         = "withdrawn"
 )
 
 const HistoryLimit = 100
@@ -47,13 +48,13 @@ var (
 	errVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
 		"The resource was changed by someone else. Reload and retry.")
 	errStatusTransition = apperr.New(apperr.ErrConflict, tasks.CodeInvalidStatusTransition,
-		"The task can be submitted only from todo, in_progress or revision.")
+		"The task is already in review.")
+	errPendingExists = apperr.New(apperr.ErrConflict, tasks.CodeInvalidStatusTransition,
+		"A review of this task is already pending.")
 	errNotInReview = apperr.New(apperr.ErrConflict, tasks.CodeInvalidStatusTransition,
 		"The task is not in review.")
 	errProjectClosed = apperr.New(apperr.ErrConflict, tasks.CodeProjectClosed,
 		"The project is completed or cancelled. Reopen it first.")
-	errUnassigned = apperr.New(apperr.ErrValidation, CodeTaskUnassigned,
-		"Assign the task before submitting it for review.")
 	errNoReviewer = apperr.New(apperr.ErrValidation, CodeNoEligibleReviewer,
 		"Nobody may review this task. Designate a reviewer or assign a division supervisor.")
 	errAlreadyDecided = apperr.New(apperr.ErrConflict, CodeReviewAlreadyDecided,
@@ -70,31 +71,33 @@ func errNotesRequired() error {
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
 type Service struct {
-	InTx  TxRunner
-	Now   func() time.Time
-	Today func() time.Time
+	InTx   TxRunner
+	Now    func() time.Time
+	Today  func() time.Time
+	Events collab.Enqueuer
 }
 
 type Review struct {
-	ID             uuid.UUID
-	TaskID         uuid.UUID
-	DivisionID     uuid.UUID
-	SubmissionNo   int32
-	AssigneeID     uuid.UUID
-	SubmittedBy    org.Person
-	SubmittedAt    time.Time
-	Pool           Pool
-	Status         string
-	SubmitNotes    *string
-	DecisionNotes  *string
-	DecidedBy      *org.Person
-	DecidedAt      *time.Time
-	Reviewers      []org.Person
-	Task           *tasks.Task
-	WaitingSeconds int32
-	KpiYearClosed  bool
-	TaskPICs       []uuid.UUID
-	TaskReviewers  []uuid.UUID
+	ID                 uuid.UUID
+	TaskID             uuid.UUID
+	DivisionID         uuid.UUID
+	SubmissionNo       int32
+	AssigneeID         uuid.UUID
+	SubmittedBy        org.Person
+	SubmittedAt        time.Time
+	Pool               Pool
+	Status             string
+	SubmitNotes        *string
+	DecisionNotes      *string
+	DecidedBy          *org.Person
+	DecidedAt          *time.Time
+	Reviewers          []org.Person
+	Task               *tasks.Task
+	WaitingSeconds     int32
+	KpiYearClosed      bool
+	TaskPICs           []uuid.UUID
+	TaskReviewers      []uuid.UUID
+	TaskHasDescription bool
 }
 
 func (s *Service) kpiYearClosed(year pgtype.Int2, live pgtype.Bool) bool {
@@ -173,10 +176,12 @@ func (s *Service) detailFrom(r ctxRow) Review {
 	})
 	rv.KpiYearClosed = s.kpiYearClosed(r.KpiObjectiveYear, r.KpiObjectiveLive)
 	rv.TaskPICs, rv.TaskReviewers = r.TaskPicIds, r.TaskReviewerIds
+	rv.TaskHasDescription = r.TaskHasDescription
 	t := &tasks.Task{
 		ID: r.TaskID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, KpiID: r.KpiID, KpiName: textPtr(r.KpiName),
 		ObjectiveID: r.ObjectiveID, ObjectiveName: textPtr(r.ObjectiveName), ProjectID: r.ProjectID,
 		ProjectName: textPtr(r.ProjectName), ProjectStatus: textPtr(r.ProjectStatus), Title: r.TaskTitle, DueDate: datePtr(r.TaskDueDate), AssigneeID: r.TaskAssigneeID,
+		ChecklistTotal: r.TaskChecklistTotal,
 	}
 	if r.TaskAssigneeID != nil && r.AssigneeName.Valid {
 		t.Assignee = &org.Person{ID: *r.TaskAssigneeID, Name: r.AssigneeName.String, Role: r.AssigneeRole.String}
@@ -310,73 +315,31 @@ func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, c
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		pics, err := qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: p.TenantID, ID: taskID})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
-		if err := authz.Require(ctx, authz.ActionTaskSubmit, authz.Resource{DivisionID: t.DivisionID,
-			IsCreator: t.CreatedBy == p.UserID, IsAssignee: slices.Contains(pics, p.UserID)}); err != nil {
+		if err := requireTaskAction(ctx, qq, p, authz.ActionTaskSubmit, t.ID, t.DivisionID, t.CreatedBy, t.ProjectID); err != nil {
 			return err
 		}
 		if checkVersion && t.Version != version {
 			return errVersionMismatch
 		}
 		switch t.Status {
-		case tasks.StatusTodo, tasks.StatusInProgress, tasks.StatusRevision:
+		case tasks.StatusTodo, tasks.StatusInProgress, tasks.StatusDone, tasks.StatusRejected:
 		default:
 			return errStatusTransition
-		}
-		if t.AssigneeID == nil {
-			return errUnassigned
 		}
 		if err := projectOpen(ctx, qq, p.TenantID, t.ProjectID); err != nil {
 			return err
 		}
-		route, ok, err := reviewroute.Load(ctx, qq, p.TenantID, reviewroute.Task{ID: t.ID, DivisionID: t.DivisionID,
-			KpiID: t.KpiID, ProjectID: t.ProjectID, AssigneeID: t.AssigneeID, AssigneeRole: t.AssigneeRole.String}, p.UserID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return errNoReviewer
-		}
-		no, err := qq.ReviewNextSubmissionNo(ctx, q.ReviewNextSubmissionNoParams{TenantID: p.TenantID, TaskID: taskID})
-		if err != nil {
-			return err
-		}
-		var sn pgtype.Text
-		if notes != nil {
-			sn = pgtype.Text{String: *notes, Valid: true}
-		}
-		reviewID, err := qq.InsertReview(ctx, q.InsertReviewParams{TenantID: p.TenantID, TaskID: taskID, DivisionID: t.DivisionID,
-			SubmissionNo: no, AssigneeID: *t.AssigneeID, SubmittedBy: p.UserID, ReviewerPool: string(route.Pool), SubmitNotes: sn})
-		if err != nil {
-			return err
-		}
-		if route.Pool == PoolDesignated {
-			if err := qq.InsertReviewReviewers(ctx, q.InsertReviewReviewersParams{TenantID: p.TenantID, ReviewID: reviewID,
-				UserIds: route.Reviewers}); err != nil {
+		if t.Status == tasks.StatusDone {
+			if err := s.approveYearOpen(ctx, qq, p, t.KpiID); err != nil {
 				return err
 			}
 		}
-		nv, err := qq.ReviewSetTaskStatus(ctx, q.ReviewSetTaskStatusParams{TenantID: p.TenantID, ID: taskID,
-			Version: t.Version, Status: tasks.StatusReview})
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return errVersionMismatch
-			}
+		if _, err := qq.PendingReviewForTask(ctx, q.PendingReviewForTaskParams{TenantID: p.TenantID, TaskID: t.ID}); err == nil {
+			return errPendingExists
+		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err := audit.Record(ctx, tx, audit.Event{Action: "task.submit", EntityType: audit.EntityTask, EntityID: taskID,
-			Before: taskAudit(t.Status, t.Version, t.CompletedAt.Valid), After: taskAudit(tasks.StatusReview, nv, false)}); err != nil {
-			return err
-		}
-		after := audit.Fields{"task_id": taskID.String(), "submission_no": no, "status": StatusPending,
-			"reviewer_pool": string(route.Pool), "assignee_id": t.AssigneeID.String(), "submit_notes_length": noteLen(notes)}
-		if route.Pool == PoolDesignated || route.Pool == PoolTask {
-			after["reviewer_count"] = len(route.Reviewers)
-		}
-		if err := audit.Record(ctx, tx, audit.Event{Action: "review.submit", EntityType: audit.EntityReview, EntityID: reviewID, After: after}); err != nil {
+		if _, err := s.submitLocked(ctx, tx, qq, p, t, notes); err != nil {
 			return err
 		}
 		ts := &tasks.Service{InTx: func(ctx context.Context, fn func(tx pgx.Tx) error) error { return fn(tx) }, Today: s.Today}
@@ -387,6 +350,73 @@ func (s *Service) Submit(ctx context.Context, taskID uuid.UUID, version int32, c
 		return err
 	})
 	return out, err
+}
+
+func (s *Service) submitLocked(ctx context.Context, tx pgx.Tx, qq *q.Queries, p authz.Principal, t q.ReviewLockTaskRow, notes *string) (int32, error) {
+	if err := s.openReview(ctx, tx, qq, p, t, notes); err != nil {
+		return 0, err
+	}
+	nv, err := qq.ReviewSetTaskStatus(ctx, q.ReviewSetTaskStatusParams{TenantID: p.TenantID, ID: t.ID,
+		Version: t.Version, Status: tasks.StatusReview})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, errVersionMismatch
+		}
+		return 0, err
+	}
+	if err := audit.Record(ctx, tx, audit.Event{Action: "task.submit", EntityType: audit.EntityTask, EntityID: t.ID,
+		Before: taskAudit(t.Status, t.Version, t.CompletedAt.Valid), After: taskAudit(tasks.StatusReview, nv, false)}); err != nil {
+		return 0, err
+	}
+	if err := collab.EmitStatusChanged(ctx, tx, s.Events, p.TenantID, t.ID, &p.UserID, t.Status, tasks.StatusReview); err != nil {
+		return 0, err
+	}
+	return nv, nil
+}
+
+func (s *Service) openReview(ctx context.Context, tx pgx.Tx, qq *q.Queries, p authz.Principal, t q.ReviewLockTaskRow, notes *string) error {
+	taskID := t.ID
+	subject, subjectRole := p.UserID, string(p.Role)
+	if t.AssigneeID != nil {
+		subject, subjectRole = *t.AssigneeID, t.AssigneeRole.String
+	}
+	route, ok, err := reviewroute.Load(ctx, qq, p.TenantID, reviewroute.Task{ID: t.ID, DivisionID: t.DivisionID,
+		KpiID: t.KpiID, ProjectID: t.ProjectID, AssigneeID: &subject, AssigneeRole: subjectRole}, p.UserID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNoReviewer
+	}
+	no, err := qq.ReviewNextSubmissionNo(ctx, q.ReviewNextSubmissionNoParams{TenantID: p.TenantID, TaskID: taskID})
+	if err != nil {
+		return err
+	}
+	var sn pgtype.Text
+	if notes != nil {
+		sn = pgtype.Text{String: *notes, Valid: true}
+	}
+	reviewID, err := qq.InsertReview(ctx, q.InsertReviewParams{TenantID: p.TenantID, TaskID: taskID, DivisionID: t.DivisionID,
+		SubmissionNo: no, AssigneeID: subject, SubmittedBy: p.UserID, ReviewerPool: string(route.Pool), SubmitNotes: sn})
+	if err != nil {
+		return err
+	}
+	if route.Pool == PoolDesignated {
+		if err := qq.InsertReviewReviewers(ctx, q.InsertReviewReviewersParams{TenantID: p.TenantID, ReviewID: reviewID,
+			UserIds: route.Reviewers}); err != nil {
+			return err
+		}
+	}
+	after := audit.Fields{"task_id": taskID.String(), "submission_no": no, "status": StatusPending,
+		"reviewer_pool": string(route.Pool), "assignee_id": subject.String(), "submit_notes_length": noteLen(notes)}
+	if route.Pool == PoolDesignated || route.Pool == PoolTask {
+		after["reviewer_count"] = len(route.Reviewers)
+	}
+	if err := audit.Record(ctx, tx, audit.Event{Action: "review.submit", EntityType: audit.EntityReview, EntityID: reviewID, After: after}); err != nil {
+		return err
+	}
+	return collab.Emit(ctx, tx, s.Events, collab.Event{TenantID: p.TenantID, Kind: collab.EventReviewRequested, TaskID: taskID,
+		SourceID: reviewID, ActorID: &p.UserID, UserIDs: route.Reviewers})
 }
 
 func noteLen(s *string) int {
@@ -423,7 +453,7 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 	case DecisionApprove:
 		newStatus, taskStatus = StatusApproved, tasks.StatusDone
 	case DecisionRequestRevision:
-		newStatus, taskStatus = StatusRevisionRequested, tasks.StatusRevision
+		newStatus, taskStatus = StatusRevisionRequested, tasks.StatusInProgress
 	case DecisionReject:
 		newStatus, taskStatus = StatusRejected, tasks.StatusRejected
 	default:
@@ -457,7 +487,7 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 		if decision != DecisionApprove && (notes == nil || strings.TrimSpace(*notes) == "") {
 			return errNotesRequired()
 		}
-		if t.Status != tasks.StatusReview {
+		if t.Status != tasks.StatusReview && t.Status != tasks.StatusDone {
 			return errNotInReview
 		}
 		if err := projectOpen(ctx, qq, p.TenantID, t.ProjectID); err != nil {
@@ -480,7 +510,7 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 			return err
 		}
 		nv, err := qq.ReviewSetTaskStatus(ctx, q.ReviewSetTaskStatusParams{TenantID: p.TenantID, ID: rv.TaskID,
-			Version: t.Version, Status: taskStatus})
+			Version: t.Version, Status: taskStatus, RevisionRequested: decision == DecisionRequestRevision})
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errVersionMismatch
@@ -496,6 +526,17 @@ func (s *Service) Decide(ctx context.Context, reviewID uuid.UUID, decision strin
 		if err := audit.Record(ctx, tx, audit.Event{Action: "task.review_decision", EntityType: audit.EntityTask, EntityID: rv.TaskID,
 			Before: taskAudit(t.Status, t.Version, t.CompletedAt.Valid),
 			After:  taskAudit(taskStatus, nv, taskStatus == tasks.StatusDone)}); err != nil {
+			return err
+		}
+		if err := collab.EmitStatusChanged(ctx, tx, s.Events, p.TenantID, rv.TaskID, &p.UserID, t.Status, taskStatus); err != nil {
+			return err
+		}
+		pics, err := qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: p.TenantID, ID: rv.TaskID})
+		if err != nil {
+			return err
+		}
+		if err := collab.Emit(ctx, tx, s.Events, collab.Event{TenantID: p.TenantID, Kind: collab.EventReviewDecided, TaskID: rv.TaskID,
+			SourceID: reviewID, ActorID: &p.UserID, UserIDs: collab.Added(nil, append(pics, rv.SubmittedBy.ID)), Decision: newStatus}); err != nil {
 			return err
 		}
 		if taskStatus == tasks.StatusDone || taskStatus == tasks.StatusRejected {

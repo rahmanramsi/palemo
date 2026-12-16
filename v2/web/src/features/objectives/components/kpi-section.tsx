@@ -332,6 +332,7 @@ export function KpiSection({
               id: shownTask.id,
               name: shownTask.name,
               divisionId: shownTask.division_id,
+              reviewRequired: objective.review_required,
             }}
             open={taskOpen}
             onClose={taskOverlay.close}

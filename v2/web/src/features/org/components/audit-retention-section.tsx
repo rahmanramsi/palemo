@@ -26,6 +26,7 @@ import { DiscardChangesGuard, useDiscardOnCancel } from "@/shared/overlays/disca
 import { useFormat } from "@/shared/lib/format";
 import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
 import { namedFieldErrorText } from "@/shared/forms/form-field";
+import { PendingLabel } from "@/shared/async/pending-label";
 
 const MIN_DAYS = 30;
 const MAX_DAYS = 3650;
@@ -51,6 +52,7 @@ export function AuditRetentionSection() {
       heading={t`Audit log retention`}
       editing={editing}
       onEdit={days === undefined ? undefined : () => setEditing(true)}
+      pending={days === undefined}
       summary={
         days === undefined ? (
           <SettingsSummarySkeleton />
@@ -207,7 +209,9 @@ function AuditRetentionForm({ onDone }: { onDone: () => void }) {
           {t`Cancel`}
         </Button>
         <Button type="submit" aria-disabled={update.isPending || undefined}>
-          {update.isPending ? t`Saving…` : t`Save retention period`}
+          <PendingLabel pending={update.isPending} pendingLabel={t`Saving…`}>
+            {t`Save retention period`}
+          </PendingLabel>
         </Button>
       </FormActions>
       <DiscardChangesGuard dirty={dirty} allowSamePath cancel={cancel} />

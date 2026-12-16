@@ -1,5 +1,16 @@
 import { expect, test } from "../lib/journey";
-import { closeEditor, expectSaved, newDocument, renameDocument, typeInDocument } from "../lib/knowledge";
+import {
+  clickDocumentText,
+  closeEditor,
+  closeSheet,
+  expectDocumentOpen,
+  expectSaved,
+  newDocument,
+  openInfo,
+  renameDocument,
+  titleBox,
+  typeInDocument,
+} from "../lib/knowledge";
 
 test("J-W10 Menautkan task dari dalam editor", async ({ j, page }) => {
   const task = `${j.uid("task tautan")} ${j.project}`;
@@ -48,20 +59,23 @@ test("J-W10 Menautkan task dari dalam editor", async ({ j, page }) => {
     await expectSaved(page);
   });
 
-  await j.step(5, "Tutup editor: Used in memuat task, teks menjadi tautan", async () => {
+  await j.step(5, "Tutup editor, buka lagi: Info › Used in memuat task", async () => {
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByRole("group", { name: "Used in" }).getByRole("link", { name: task })).toBeVisible();
-    await expect(main.locator("article").getByRole("link", { name: text })).toBeVisible();
+    await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+    const info = await openInfo(page);
+    await expect(info.getByRole("group", { name: "Used in" }).getByRole("link", { name: task })).toBeVisible();
+    await closeSheet(page, info);
   });
 
-  await j.step(6, "Muat ulang, klik tautan di teks: task terbuka di aplikasi", async () => {
+  await j.step(6, "Muat ulang, Ctrl/⌘+klik tautan di teks: task terbuka di aplikasi pada tab yang sama", async () => {
     await j.reload();
-    const link = main.locator("article").getByRole("link", { name: text });
-    await expect(link).not.toHaveAttribute("target", "_blank");
-    await link.click();
+    await expectDocumentOpen(page);
+    await j.settle(1000);
+    const pages = page.context().pages().length;
+    await clickDocumentText(j, page, text, { modifier: true });
+    await expect(page).toHaveURL(/\/tasks\//, { timeout: 30_000 });
     await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
-    await expect(page).toHaveURL(/\/tasks\//);
+    expect(page.context().pages()).toHaveLength(pages);
   });
 });

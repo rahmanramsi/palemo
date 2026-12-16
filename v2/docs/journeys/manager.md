@@ -50,20 +50,21 @@
   (mengubah tenggat dan penerima tugas) supaya pekerjaan yang macet bergerak lagi.
 - **Titik awal:** Beranda (Overview).
 - **Langkah:**
-  1. Staff membuat task lepas "JRN terlambat ‹waktu›" di Operations dengan tenggat sehari sebelum task
-     terlambat tertuanya, lalu keluar.
+  1. Staff membuka Tasks › Due "Overdue" (memuat semua kartu lewat "Load more"), lalu membuat task lepas
+     "JRN terlambat ‹waktu›" di Operations dengan tenggat sehari sebelum task terlambat tertua di papan;
+     keluar.
   2. Manager membuka Ringkasan Operations dan mencatat jumlah Overdue tasks.
   3. Klik jumlah itu (daftar Overdue tasks).
   4. Buka task paling atas (paling terlambat).
   5. More actions › Edit PIC and dates: PIC Dev Staff diganti Dev Supervisor, tenggat hari ini + 7 hari; simpan.
   6. Muat ulang, baca Activity.
   7. Kembali ke Overdue tasks, lalu ke Ringkasan Operations.
-  8. Manager keluar; Supervisor membuka My work (Due: All open) dan mencari task itu.
+  8. Manager keluar; Supervisor membuka Tasks › "Assigned to me" dan mencari task itu.
 - **Kriteria berhasil:** daftar berisi hanya task dengan tenggat sebelum hari ini, terlama dulu, dan task JRN
   ada di atas; setelah disimpan dan dimuat ulang task menampilkan tenggat baru tanpa label terlambat dan
   penerima Dev Supervisor; Activity mencatat perubahan PIC dan Due date oleh Dev Manager; task hilang
-  dari Overdue tasks dan jumlah di Ringkasan berkurang 1; Supervisor melihat task di My work dengan tenggat
-  baru.
+  dari Overdue tasks dan jumlah di Ringkasan berkurang 1; Supervisor melihat kartu task di papan Tasks (bukan
+  di kolom Done) dengan tenggat baru.
 - **Data:** Operations; task JRN baru per run.
 - **Ponsel (360×780):** ya
 
@@ -79,11 +80,11 @@
   2. Di bagian Tasks klik "Create task": judul "JRN tindak lanjut ‹waktu›", penerima = penanggung jawab KPI,
      tenggat hari ini + 5 hari.
   3. Muat ulang.
-  4. Manager keluar; penanggung jawab masuk, buka My work (Due: All open) dan cari task itu.
+  4. Manager keluar; penanggung jawab masuk, buka Tasks › "Assigned to me" dan cari task itu.
   5. Buka task, lalu ikuti tautan "Part of" ke KPI.
 - **Kriteria berhasil:** Detail KPI menampilkan risiko dan penanggung jawab yang sama dengan daftar; task
-  tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat task di
-  My work dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI berisiko itu.
+  tampil di bagian Tasks KPI dengan penerima dan tenggat, tetap setelah muat ulang; penerima melihat kartu task di
+  papan Tasks (bukan di kolom Done) dengan asal KPI dan tenggat yang benar; "Part of" membuka KPI berisiko itu.
 - **Data:** KPI berisiko Operations (bukan record JRN); task JRN baru per run.
 - **Ponsel (360×780):** tidak
 

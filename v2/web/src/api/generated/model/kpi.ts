@@ -133,6 +133,8 @@ export interface Kpi {
   aggregation: KpiAggregation;
   /** Set by the user: the KPI is only monitored (no achievement scoring, no weight). */
   tracking_only: boolean;
+  /** Every period actual needs at least one evidence item (`upsertKpiCheckin` → 422 `evidence_required`). Only meaningful when `actual_source_v2` is `checkins`. */
+  evidence_required: boolean;
   /** True when the KPI is monitored only: `tracking_only`, or no target (`target_value` null). Monitoring KPIs have `risk_status` `not_measured`, take no part in weights (their `weight` is meaningless, ignore it), objective/mission/dashboard achievement or risk, and are counted in `RiskCounts.monitoring`. Web label: "Dipantau". */
   monitoring: boolean;
   /**

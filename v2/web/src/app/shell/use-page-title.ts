@@ -78,11 +78,12 @@ export function aliasAreasFor(pathname: string): readonly string[] {
 
 const keepsPreviousArea: readonly [prefix: string, areas: readonly string[] | null][] = [
   ["/tasks/", null],
-  ["/kpis/", ["/my-work"]],
+  ["/kpis/", ["/tasks", "/my-kpis"]],
 ];
 let previousArea: string | null = null;
 
-const areaWhereTasksAreWorkedOn = "/my-work";
+const areaWhereTasksAreWorkedOn = "/tasks";
+const areasWithRecordPagesBelow = new Set(["/tasks"]);
 
 const within = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
 
@@ -119,6 +120,7 @@ export function useOwnerNavItem(): NavItem | undefined {
   let item: NavItem | undefined;
   for (const entry of items) {
     if (!within(pathname, entry.to as string)) continue;
+    if (areasWithRecordPagesBelow.has(entry.to as string) && pathname !== entry.to) continue;
     if (!item || (entry.to as string).length > (item.to as string).length) item = entry;
   }
   item ??= byHref(owned);

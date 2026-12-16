@@ -15,8 +15,7 @@ import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { ListKnowledgeParams } from "@/api/generated/model/listKnowledgeParams";
 
 export const knowledgeListRoute = getRouteApi("/_app/knowledge/");
-export const knowledgeDetailRoute = getRouteApi("/_app/knowledge/$id/");
-export const knowledgeEditRoute = getRouteApi("/_editor/knowledge/$id/edit");
+export const knowledgeDocumentRoute = getRouteApi("/_editor/knowledge/$id/");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

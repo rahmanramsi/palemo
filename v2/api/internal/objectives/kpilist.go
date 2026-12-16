@@ -53,7 +53,7 @@ func kpiAcrossFrom(r kpiAcrossRow, today pgtype.Date, loc *time.Location) KPIWit
 		Baseline: r.Baseline, Target: r.Target, ActualSource: r.ActualSource, Actual: r.Actual,
 		Direction: r.Direction, Weight: r.Weight, PicID: r.PicID, PicName: r.PicName, Position: r.Position,
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
-		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly,
+		Frequency: r.Frequency, Aggregation: r.Aggregation, Definition: r.Definition, TrackingOnly: r.TrackingOnly, EvidenceRequired: r.EvidenceRequired,
 		CheckinStarts: r.CheckinStarts, CheckinValues: r.CheckinValues, LastCheckinAt: r.LastCheckinAt,
 	}, int(r.ObjectiveYear), today.Time, loc)
 	return KPIWithObjective{KPI: k, Objective: ObjectiveRef{

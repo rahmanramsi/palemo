@@ -25,6 +25,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChecklistItemInput } from './checklistItemInput.ts';
+import type { TaskCreateStatus } from './taskCreateStatus.ts';
 import type { TaskPriority } from './taskPriority.ts';
 
 /**
@@ -84,4 +85,12 @@ export interface TaskCreate {
   due_date?: string | null;
   /** @maxItems 200 */
   checklist?: ChecklistItemInput[];
+  /** Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise). */
+  review_required?: boolean;
+  status?: TaskCreateStatus;
+  /**
+     * Custom column of the project board (`GET /projects/{id}/board-columns`); requires `project_id` of that project (422 `not_found`). The status becomes the category of the column; an `in review` column is refused (409 `invalid_status_transition`). New cards go to the bottom of their column.
+     * @maxLength 36
+     */
+  board_column_id?: string;
 }

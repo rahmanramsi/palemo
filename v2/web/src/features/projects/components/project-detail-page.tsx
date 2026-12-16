@@ -40,7 +40,7 @@ import { usePermissions } from "@/shared/lib/permissions";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskHelp } from "@/shared/display/risk-help";
 import { RiskBadge } from "@/shared/display/status-badge";
-import { useFormat } from "@/shared/lib/format";
+import { completionPercent, useFormat } from "@/shared/lib/format";
 import { useRecordDivisionLookup } from "@/shared/lookups/divisions";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 import { useLegacySearchParam } from "@/shared/lib/legacy-search";
@@ -158,10 +158,12 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const tasksSection = (
     <ProjectTasksSection
       projectId={project.id}
+      divisionId={project.division_id}
       search={search}
       addButton={addTaskButton}
       assignable={active}
       total={project.tasks_total}
+      people={project.people.map((person) => person.user)}
     />
   );
 
@@ -219,7 +221,10 @@ function ProjectView({ project }: { project: ProjectDetail }) {
           value:
             project.tasks_total > 0 ? (
               <span className="grid max-w-64 gap-1">
-                <ProgressBar value={project.progress} label={t`Project progress`} />
+                <ProgressBar
+                  value={completionPercent(project.tasks_done, project.tasks_total)}
+                  label={t`Project progress`}
+                />
                 <span className="text-xs text-muted-foreground">
                   <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
                 </span>
@@ -227,6 +232,10 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             ) : (
               <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
             ),
+        },
+        {
+          label: t`Task review`,
+          value: project.review_required ? t`Required` : t`Not required`,
         },
         project.status === "completed" && {
           label: t`Completed`,
@@ -293,6 +302,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
               id: project.id,
               name: project.name,
               divisionId: project.division_id,
+              reviewRequired: project.review_required,
             }}
             open={taskOpen}
             onClose={newTask.close}

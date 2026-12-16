@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
 import { DetailSection } from "@/shared/detail/detail-page";
+import { NameList } from "@/shared/display/name-list";
 
 function PeopleRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -15,7 +16,7 @@ function PeopleRow({ label, children }: { label: string; children: ReactNode }) 
 
 function Names({ names, empty }: { names: string[]; empty: string }) {
   if (names.length === 0) return <span className="text-muted-foreground">{empty}</span>;
-  return <>{names.join(", ")}</>;
+  return <NameList names={names} />;
 }
 
 export function ProjectPeopleSection({

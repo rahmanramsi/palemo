@@ -66,17 +66,23 @@ UI `id` tidak memakai kata Inggris kecuali yang tercantum sebagai istilah tetap.
 | Tampilkan lebih banyak | Show more / Show less | Tampilkan lebih banyak / Tampilkan lebih sedikit | Tombol buka-tutup teks panjang (pasangan label Google id), dengan `aria-expanded`. Bukan "Tampilkan teks lengkap" atau "Selengkapnya". |
 | Baru saja | just now | baru saja | Waktu relatif di bawah 1 menit; lihat [Bahasa, tanggal, dan angka](ui-writing.md#bahasa-tanggal-dan-angka). |
 | Berisiko | At risk | Berisiko | — |
-| Status review | Approved / Revision requested / Rejected | Disetujui / Revisi diminta / Ditolak | Judul pemberitahuan revisi di task: `Revision requested` dan `Reviewer NAMA`, bukan "NAMA requested a revision". `Needs revision` / `Perlu revisi` hanya status task. |
+| Status review | Approved / Revision requested / Rejected | Disetujui / Revisi diminta / Ditolak | Judul pemberitahuan revisi di task: `Revision requested` dan `Reviewer NAMA`, bukan "NAMA requested a revision". Penanda kartu `Revision requested` menggantikan status Perlu revisi yang sudah dihapus ([0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md)). Review yang ditarik: `Withdrawn` / `Ditarik`. |
 | Hanya lihat | View only | Hanya lihat | Bukan "Read-only" / "Hanya baca". |
 | Tidak tersedia | Not available | Tidak tersedia | Bukan "Belum tersedia". |
 | Ditugaskan | Assigned | Ditugaskan | Bukan "ditunjuk". |
+| Ditugaskan ke saya | Assigned to me | Ditugaskan ke saya | Filter cepat di Tugas (`?pic=` berisi ID pemirsa). |
+| Umpan balik | Feedback | Umpan balik | Catatan atasan pada realisasi KPI (`Evidence missing` / `Bukti kurang`, `Note` / `Catatan`). Bukan "Komentar" dan bukan penolakan. |
+| Bukti wajib | Evidence required | Bukti wajib | Setelan KPI; judul **Bukti hasil** bertanda `*`. |
+| Pengikut | Followers | Pengikut | Orang yang mengikuti task. Alasan `Added` / `Ditambahkan` untuk yang ditambahkan orang lain. |
+| Ringkasan tim | Team digest | Ringkasan tim | Notifikasi harian supervisor dan manager di Inbox. Bukan nama halaman Kinerja. |
 | Tersingkat dan terlama | Shortest / Longest | Tersingkat / Terlama | Untuk durasi. Bukan "Tercepat", "Terpendek", atau "Terpanjang". |
 
 **Area dan pengaturan**
 
 | Konsep | `en` | `id` | Catatan |
 |---|---|---|---|
-| Pekerjaan saya | My work | Pekerjaan saya | Sama di sidebar, bottom nav, sheet **Lainnya**, dan `<h1>`. Tanpa label pendek; label bottom nav boleh dua baris. |
+| Tugas | Tasks | Tugas | Area `/tasks`, papan task tim. Sama di sidebar, bottom nav, sheet **Lainnya**, dan `<h1>`. |
+| KPI saya | My KPIs | KPI saya | Area `/my-kpis`. Sama di sidebar, bottom nav, sheet **Lainnya**, dan `<h1>`. "KPI" tidak diterjemahkan. |
 | Antrean tinjauan | Review queue | Antrean tinjauan | Nama area berhuruf kapital di tautan (`Go to Review queue` / `Buka Antrean tinjauan`). Tanpa label pendek. |
 | Beban kerja | Workload | Beban kerja | — |
 | Kinerja | Performance | Kinerja | Beranda Manager di navigasi dan `<h1>`. Bukan "Overview" / "Ringkasan". |

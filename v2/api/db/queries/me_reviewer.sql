@@ -29,6 +29,11 @@ SELECT EXISTS (
       AND t.deleted_at IS NULL AND t.status NOT IN ('done', 'rejected', 'cancelled')
     UNION ALL
     SELECT 1
+    FROM task_reviewers tr
+    JOIN reviews r ON r.tenant_id = tr.tenant_id AND r.task_id = tr.task_id AND r.status = 'pending'
+    WHERE tr.tenant_id = @tenant_id AND tr.user_id = @user_id
+    UNION ALL
+    SELECT 1
     FROM review_reviewers rr
     CROSS JOIN LATERAL (
         SELECT 1 FROM reviews r

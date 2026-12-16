@@ -14,6 +14,7 @@ import {
   ProjectDateField,
   ProjectDescriptionField,
   ProjectNameField,
+  ProjectReviewField,
   ProjectTypeField,
 } from "@/features/projects/components/project-fields";
 import { useUpdateProject } from "@/features/projects/mutations";
@@ -50,6 +51,7 @@ type Values = {
   project_type: string;
   start_date: string;
   finish_date: string;
+  review_required: boolean;
 };
 
 function toValues(p: ProjectDetail): Values {
@@ -59,6 +61,7 @@ function toValues(p: ProjectDetail): Values {
     project_type: p.project_type ?? "",
     start_date: p.start_date,
     finish_date: p.finish_date,
+    review_required: p.review_required,
   };
 }
 
@@ -72,6 +75,9 @@ function diff(project: ProjectDetail, v: Values): Partial<ProjectUpdate> {
   if (type !== project.project_type) out.project_type = type;
   if (v.start_date !== project.start_date) out.start_date = v.start_date;
   if (v.finish_date !== project.finish_date) out.finish_date = v.finish_date;
+  if (v.review_required !== project.review_required && project.permissions?.can_manage_people) {
+    out.review_required = v.review_required;
+  }
   return out;
 }
 
@@ -153,6 +159,15 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
           )}
         </form.Field>
       </div>
+      <form.Field name="review_required">
+        {(field) => (
+          <ProjectReviewField
+            field={field}
+            editing
+            disabled={project.permissions?.can_manage_people !== true}
+          />
+        )}
+      </form.Field>
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <CancelLink
           to="/projects/$projectId"

@@ -127,11 +127,7 @@ export function RiskTile({
     >
       <h2 className="truncate text-sm font-normal text-muted-foreground">{label}</h2>
       <div className="font-numeric text-3xl leading-10 font-semibold tabular-nums">
-        {counts ? (
-          format.number(counts.total)
-        ) : (
-          <SkeletonText width="4rem" className="h-8 align-middle" />
-        )}
+        {counts ? format.number(counts.total) : <SkeletonText width="4rem" className="my-1 h-8" />}
       </div>
       {counts ? (
         <div className="grid content-start gap-0.5 text-sm">
@@ -153,7 +149,25 @@ export function RiskTile({
           />
         </div>
       ) : (
-        <SkeletonText width="6rem" />
+        <div className="grid content-start gap-0.5 text-sm">
+          <span
+            className={cn(
+              "hidden min-h-6 items-center sm:inline-flex",
+              countLink && "pointer-coarse:min-h-11",
+            )}
+          >
+            <SkeletonText width="5rem" />
+          </span>
+          <span
+            className={cn(
+              "inline-flex min-h-6 items-center",
+              countLink && "pointer-coarse:min-h-11",
+            )}
+          >
+            <SkeletonText width="6rem" />
+          </span>
+          <SkeletonText width="12rem" />
+        </div>
       )}
     </section>
   );

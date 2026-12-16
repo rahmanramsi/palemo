@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { boardCard, chooseDue, expectTasksPage, laneCard, openTaskPage, searchTasks, showAssignedToMe } from "../lib/tasks";
 import type { Locator, Page } from "@playwright/test";
 
 test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, page }) => {
@@ -76,18 +77,19 @@ test("J-S6 Melihat alasan revisi lalu memperbaiki (lintas role)", async ({ j, pa
 
   await j.login("staff");
 
-  await j.step(6, "Staff menemukan task \"Needs revision\" di My work", async () => {
-    await expect(main.getByRole("combobox", { name: "Due" })).toHaveText(/Today/);
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
-    await expect(card.getByText("Needs revision")).toBeVisible();
-    await card.getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await j.step(6, "Staff: Tasks › Assigned to me, Due \"Due today\", cari judul: kartu di kolom In progress dengan penanda Revision requested", async () => {
+    await expectTasksPage(page);
+    await showAssignedToMe(page);
+    await chooseDue(page, "Due today");
+    await searchTasks(page, title);
+    await expect(boardCard(page, title)).toHaveCount(1);
+    await expect(laneCard(page, "In progress", title)).toHaveCount(1);
+    await expect(laneCard(page, "In progress", title)).toContainText("Revision requested");
+    await openTaskPage(page, title);
   });
 
   await j.step(7, "Baca alasan revisi; riwayat review utuh", async () => {
-    await expect(main.getByText("Needs revision", { exact: true }).first()).toBeVisible();
+    await expect(main.getByText("In progress", { exact: true }).first()).toBeVisible();
     const alert = main.getByRole("alert").filter({ hasText: "Revision requested" });
     await expect(alert).toContainText(revisionNote);
     const history = main.getByRole("region", { name: "Review history" });

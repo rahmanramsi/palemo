@@ -56,6 +56,10 @@ import type {
 } from '../../model/forbiddenResponse.ts';
 
 import type {
+  GetMyUnreadNotificationCountHeaders
+} from '../../model/getMyUnreadNotificationCountHeaders.ts';
+
+import type {
   InternalErrorResponse
 } from '../../model/internalErrorResponse.ts';
 
@@ -64,12 +68,12 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
-  ListMyReviewsParams
-} from '../../model/listMyReviewsParams.ts';
+  ListMyNotificationsParams
+} from '../../model/listMyNotificationsParams.ts';
 
 import type {
-  ListMyTasksParams
-} from '../../model/listMyTasksParams.ts';
+  ListMyReviewsParams
+} from '../../model/listMyReviewsParams.ts';
 
 import type {
   Me
@@ -78,6 +82,26 @@ import type {
 import type {
   MeUpdate
 } from '../../model/meUpdate.ts';
+
+import type {
+  NoContentResponse
+} from '../../model/noContentResponse.ts';
+
+import type {
+  NotificationGroupList
+} from '../../model/notificationGroupList.ts';
+
+import type {
+  NotificationReadInput
+} from '../../model/notificationReadInput.ts';
+
+import type {
+  NotificationUnreadCount
+} from '../../model/notificationUnreadCount.ts';
+
+import type {
+  OpenEventStreamHeaders
+} from '../../model/openEventStreamHeaders.ts';
 
 import type {
   PayloadTooLargeResponse
@@ -98,10 +122,6 @@ import type {
 import type {
   ReviewQueueList
 } from '../../model/reviewQueueList.ts';
-
-import type {
-  TaskList
-} from '../../model/taskList.ts';
 
 import type {
   TimeoutResponse
@@ -157,6 +177,403 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   }
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
+
+const createEventStream = <T>(
+  initialResponse: Response,
+  fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
+  url: string,
+  init: RequestInit,
+  sseOptions?: {
+    retryDelay?: number | undefined;
+    maxRetryDelay?: number | undefined;
+    reconnect?: boolean | undefined;
+  },
+  reviver?: (key: string, value: unknown) => unknown,
+  isNoContentStatus?: (status: number) => boolean,
+  parseModes:
+    | 'json'
+    | 'text'
+    | 'auto'
+    | Partial<Record<string, 'json' | 'text' | 'auto'>> = 'json',
+  transformEvent?: (data: T) => T,
+): AsyncIterable<T> => ({
+  async *[Symbol.asyncIterator]() {
+    const g = globalThis as unknown as {
+      TextDecoder: new () => {
+        decode(input?: Uint8Array, options?: { stream?: boolean }): string;
+      };
+      TextEncoder: new () => {
+        encode(input?: string): Uint8Array;
+      };
+      setTimeout: (cb: () => void, ms: number) => unknown;
+      clearTimeout: (id: unknown) => void;
+    };
+    const MAX_SSE_BUFFER_SIZE = 16 * 1024 * 1024;
+    const signal =
+      (
+        init as {
+          signal?: {
+            readonly aborted: boolean;
+            addEventListener(
+              type: 'abort',
+              listener: () => void,
+              options?: { once?: boolean },
+            ): void;
+            removeEventListener(type: 'abort', listener: () => void): void;
+          } | null;
+        }
+      ).signal ?? undefined;
+    const initialStatus = initialResponse.status;
+    const statusKey = String(initialStatus);
+    const parseMode =
+      typeof parseModes === 'string'
+        ? parseModes
+        : (parseModes[statusKey] ??
+          parseModes[`${statusKey.charAt(0)}XX`] ??
+          'auto');
+    const method = (init.method ?? 'GET').toUpperCase();
+    // A stream body is consumed by the first request and cannot be resent.
+    const hasStreamBody =
+      typeof (init.body as { getReader?: unknown } | null | undefined)
+        ?.getReader === 'function';
+    const canReconnect =
+      !hasStreamBody &&
+      (sseOptions?.reconnect ?? (method !== 'POST' && method !== 'PATCH'));
+    // Timers treat delays above 2^31 - 1 ms as 1 ms.
+    const maxDelay = Math.min(
+      2147483647,
+      Math.max(0, sseOptions?.maxRetryDelay ?? 30000),
+    );
+    let baseDelay = Math.max(0, sseOptions?.retryDelay ?? 3000);
+    let currentDelay = Math.min(baseDelay, maxDelay);
+    let lastEventId = '';
+    let lastEventIdBuffer = '';
+    let hasServerEventId = false;
+    let hasServerEventIdBuffer = false;
+    let res: Response | undefined = initialResponse;
+    let isInitial = true;
+
+    const cancelBody = (response: Response) => {
+      const body = (
+        response as { body?: { cancel?(): Promise<unknown> } | null }
+      ).body;
+      void body?.cancel?.().catch(() => {});
+    };
+
+    if (signal?.aborted) {
+      cancelBody(res);
+      return;
+    }
+
+    const waitDelay = (ms: number) =>
+      new Promise<boolean>((resolve) => {
+        if (signal?.aborted) {
+          resolve(false);
+          return;
+        }
+        const onAbort = () => {
+          g.clearTimeout(timer);
+          resolve(false);
+        };
+        const timer = g.setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(true);
+        }, ms);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+
+    const mergeLastEventId = (
+      headers: RequestInit['headers'],
+      id: string,
+    ): NonNullable<RequestInit['headers']> => {
+      const entries: [string, string][] = [];
+      if (headers) {
+        const raw =
+          headers instanceof Headers
+            ? headers.entries()
+            : Symbol.iterator in headers
+              ? Array.from(
+                  headers as Iterable<Iterable<string>>,
+                  (entry) => Array.from(entry) as [string, string],
+                )
+              : Object.entries(headers as Record<string, string>);
+        for (const [k, v] of raw) {
+          if (k.toLowerCase() !== 'last-event-id') entries.push([k, v]);
+        }
+      }
+      if (id) {
+        const encodedId = Array.from(
+          new g.TextEncoder().encode(id),
+          (byte) => String.fromCharCode(byte),
+        ).join('');
+        entries.push(['Last-Event-ID', encodedId]);
+      }
+      return Object.fromEntries(entries) as NonNullable<RequestInit['headers']>;
+    };
+
+    while (!signal?.aborted) {
+      if (!res) {
+        if (!canReconnect) return;
+        const shouldContinue = await waitDelay(currentDelay);
+        if (!shouldContinue || signal?.aborted) return;
+        const reconnectInit: RequestInit =
+          lastEventId || hasServerEventId
+            ? { ...init, headers: mergeLastEventId(init.headers, lastEventId) }
+            : init;
+        try {
+          res = await fetchFn(url, reconnectInit);
+        } catch (err) {
+          if (signal?.aborted) return;
+          if (
+            (err as { orvalSseFatal?: unknown } | null)?.orvalSseFatal === true
+          ) {
+            throw err;
+          }
+          currentDelay = Math.min(currentDelay * 2, maxDelay);
+          continue;
+        }
+      }
+
+      const wasInitial = isInitial;
+      isInitial = false;
+      if (res.status === 204 || isNoContentStatus?.(res.status)) {
+        cancelBody(res);
+        return;
+      }
+      if (!res.ok) {
+        const status = res.status;
+        cancelBody(res);
+        res = undefined;
+        if (
+          wasInitial ||
+          (status >= 400 && status < 500 && status !== 408 && status !== 429)
+        ) {
+          return;
+        }
+        currentDelay = Math.min(currentDelay * 2, maxDelay);
+        continue;
+      }
+      if (!wasInitial && res.status !== initialStatus) {
+        cancelBody(res);
+        return;
+      }
+
+      const mediaType =
+        res.headers
+          .get('content-type')
+          ?.split(';', 1)[0]
+          ?.trim()
+          .toLowerCase() ?? '';
+      if (mediaType !== 'text/event-stream') {
+        cancelBody(res);
+        return;
+      }
+
+      const body = (
+        res as {
+          body?: {
+            getReader(): {
+              read(): Promise<{ done: boolean; value?: Uint8Array }>;
+              cancel(): Promise<unknown>;
+              releaseLock(): void;
+            };
+          } | null;
+        }
+      ).body;
+      res = undefined;
+      if (!body) {
+        if (!wasInitial) currentDelay = Math.min(currentDelay * 2, maxDelay);
+        continue;
+      }
+
+      lastEventIdBuffer = lastEventId;
+      hasServerEventIdBuffer = hasServerEventId;
+      const reader = body.getReader();
+      const decoder = new g.TextDecoder();
+      let lineParts: string[] = [];
+      let lineLength = 0;
+      let isFirstChunk = true;
+      let skipLeadingLf = false;
+      let dataLines: string[] = [];
+      let dataLength = 0;
+      let eventType = '';
+      let receivedEvent = false;
+      let receivedRetry = false;
+      let streamDone = false;
+      let isFatal = false;
+
+      const onAbortRead = () => {
+        void reader.cancel().catch(() => {});
+      };
+      signal?.addEventListener('abort', onAbortRead, { once: true });
+
+      const dispatchEvent = (): { data: string; event: string } | undefined => {
+        if (hasServerEventIdBuffer) {
+          lastEventId = lastEventIdBuffer;
+          hasServerEventId = true;
+        }
+        const type = eventType || 'message';
+        eventType = '';
+        if (dataLines.length === 0) return undefined;
+        const data = dataLines.join('\n');
+        dataLines = [];
+        dataLength = 0;
+        if (data === '' && parseMode === 'json') return undefined;
+        return { data, event: type };
+      };
+
+      const processLine = (
+        line: string,
+      ): { data: string; event: string } | undefined => {
+        if (line === '') return dispatchEvent();
+        if (line.startsWith(':')) return undefined;
+        const colonIdx = line.indexOf(':');
+        const field = colonIdx === -1 ? line : line.slice(0, colonIdx);
+        let value = colonIdx === -1 ? '' : line.slice(colonIdx + 1);
+        if (value.startsWith(' ')) value = value.slice(1);
+        if (field === 'data') {
+          dataLength += (dataLines.length > 0 ? 1 : 0) + value.length;
+          if (dataLength > MAX_SSE_BUFFER_SIZE) {
+            isFatal = true;
+            throw new globalThis.Error('SSE event data buffer limit exceeded');
+          }
+          dataLines.push(value);
+        } else if (field === 'event') {
+          eventType = value;
+        } else if (field === 'id') {
+          if (!value.includes('\0')) {
+            lastEventIdBuffer = value;
+            hasServerEventIdBuffer = true;
+          }
+        } else if (field === 'retry') {
+          if (/^\d+$/.test(value)) {
+            baseDelay = Number(value);
+            currentDelay = Math.min(baseDelay, maxDelay);
+            receivedRetry = true;
+          }
+        }
+        return undefined;
+      };
+
+      try {
+        while (!signal?.aborted) {
+          const { done, value } = await reader.read();
+          if (signal?.aborted) return;
+          if (done) {
+            streamDone = true;
+            break;
+          }
+          let text = decoder.decode(value, { stream: true });
+          if (text.length === 0) continue;
+          if (isFirstChunk) {
+            isFirstChunk = false;
+            if (text.startsWith('\uFEFF')) text = text.slice(1);
+            if (text.length === 0) continue;
+          }
+          let start = 0;
+          if (skipLeadingLf) {
+            skipLeadingLf = false;
+            if (text.charCodeAt(0) === 10) start = 1;
+          }
+          for (let i = start; i < text.length; i++) {
+            const code = text.charCodeAt(i);
+            if (code === 13 || code === 10) {
+              if (lineLength + (i - start) > MAX_SSE_BUFFER_SIZE) {
+                isFatal = true;
+                throw new globalThis.Error('SSE line buffer limit exceeded');
+              }
+              if (i > start) lineParts.push(text.slice(start, i));
+              const line =
+                lineParts.length === 0
+                  ? ''
+                  : lineParts.length === 1
+                    ? (lineParts[0] ?? '')
+                    : lineParts.join('');
+              lineParts = [];
+              lineLength = 0;
+              if (code === 13) {
+                if (i + 1 < text.length) {
+                  if (text.charCodeAt(i + 1) === 10) i++;
+                } else {
+                  skipLeadingLf = true;
+                }
+              }
+              start = i + 1;
+              const event = processLine(line);
+              if (event) {
+                receivedEvent = true;
+                currentDelay = Math.min(baseDelay, maxDelay);
+                let parsed: T;
+                if (parseMode === 'text') {
+                  parsed = event.data as T;
+                } else {
+                  // The reviver only runs once the text is valid JSON, so
+                  // an error after it was called is fatal even in auto mode.
+                  let reviverCalled = false;
+                  try {
+                    parsed = JSON.parse(
+                      event.data,
+                      reviver
+                        ? function (this: unknown, key: string, value: unknown) {
+                            reviverCalled = true;
+                            return reviver.call(this, key, value);
+                          }
+                        : undefined,
+                    ) as T;
+                  } catch (err) {
+                    if (parseMode === 'auto' && !reviverCalled) {
+                      parsed = event.data as T;
+                    } else {
+                      isFatal = true;
+                      throw err;
+                    }
+                  }
+                }
+                if (transformEvent) {
+                  try {
+                    parsed = transformEvent(parsed);
+                  } catch (err) {
+                    isFatal = true;
+                    throw err;
+                  }
+                }
+                yield parsed;
+                if (signal?.aborted) return;
+              }
+            }
+          }
+          if (start < text.length) {
+            lineLength += text.length - start;
+            if (lineLength > MAX_SSE_BUFFER_SIZE) {
+              isFatal = true;
+              throw new globalThis.Error('SSE line buffer limit exceeded');
+            }
+            lineParts.push(start === 0 ? text : text.slice(start));
+          }
+        }
+      } catch (err) {
+        if (isFatal) throw err;
+        if (signal?.aborted) return;
+        if (!canReconnect) throw err;
+      } finally {
+        signal?.removeEventListener('abort', onAbortRead);
+        if (!streamDone) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore cancel errors
+          }
+        }
+        reader.releaseLock();
+      }
+
+      if (signal?.aborted) return;
+      if (!wasInitial && !receivedEvent && !receivedRetry) {
+        currentDelay = Math.min(currentDelay * 2, maxDelay);
+      }
+    }
+  },
+});
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -362,127 +779,7 @@ export const useUpdateMe = <TError = ErrorType<BadRequestResponse | Unauthorized
       > => {
       return useMutation(getUpdateMeMutationOptions(options), queryClient);
     }
-    export const getListMyTasksUrl = (params?: ListMyTasksParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/me/tasks?${stringifiedParams}` : `/api/v1/me/tasks`
-}
-
-/**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
- * @summary Tasks assigned to me (KPI, project and standalone)
- */
-export const listMyTasks = async (params?: ListMyTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
-
-  return apiFetch<TaskList>(getListMyTasksUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getListMyTasksQueryKey = (params?: ListMyTasksParams,) => {
-    return [
-    `/api/v1/me/tasks`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListMyTasksQueryOptions = <TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListMyTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getListMyTasksQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyTasks>>> = ({ signal }) => listMyTasks(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListMyTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listMyTasks>>>
-export type ListMyTasksQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
-
-/**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
- * @summary Tasks assigned to me (KPI, project and standalone)
- */
-export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListMyTasksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listMyTasks>>,
-          TError,
-          Awaited<ReturnType<typeof listMyTasks>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
- * @summary Tasks assigned to me (KPI, project and standalone)
- */
-export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listMyTasks>>,
-          TError,
-          Awaited<ReturnType<typeof listMyTasks>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
- * @summary Tasks assigned to me (KPI, project and standalone)
- */
-export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Every open task assigned to the caller, from KPIs, projects and standalone tasks of any division (the assignee can always read their own tasks). Excludes `done` and `rejected` tasks, and tasks of projects that are not active (cancelled or completed). Ordered by due date (nulls last), then priority (urgent first), then id. `due` is evaluated in the organization time zone (`Tenant.timezone`). Tasks of archived divisions are left out. With `state=closed` the list holds the caller's `done` and `rejected` tasks instead (of any project), newest change first (`updated_at` DESC, then id).
- * @summary Tasks assigned to me (KPI, project and standalone)
- */
-export function useListMyTasks<TData = Awaited<ReturnType<typeof listMyTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListMyTasksQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-export const getListMyReviewsUrl = (params?: ListMyReviewsParams,) => {
+    export const getListMyReviewsUrl = (params?: ListMyReviewsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -728,12 +1025,12 @@ export const getReplaceWorkspaceTabsUrl = () => {
  *
  * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
  *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `origin` = the list area a record page or a filtered list was opened from, one of `my-work`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
+ * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `pic` = `uuid` or `none`; `origin` = the list area a record page or a filtered list was opened from, one of `tasks`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
  *
  * | `route_id` | `params` | `search` |
  * |---|---|---|
  * | `/_app/` | — | — |
- * | `/_app/my-work` | — | `due` (today, overdue, week, all), `new` (task), `division_id` uuid, `kpi` uuid, `checkin` (new, all) |
+ * | `/_app/tasks/` | — | `due` (overdue, today, week, none), `pic` pic, `label` uuid, `project` uuid, `division` uuid, `new` (task), `division_id` uuid |
  * | `/_app/workload` | — | `division_id` uuid, `week` week |
  * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
  * | `/_app/overview/` † | — | `year` year, `division` uuid |
@@ -830,12 +1127,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  *
  * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
  *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `origin` = the list area a record page or a filtered list was opened from, one of `my-work`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
+ * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `pic` = `uuid` or `none`; `origin` = the list area a record page or a filtered list was opened from, one of `tasks`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
  *
  * | `route_id` | `params` | `search` |
  * |---|---|---|
  * | `/_app/` | — | — |
- * | `/_app/my-work` | — | `due` (today, overdue, week, all), `new` (task), `division_id` uuid, `kpi` uuid, `checkin` (new, all) |
+ * | `/_app/tasks/` | — | `due` (overdue, today, week, none), `pic` pic, `label` uuid, `project` uuid, `division` uuid, `new` (task), `division_id` uuid |
  * | `/_app/workload` | — | `division_id` uuid, `week` week |
  * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
  * | `/_app/overview/` † | — | `year` year, `division` uuid |
@@ -887,3 +1184,450 @@ export const useReplaceWorkspaceTabs = <TError = ErrorType<BadRequestResponse | 
       > => {
       return useMutation(getReplaceWorkspaceTabsMutationOptions(options), queryClient);
     }
+    export const getListMyNotificationsUrl = (params?: ListMyNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications?${stringifiedParams}` : `/api/v1/me/notifications`
+}
+
+/**
+ * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
+ * @summary Notification inbox, one row per subject
+ */
+export const listMyNotifications = async (params?: ListMyNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationGroupList> => {
+
+  return apiFetch<NotificationGroupList>(getListMyNotificationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMyNotificationsQueryKey = (params?: ListMyNotificationsParams,) => {
+    return [
+    `/api/v1/me/notifications`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMyNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyNotificationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyNotifications>>> = ({ signal }) => listMyNotifications(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMyNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyNotifications>>>
+export type ListMyNotificationsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
+ * @summary Notification inbox, one row per subject
+ */
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: undefined |  ListMyNotificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyNotifications>>,
+          TError,
+          Awaited<ReturnType<typeof listMyNotifications>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
+ * @summary Notification inbox, one row per subject
+ */
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyNotifications>>,
+          TError,
+          Awaited<ReturnType<typeof listMyNotifications>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
+ * @summary Notification inbox, one row per subject
+ */
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
+ * @summary Notification inbox, one row per subject
+ */
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMyNotificationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetMyUnreadNotificationCountUrl = () => {
+
+
+
+
+  return `/api/v1/me/notifications/unread-count`
+}
+
+/**
+ * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
+ * @summary Number of unread notifications
+ */
+export const getMyUnreadNotificationCount = async (headers?: GetMyUnreadNotificationCountHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationUnreadCount> => {
+
+  return apiFetch<NotificationUnreadCount>(getGetMyUnreadNotificationCountUrl(),
+  {
+    ...options,
+    method: 'GET',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getGetMyUnreadNotificationCountQueryKey = () => {
+    return [
+    `/api/v1/me/notifications/unread-count`
+    ] as const;
+    }
+
+
+export const getGetMyUnreadNotificationCountQueryOptions = <TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyUnreadNotificationCountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>> = ({ signal }) => getMyUnreadNotificationCount(headers, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMyUnreadNotificationCountQueryResult = NonNullable<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>>
+export type GetMyUnreadNotificationCountQueryError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
+ * @summary Number of unread notifications
+ */
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ headers: undefined |  GetMyUnreadNotificationCountHeaders, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyUnreadNotificationCount>>,
+          TError,
+          Awaited<ReturnType<typeof getMyUnreadNotificationCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
+ * @summary Number of unread notifications
+ */
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMyUnreadNotificationCount>>,
+          TError,
+          Awaited<ReturnType<typeof getMyUnreadNotificationCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
+ * @summary Number of unread notifications
+ */
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
+ * @summary Number of unread notifications
+ */
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMyUnreadNotificationCountQueryOptions(headers,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getMarkMyNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/v1/me/notifications/read`
+}
+
+/**
+ * Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read. Naturally idempotent; ids of other users' notifications or unknown subjects change nothing.
+ * @summary Mark notification groups as read
+ */
+export const markMyNotificationsRead = async (notificationReadInput: NotificationReadInput, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getMarkMyNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(notificationReadInput)
+  }
+);}
+
+
+
+
+
+export const getMarkMyNotificationsReadMutationKey = () => ['markMyNotificationsRead'] as const;
+
+export const getMarkMyNotificationsReadMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsRead>>, TError,MarkMyNotificationsReadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsRead>>, TError,MarkMyNotificationsReadMutationVariables, TContext> => {
+
+const mutationKey = getMarkMyNotificationsReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markMyNotificationsRead>>, MarkMyNotificationsReadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  markMyNotificationsRead(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkMyNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markMyNotificationsRead>>>
+    export type MarkMyNotificationsReadMutationBody = BodyType<NotificationReadInput>
+    export type MarkMyNotificationsReadMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type MarkMyNotificationsReadMutationVariables = {data: BodyType<NotificationReadInput>}
+
+    /**
+ * Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read. Naturally idempotent; ids of other users' notifications or unknown subjects change nothing.
+ * @summary Mark notification groups as read
+ */
+export const useMarkMyNotificationsRead = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsRead>>, TError,MarkMyNotificationsReadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markMyNotificationsRead>>,
+        TError,
+        MarkMyNotificationsReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkMyNotificationsReadMutationOptions(options), queryClient);
+    }
+    export const getMarkAllMyNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/v1/me/notifications/read-all`
+}
+
+/**
+ * Naturally idempotent.
+ * @summary Mark all notifications as read
+ */
+export const markAllMyNotificationsRead = async ( options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getMarkAllMyNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkAllMyNotificationsReadMutationKey = () => ['markAllMyNotificationsRead'] as const;
+
+export const getMarkAllMyNotificationsReadMutationOptions = <TError = ErrorType<UnauthorizedResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext> => {
+
+const mutationKey = getMarkAllMyNotificationsReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, void> = () => {
+
+
+          return  markAllMyNotificationsRead(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkAllMyNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllMyNotificationsRead>>>
+
+    export type MarkAllMyNotificationsReadMutationError = ErrorType<UnauthorizedResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+    /**
+ * Naturally idempotent.
+ * @summary Mark all notifications as read
+ */
+export const useMarkAllMyNotificationsRead = <TError = ErrorType<UnauthorizedResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markAllMyNotificationsRead>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getMarkAllMyNotificationsReadMutationOptions(options), queryClient);
+    }
+    export const getOpenEventStreamUrl = () => {
+
+
+
+
+  return `/api/v1/stream`
+}
+
+/**
+ * A `text/event-stream` of signals only, never data: `task.changed` (`{"id":"<task id>"}`, tasks of divisions the caller can read or where the caller is a PIC, reviewer or creator), `task.comments` (`{"id":"<task id>"}`), `board.changed` (`{"id":"<project id>"}`), `inbox.changed` (`{}`, only to the recipient) and `resync` (`{}`: refetch everything; sent after a reconnect with `Last-Event-ID`, after dropped events and after the server lost its database listener). A comment line is sent every 15 seconds; the session is re-checked then and the stream ends when it was revoked or expired. At most 5 streams per user and 500 per server process, otherwise 429.
+ * @summary Live change signals (Server-Sent Events)
+ */
+export const openEventStream = async (headers?: OpenEventStreamHeaders, options?: Parameters<typeof apiFetch>[1] & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean }): Promise<AsyncIterable<string>> => {
+
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseFetch = async (url: string, init?: globalThis.RequestInit): Promise<Response> => {
+    const _sseResponse = await apiFetch<Response>(url, (init ?? {}) as unknown as NonNullable<Parameters<typeof apiFetch>[1]>);
+    if (
+      typeof (_sseResponse as { status?: unknown } | null)?.status !== 'number' ||
+      typeof (_sseResponse as { headers?: { get?: unknown } } | null)?.headers?.get !== 'function' ||
+      typeof (_sseResponse as { text?: unknown } | null)?.text !== 'function' ||
+      (_sseResponse as { bodyUsed?: unknown } | null)?.bodyUsed === true ||
+      (_sseResponse as { body?: { locked?: unknown } | null } | null)?.body?.locked === true
+    ) {
+      throw Object.assign(new TypeError("apiFetch must resolve to the raw Response for a text/event-stream operation"), { orvalSseFatal: true });
+    }
+    return _sseResponse;
+  };
+  const _sseUrl = getOpenEventStreamUrl();
+  const requestInit: { body?: unknown } & NonNullable<Parameters<typeof apiFetch>[1]> = {
+    ..._sseFetchOptions,
+    method: 'GET',
+    headers: getHeaders({ Accept: 'text/event-stream' }, headers, _sseFetchOptions?.headers)
+
+  };
+  const _sseInit = requestInit as unknown as globalThis.RequestInit;
+  const res = await _sseFetch(_sseUrl, _sseInit);
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+    const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isJsonError = errorMediaType === 'application/json' || errorMediaType.endsWith('+json') || errorMediaType === 'application/x-ndjson' || errorMediaType === 'application/nd-json';
+    let errorData: unknown = {};
+    if (errorBody) {
+      if (isJsonError) {
+        try {
+          errorData = JSON.parse(errorBody);
+        } catch {
+          errorData = errorBody;
+        }
+      } else {
+        errorData = errorBody;
+      }
+    }
+    const err: globalThis.Error & {info?: unknown, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    err.info = errorData;
+    throw err;
+  }
+  const _sseStream = createEventStream<string>(res, _sseFetch, _sseUrl, _sseInit, { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect }, undefined, undefined, 'text');
+  return _sseStream;
+}
+
+
+

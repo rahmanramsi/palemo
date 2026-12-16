@@ -48,4 +48,6 @@ export interface ObjectiveCreate {
      * @nullable
      */
   description?: string | null;
+  /** Tasks of the KPIs of this objective require a review. Default false. */
+  review_required?: boolean;
 }

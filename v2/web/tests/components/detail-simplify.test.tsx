@@ -6,7 +6,6 @@ import { renderHtml } from "./render";
 
 describe("taskStatusDisplay", () => {
   test("exceptions are badges", () => {
-    expect(taskStatusDisplay("revision")).toBe("badge");
     expect(taskStatusDisplay("rejected")).toBe("badge");
   });
 

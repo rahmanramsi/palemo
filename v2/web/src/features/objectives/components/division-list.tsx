@@ -79,7 +79,7 @@ export function DivisionList() {
             {
               id: "supervisors",
               header: t`Supervisors`,
-              skeletonWidth: "50%",
+              skeletonWidth: "16rem",
               cell: (d) => <Supervisors division={d} />,
             },
             {

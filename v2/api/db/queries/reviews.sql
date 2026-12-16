@@ -61,6 +61,9 @@ FROM unnest(@user_ids::uuid[]) AS x(user_id);
 UPDATE tasks
 SET status = @status,
     completed_at = CASE WHEN @status::text = 'done' THEN now() ELSE NULL END,
+    revision_requested_at = CASE WHEN @revision_requested::boolean THEN now()
+                                 WHEN @status::text IN ('review', 'done') THEN NULL
+                                 ELSE revision_requested_at END,
     version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
 RETURNING version;
@@ -86,6 +89,13 @@ SET status = @status,
 WHERE tenant_id = @tenant_id AND id = @id AND status = 'pending'
 RETURNING id;
 
+-- name: WithdrawPendingReview :one
+UPDATE reviews
+SET status = 'withdrawn',
+    decided_at = now()
+WHERE tenant_id = @tenant_id AND task_id = @task_id AND status = 'pending'
+RETURNING id, submission_no;
+
 -- name: GetReviewDetail :one
 SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitted_by, r.submitted_at,
        r.reviewer_pool, r.status, r.notes, r.submit_notes, r.decided_by, r.decided_at,
@@ -106,7 +116,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -256,7 +266,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -378,7 +388,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -498,7 +508,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -546,7 +556,7 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
        au.display_name AS assignee_name, au.role AS assignee_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
@@ -579,3 +589,10 @@ SELECT o.year
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 WHERE k.tenant_id = @tenant_id AND k.id = @kpi_id AND k.deleted_at IS NULL;
+
+-- name: LatestReviewStatus :one
+SELECT status
+FROM reviews
+WHERE tenant_id = @tenant_id AND task_id = @task_id
+ORDER BY submission_no DESC
+LIMIT 1;

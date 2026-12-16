@@ -36,6 +36,7 @@ import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
 import { ComboboxDrawer } from "@/shared/pickers/combobox-drawer";
 import { OptionLabel } from "@/shared/pickers/option-label";
 import { namedFieldErrorText } from "@/shared/forms/form-field";
+import { PendingLabel } from "@/shared/async/pending-label";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));
 
@@ -65,6 +66,7 @@ export function TimeZoneSection() {
       heading={t`Time zone`}
       editing={editing}
       onEdit={zone ? () => setEditing(true) : undefined}
+      pending={!zone}
       summary={
         zone ? (
           <SettingsSummary>
@@ -72,7 +74,7 @@ export function TimeZoneSection() {
             <dd className="font-medium [overflow-wrap:anywhere]">{zoneLabel(zone)}</dd>
           </SettingsSummary>
         ) : (
-          <SettingsSummarySkeleton />
+          <SettingsSummarySkeleton valueLines={2} />
         )
       }
     >
@@ -274,7 +276,9 @@ function TimeZoneForm({ onDone }: { onDone: () => void }) {
           {t`Cancel`}
         </Button>
         <Button type="submit" aria-disabled={update.isPending || undefined}>
-          {update.isPending ? t`Saving…` : t`Save time zone`}
+          <PendingLabel pending={update.isPending} pendingLabel={t`Saving…`}>
+            {t`Save time zone`}
+          </PendingLabel>
         </Button>
       </FormActions>
       <DiscardChangesGuard dirty={dirty} allowSamePath cancel={cancel} />

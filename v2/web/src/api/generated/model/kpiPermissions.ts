@@ -39,4 +39,6 @@ export interface KpiPermissions {
   can_link_knowledge: boolean;
   /** `POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI's PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`. */
   can_checkin: boolean;
+  /** `createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`. */
+  can_give_feedback: boolean;
 }

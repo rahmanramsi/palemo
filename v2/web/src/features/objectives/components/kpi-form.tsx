@@ -91,6 +91,7 @@ export function KpiForm({
     baseline: kpi ? decimalToText(locale, kpi.baseline_value) : "",
     target: kpi ? decimalToText(locale, kpi.target_value) : "",
     tracking_only: kpi?.tracking_only ?? false,
+    evidence_required: kpi?.evidence_required ?? false,
     direction: kpi?.direction ?? "higher_is_better",
     frequency: kpi?.frequency ?? "monthly",
     aggregation: kpi?.aggregation ?? defaultAggregation(""),
@@ -128,6 +129,7 @@ export function KpiForm({
         baseline: parseDecimal(locale, v.baseline),
         target: parseDecimal(locale, v.target),
         tracking_only: v.tracking_only,
+        evidence_required: v.evidence_required,
         direction: v.direction,
         actual_source: v.actual_source,
         ...(v.actual_source === "checkins"
@@ -404,6 +406,24 @@ export function KpiForm({
                   label: i18n._(aggregationLabels[a]),
                 }))}
               />
+            )}
+          </form.Field>
+          <form.Field name="evidence_required">
+            {(field) => (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${field.name}-input`}
+                  name={field.name}
+                  checked={field.state.value}
+                  onCheckedChange={(checked) => field.handleChange(checked)}
+                />
+                <Label htmlFor={`${field.name}-input`} className="font-normal">
+                  {t`Evidence required`}
+                </Label>
+                <HelpPopover label={t`Evidence required`}>
+                  {t`Every period actual needs at least one evidence item: a file, a link or a knowledge item.`}
+                </HelpPopover>
+              </div>
             )}
           </form.Field>
         </>

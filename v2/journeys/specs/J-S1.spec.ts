@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { chooseDue, laneCard, openTaskPage, openTasks, searchTasks, showAssignedToMe, taskSearch, tasksBoard } from "../lib/tasks";
 import type { Locator, Page } from "@playwright/test";
 
 const ORG_TIME_ZONE = "Asia/Jakarta";
@@ -6,10 +7,7 @@ const ORG_TIME_ZONE = "Asia/Jakarta";
 test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff");
   const main = page.getByRole("main");
-  const tasks = main.getByRole("region", { name: "Tasks", exact: true });
-  const cards = tasks.getByRole("article");
-  const due = main.getByRole("combobox", { name: "Due" });
-  const search = main.getByRole("searchbox", { name: "Search" });
+  const cards = tasksBoard(page).getByRole("article");
   const batch = `${j.uid("prioritas")} ${j.project}`;
   const today = isoToday();
   const week = currentWeek(today);
@@ -18,26 +16,21 @@ test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobi
     { title: `${batch} hari ini`, due: today },
     { title: `${batch} lusa`, due: addDays(today, 2) },
   ];
-  const [late, now, later] = planned as [(typeof planned)[number], (typeof planned)[number], (typeof planned)[number]];
+  const [late, now] = planned as [(typeof planned)[number], (typeof planned)[number], (typeof planned)[number]];
   const inThisWeek = planned.filter((t) => t.due >= week.monday && t.due <= week.sunday);
 
-  async function showDue(option: string) {
-    await due.click();
-    await page.getByRole("option", { name: option, exact: true }).click();
-    await expect(due).toHaveText(new RegExp(option));
-  }
-
-  async function expectCardTitlesInOrder(titles: string[]) {
+  async function expectCards(titles: string[]) {
     await expect(cards.filter({ hasText: batch })).toHaveCount(titles.length);
-    await expect(cards.filter({ hasText: batch }).getByRole("heading", { level: 2 })).toHaveText(titles);
     for (const title of titles) {
-      const card = cards.filter({ hasText: title });
+      const card = laneCard(page, "To do", title);
+      await expect(card).toHaveCount(1);
       await expect(card.getByText("Standalone task")).toHaveCount(0);
       await expect(card.locator("time")).toHaveAttribute("datetime", planned.find((t) => t.title === title)!.due);
     }
   }
 
-  await j.step(1, "Buat tiga task: tenggat kemarin, hari ini, dan lusa", async () => {
+  await j.step(1, "Beranda › Tasks: buat tiga task dengan tenggat kemarin, hari ini, dan lusa", async () => {
+    await openTasks(j);
     for (const task of planned) {
       await main.getByRole("button", { name: "Create task" }).click();
       const dialog = page.getByRole("dialog", { name: "Create task" });
@@ -51,35 +44,37 @@ test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobi
     }
   });
 
-  await j.step(2, "Due › Overdue: hanya task kemarin, berlabel terlambat", async () => {
-    await showDue("Overdue");
-    await search.fill(batch);
-    await expectCardTitlesInOrder([late.title]);
-    await expect(cards.filter({ hasText: late.title }).getByText("Overdue by 1 day")).toBeVisible();
+  await j.step(2, "Assigned to me, Due › Overdue: hanya task kemarin, berlabel terlambat", async () => {
+    await showAssignedToMe(page);
+    await chooseDue(page, "Overdue");
+    await searchTasks(page, batch);
+    await expectCards([late.title]);
+    await expect(laneCard(page, "To do", late.title).getByText("Overdue by 1 day")).toBeVisible();
   });
 
-  await j.step(3, "Due › Today: hanya task hari ini", async () => {
-    await showDue("Today");
-    await expect(search).toHaveValue(batch);
-    await expectCardTitlesInOrder([now.title]);
+  await j.step(3, "Due › Due today: hanya task hari ini", async () => {
+    await chooseDue(page, "Due today");
+    await expect(taskSearch(page)).toHaveValue(batch);
+    await expectCards([now.title]);
+    await expect(laneCard(page, "To do", now.title).getByText("Today")).toBeVisible();
   });
 
-  await j.step(4, `Due › This week: task minggu ini (${week.monday}–${week.sunday}), tenggat terlama dulu`, async () => {
-    await showDue("This week");
-    await expect(search).toHaveValue(batch);
-    await expectCardTitlesInOrder(inThisWeek.map((t) => t.title));
+  await j.step(4, `Due › Due this week: task minggu ini (${week.monday}–${week.sunday})`, async () => {
+    await chooseDue(page, "Due this week");
+    await expect(taskSearch(page)).toHaveValue(batch);
+    await expectCards(inThisWeek.map((t) => t.title));
   });
 
-  await j.step(5, "Buka task terlambat dari kartunya", async () => {
-    await showDue("Overdue");
-    await cards.filter({ hasText: late.title }).getByRole("link", { name: late.title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: late.title })).toBeVisible();
+  await j.step(5, "Due › Overdue, buka task terlambat dari kartunya: Tasks tetap aktif", async () => {
+    await chooseDue(page, "Overdue");
+    await expectCards([late.title]);
+    await openTaskPage(page, late.title);
     const dueFact = main.getByRole("term").filter({ hasText: /^Due date$/ }).locator("xpath=following-sibling::*[1]");
     await expect(dueFact.locator("time")).toHaveAttribute("datetime", late.due);
     await expect(dueFact.getByText("Overdue by 1 day")).toBeVisible();
     await expect(
-      page.locator('a[aria-current="page"]').filter({ hasText: /^My work$/, visible: true }).first(),
-      "My work stays the active nav item",
+      page.locator('a[aria-current="page"]').filter({ hasText: /^Tasks$/, visible: true }).first(),
+      "Tasks stays the active nav item",
     ).toBeVisible();
   });
 });

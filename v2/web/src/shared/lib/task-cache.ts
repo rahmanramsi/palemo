@@ -4,7 +4,6 @@ import {
   getGetKpiQueryKey,
   getListObjectiveKpisQueryKey,
 } from "@/api/generated/endpoints/kpis/kpis";
-import { getListMyTasksQueryKey } from "@/api/generated/endpoints/me/me";
 import {
   getGetObjectiveQueryKey,
   getListObjectivesQueryKey,
@@ -24,8 +23,9 @@ export type TaskParentRef = {
 export function invalidateAfterTaskChange(
   queryClient: QueryClient,
   task: TaskParentRef | undefined,
+  skip?: (queryKey: readonly unknown[]) => boolean,
 ): Promise<unknown> {
-  const keys: (readonly unknown[])[] = [getListMyTasksQueryKey(), getListTasksQueryKey()];
+  const keys: (readonly unknown[])[] = [getListTasksQueryKey()];
   if (task?.kpi_id) {
     keys.push(getGetKpiQueryKey(task.kpi_id), getListObjectivesQueryKey());
     const objectiveId = task.context?.objective_id;
@@ -36,5 +36,11 @@ export function invalidateAfterTaskChange(
   if (task?.project_id) {
     keys.push(getGetProjectQueryKey(task.project_id), getListProjectsQueryKey());
   }
-  return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  return Promise.all(
+    keys.map((queryKey) =>
+      queryClient.invalidateQueries(
+        skip ? { queryKey, predicate: (query) => !skip(query.queryKey) } : { queryKey },
+      ),
+    ),
+  );
 }

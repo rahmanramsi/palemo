@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import { ifMatch } from "@/api/client";
-import { getListMyTasksQueryKey } from "@/api/generated/endpoints/me/me";
 import {
   getGetProjectQueryKey,
   useCreateProject as useCreateProjectMutation,
@@ -28,10 +27,7 @@ export function useCreateProject() {
       onSuccess: async (project) => {
         await storeProject(queryClient, project);
         if (project.tasks_total > 0) {
-          await Promise.all([
-            invalidateTaskLists(queryClient),
-            queryClient.invalidateQueries({ queryKey: getListMyTasksQueryKey() }),
-          ]);
+          await invalidateTaskLists(queryClient);
         }
       },
     },

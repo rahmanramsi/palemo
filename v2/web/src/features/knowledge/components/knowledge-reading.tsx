@@ -1,12 +1,15 @@
 import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
-import type { MouseEvent, ReactNode } from "react";
+import { createContext, use, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 
 import type { KnowledgeReadingBlock } from "@/api/generated/model/knowledgeReadingBlock";
 import type { KnowledgeReadingImage } from "@/api/generated/model/knowledgeReadingImage";
 import type { KnowledgeReadingInline } from "@/api/generated/model/knowledgeReadingInline";
 import { appRouteOf } from "@/features/knowledge/editor/links";
+import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
 import { safeExternalUrl } from "@/shared/lib/safe-url";
+
+const TextAlternative = createContext(false);
 
 function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -14,6 +17,8 @@ function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 
 function Inlines({ inlines }: { inlines: readonly KnowledgeReadingInline[] }) {
   const router = useRouter();
+  const alternative = use(TextAlternative);
+  const tabIndex = alternative ? -1 : undefined;
   return (
     <>
       {inlines.map((inline, i) => {
@@ -24,6 +29,7 @@ function Inlines({ inlines }: { inlines: readonly KnowledgeReadingInline[] }) {
             <a
               key={i}
               href={route}
+              tabIndex={tabIndex}
               data-slot="app-link"
               onClick={(event) => {
                 if (!isPlainClick(event)) return;
@@ -40,6 +46,7 @@ function Inlines({ inlines }: { inlines: readonly KnowledgeReadingInline[] }) {
           <a
             key={i}
             href={href}
+            tabIndex={tabIndex}
             target="_blank"
             rel="noopener noreferrer"
             className="text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
@@ -70,9 +77,11 @@ function sameOriginDocumentMediaSrc(src: unknown): string | null {
 }
 
 function Picture({ image }: { image: KnowledgeReadingImage }) {
+  const alternative = use(TextAlternative);
   const src = sameOriginDocumentMediaSrc(image.src);
   if (!src) return null;
   const altOrDecorative = image.alt?.trim() ? image.alt : "";
+  if (alternative) return altOrDecorative ? <p>{altOrDecorative}</p> : null;
   const { width, height } = image;
   if (width && height) {
     return (
@@ -192,6 +201,47 @@ function Table({ rows }: { rows: readonly string[][] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function useOutOfTabOrder() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const apply = () => {
+      for (const el of root.querySelectorAll<HTMLElement>("a[href], button, [tabindex]")) {
+        if (el.tabIndex !== -1) el.tabIndex = -1;
+      }
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  return ref;
+}
+
+export function KnowledgeTextAlternative({
+  label,
+  blocks,
+  markdown,
+}: {
+  label: string;
+  blocks?: readonly KnowledgeReadingBlock[];
+  markdown?: string | undefined;
+}) {
+  const ref = useOutOfTabOrder();
+  return (
+    <section ref={ref} aria-label={label} data-slot="document-text" className="sr-only">
+      {blocks ? (
+        <TextAlternative value>
+          <KnowledgeReading blocks={blocks} />
+        </TextAlternative>
+      ) : (
+        <LazySafeMarkdown fallbackLines={1}>{markdown ?? ""}</LazySafeMarkdown>
+      )}
+    </section>
   );
 }
 

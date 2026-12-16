@@ -56,6 +56,11 @@ export function formatPercent(locale: string, value: number, exact = false) {
   );
 }
 
+export function completionPercent(done: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.floor((Math.min(Math.max(done, 0), total) * 100) / total);
+}
+
 export function formatDate(locale: string, isoDate: string) {
   const date = parseIsoDate(isoDate);
   if (!date) return isoDate;

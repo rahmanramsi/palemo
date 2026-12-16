@@ -602,7 +602,8 @@ export const ListObjectivesResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
@@ -710,7 +711,8 @@ export const CreateObjectiveBody = zod.object({
   "mission_id": zod.uuid().max(createObjectiveBodyMissionIdMax).optional().describe('Required by the server (kept out of `required` only so the contract change stays additive): an active mission of `division_id`. Missing → 422 `mission_id` `required`; unknown or of another division → `not_found`; archived → `not_allowed`; the division has no active mission → `division_has_no_missions` (add a mission first).'),
   "year": zod.int().min(createObjectiveBodyYearMin).max(createObjectiveBodyYearMax),
   "name": zod.string().min(createObjectiveBodyNameMin).max(createObjectiveBodyNameMax),
-  "description": zod.string().max(createObjectiveBodyDescriptionMax).nullish()
+  "description": zod.string().max(createObjectiveBodyDescriptionMax).nullish(),
+  "review_required": zod.boolean().optional().describe('Tasks of the KPIs of this objective require a review. Default false.')
 })
 
 export const createObjectiveResponseDivisionNameMax = 200;
@@ -896,7 +898,8 @@ export const CreateObjectiveResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
@@ -991,7 +994,8 @@ export const CreateObjectiveResponse = zod.object({
 }).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(createObjectiveResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
   "measured_kpi_count": zod.int().min(createObjectiveResponseMeasuredKpiCountMin).max(createObjectiveResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(createObjectiveResponseScoredKpiCountMin).max(createObjectiveResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(createObjectiveResponseMeasuredWeightMin).max(createObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
+  "measured_weight": zod.int().min(createObjectiveResponseMeasuredWeightMin).max(createObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
+  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -1189,7 +1193,8 @@ export const GetObjectiveResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
@@ -1284,7 +1289,8 @@ export const GetObjectiveResponse = zod.object({
 }).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(getObjectiveResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
   "measured_kpi_count": zod.int().min(getObjectiveResponseMeasuredKpiCountMin).max(getObjectiveResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(getObjectiveResponseScoredKpiCountMin).max(getObjectiveResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(getObjectiveResponseMeasuredWeightMin).max(getObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
+  "measured_weight": zod.int().min(getObjectiveResponseMeasuredWeightMin).max(getObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
+  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -1323,7 +1329,8 @@ export const UpdateObjectiveBody = zod.object({
   "name": zod.string().min(updateObjectiveBodyNameMin).max(updateObjectiveBodyNameMax).optional(),
   "description": zod.string().max(updateObjectiveBodyDescriptionMax).nullish(),
   "year": zod.int().min(updateObjectiveBodyYearMin).max(updateObjectiveBodyYearMax).optional(),
-  "mission_id": zod.uuid().max(updateObjectiveBodyMissionIdMax).optional().describe('Move the objective to another mission: must be an active mission of the objective\'s division (422 `mission_id` `not_found` / `not_allowed` / `division_has_no_missions` as in `ObjectiveCreate`). Omit to keep the current mission, even when it has been archived since.')
+  "mission_id": zod.uuid().max(updateObjectiveBodyMissionIdMax).optional().describe('Move the objective to another mission: must be an active mission of the objective\'s division (422 `mission_id` `not_found` / `not_allowed` / `division_has_no_missions` as in `ObjectiveCreate`). Omit to keep the current mission, even when it has been archived since.'),
+  "review_required": zod.boolean().optional().describe('Applies to tasks added afterwards.')
 })
 
 export const updateObjectiveResponseDivisionNameMax = 200;
@@ -1509,7 +1516,8 @@ export const UpdateObjectiveResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
@@ -1604,7 +1612,8 @@ export const UpdateObjectiveResponse = zod.object({
 }).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(updateObjectiveResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
   "measured_kpi_count": zod.int().min(updateObjectiveResponseMeasuredKpiCountMin).max(updateObjectiveResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(updateObjectiveResponseScoredKpiCountMin).max(updateObjectiveResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(updateObjectiveResponseMeasuredWeightMin).max(updateObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
+  "measured_weight": zod.int().min(updateObjectiveResponseMeasuredWeightMin).max(updateObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
+  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**
@@ -1733,7 +1742,7 @@ export const ListObjectiveActivityResponse = zod.object({
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
   "action": zod.string().max(listObjectiveActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'review', 'task', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
@@ -1992,7 +2001,8 @@ export const SetObjectivePeopleResponse = zod.object({
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
   "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
-  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
@@ -2087,7 +2097,8 @@ export const SetObjectivePeopleResponse = zod.object({
 }).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(setObjectivePeopleResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
   "measured_kpi_count": zod.int().min(setObjectivePeopleResponseMeasuredKpiCountMin).max(setObjectivePeopleResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(setObjectivePeopleResponseScoredKpiCountMin).max(setObjectivePeopleResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(setObjectivePeopleResponseMeasuredWeightMin).max(setObjectivePeopleResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
+  "measured_weight": zod.int().min(setObjectivePeopleResponseMeasuredWeightMin).max(setObjectivePeopleResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
+  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
 })
 
 /**

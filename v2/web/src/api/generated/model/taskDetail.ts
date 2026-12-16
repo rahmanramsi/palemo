@@ -25,10 +25,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChecklistItem } from './checklistItem.ts';
+import type { RecurrenceSummary } from './recurrenceSummary.ts';
 import type { RelatedKnowledge } from './relatedKnowledge.ts';
 import type { Review } from './review.ts';
 import type { TaskAssignee } from './taskAssignee.ts';
 import type { TaskContext } from './taskContext.ts';
+import type { TaskLabel } from './taskLabel.ts';
 import type { TaskPermissions } from './taskPermissions.ts';
 import type { TaskPriority } from './taskPriority.ts';
 import type { TaskReviewerSource } from './taskReviewerSource.ts';
@@ -36,6 +38,8 @@ import type { TaskStatus } from './taskStatus.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface TaskDetail {
+  /** The recurring series that created this task; null for other tasks. */
+  recurrence: RecurrenceSummary | null;
   id: string;
   division_id: string;
   /** @nullable */
@@ -86,6 +90,12 @@ export interface TaskDetail {
      * @maximum 200
      */
   checklist_done: number;
+  /**
+     * Live attachments of the task (`listTaskAttachments`).
+     * @minimum 0
+     * @maximum 1000
+     */
+  attachment_count: number;
   context: TaskContext;
   /**
      * @maxLength 35
@@ -122,4 +132,26 @@ export interface TaskDetail {
      * @maxItems 10
      */
   related_knowledge: RelatedKnowledge[];
+  /** Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`). */
+  review_required: boolean;
+  /** A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history. */
+  revision_requested: boolean;
+  /** Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it. */
+  awaiting_approval: boolean;
+  /** @maxItems 10 */
+  labels: TaskLabel[];
+  /**
+     * Custom project board column of the card; null means the first column of its status category.
+     * @maxLength 36
+     * @nullable
+     */
+  board_column_id: string | null;
+  /**
+     * Set when the done or rejected card is archived from the board.
+     * @maxLength 35
+     * @nullable
+     */
+  archived_at: string | null;
+  /** The task's project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`). */
+  review_required_by_parent: boolean;
 }

@@ -23,6 +23,7 @@ export const objectiveFormSchema = z.object({
   description: z.string().max(DESCRIPTION_MAX),
   mission_id: z.string().min(1),
   year: z.string(),
+  review_required: z.boolean(),
 });
 
 export const objectiveFormSchemaNoMissions = objectiveFormSchema.extend({ mission_id: z.string() });
@@ -79,6 +80,7 @@ export type KpiFormValues = {
   baseline: string;
   target: string;
   tracking_only: boolean;
+  evidence_required: boolean;
   direction: "higher_is_better" | "lower_is_better";
   frequency: "monthly" | "quarterly" | "yearly";
   aggregation: "sum" | "average" | "latest";
@@ -100,6 +102,7 @@ export function kpiFormSchema(locale: string) {
       baseline: decimalText(locale, { optional: true }),
       target: decimalText(locale, { optional: true }),
       tracking_only: z.boolean(),
+      evidence_required: z.boolean(),
       direction: z.enum(["higher_is_better", "lower_is_better"]),
       frequency: z.enum(["monthly", "quarterly", "yearly"]),
       aggregation: z.enum(["sum", "average", "latest"]),

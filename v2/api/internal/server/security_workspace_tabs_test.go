@@ -200,6 +200,10 @@ func TestWorkspaceTabsValidation(t *testing.T) {
 		"tab id not uuid":       `{"tabs":[{"id":"x","route_id":"/_app/","params":{},"search":{},"pinned":false}],"active_tab_id":null}`,
 		"unknown tab member":    `{"tabs":[{"id":"` + id.String() + `","route_id":"/_app/","params":{},"search":{},"pinned":false,"title":"Budi"}],"active_tab_id":null}`,
 		"active missing":        `{"tabs":[]}`,
+		"tasks pic not uuid":    wtState("null", wtTab(id, "/_app/tasks/", `{}`, `{"pic":"me"}`)),
+		"tasks q not stored":    wtState("null", wtTab(id, "/_app/tasks/", `{}`, `{"q":"Budi"}`)),
+		"tasks due enum":        wtState("null", wtTab(id, "/_app/tasks/", `{}`, `{"due":"all"}`)),
+		"retired my-work route": wtState("null", wtTab(id, "/_app/my-work", `{}`, `{}`)),
 	}
 	wantField := map[string]string{
 		"9 tabs":                `"field":"tabs","code":"too_many"`,
@@ -225,6 +229,10 @@ func TestWorkspaceTabsValidation(t *testing.T) {
 		"tab id not uuid":       `tabs[0].id`,
 		"unknown tab member":    `tabs[0].title`,
 		"active missing":        `"field":"active_tab_id","code":"required"`,
+		"tasks pic not uuid":    `"field":"tabs[0].search.pic","code":"invalid_format"`,
+		"tasks q not stored":    `"field":"tabs[0].search.q","code":"unknown_field"`,
+		"tasks due enum":        `"field":"tabs[0].search.due","code":"not_allowed"`,
+		"retired my-work route": `"field":"tabs[0].route_id"`,
 	}
 	for name, body := range cases {
 		w := httptest.NewRecorder()
@@ -245,7 +253,7 @@ func TestWorkspaceTabsValidation(t *testing.T) {
 
 	tabs8 := []string{
 		wtTab(uuid.NewV7(), "/_app/", `{}`, `{}`),
-		wtTab(uuid.NewV7(), "/_app/my-work", `{}`, `{"due":"week","division_id":"`+ent.String()+`"}`),
+		wtTab(uuid.NewV7(), "/_app/tasks/", `{}`, `{"due":"week","division_id":"`+ent.String()+`"}`),
 		wtTab(uuid.NewV7(), "/_app/workload", `{}`, `{"week":"2026-W50"}`),
 		wtTab(uuid.NewV7(), "/_app/overview/", `{}`, `{"year":2026}`),
 		wtTab(uuid.NewV7(), "/_app/users", `{}`, `{"ecopa_linked":true,"role":"staff","cursor":"eyJ2IjoxfQ","limit":10}`),
@@ -286,6 +294,9 @@ func TestWorkspaceTabsValidation(t *testing.T) {
 		{"/_app/org/divisions/$divisionId/", `{"divisionId":"` + ent.String() + `"}`, `{"supervisors":"edit","about":"mission","rename":"division"}`},
 		{"/_app/objectives/$objectiveId/", `{"objectiveId":"` + ent.String() + `"}`, `{"kpis":"all"}`},
 		{"/_app/projects/$projectId", `{"projectId":"` + ent.String() + `"}`, `{"tasks":"all"}`},
+		{"/_app/tasks/", `{}`, `{"due":"none","pic":"none","division":"` + ent.String() + `","new":"task"}`},
+		{"/_app/tasks/", `{}`, `{"pic":"` + ent.String() + `","label":"` + ent.String() + `","project":"` + ent.String() + `"}`},
+		{"/_app/tasks/$taskId", `{"taskId":"` + ent.String() + `"}`, `{"from":"tasks"}`},
 	} {
 		w = httptest.NewRecorder()
 		h.ServeHTTP(w, withIfMatch(http.MethodPut, wtPath, f.cookie, wtState("null", wtTab(uuid.NewV7(), tc.route, tc.params, tc.search)), strconv.Itoa(int(version))))

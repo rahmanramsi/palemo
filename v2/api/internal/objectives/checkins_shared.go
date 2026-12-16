@@ -25,6 +25,7 @@ type CheckinInput struct {
 	PeriodStart time.Time
 	Value       float64
 	Note        *string
+	Evidence    []EvidenceDraft
 }
 
 type Checkin struct {
@@ -39,6 +40,8 @@ type Checkin struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	Version       int32
+	EvidenceCount int32
+	FeedbackCount int32
 }
 
 func UpsertCheckinTx(ctx context.Context, tx pgx.Tx, in CheckinInput, today time.Time) (c Checkin, created bool, err error) {

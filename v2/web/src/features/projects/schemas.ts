@@ -25,6 +25,7 @@ export const projectFieldsSchema = z
     project_type: z.string().max(TYPE_MAX),
     start_date: isoDate,
     finish_date: isoDate,
+    review_required: z.boolean(),
   })
   .refine(dateRange, dateRangeMessage);
 
@@ -37,6 +38,7 @@ export const projectCreateFormSchema = z
     project_type: z.string().max(TYPE_MAX),
     start_date: isoDate,
     finish_date: isoDate,
+    review_required: z.boolean(),
   })
   .refine(dateRange, dateRangeMessage);
 

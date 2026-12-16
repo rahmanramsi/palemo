@@ -30,6 +30,7 @@ import { useListSearch } from "@/shared/data-table/use-list-search";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
 import { SelectField } from "@/shared/forms/select-field";
+import { segmentItemMotion } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 
 const routeApi = getRouteApi("/_app/division/kpis");
@@ -105,6 +106,7 @@ function ViewSwitch({ view }: { view: "list" | "periods" }) {
   const item = (active: boolean) =>
     cn(
       "inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium pointer-coarse:h-11",
+      segmentItemMotion,
       active
         ? "bg-background text-foreground shadow-sm"
         : "text-muted-foreground hover:text-foreground",

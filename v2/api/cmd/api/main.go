@@ -10,17 +10,23 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/v2/api/internal/api/handlers"
 	"github.com/palemo/palemo/v2/api/internal/auth"
+	"github.com/palemo/palemo/v2/api/internal/collab"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/cli"
 	ecopaconfig "github.com/palemo/palemo/v2/api/internal/ecopa/config"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/maintenance"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/oidcrp"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/reconcile"
+	"github.com/palemo/palemo/v2/api/internal/files"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
 	"github.com/palemo/palemo/v2/api/internal/knowledge/docmigrate"
+	"github.com/palemo/palemo/v2/api/internal/objectives"
 	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/clientip"
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
@@ -31,7 +37,9 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/logx"
 	"github.com/palemo/palemo/v2/api/internal/platform/middleware"
 	"github.com/palemo/palemo/v2/api/internal/platform/ratelimit"
+	"github.com/palemo/palemo/v2/api/internal/realtime"
 	"github.com/palemo/palemo/v2/api/internal/server"
+	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
 
 const (
@@ -68,6 +76,9 @@ func run() error {
 		return err
 	}
 	if cfg.ObjectStore, err = config.LoadObjectStore(os.Getenv, cfg.Env); err != nil {
+		return err
+	}
+	if cfg.Upload, err = config.LoadUpload(os.Getenv); err != nil {
 		return err
 	}
 	logger := logx.New(os.Stdout, cfg.LogLevel)
@@ -132,9 +143,13 @@ func run() error {
 	reg := jobs.NewRegistry()
 	maintenance.Register(reg, maintenance.Deps{Pool: pool, Logger: logger, Config: ecopaStore})
 	reconcile.Register(reg, reconcile.Deps{Pool: pool, Logger: logger, Config: ecopaStore})
+	collab.Register(reg, collab.WorkerDeps{Pool: pool, Logger: logger})
+	tasks.RegisterRecurring(reg, tasks.RecurringDeps{Pool: pool, Logger: logger})
 	if cfg.ObjectStore.OrphanCleanup {
 		knowledge.RegisterOrphanCleanup(reg, knowledge.OrphanDeps{Pool: pool, Store: store, Owner: owner, Logger: logger})
 	}
+	files.Register(reg, files.WorkerDeps{Pool: pool, Store: store, Owner: owner, ClamdAddr: cfg.Upload.ClamdAddr,
+		OrphanCleanup: cfg.ObjectStore.OrphanCleanup, Logger: logger, OnBlocked: blockStoredFile})
 	riverStartContextSIGTERMCannotAbort := context.WithoutCancel(ctx)
 	jobClient, err := jobs.Start(riverStartContextSIGTERMCannotAbort, pool, reg, jobs.Options{Run: cfg.JobsEnabled, Logger: logger})
 	if err != nil {
@@ -150,7 +165,8 @@ func run() error {
 
 	deps := &handlers.Deps{
 		Pool: pool, Logger: logger, Config: cfg, Sessions: sessions,
-		Idempotency: idem, Limiter: limiter, ClientIP: ips, ObjectStore: store,
+		Idempotency: idem, Limiter: limiter, ClientIP: ips, ObjectStore: store, Events: collab.River{Client: jobClient},
+		Files:           &files.Service{Store: store, Limits: cfg.Upload, Jobs: jobClient, Logger: logger},
 		EcopaProfileURL: ecopaStore.ProfileURL,
 		Ecopa:           &handlers.EcopaDeps{Config: ecopaStore, RP: rp, Jobs: jobClient},
 	}
@@ -159,12 +175,14 @@ func run() error {
 		logger.Warn("dev login compiled in (build tag devlogin); enabled only when APP_ENV=development",
 			slog.Bool("enabled", cfg.Env == config.EnvDevelopment))
 	}
+	hub := realtime.NewHub()
 	handler, err := server.NewHandler(server.Options{
 		Logger:         logger,
 		DB:             health.PoolPinger{Pool: pool},
 		Readiness:      readiness,
 		TrustedOrigins: cfg.TrustedOrigins,
 		MaxBodyBytes:   cfg.MaxBodyBytes,
+		UploadMaxBytes: cfg.Upload.MaxBytes,
 		HandlerTimeout: cfg.HandlerTimeout,
 		RouteTimeouts: middleware.ExpensiveRoutes(server.APIBasePath,
 			"GET /dashboard/overview", "GET /dashboard/divisions/{division_id}",
@@ -175,6 +193,7 @@ func run() error {
 		Idempotency: idem,
 		ClientIP:    ips,
 		Limiter:     limiter,
+		Stream:      realtime.NewStream(hub, sessions, logger),
 	})
 	if err != nil {
 		return err
@@ -183,6 +202,7 @@ func run() error {
 	cleanupCtx, stopCleanup := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopCleanup()
 	go sessions.Cleanup(cleanupCtx, expiredSessionsAndIdempotencyKeysCleanupInterval)
+	go (&realtime.Listener{Pool: pool, Hub: hub, Logger: logger}).Run(cleanupCtx)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -194,6 +214,7 @@ func run() error {
 		MaxHeaderBytes:    64 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
+	srv.RegisterOnShutdown(hub.CloseAll)
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -264,4 +285,14 @@ func retryEnsureBucket(ctx context.Context, store *objectstore.S3, create bool, 
 			return
 		}
 	}
+}
+
+func blockStoredFile(ctx context.Context, tx pgx.Tx, tenantID, fileID uuid.UUID, purpose string) error {
+	switch purpose {
+	case files.PurposeTaskAttachment:
+		return collab.BlockAttachment(ctx, tx, tenantID, fileID)
+	case files.PurposeKpiEvidence:
+		return objectives.BlockEvidence(ctx, tx, tenantID, fileID)
+	}
+	return nil
 }

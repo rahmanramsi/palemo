@@ -3,7 +3,8 @@ import type { SearchMiddleware } from "@tanstack/react-router";
 import { optionalEnum } from "@/shared/lib/search";
 
 export const areaOfOrigin = {
-  "my-work": "/my-work",
+  tasks: "/tasks",
+  "my-kpis": "/my-kpis",
   division: "/division",
   reviews: "/reviews",
   workload: "/workload",
@@ -36,7 +37,7 @@ const routesOpenedFromAnOrigin = new Set([
   "/_app/kpis/$kpiId",
   "/_app/objectives/$objectiveId/",
   "/_app/projects/$projectId",
-  "/_app/knowledge/$id/",
+  "/_editor/knowledge/$id/",
   "/_app/reviews/$reviewId",
   "/_app/org/divisions/$divisionId/",
 ]);

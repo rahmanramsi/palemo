@@ -121,7 +121,7 @@ aksi. Kapan memakai konfirmasi atau Urungkan diatur di
 
 ### Tautan menyebut tujuannya
 
-- **Lakukan**: `Go to My work` / `Buka Pekerjaan saya`.
+- **Lakukan**: `Go to Tasks` / `Buka Tugas`.
 - **Jangan**: `Click here` / `Klik di sini`; `More` / `Selengkapnya` tanpa objek.
 - **Cek**: baca setiap tautan tanpa konteks di sekitarnya; tujuannya tetap jelas.
 - **Sumber**: Apple HIG writing,

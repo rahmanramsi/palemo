@@ -11,6 +11,7 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/collab"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
@@ -33,6 +34,12 @@ var (
 		"The project is completed or cancelled.")
 	errDateRange = ruleErr(apperr.ErrValidation, CodeDateRangeInvalid, "due_date",
 		"The due date must be on or after the start date.")
+	errReviewRequiredByParent = ruleErr(apperr.ErrValidation, CodeReviewRequiredByParent, "review_required",
+		"The project or objective of this task requires a review.")
+	errColumnStatusMismatch = ruleErr(apperr.ErrValidation, CodeInvalidStatusTransition, "status",
+		"The status must match the category of the board column.")
+	errCreateInReview = ruleErr(apperr.ErrConflict, CodeInvalidStatusTransition, "status",
+		"A new task starts in To do, In progress, or Done. Submit it for review after it is created.")
 )
 
 func ruleErr(kind error, code, field, detail string) *apperr.Error {
@@ -155,18 +162,21 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Task, error) {
 }
 
 type CreateInput struct {
-	DivisionID  uuid.UUID
-	KpiID       *uuid.UUID
-	ProjectID   *uuid.UUID
-	Title       string
-	Description *string
-	Priority    string
-	AssigneeID  *uuid.UUID
-	AssigneeIDs []uuid.UUID
-	ReviewerIDs []uuid.UUID
-	StartDate   *time.Time
-	DueDate     *time.Time
-	Checklist   []string
+	DivisionID     uuid.UUID
+	KpiID          *uuid.UUID
+	ProjectID      *uuid.UUID
+	Title          string
+	Description    *string
+	Priority       string
+	AssigneeID     *uuid.UUID
+	AssigneeIDs    []uuid.UUID
+	ReviewerIDs    []uuid.UUID
+	StartDate      *time.Time
+	DueDate        *time.Time
+	Checklist      []string
+	ReviewRequired *bool
+	Status         *string
+	BoardColumnID  *uuid.UUID
 }
 
 var errAssigneeConflict = ruleErr(apperr.ErrValidation, CodeAssigneeConflict, "assignee_id",
@@ -263,10 +273,27 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Task, error) {
 				return err
 			}
 		}
+		parentReview, err := qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: p.TenantID,
+			ProjectID: in.ProjectID, KpiID: in.KpiID})
+		if err != nil {
+			return err
+		}
+		reviewRequired, reviewBy := parentReview, (*uuid.UUID)(nil)
+		switch {
+		case in.ReviewRequired != nil && !*in.ReviewRequired && parentReview:
+			return errReviewRequiredByParent
+		case in.ReviewRequired != nil && *in.ReviewRequired && !parentReview:
+			reviewRequired, reviewBy = true, &p.UserID
+		}
+		status, err := createStatus(ctx, qq, p.TenantID, in)
+		if err != nil {
+			return err
+		}
 		id, err := qq.CreateTask(ctx, q.CreateTaskParams{
 			TenantID: p.TenantID, DivisionID: in.DivisionID, KpiID: in.KpiID, ProjectID: in.ProjectID,
 			Title: in.Title, Description: ptrText(in.Description), AssigneeID: primaryOf(pics), Priority: in.Priority,
 			StartDate: ptrDate(in.StartDate), DueDate: ptrDate(in.DueDate), Position: pos, CreatedBy: p.UserID,
+			ReviewRequired: reviewRequired, ReviewRequiredBy: reviewBy, Status: status, BoardColumnID: in.BoardColumnID,
 		})
 		if err != nil {
 			return err
@@ -276,6 +303,14 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Task, error) {
 		}
 		if err := writeReviewers(ctx, qq, p.TenantID, id, in.ReviewerIDs); err != nil {
 			return err
+		}
+		if err := s.notifyPeople(ctx, tx, p, id, nil, pics, nil, in.ReviewerIDs); err != nil {
+			return err
+		}
+		if status == StatusDone && reviewRequired && s.OpenReview != nil {
+			if err := s.OpenReview(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		if len(in.Checklist) > 0 {
 			if err := qq.InsertTaskChecklist(ctx, q.InsertTaskChecklistParams{TenantID: p.TenantID, TaskID: id, Titles: in.Checklist}); err != nil {
@@ -297,7 +332,7 @@ func taskFields(t Task) audit.Fields {
 		"division_id": t.DivisionID.String(), "kpi_id": idStr(t.KpiID), "project_id": idStr(t.ProjectID),
 		"title": t.Title, "status": t.Status, "priority": t.Priority,
 		"assignee_id": idStr(t.AssigneeID), "start_date": dateStr(t.StartDate), "due_date": dateStr(t.DueDate),
-		"position": t.Position, "version": t.Version,
+		"position": t.Position, "version": t.Version, "review_required": t.ReviewRequired,
 	}
 	audit.PutText(f, "description", t.Description)
 	f["assignee_ids"] = idStrs(t.AssigneeIDs())
@@ -317,7 +352,7 @@ func lockedFields(r q.LockTaskRow) audit.Fields {
 		"division_id": r.DivisionID.String(), "kpi_id": idStr(r.KpiID), "project_id": idStr(r.ProjectID),
 		"title": r.Title, "status": r.Status, "priority": r.Priority,
 		"assignee_id": idStr(r.AssigneeID), "start_date": dateStr(datePtr(r.StartDate)), "due_date": dateStr(datePtr(r.DueDate)),
-		"position": r.Position, "version": r.Version,
+		"position": r.Position, "version": r.Version, "review_required": r.ReviewRequired,
 	}
 	audit.PutText(f, "description", textPtr(r.Description))
 	return f
@@ -344,6 +379,7 @@ type Patch struct {
 	SetAssignees   bool
 	ReviewerIDs    []uuid.UUID
 	SetReviewers   bool
+	ReviewRequired *bool
 }
 
 func (in Patch) changesFrozenSubmittedWork() bool {
@@ -410,6 +446,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			KpiID: cur.KpiID, ProjectID: cur.ProjectID, Title: cur.Title, Description: cur.Description,
 			Status: cur.Status, Priority: cur.Priority, AssigneeID: cur.AssigneeID,
 			StartDate: cur.StartDate, DueDate: cur.DueDate, Position: cur.Position,
+			ReviewRequired: cur.ReviewRequired, ReviewRequiredBy: cur.ReviewRequiredBy,
 		}
 		if in.Title != nil {
 			m.Title = *in.Title
@@ -425,7 +462,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		}
 		if in.Status != nil && *in.Status != cur.Status {
 			switch cur.Status {
-			case StatusTodo, StatusInProgress, StatusRevision:
+			case StatusTodo, StatusInProgress:
 				m.Status = *in.Status
 			default:
 				return errStatusTransition
@@ -489,6 +526,9 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			return ruleErr(apperr.ErrValidation, CodeReviewerIsPIC, "assignee_ids", "Every reviewer of this task would be a PIC. Change the reviewers first.")
 		}
 		reviewersChanged := !samePeople(newReviewers, curReviewers)
+		if err := s.applyReviewRequired(ctx, qq, p, cur, curPICs, in.ReviewRequired, &m); err != nil {
+			return err
+		}
 		if in.SetStart {
 			m.StartDate = ptrDate(in.StartDate)
 		}
@@ -517,6 +557,12 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 				return err
 			}
 		}
+		if err := s.notifyPeople(ctx, tx, p, id, curPICs, newPICs, curReviewers, newReviewers); err != nil {
+			return err
+		}
+		if err := collab.EmitStatusChanged(ctx, tx, s.Events, p.TenantID, id, &p.UserID, cur.Status, m.Status); err != nil {
+			return err
+		}
 		if (reviewersChanged || picsChanged) && m.Status == StatusReview {
 			if err := s.reroutePending(ctx, tx, qq, p.TenantID, cur, m.AssigneeID); err != nil {
 				return err
@@ -531,6 +577,39 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			Before: before, After: after})
 	})
 	return t, err
+}
+
+func (s *Service) applyReviewRequired(ctx context.Context, qq *q.Queries, p authz.Principal, cur q.LockTaskRow,
+	pics []uuid.UUID, want *bool, m *q.UpdateTaskParams) error {
+	parentChanged := !sameID(m.KpiID, cur.KpiID) || !sameID(m.ProjectID, cur.ProjectID)
+	if want == nil && !parentChanged {
+		return nil
+	}
+	parentReview, err := qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: p.TenantID,
+		ProjectID: m.ProjectID, KpiID: m.KpiID})
+	if err != nil {
+		return err
+	}
+	if want != nil && !*want && parentReview {
+		return errReviewRequiredByParent
+	}
+	if want != nil && *want != cur.ReviewRequired {
+		if !*want {
+			res := authz.Resource{DivisionID: cur.DivisionID, IsCreator: cur.CreatedBy == p.UserID,
+				IsAssignee: slices.Contains(pics, p.UserID)}
+			self := cur.ReviewRequiredBy != nil && *cur.ReviewRequiredBy == p.UserID
+			if !authz.CanTurnOffReview(p, res, authz.TaskState{ReviewRequiredBySelf: self}) {
+				return authz.Decision{Effect: authz.Deny}.Err()
+			}
+			m.ReviewRequired, m.ReviewRequiredBy = false, nil
+		} else {
+			m.ReviewRequired, m.ReviewRequiredBy = true, &p.UserID
+		}
+	}
+	if parentChanged && parentReview && !m.ReviewRequired {
+		m.ReviewRequired, m.ReviewRequiredBy = true, nil
+	}
+	return nil
 }
 
 func (s *Service) Delete(ctx context.Context, id uuid.UUID, version int32, checkVersion bool) error {
@@ -570,4 +649,43 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID, version int32, check
 		return audit.Record(ctx, tx, audit.Event{Action: "task.delete", EntityType: audit.EntityTask, EntityID: id,
 			Before: lockedFields(cur)})
 	})
+}
+
+func createStatus(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, in CreateInput) (string, error) {
+	status := StatusTodo
+	if in.Status != nil {
+		status = *in.Status
+	}
+	if in.BoardColumnID != nil {
+		if in.ProjectID == nil {
+			return "", fieldNotFound("board_column_id")
+		}
+		col, err := qq.GetBoardColumn(ctx, q.GetBoardColumnParams{TenantID: tenantID, ID: *in.BoardColumnID})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", fieldNotFound("board_column_id")
+			}
+			return "", err
+		}
+		if col.ProjectID != *in.ProjectID {
+			return "", fieldNotFound("board_column_id")
+		}
+		if in.Status != nil && *in.Status != col.Category {
+			return "", errColumnStatusMismatch
+		}
+		status = col.Category
+	}
+	if status == StatusReview {
+		return "", errCreateInReview
+	}
+	return status, nil
+}
+
+func (s *Service) notifyPeople(ctx context.Context, tx pgx.Tx, p authz.Principal, taskID uuid.UUID, picsBefore, picsAfter, reviewersBefore, reviewersAfter []uuid.UUID) error {
+	if err := collab.Emit(ctx, tx, s.Events, collab.Event{TenantID: p.TenantID, Kind: collab.EventPICsAdded, TaskID: taskID,
+		ActorID: &p.UserID, UserIDs: collab.Added(picsBefore, picsAfter)}); err != nil {
+		return err
+	}
+	return collab.Emit(ctx, tx, s.Events, collab.Event{TenantID: p.TenantID, Kind: collab.EventReviewersAdded, TaskID: taskID,
+		ActorID: &p.UserID, UserIDs: collab.Added(reviewersBefore, reviewersAfter)})
 }

@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { expectTasksPage, findMyTask, laneCard, openTaskPage, openTasks } from "../lib/tasks";
 
 const daysFromToday = (days: number) => {
   const d = new Date();
@@ -10,15 +11,15 @@ const daysFromToday = (days: number) => {
   };
 };
 
-test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di My work", { tag: "@mobile" }, async ({ j, page }) => {
+test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di Tasks", { tag: "@mobile" }, async ({ j, page }) => {
   const title = `${j.uid("tugas V6")} ${j.project}`;
   const due = daysFromToday(3);
   const main = page.getByRole("main");
 
   await j.login("supervisor");
 
-  await j.step(1, "My work › Create task: judul JRN, PIC Dev Staff, tenggat 3 hari lagi", async () => {
-    await j.nav("My work");
+  await j.step(1, "Tasks › Create task: judul JRN, PIC Dev Staff, tenggat 3 hari lagi", async () => {
+    await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
@@ -46,20 +47,16 @@ test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di My work", 
 
   await j.login("staff");
 
-  await j.step(4, "Staff: My work › Due \"All open\", cari judul task", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
-    await expect(card).toContainText(`Due ${due.shown}`);
+  await j.step(4, "Staff: Tasks › Assigned to me, cari judul task: kartu di kolom To do", async () => {
+    await expectTasksPage(page);
+    const card = await findMyTask(page, title);
+    await expect(laneCard(page, "To do", title)).toHaveCount(1);
+    await expect(card.locator("time")).toContainText(`Due ${due.shown}`);
     await expect(card).not.toContainText("Standalone task");
-    await expect(card).not.toContainText("To do");
   });
 
   await j.step(5, "Buka task: penerima Dev Staff dan tenggat yang sama, bisa mulai dikerjakan", async () => {
-    await main.getByRole("region", { name: "Tasks", exact: true }).getByRole("link", { name: title }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await openTaskPage(page, title);
     await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
     await expect(main.getByText(due.shown).first()).toBeVisible();
     await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();

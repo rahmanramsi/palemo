@@ -86,14 +86,30 @@ export function ReviewTaskSummary({
           </div>
         </>
       ) : taskLoading ? (
-        <div className="grid gap-4" aria-hidden="true">
-          <div className="grid gap-2">
+        <div className="grid gap-4 text-sm" aria-hidden="true">
+          <div className="grid gap-1">
             <SkeletonText width="6rem" />
-            <SkeletonBlock className="h-10 rounded-lg" />
+            {review.task.has_description ? (
+              <SkeletonBlock className="h-10 rounded-lg" />
+            ) : (
+              <SkeletonText width="8rem" />
+            )}
           </div>
           <div className="grid gap-2">
             <SkeletonText width="5rem" />
-            <SkeletonBlock className="h-20 rounded-lg" />
+            {review.task.checklist_total > 0 ? (
+              <div className="grid gap-2">
+                <SkeletonText />
+                <SkeletonText width="6rem" />
+                <div className="grid gap-1">
+                  {Array.from({ length: Math.min(review.task.checklist_total, 50) }, (_, i) => (
+                    <SkeletonText key={i} width="70%" />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <SkeletonText width="7rem" />
+            )}
           </div>
         </div>
       ) : null}

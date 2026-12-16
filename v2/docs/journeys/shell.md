@@ -30,15 +30,15 @@
 - **Role:** Staff (`staff@palemo.test`); berlaku untuk semua role
 - **Tujuan:** Sebagai staff saya ingin keluar dari aplikasi di perangkat bersama supaya orang berikutnya
   tidak bisa membuka akun atau data pekerjaan saya.
-- **Titik awal:** Beranda (My work).
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Due "This week", buka task pertama dari kartunya.
+  1. "Assigned to me", buka kartu task pertama di papan, lalu "Open full page".
   2. Menu akun di bawah sidebar (desktop) / "More › Account" (ponsel) › Sign out.
   3. Muat ulang halaman.
   4. Tekan tombol Back browser (tombol Back mouse).
 - **Kriteria berhasil:** setelah Sign out tampil "Sign in" dan "You’re signed out."; setelah muat ulang
   dan setelah Back (alamat halaman berubah) tetap tampil halaman masuk dengan "Sign in as…", tanpa
-  navigasi aplikasi, tanpa judul "My work", dan tanpa judul task yang tadi dibuka. Penolakan API (401)
+  navigasi aplikasi, tanpa judul "Tasks", dan tanpa judul task yang tadi dibuka. Penolakan API (401)
   diperiksa dari sisi user: tidak ada data aplikasi yang tampil.
 - **Data:** task staff yang sudah ada di Operations (hanya dibaca).
 - **Ponsel (360×780):** ya
@@ -49,7 +49,7 @@
   semua role
 - **Tujuan:** Sebagai staff saya ingin memilih bahasa dan tema tampilan sendiri supaya aplikasi nyaman
   dibaca di setiap sesi.
-- **Titik awal:** Beranda (My work).
+- **Titik awal:** Beranda (Tasks).
 - **Langkah:**
   1. Menu akun › My settings; periksa Language "English" dan Theme "System".
   2. Language › "Bahasa Indonesia", lalu Tema › "Gelap".
@@ -59,8 +59,8 @@
   6. Kembalikan Tema "Sistem" dan Bahasa "English" (langkah ini selalu dijalankan, juga bila langkah
      sebelumnya gagal).
 - **Kriteria berhasil:** setelah memilih bahasa, UI langsung berbahasa Indonesia ("Pengaturan saya",
-  "Preferensi"); setelah muat ulang serta setelah keluar dan masuk lagi beranda berjudul "Pekerjaan saya",
-  navigasi berbahasa Indonesia, tema gelap aktif, dan Pengaturan saya menampilkan Bahasa "Bahasa
+  "Preferensi"); setelah muat ulang serta setelah keluar dan masuk lagi beranda berjudul "Tugas" dan
+  item navigasi "Tugas", navigasi berbahasa Indonesia, tema gelap aktif, dan Pengaturan saya menampilkan Bahasa "Bahasa
   Indonesia" dan Tema "Gelap"; setelah dikembalikan dan dimuat ulang, Language "English" dan Theme
   "System".
 - **Data:** akun staff Operations yang tidak dipakai journey lain, agar perubahan preferensi tidak

@@ -84,4 +84,6 @@ export type KpiUpdate = {
   aggregation?: KpiAggregation;
   /** Monitor only: no achievement scoring and no weight. Omitted = unchanged. */
   tracking_only?: boolean;
-} & ({ name: string; } | { unit: string; } | { baseline: number | null; } | { target: number | null; } | { direction: KpiDirection; } | { pic_ids: string[]; } | { pic_id: string | null; } | { actual_source: KpiActualSourceInput; } | { actual: number | null; } | { definition: string | null; } | { frequency: KpiFrequency; } | { aggregation: KpiAggregation; } | { tracking_only: boolean; });
+  /** Every period actual needs at least one evidence item. Existing actuals without evidence are kept; changing them needs evidence first. Omitted = unchanged. */
+  evidence_required?: boolean;
+} & ({ name: string; } | { unit: string; } | { baseline: number | null; } | { target: number | null; } | { direction: KpiDirection; } | { pic_ids: string[]; } | { pic_id: string | null; } | { actual_source: KpiActualSourceInput; } | { actual: number | null; } | { definition: string | null; } | { frequency: KpiFrequency; } | { aggregation: KpiAggregation; } | { tracking_only: boolean; } | { evidence_required: boolean; });

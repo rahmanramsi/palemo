@@ -108,6 +108,9 @@ func TestDecide(t *testing.T) {
 		{"assignee updates task", staffA, ActionTaskUpdate, Resource{DivisionID: divA, IsAssignee: true}, Allow, ""},
 		{"assignee submits", staffA, ActionTaskSubmit, Resource{DivisionID: divA, IsAssignee: true}, Allow, ""},
 		{"staff submits others' task", staffA, ActionTaskSubmit, inA, Deny, CodeForbidden},
+		{"team member submits", staffA, ActionTaskSubmit, Resource{DivisionID: divA, IsTeamMember: true}, Allow, ""},
+		{"creator submits", staffA, ActionTaskSubmit, Resource{DivisionID: divA, IsCreator: true}, Allow, ""},
+		{"non-member submits", staffA, ActionTaskSubmit, Resource{DivisionID: divB, IsTeamMember: true}, Hide, ""},
 
 		{"self review", supA, ActionReviewDecide, Resource{DivisionID: divA, IsAssignee: true, IsReviewer: true}, Deny, CodeSelfReviewForbidden},
 		{"not a reviewer", supA, ActionReviewDecide, inA, Deny, CodeNotAReviewer},

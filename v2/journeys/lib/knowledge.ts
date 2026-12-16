@@ -54,6 +54,80 @@ export async function expectSaved(page: Page) {
   await expect(saveStatus(page)).toHaveText("Saved", { timeout: 30_000 });
 }
 
+export function documentHeading(page: Page, title: string): Locator {
+  return page.getByRole("banner").getByRole("heading", { level: 1, name: title, exact: true });
+}
+
+export function documentText(page: Page): Locator {
+  return page.getByRole("region", { name: "Document text", exact: true });
+}
+
+export function documentMode(page: Page): Locator {
+  return page.locator('[data-slot="knowledge-editor"]');
+}
+
+export async function expectDocumentOpen(page: Page) {
+  await expect(page.locator('[data-slot="wordcraft-editor"]')).toHaveAttribute("data-phase", "open", { timeout: 60_000 });
+}
+
+export async function expectViewing(page: Page, title: string) {
+  await expect(documentHeading(page, title)).toBeVisible({ timeout: 30_000 });
+  await expect(documentMode(page)).toHaveAttribute("data-mode", "viewing");
+  await expectDocumentOpen(page);
+  await expect(page.locator('[data-slot="document-mode"]')).toContainText("Viewing");
+  await expect(titleBox(page)).toHaveCount(0);
+  await expect(saveStatus(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Undo|Redo)$/ })).toHaveCount(0);
+}
+
+export async function startEditing(page: Page, title: string) {
+  await page.getByRole("banner").getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(titleBox(page)).toHaveValue(title, { timeout: 30_000 });
+  await expect(documentMode(page)).toHaveAttribute("data-mode", "editing");
+  await expectDocumentOpen(page);
+}
+
+export async function editorText(j: Journey): Promise<string> {
+  return j
+    .editor()
+    .locator("body")
+    .evaluate(async () => {
+      const api = (window as unknown as { wordcraft: { docInspect(): Promise<{ blocks: { text: string }[] }> } }).wordcraft;
+      const doc = await api.docInspect();
+      return doc.blocks.map((b) => b.text).join("\n");
+    });
+}
+
+type Caret = { x: number; y: number; h: number };
+
+export async function clickDocumentText(j: Journey, page: Page, text: string, opts: { modifier?: boolean } = {}) {
+  const caret = await j
+    .editor()
+    .locator("body")
+    .evaluate(async (_, needle) => {
+      const api = (window as unknown as {
+        wordcraft: { execute(c: string, a?: unknown): Promise<unknown>; uiInspect(): Promise<{ caret: Caret }> };
+      }).wordcraft;
+      await api.execute("edit.find", { text: needle });
+      const ui = await api.uiInspect();
+      await api.execute("caret.docStart", {});
+      return ui.caret;
+    }, text);
+  const frame = await page.locator('iframe[src*="/editor/"]').boundingBox();
+  if (!frame) throw new Error("editor frame is not visible");
+  const modifier = process.platform === "darwin" ? "Meta" : "Control";
+  if (opts.modifier) await page.keyboard.down(modifier);
+  await page.mouse.click(frame.x + caret.x - 20, frame.y + caret.y + caret.h / 2);
+  if (opts.modifier) await page.keyboard.up(modifier);
+}
+
+export async function openInfo(page: Page): Promise<Locator> {
+  await moreAction(page, "Info");
+  const sheet = page.getByRole("dialog", { name: "Info" });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 export async function closeEditor(j: Journey, page: Page) {
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(titleBox(page)).toBeHidden({ timeout: 30_000 });

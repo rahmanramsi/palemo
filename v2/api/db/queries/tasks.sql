@@ -1,13 +1,14 @@
 -- name: GetTask :one
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -17,133 +18,20 @@ LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.deleted_at IS NULL;
 
--- name: ListMyTasks :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = @tenant_id
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = @tenant_id AND ta.user_id = @assignee_id::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-  AND t.due_sort BETWEEN @due_from::date AND @due_to::date
-  AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery(@q::text))))
-  AND (t.due_sort, t.priority_rank, t.id) > (@after_due::date, @after_rank::smallint, @after_id::uuid)
-ORDER BY t.due_sort, t.priority_rank, t.id
-LIMIT @row_limit;
-
--- name: ListMyClosedTasks :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = @tenant_id
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = @tenant_id AND ta.user_id = @assignee_id::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('done', 'rejected')
-  AND NOT (@by_ids::boolean AND NOT (t.id = ANY(@match_ids::uuid[])))
-  AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery(@q::text))))
-  AND (t.updated_at, t.id) < (@bound_at::timestamptz, @bound_id::uuid)
-ORDER BY t.updated_at DESC, t.id DESC
-LIMIT @row_limit;
-
--- name: ListMyClosedTasksAfter :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = @tenant_id
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = @tenant_id AND ta.user_id = @assignee_id::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('done', 'rejected')
-  AND NOT (@by_ids::boolean AND NOT (t.id = ANY(@match_ids::uuid[])))
-  AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery(@q::text))))
-  AND (t.updated_at, t.id) > (@bound_at::timestamptz, @bound_id::uuid)
-ORDER BY t.updated_at, t.id
-LIMIT @row_limit;
-
--- name: ListMyTasksBefore :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM tasks t
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-WHERE t.tenant_id = @tenant_id
-  AND d.archived_at IS NULL
-  AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = @tenant_id AND ta.user_id = @assignee_id::uuid)
-  AND t.deleted_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-  AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-  AND t.due_sort BETWEEN @due_from::date AND @due_to::date
-  AND NOT (@by_text::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery(@q::text))))
-  AND (t.due_sort, t.priority_rank, t.id) < (@before_due::date, @before_rank::smallint, @before_id::uuid)
-ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
-LIMIT @row_limit;
-
 -- name: ListTasksByDue :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -162,16 +50,17 @@ ORDER BY t.due_sort, t.id;
 -- name: ListTasksByDueBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -190,16 +79,17 @@ ORDER BY t.due_sort DESC, t.id DESC;
 -- name: ListTasksByDueInDivisions :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -219,16 +109,17 @@ ORDER BY t.due_sort, t.id;
 -- name: ListTasksByDueInDivisionsBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -248,16 +139,17 @@ ORDER BY t.due_sort DESC, t.id DESC;
 -- name: ListTasksByDueFiltered :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -282,16 +174,17 @@ ORDER BY t.due_sort, t.id;
 -- name: ListTasksByDueFilteredBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -316,16 +209,17 @@ ORDER BY t.due_sort DESC, t.id DESC;
 -- name: ListTasksByDueFilteredInDivisions :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -351,16 +245,17 @@ ORDER BY t.due_sort, t.id;
 -- name: ListTasksByDueFilteredInDivisionsBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -386,13 +281,14 @@ ORDER BY t.due_sort DESC, t.id DESC;
 -- name: ListKpiTasks :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -414,13 +310,14 @@ LIMIT @row_limit;
 -- name: ListKpiTasksBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -442,13 +339,14 @@ LIMIT @row_limit;
 -- name: ListProjectTasks :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -470,13 +368,14 @@ LIMIT @row_limit;
 -- name: ListProjectTasksBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
@@ -495,85 +394,20 @@ WHERE t.tenant_id = @tenant_id
 ORDER BY t.position DESC, t.id DESC
 LIMIT @row_limit;
 
--- name: SearchMyTasks :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
-    FROM tasks t
-    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-    WHERE t.tenant_id = @tenant_id
-      AND d.archived_at IS NULL
-      AND t.id = ANY(@match_ids::uuid[])
-      AND t.deleted_at IS NULL
-      AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = @tenant_id AND ta.user_id = @assignee_id::uuid)
-      AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-      AND t.due_sort BETWEEN @due_from::date AND @due_to::date
-      AND (t.due_sort, t.priority_rank, t.id) > (@after_due::date, @after_rank::smallint, @after_id::uuid)
-    ORDER BY t.due_sort, t.priority_rank, t.id
-    LIMIT @row_limit
-) t
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-ORDER BY t.due_sort, t.priority_rank, t.id;
-
--- name: SearchMyTasksBefore :many
-SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
-       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
-       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
-       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
-       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
-FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
-    FROM tasks t
-    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-    WHERE t.tenant_id = @tenant_id
-      AND d.archived_at IS NULL
-      AND t.id = ANY(@match_ids::uuid[])
-      AND t.deleted_at IS NULL
-      AND t.id IN (SELECT ta.task_id FROM task_assignees ta WHERE ta.tenant_id = @tenant_id AND ta.user_id = @assignee_id::uuid)
-      AND t.status IN ('todo', 'in_progress', 'review', 'revision')
-      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
-      AND t.due_sort BETWEEN @due_from::date AND @due_to::date
-      AND (t.due_sort, t.priority_rank, t.id) < (@before_due::date, @before_rank::smallint, @before_id::uuid)
-    ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC
-    LIMIT @row_limit
-) t
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
-ORDER BY t.due_sort DESC, t.priority_rank DESC, t.id DESC;
-
 -- name: SearchTasksByDue :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -599,16 +433,17 @@ ORDER BY t.due_sort, t.id;
 -- name: SearchTasksByDueBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -634,16 +469,17 @@ ORDER BY t.due_sort DESC, t.id DESC;
 -- name: SearchTasksByPosition :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -668,16 +504,17 @@ ORDER BY t.position, t.id;
 -- name: SearchTasksByPositionBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
        t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
        p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
+       t.attachment_count,
        (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = @tenant_id
@@ -706,13 +543,13 @@ WHERE id = @tenant_id;
 
 -- name: LockTask :one
 SELECT id, division_id, kpi_id, project_id, title, description, status, priority, assignee_id,
-       start_date, due_date, position, version, created_by
+       start_date, due_date, position, version, created_by, review_required, review_required_by
 FROM tasks
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 FOR UPDATE;
 
 -- name: TaskKpiParent :one
-SELECT k.id, k.division_id, k.pic_id, o.year,
+SELECT k.id, k.division_id, k.pic_id, o.year, o.review_required,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS pic_ids
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
@@ -720,7 +557,7 @@ WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.deleted_at IS NULL
 FOR SHARE OF k;
 
 -- name: TaskProjectParent :one
-SELECT id, division_id, status
+SELECT id, division_id, status, review_required
 FROM projects
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 FOR SHARE;
@@ -751,9 +588,12 @@ WHERE tenant_id = @tenant_id AND project_id = @project_id AND deleted_at IS NULL
 
 -- name: CreateTask :one
 INSERT INTO tasks (tenant_id, division_id, kpi_id, project_id, title, description, assignee_id,
-                   priority, start_date, due_date, position, created_by)
+                   priority, start_date, due_date, position, created_by, review_required, review_required_by,
+                   status, completed_at, board_column_id)
 VALUES (@tenant_id, @division_id, sqlc.narg(kpi_id), sqlc.narg(project_id), @title, sqlc.narg(description),
-        sqlc.narg(assignee_id), @priority, sqlc.narg(start_date), sqlc.narg(due_date), @position, @created_by)
+        sqlc.narg(assignee_id), @priority, sqlc.narg(start_date), sqlc.narg(due_date), @position, @created_by,
+        @review_required, sqlc.narg(review_required_by),
+        @status, CASE WHEN @status::text = 'done' THEN now() END, sqlc.narg(board_column_id))
 RETURNING id;
 
 -- name: UpdateTask :one
@@ -768,6 +608,8 @@ SET kpi_id = sqlc.narg(kpi_id),
     start_date = sqlc.narg(start_date),
     due_date = sqlc.narg(due_date),
     position = @position,
+    review_required = @review_required,
+    review_required_by = sqlc.narg(review_required_by),
     version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
 RETURNING id;

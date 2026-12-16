@@ -196,7 +196,7 @@ func TestGaps3WorkspaceTabsRoutesAndTitles(t *testing.T) {
 	add("/_app/division/kpis", `{}`, `{"division":"`+divB.String()+`","view":"periods","needs_checkin":true}`, "<nil>")
 	add("/_app/overview/", `{}`, `{}`, "<nil>")
 	add("/_app/objectives/$objectiveId/", `{"objectiveId":"`+a.objective.String()+`"}`, `{"kpi":"`+a.kpi.String()+`","checkin":"new"}`, "O")
-	add("/_app/my-work", `{}`, `{"kpi":"`+a.kpi.String()+`","checkin":"all"}`, "<nil>")
+	add("/_app/tasks/", `{}`, `{"division":"`+divB.String()+`","due":"overdue"}`, "<nil>")
 	add("/_app/division/", `{}`, `{"division":"`+divA.String()+`"}`, "Ops Division")
 	var parts []string
 	for id, tb := range tabs {

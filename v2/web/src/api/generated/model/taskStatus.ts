@@ -26,7 +26,7 @@
  */
 
 /**
- * Clients set only `todo`/`in_progress` via PATCH. `review` via submit; `revision`, `done`, `rejected` only via a review decision.
+ * PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.
  */
 export type TaskStatus = typeof TaskStatus[keyof typeof TaskStatus];
 
@@ -35,7 +35,6 @@ export const TaskStatus = {
   todo: 'todo',
   in_progress: 'in_progress',
   review: 'review',
-  revision: 'revision',
   done: 'done',
   rejected: 'rejected',
 } as const;

@@ -102,8 +102,10 @@ export function useKpi(kpiId: string) {
   return useGetKpi(kpiId);
 }
 
+export const KPI_TASKS_PAGE_SIZE = 10;
+
 export function useKpiTasks(kpiId: string, enabled: boolean) {
-  const params = { kpi_id: kpiId, limit: 10 };
+  const params = { kpi_id: kpiId, limit: KPI_TASKS_PAGE_SIZE };
   return useInfiniteQuery({
     queryKey: [...getListTasksQueryKey(params), "infinite"],
     queryFn: ({ pageParam, signal }) =>

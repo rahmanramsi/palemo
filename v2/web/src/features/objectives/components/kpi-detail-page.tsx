@@ -374,7 +374,13 @@ function KpiView({
       {taskMounted ? (
         <Suspense fallback={null}>
           <CreateTaskDialog
-            parent={{ kind: "kpi", id: kpi.id, name: kpi.name, divisionId: kpi.division_id }}
+            parent={{
+              kind: "kpi",
+              id: kpi.id,
+              name: kpi.name,
+              divisionId: kpi.division_id,
+              reviewRequired: objective?.review_required,
+            }}
             open={taskOpen}
             onClose={taskOverlay.close}
           />
@@ -411,11 +417,11 @@ export function KpiDetailPage() {
   const { kpiId } = routeApi.useParams();
   const query = useKpi(kpiId);
   const { me } = useSession();
-  const cameFromMyWork = usePreviousNavArea() === "/my-work";
+  const previousArea = usePreviousNavArea();
+  const ownArea = previousArea === "/tasks" || previousArea === "/my-kpis" ? previousArea : null;
   const navArea =
-    cameFromMyWork &&
-    (!query.data || (me !== null && query.data.pics.some((p) => p.id === me.user.id)))
-      ? "/my-work"
+    ownArea && (!query.data || (me !== null && query.data.pics.some((p) => p.id === me.user.id)))
+      ? ownArea
       : area.to;
   useSetOwnedNavArea(navArea);
   const objectiveId = query.data?.objective_id;

@@ -1,20 +1,19 @@
 import { expect, test } from "../lib/journey";
+import { expectTasksPage, openTaskPage, showAssignedToMe, tasksBoard } from "../lib/tasks";
 import type { Page } from "@playwright/test";
 
 test("J-N2 Keluar dari aplikasi di perangkat bersama", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff");
   const main = page.getByRole("main");
-  const tasks = main.getByRole("region", { name: "Tasks", exact: true });
   let taskTitle = "";
 
-  await j.step(1, "My work: buka task saya dari kartunya", async () => {
-    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "This week", exact: true }).click();
-    const firstTitle = tasks.getByRole("article").first().getByRole("heading", { level: 2 });
+  await j.step(1, "Beranda Tasks: Assigned to me, buka task saya dari kartunya", async () => {
+    await expectTasksPage(page);
+    await showAssignedToMe(page);
+    const firstTitle = tasksBoard(page).getByRole("article").first().getByRole("heading", { level: 4 });
     await expect(firstTitle).toBeVisible();
     taskTitle = (await firstTitle.innerText()).trim();
-    await tasks.getByRole("article").first().getByRole("link", { name: taskTitle }).click();
+    await openTaskPage(page, taskTitle);
     await expect(main.getByRole("heading", { level: 1, name: taskTitle })).toBeVisible();
   });
 
@@ -42,7 +41,7 @@ async function expectSignedOutPage(page: Page, taskTitle: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in as…" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "My work" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Tasks" })).toHaveCount(0);
   await expect(page.getByText(taskTitle)).toHaveCount(0);
 }
 

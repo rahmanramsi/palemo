@@ -360,6 +360,7 @@ func (p *planner) applyWeights(ctx context.Context, tx pgx.Tx, qq *q.Queries, to
 func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, actor uuid.UUID) error {
 	t, d := p.st.tenantID, p.st.divisionID
 	next := map[*kpiPlan]int32{}
+	review := map[*kpiPlan]bool{}
 	for _, tp := range p.tasks {
 		if tp.ent.status() != StatusCreate {
 			continue
@@ -375,8 +376,17 @@ func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, acto
 			}
 		}
 		next[kp] = pos + 1
+		rr, seen := review[kp]
+		if !seen {
+			var err error
+			if rr, err = qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: t, KpiID: kp.ent.id}); err != nil {
+				return err
+			}
+			review[kp] = rr
+		}
 		id, err := qq.CreateTask(ctx, q.CreateTaskParams{
 			TenantID: t, DivisionID: d, KpiID: kp.ent.id, Title: tp.title, Priority: "normal", Position: pos, CreatedBy: actor,
+			Status: "todo", ReviewRequired: rr,
 		})
 		if err != nil {
 			return err
@@ -385,7 +395,7 @@ func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, acto
 		after := audit.Fields{
 			"division_id": d.String(), "kpi_id": kp.ent.id.String(), "project_id": nil, "title": tp.title,
 			"status": "todo", "priority": "normal", "assignee_id": nil, "start_date": nil, "due_date": nil,
-			"position": pos, "version": 1, "checklist_count": 0,
+			"position": pos, "version": 1, "checklist_count": 0, "review_required": rr,
 		}
 		audit.PutText(after, "description", nil)
 		if err := audit.Record(ctx, tx, audit.Event{Action: "task.create", EntityType: audit.EntityTask, EntityID: id, After: after}); err != nil {

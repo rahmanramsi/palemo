@@ -58,7 +58,7 @@ export interface DashboardDivision {
   kpis: RiskCounts;
   projects: RiskCounts;
   /**
-     * Open tasks (todo, in_progress, review, revision) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.
+     * Open tasks (todo, in_progress, review) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.
      * @minimum 0
      * @maximum 2147483647
      */

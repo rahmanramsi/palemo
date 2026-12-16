@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { expectTasksPage, findMyTask, laneCard, openTasks } from "../lib/tasks";
 
 const RECIPIENT = "W2 Smoke Staff";
 const RECIPIENT_EMAIL = "w2staff-coordsmoke-1796962515@palemo.test";
@@ -64,7 +65,7 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
   await j.login("supervisor");
 
   await j.step(1, "Siapkan data: task JRN untuk Dev Staff dengan tenggat minggu depan", async () => {
-    await j.nav("My work");
+    await openTasks(j);
     await main.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
@@ -139,12 +140,10 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
 
   await j.login("staff", { as: `Penerima (${RECIPIENT})`, email: RECIPIENT_EMAIL });
 
-  await j.step(7, "Penerima: My work › Due \"All open\" menampilkan task itu", async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
-    await expect(card).toContainText(`Due ${due.shown}`);
+  await j.step(7, "Penerima: Tasks › Assigned to me menampilkan task itu di kolom terbuka dengan tenggatnya", async () => {
+    await expectTasksPage(page);
+    const card = await findMyTask(page, title);
+    await expect(laneCard(page, "Done", title)).toHaveCount(0);
+    await expect(card.locator("time")).toContainText(`Due ${due.shown}`);
   });
 });

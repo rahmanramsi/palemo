@@ -84,6 +84,7 @@ function VersionRow({
               to="/knowledge/$id"
               params={{ id: item.id }}
               search={version.is_current ? {} : { version: version.id }}
+              replace
               activeOptions={{ exact: true, includeSearch: true }}
               aria-current={viewed ? "page" : undefined}
               onClick={onOpen}

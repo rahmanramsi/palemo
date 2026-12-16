@@ -1,0 +1,20 @@
+import { useInfiniteQuery, keepPreviousData } from "@tanstack/react-query";
+
+import { getListKpisQueryKey, listKpis } from "@/api/generated/endpoints/kpis/kpis";
+import type { ListKpisParams } from "@/api/generated/model/listKpisParams";
+import { nextCursorParam } from "@/shared/data-table/load-more";
+
+export const MY_KPIS_PAGE_SIZE = 50;
+const SEPARATE_FROM_PLAIN_LIST_CACHE_SUFFIX = "infinite";
+
+export function useMyKpis(year: number) {
+  const params: ListKpisParams = { pic_id: "me", year, limit: MY_KPIS_PAGE_SIZE };
+  return useInfiniteQuery({
+    queryKey: [...getListKpisQueryKey(params), SEPARATE_FROM_PLAIN_LIST_CACHE_SUFFIX] as const,
+    queryFn: ({ pageParam, signal }) =>
+      listKpis({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: nextCursorParam,
+    placeholderData: keepPreviousData,
+  });
+}

@@ -19,6 +19,9 @@ const fieldByCode: Record<string, MessageDescriptor> = {
   kpi_sum_baseline_not_zero: msg`Leave empty or enter 0 for a KPI counted as a total`,
   kpi_target_equals_baseline: msg`Enter a target different from the starting value`,
   invalid_period: msg`Choose a period of this KPI’s year`,
+  mention_not_allowed: msg`Mention only people who can see this task`,
+  too_many_mentions: msg`Mention at most 20 people`,
+  invalid_url: msg`Enter a link starting with http:// or https://`,
 };
 
 export function fieldErrorMessage(code: string): MessageDescriptor {

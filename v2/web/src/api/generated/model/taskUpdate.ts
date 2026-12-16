@@ -87,4 +87,6 @@ export type TaskUpdate = {
      * @maximum 1000000
      */
   position?: number;
-} & ({ title: string; } | { description: string | null; } | { priority: TaskPriority; } | { status: TaskUpdateStatus; } | { assignee_id: string | null; } | { assignee_ids: string[]; } | { reviewer_ids: string[]; } | { kpi_id: string | null; } | { project_id: string | null; } | { start_date: string | null; } | { due_date: string | null; } | { position: number; });
+  /** Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise). */
+  review_required?: boolean;
+} & ({ title: string; } | { description: string | null; } | { priority: TaskPriority; } | { status: TaskUpdateStatus; } | { assignee_id: string | null; } | { assignee_ids: string[]; } | { reviewer_ids: string[]; } | { kpi_id: string | null; } | { project_id: string | null; } | { start_date: string | null; } | { due_date: string | null; } | { position: number; } | { review_required: boolean; });

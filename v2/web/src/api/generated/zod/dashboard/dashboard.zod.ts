@@ -477,7 +477,7 @@ export const GetDashboardDivisionResponse = zod.object({
   "total": zod.int().min(getDashboardDivisionResponseProjectsTotalMin).max(getDashboardDivisionResponseProjectsTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardDivisionResponseProjectsMonitoringMin).max(getDashboardDivisionResponseProjectsMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
 }).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
-  "overdue_task_count": zod.int().min(getDashboardDivisionResponseOverdueTaskCountMin).max(getDashboardDivisionResponseOverdueTaskCountMax).describe('Open tasks (todo, in_progress, review, revision) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.'),
+  "overdue_task_count": zod.int().min(getDashboardDivisionResponseOverdueTaskCountMin).max(getDashboardDivisionResponseOverdueTaskCountMax).describe('Open tasks (todo, in_progress, review) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.'),
   "top_objectives": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopObjectivesItemNameMax),
@@ -526,7 +526,7 @@ export const GetDashboardDivisionResponse = zod.object({
 })).max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "due_date": zod.iso.date().max(getDashboardDivisionResponseTopOverdueTasksItemDueDateMax),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'revision', 'done', 'rejected']).describe('Clients set only `todo`/`in_progress` via PATCH. `review` via submit; `revision`, `done`, `rejected` only via a review decision.')
+  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')
 })).max(getDashboardDivisionResponseTopOverdueTasksMax).describe('Most overdue first (oldest `due_date`).'),
   "kpis_needing_checkin": zod.int().min(getDashboardDivisionResponseKpisNeedingCheckinMin).max(getDashboardDivisionResponseKpisNeedingCheckinMax).describe('KPIs of `year` with `needs_checkin` (check-in due or overdue; check-in KPIs only, monitoring KPIs included, same rule as `Kpi.needs_checkin`). The list: `GET /kpis?division_id=&year=&needs_checkin=true`.'),
   "measured_kpi_count": zod.int().min(getDashboardDivisionResponseMeasuredKpiCountMin).max(getDashboardDivisionResponseMeasuredKpiCountMax).describe('Scored KPIs of `year` with an achievement.'),
@@ -617,7 +617,7 @@ export const GetDashboardWorkloadResponse = zod.object({
   "truncated": zod.boolean(),
   "totals": zod.object({
   "done": zod.int().min(getDashboardWorkloadResponseTotalsDoneMin).max(getDashboardWorkloadResponseTotalsDoneMax).describe('Tasks completed (`completed_at`) within the week.'),
-  "open": zod.int().min(getDashboardWorkloadResponseTotalsOpenMin).max(getDashboardWorkloadResponseTotalsOpenMax).describe('Currently open tasks (todo, in_progress, review, revision) with `due_date` within the week.'),
+  "open": zod.int().min(getDashboardWorkloadResponseTotalsOpenMin).max(getDashboardWorkloadResponseTotalsOpenMax).describe('Currently open tasks (todo, in_progress, review) with `due_date` within the week.'),
   "overdue": zod.int().min(getDashboardWorkloadResponseTotalsOverdueMin).max(getDashboardWorkloadResponseTotalsOverdueMax).describe('Currently open tasks with `due_date` before today and not after the week\'s Sunday (for the current week this is the whole overdue backlog).')
 }).describe('Sum over all listed people (including people beyond truncation); unassigned tasks are not counted.')
 })

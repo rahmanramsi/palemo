@@ -139,7 +139,7 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
   });
 
-  await j.step(7, "Task yang direvisi: \"Needs revision\" dan catatan revisi di riwayatnya", async () => {
+  await j.step(7, "Task yang direvisi: kembali In progress dengan \"Revision requested\" dan catatan revisi di riwayatnya", async () => {
     await openQueue();
     await page.getByRole("combobox", { name: "Show" }).click();
     await page.getByRole("option", { name: "Decided" }).click();
@@ -148,7 +148,8 @@ test("J-V2 Memutuskan review yang paling lama menunggu: setujui dan minta revisi
     await row.getByRole("link", { name: revised }).click();
     await page.getByRole("link", { name: "Task page" }).click();
     await expect(main.getByRole("heading", { level: 1, name: revised })).toBeVisible();
-    await expect(main.getByText(/Needs revision/).first()).toBeVisible();
+    await expect(main.getByText("In progress", { exact: true }).first()).toBeVisible();
+    await expect(main.getByRole("alert").filter({ hasText: "Revision requested" })).toContainText(note);
     await expect(main.getByRole("region", { name: "Review history" }).getByText(note)).toBeVisible();
   });
 });

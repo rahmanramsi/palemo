@@ -44,7 +44,7 @@ tebal di atas. Pertahankan format ini saat menambah journey.
 ## Aturan journey
 
 - **Titik awal selalu beranda setelah login.** Login memakai tombol dev **Sign in as…** di halaman
-  masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff → My work, Supervisor →
+  masuk aplikasi uji (`http://localhost:8098/`). Beranda setiap role: Staff → Tasks, Supervisor →
   Divisi saya (Operations), Manager → Overview, Admin → Organisasi.
 - **Tanpa mengetik URL.** Navigasi hanya lewat sidebar, bottom nav, sheet **More**, tautan, tombol,
   tab **Open pages**, pencarian, dan keyboard. Bila tujuan hanya tercapai dengan mengetik URL,
@@ -110,6 +110,8 @@ baru, cari ID di tabel ini dan di [Journey yang digabung](#journey-yang-digabung
 | [J-K5](supervisor.md#j-k5--menandai-kpi-hanya-dipantau) | Menandai KPI "hanya dipantau" | Supervisor |
 | [J-K6](supervisor.md#j-k6--kpis-to-update-isi-realisasi-yang-jatuh-tempo) | "KPIs to update": isi realisasi yang jatuh tempo | Supervisor |
 | [J-K8](staff.md#j-k8--pic-memperbaiki-realisasi-kpi-yang-salah-diisi) | PIC memperbaiki realisasi KPI yang salah diisi | Staff |
+| [J-K10](staff.md#j-k10--pic-melampirkan-bukti-hasil-saat-mengisi-realisasi-kpi) | PIC melampirkan bukti hasil saat mengisi realisasi KPI | Staff |
+| [J-K11](supervisor.md#j-k11--mewajibkan-bukti-hasil-kpi-lalu-memberi-umpan-balik-realisasi-ke-pic) | Mewajibkan bukti hasil KPI lalu memberi umpan balik realisasi ke PIC | Supervisor, Staff |
 | [J-K9](manager.md#j-k9--merevisi-target-kpi-massal-lewat-ekspor-dan-impor-excel) | Merevisi target KPI massal lewat ekspor dan impor Excel | Manager |
 | [J-M1](manager.md#j-m1--membandingkan-divisi-dan-menelusuri-risiko-sampai-kpi-penyebab) | Membandingkan divisi dan menelusuri risiko sampai KPI penyebab | Manager |
 | [J-M2](manager.md#j-m2--membuat-project-dari-template-dengan-tanggal-yang-benar) | Membuat project dari template dengan tanggal yang benar | Manager |
@@ -129,15 +131,23 @@ baru, cari ID di tabel ini dan di [Journey yang digabung](#journey-yang-digabung
 | [J-S7](staff.md#j-s7--membuat-task-lepas-untuk-diri-sendiri) | Membuat task lepas untuk diri sendiri | Staff |
 | [J-S8](staff.md#j-s8--menyelesaikan-task-sampai-done-setelah-revisi-lintas-role) | Menyelesaikan task sampai Done setelah revisi (lintas role) | Staff |
 | [J-S9](staff.md#j-s9--melihat-kontribusi-kpi-saya-di-objective-divisi-baca-saja) | Melihat kontribusi KPI saya di objective divisi (baca saja) | Staff |
+| [J-S10](staff.md#j-s10--menggeser-task-sendiri-di-papan-tasks-sampai-done-tanpa-review) | Menggeser task sendiri di papan Tasks sampai Done tanpa review | Staff |
+| [J-S11](staff.md#j-s11--membuat-kartu-langsung-di-kolom-memberi-label-membukanya-di-sheet-lalu-mengarsipkannya) | Membuat kartu langsung di kolom, memberi label, membukanya di sheet, lalu mengarsipkannya | Staff |
+| [J-S12](staff.md#j-s12--menyaring-papan-tasks-dan-filter-tetap-tersimpan-di-alamat-halaman) | Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman | Staff |
+| [J-S13](staff.md#j-s13--berkolaborasi-di-task-mention-notifikasi-dan-papan-yang-berubah-tanpa-muat-ulang) | Berkolaborasi di task: mention, notifikasi, dan papan yang berubah tanpa muat ulang | Staff, Supervisor |
+| [J-S14](staff.md#j-s14--melampirkan-berkas-ke-task-melihat-pratinjau-lalu-menghapus-lampiran-yang-salah) | Melampirkan berkas ke task, melihat pratinjau, lalu menghapus lampiran yang salah | Staff |
+| [J-S15](staff.md#j-s15--membuat-task-harian-berulang-lalu-menghentikan-serinya) | Membuat task harian berulang lalu menghentikan serinya | Staff |
+| [J-S16](staff.md#j-s16--memindahkan-task-tanpa-pic-yang-wajib-review-ke-kolom-mana-pun-tanpa-tertahan) | Memindahkan task tanpa PIC yang wajib review ke kolom mana pun tanpa tertahan | Staff |
 | [J-T1](supervisor.md#j-t1--menugaskan-task-ke-dua-pic-dengan-reviewer-khusus-sampai-disetujui) | Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui | Supervisor |
 | [J-T2](supervisor.md#j-t2--memindahkan-task-project-di-board-sampai-done) | Memindahkan task project di Board sampai Done | Supervisor |
+| [J-T3](supervisor.md#j-t3--menambah-kolom-kustom-di-board-project-lalu-memindahkan-kartu-ke-kolom-itu) | Menambah kolom kustom di Board project lalu memindahkan kartu ke kolom itu | Supervisor |
 | [J-V0](supervisor.md#j-v0--menambah-kpi-dengan-pic-lalu-pic-mengisi-realisasinya) | Menambah KPI dengan PIC lalu PIC mengisi realisasinya | Supervisor |
 | [J-V0b](supervisor.md#j-v0b--memperbarui-nilai-periode-kpi-dan-melihat-capaian) | Memperbarui nilai periode KPI dan melihat capaian | Supervisor |
 | [J-V2](supervisor.md#j-v2--memutuskan-review-yang-paling-lama-menunggu-setujui-dan-minta-revisi) | Memutuskan review yang paling lama menunggu: setujui dan minta revisi | Supervisor |
 | [J-V3](supervisor.md#j-v3--memindahkan-task-dari-anggota-yang-padat-ke-anggota-lain-lewat-workload) | Memindahkan task dari anggota yang padat ke anggota lain lewat Workload | Supervisor |
 | [J-V4](supervisor.md#j-v4--menindaklanjuti-kpi-berisiko-yang-belum-diisi-dengan-task-untuk-pic-nya) | Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-nya | Supervisor |
 | [J-V5](supervisor.md#j-v5--menetapkan-anggota-dan-reviewer-project-lalu-review-masuk-ke-reviewer-yang-ditunjuk) | Menetapkan anggota dan reviewer project lalu review masuk ke reviewer yang ditunjuk | Supervisor |
-| [J-V6](supervisor.md#j-v6--menugaskan-task-ke-anggota-tim-dan-anggota-menemukannya-di-my-work) | Menugaskan task ke anggota tim dan anggota menemukannya di My work | Supervisor |
+| [J-V6](supervisor.md#j-v6--menugaskan-task-ke-anggota-tim-dan-anggota-menemukannya-di-tasks) | Menugaskan task ke anggota tim dan anggota menemukannya di Tasks | Supervisor |
 | [J-V7](supervisor.md#j-v7--menolak-task-dengan-alasan-dan-staff-melihat-akibatnya) | Menolak task dengan alasan dan staff melihat akibatnya | Supervisor |
 | [J-W1](staff.md#j-w1--membaca-sop-warisan-kpi-dari-task-dan-menautkan-sop-lain) | Membaca SOP warisan KPI dari task dan menautkan SOP lain | Staff |
 | [J-W2](staff.md#j-w2--menerbitkan-sop-tertaut-kpi-dan-memperbaruinya-untuk-tim) | Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim | Staff |
@@ -151,4 +161,5 @@ baru, cari ID di tabel ini dan di [Journey yang digabung](#journey-yang-digabung
 | [J-W10](staff.md#j-w10--menautkan-task-dari-dalam-editor) | Menautkan task dari dalam editor | Staff |
 | [J-W11](staff.md#j-w11--reviewer-berkomentar-di-wordcraft-penulis-melihatnya-di-palemo) | Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo | Staff |
 | [J-W12](staff.md#j-w12--draf-tampil-dengan-watermark-file-tersimpan-tanpa-watermark) | Draf tampil dengan watermark, file tersimpan tanpa watermark | Staff |
+| [J-W13](supervisor.md#j-w13--pembaca-membuka-dokumen-dari-beranda-dalam-viewing-dan-tidak-bisa-mengubahnya) | Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa mengubahnya | Supervisor |
 

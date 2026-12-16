@@ -15,6 +15,7 @@ import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
 import { sameIds } from "@/shared/pickers/same-ids";
+import { PendingLabel } from "@/shared/async/pending-label";
 
 const MAX_SUPERVISORS = 50;
 const supervisorFilters = { role: "supervisor" } as const;
@@ -102,7 +103,9 @@ export default function SupervisorsDialog({
             {t`Cancel`}
           </Button>
           <Button type="submit" aria-disabled={supervisors.isPending || tooMany || undefined}>
-            {supervisors.isPending ? t`Saving…` : t`Save supervisors`}
+            <PendingLabel pending={supervisors.isPending} pendingLabel={t`Saving…`}>
+              {t`Save supervisors`}
+            </PendingLabel>
           </Button>
         </OverlayFooter>
       </form>

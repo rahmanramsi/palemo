@@ -44,6 +44,7 @@ type KpiPermissions struct {
 	CanEdit, CanUpdateActual, CanDelete bool
 	CanLinkKnowledge                    bool
 	CanCheckin                          bool
+	CanGiveFeedback                     bool
 }
 
 func KpiFlags(p Principal, r Resource, manualActual bool) KpiPermissions {
@@ -59,19 +60,27 @@ func KpiFlagsSource(p Principal, r Resource, manualActual, checkins bool) KpiPer
 		CanDelete:        w,
 		CanLinkKnowledge: Can(p, ActionKpiLinkKnowledge, r),
 		CanCheckin:       checkins && upd,
+		CanGiveFeedback:  checkins && Can(p, ActionKpiFeedback, r),
 	}
 }
 
 type TaskPermissions struct {
 	CanEdit, CanChangeStatus, CanSubmit, CanDelete, CanManageChecklist, CanTrackTime bool
 	CanLinkKnowledge, CanSetReviewers                                                bool
+	CanMove, CanChangeReviewRequired                                                 bool
 }
 
 type TaskState struct {
-	Status        string
-	HasAssignee   bool
-	ProjectClosed bool
-	Kpi           *Resource
+	Status               string
+	ProjectClosed        bool
+	Kpi                  *Resource
+	ReviewRequired       bool
+	ReviewRequiredBySelf bool
+	ParentRequiresReview bool
+}
+
+func CanTurnOffReview(p Principal, r Resource, st TaskState) bool {
+	return !st.ParentRequiresReview && (st.ReviewRequiredBySelf || Can(p, ActionTaskSetReviewers, r))
 }
 
 func TaskStatusClosed(status string) bool { return status == "done" || status == "rejected" }
@@ -81,7 +90,7 @@ func ProjectStatusClosed(status string) bool { return status == "completed" || s
 func (s TaskState) timeTrackable() bool { return !s.ProjectClosed && !TaskStatusClosed(s.Status) }
 
 func (s TaskState) workStillChangeable() bool {
-	return !s.ProjectClosed && (s.Status == "todo" || s.Status == "in_progress" || s.Status == "revision")
+	return !s.ProjectClosed && (s.Status == "todo" || s.Status == "in_progress")
 }
 
 func TaskFlags(p Principal, r Resource, st TaskState) TaskPermissions {
@@ -89,13 +98,16 @@ func TaskFlags(p Principal, r Resource, st TaskState) TaskPermissions {
 	return TaskPermissions{
 		CanEdit:         st.workStillChangeable() && Can(p, ActionTaskManage, r),
 		CanChangeStatus: upd,
-		CanSubmit:       st.HasAssignee && st.workStillChangeable() && Can(p, ActionTaskSubmit, r),
+		CanSubmit:       !st.ProjectClosed && st.Status != "review" && Can(p, ActionTaskSubmit, r),
 		CanDelete: !st.ProjectClosed && st.Status != "review" && Can(p, ActionTaskDelete, r) &&
 			(st.Kpi == nil || Can(p, ActionKpiUpdateActual, *st.Kpi)),
 		CanManageChecklist: upd,
 		CanTrackTime:       st.timeTrackable() && Can(p, ActionTimeStart, r),
 		CanLinkKnowledge:   Can(p, ActionTaskLinkKnowledge, r),
 		CanSetReviewers:    !st.ProjectClosed && !TaskStatusClosed(st.Status) && Can(p, ActionTaskSetReviewers, r),
+		CanMove:            !st.ProjectClosed && Can(p, ActionTaskMove, r),
+		CanChangeReviewRequired: !st.ProjectClosed && !TaskStatusClosed(st.Status) &&
+			(st.ReviewRequired && CanTurnOffReview(p, r, st) || !st.ReviewRequired && Can(p, ActionTaskUpdate, r)),
 	}
 }
 

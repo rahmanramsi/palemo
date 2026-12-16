@@ -57,9 +57,9 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
 
   await j.login("staff", { as: "User JRN", email });
 
-  await j.step(5, "User baru masuk: beranda My work, My division menampilkan Operations", async () => {
+  await j.step(5, "User baru masuk: beranda Tasks, My division menampilkan Operations", async () => {
     await expect(page.getByRole("heading", { level: 1, name: /^(Sign in|Masuk)$/ })).toBeHidden({ timeout: 45_000 });
-    await expect(main.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
     await j.nav("My division");
     await expect(main.getByRole("heading", { level: 1, name: "Operations" })).toBeVisible();
     await j.account("Sign out");
@@ -68,8 +68,8 @@ test("J-A6 Menyiapkan karyawan baru sampai siap ditugasi", async ({ j, page }) =
 
   await j.login("supervisor");
 
-  await j.step(6, "Supervisor: My work › Create task, pilih user baru sebagai PIC", async () => {
-    await j.nav("My work");
+  await j.step(6, "Supervisor: Tasks › Create task, pilih user baru sebagai PIC", async () => {
+    await j.nav("Tasks");
     await main.getByRole("button", { name: "Create task" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: "Title" }).fill(task);

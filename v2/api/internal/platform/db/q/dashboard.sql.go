@@ -27,7 +27,7 @@ WITH kr AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $9::smallint
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'
@@ -99,7 +99,7 @@ pa AS (
            count(*) FILTER (WHERE r.risk = 'late') AS late
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*) AS total, count(*) FILTER (WHERE t.status = 'done') AS done
+        SELECT count(*) AS total, count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
     ) c
@@ -398,7 +398,7 @@ LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = $1
   AND t.division_id = $2
   AND t.deleted_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+  AND t.status IN ('todo', 'in_progress', 'review')
   AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
   AND t.due_date < $3::date
 ORDER BY t.due_date, t.id
@@ -466,7 +466,7 @@ WITH x AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $4::smallint
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'
@@ -564,7 +564,7 @@ WITH kr AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $3::smallint
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'
@@ -667,7 +667,7 @@ WITH x AS (
            $2::date > p.finish_date AS past_end
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*) AS total, count(*) FILTER (WHERE t.status = 'done') AS done
+        SELECT count(*) AS total, count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
     ) c
@@ -760,7 +760,7 @@ WITH x AS (
     WHERE t.tenant_id = $1
       AND t.division_id = $3
       AND t.deleted_at IS NULL
-      AND t.status IN ('todo', 'in_progress', 'review', 'revision')
+      AND t.status IN ('todo', 'in_progress', 'review')
       AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
       AND t.due_date <= $8::date
 ),

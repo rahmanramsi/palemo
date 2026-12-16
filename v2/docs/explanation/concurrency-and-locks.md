@@ -42,6 +42,14 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Keputusan review mengunci task lebih dulu (`ReviewLockTask`, `FOR UPDATE OF t`), lalu review
   (`LockReview`, `FOR UPDATE`). Pemutus membaca ulang status review setelah lock, sehingga
   keputusan pertama yang menang dan keputusan berikutnya ditolak.
+- Memindahkan task (`POST /tasks/{id}/move`) mengunci task lebih dulu (`TaskMoveLock`,
+  `FOR UPDATE`), lalu project (`TaskProjectParent`, `FOR SHARE`). Hanya bila urutan kartu berubah,
+  move mengambil advisory lock transaksi per tenant (`TaskLockBoardRanks`,
+  `pg_advisory_xact_lock` pada `'task_board_rank:' || tenant`) sebelum membaca rank tetangga.
+  Dua move ke celah yang sama berjalan berurutan dan mendapat rank berbeda.
+- Move dan keputusan review sama-sama mengunci task lebih dulu, sehingga keduanya berjalan
+  berurutan. Yang kedua membaca ulang status di bawah lock: misalnya pindah ke `done` setelah
+  keputusan revisi menang setelah keputusan itu, atau ditolak dengan `409`.
 
 ## Timer
 

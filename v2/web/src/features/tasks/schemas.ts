@@ -9,6 +9,7 @@ export const taskDetailsSchema = z.object({
   title: z.string().trim().min(1).max(TITLE_MAX),
   description: z.string().max(DESCRIPTION_MAX),
   priority: z.enum(["low", "normal", "high", "urgent"]),
+  review_required: z.boolean(),
 });
 
 export const checklistTitleSchema = z.string().trim().min(1).max(CHECKLIST_TITLE_MAX);

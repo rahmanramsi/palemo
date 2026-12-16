@@ -1,18 +1,21 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { ifMatch, type ApiError } from "@/api/client";
+import { createIdempotencyKey, ifMatch, type ApiError } from "@/api/client";
 import {
   createChecklistItem,
   updateChecklistItem,
   useCreateChecklistItem,
   useDeleteChecklistItem,
   useDeleteTask as useDeleteTaskMutation,
+  useMoveTask as useMoveTaskMutation,
   useUpdateChecklistItem,
   useUpdateTask,
 } from "@/api/generated/endpoints/tasks/tasks";
 import type { ChecklistItem } from "@/api/generated/model/checklistItem";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import type { ChecklistItemUpdate } from "@/api/generated/model/checklistItemUpdate";
+import type { Task } from "@/api/generated/model/task";
+import type { TaskMove } from "@/api/generated/model/taskMove";
 import type { TaskPriority } from "@/api/generated/model/taskPriority";
 import type { TaskUpdate } from "@/api/generated/model/taskUpdate";
 import { storeTask, taskQueryKey, updateCachedTask } from "@/features/tasks/queries";
@@ -38,6 +41,7 @@ export type TaskChanges = {
   reviewer_ids?: string[];
   start_date?: string | null;
   due_date?: string | null;
+  review_required?: boolean;
 };
 
 export function usePatchTask() {
@@ -57,6 +61,25 @@ export function usePatchTask() {
       headers: { "If-Match": ifMatch(task.version) },
     });
   return { patch, isPending: mutation.isPending };
+}
+
+export function useMoveTask() {
+  const queryClient = useQueryClient();
+  const mutation = useMoveTaskMutation({
+    mutation: {
+      onSuccess: (task) => {
+        storeTask(queryClient, task);
+        return invalidateAfterTaskChange(queryClient, task);
+      },
+    },
+  });
+  const move = (task: Pick<TaskDetail | Task, "id">, body: TaskMove): Promise<TaskDetail> =>
+    mutation.mutateAsync({
+      taskId: task.id,
+      data: body,
+      headers: { "Idempotency-Key": createIdempotencyKey() },
+    });
+  return { move, isPending: mutation.isPending };
 }
 
 export function useDeleteTask() {

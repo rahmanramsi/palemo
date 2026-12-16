@@ -6,7 +6,7 @@ import { EllipsisIcon } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
-import { navigationFor, type NavItem } from "@/app/navigation";
+import { navigationFor, phoneNavigation, type NavItem } from "@/app/navigation";
 import { useSession } from "@/app/session";
 import { LazyNavBadge, navLinkActiveOptions, ownedLinkProps } from "@/app/shell/sidebar-link";
 import { useCurrentNavHref } from "@/app/shell/use-page-title";
@@ -22,14 +22,15 @@ export function BottomNav() {
   const { t } = useLinguiMacro();
   const { role, me } = useSession();
   const nav = navigationFor(role, me?.permissions);
+  const phone = phoneNavigation(nav);
   const pathname = useLocation({ select: (location) => location.pathname });
   const owned = useCurrentNavHref();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const [keptMountedForCloseAnimation, setKeptMountedForCloseAnimation] = useState(false);
   const moreOpen = openedOn === pathname;
-  const moreItems = [...nav.secondary, ...nav.installation, { to: "/settings" }];
-  const ownedByPrimary = nav.primary.some((item) => item.to === owned);
+  const moreItems = [...phone.more, ...nav.installation, { to: "/settings" }];
+  const ownedByPrimary = phone.bar.some((item) => item.to === owned);
   const moreActive =
     !ownedByPrimary &&
     moreItems.some(
@@ -41,7 +42,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom,0px)] md:hidden"
     >
       <ul className="flex">
-        {nav.primary.map((item) => (
+        {phone.bar.map((item) => (
           <BottomNavItem key={item.id} item={item} owned={item.to === owned} />
         ))}
         <li className="flex-auto">
@@ -69,7 +70,7 @@ export function BottomNav() {
               <MoreSheet
                 open={moreOpen}
                 onOpenChange={(open) => setOpenedOn(open ? pathname : null)}
-                secondary={nav.secondary}
+                secondary={phone.more}
                 installation={nav.installation}
                 returnFocusTo={triggerRef}
               />

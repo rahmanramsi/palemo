@@ -49,6 +49,33 @@ func (s *Service) attachAssignees(ctx context.Context, qq *q.Queries, tenantID u
 			ts[i].Assignees = []Assignee{}
 		}
 	}
+	if err := attachLabels(ctx, qq, tenantID, ids, ts); err != nil {
+		return err
+	}
+	return attachCallerProjects(ctx, qq, tenantID, ts)
+}
+
+func attachCallerProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ts []Task) error {
+	p, ok := authz.PrincipalFrom(ctx)
+	if !ok {
+		return nil
+	}
+	projects := make([]uuid.UUID, 0, len(ts))
+	for _, t := range ts {
+		if t.ProjectID != nil && !slices.Contains(projects, *t.ProjectID) {
+			projects = append(projects, *t.ProjectID)
+		}
+	}
+	if len(projects) == 0 {
+		return nil
+	}
+	mine, err := qq.TaskCallerProjects(ctx, q.TaskCallerProjectsParams{TenantID: tenantID, UserID: p.UserID, ProjectIds: projects})
+	if err != nil {
+		return err
+	}
+	for i := range ts {
+		ts[i].CallerInProject = ts[i].ProjectID != nil && slices.Contains(mine, *ts[i].ProjectID)
+	}
 	return nil
 }
 
@@ -197,16 +224,6 @@ func idStrs(ids []uuid.UUID) []string {
 func samePeople(a, b []uuid.UUID) bool { return slices.Equal(a, b) }
 
 func (s *Service) reroutePending(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID uuid.UUID, cur q.LockTaskRow, primary *uuid.UUID) error {
-	role := ""
-	if primary != nil {
-		rows, err := qq.PeopleByIDs(ctx, q.PeopleByIDsParams{TenantID: tenantID, Ids: []uuid.UUID{*primary}})
-		if err != nil {
-			return err
-		}
-		if len(rows) == 1 {
-			role = rows[0].Role
-		}
-	}
 	pending, err := qq.PendingReviewForTask(ctx, q.PendingReviewForTaskParams{TenantID: tenantID, TaskID: cur.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -214,8 +231,20 @@ func (s *Service) reroutePending(ctx context.Context, tx pgx.Tx, qq *q.Queries, 
 	if err != nil {
 		return err
 	}
+	subject := pending.SubmittedBy
+	if primary != nil {
+		subject = *primary
+	}
+	role := ""
+	rows, err := qq.PeopleByIDs(ctx, q.PeopleByIDsParams{TenantID: tenantID, Ids: []uuid.UUID{subject}})
+	if err != nil {
+		return err
+	}
+	if len(rows) == 1 {
+		role = rows[0].Role
+	}
 	changed, from, to, err := reviewroute.Reroute(ctx, qq, tenantID, reviewroute.Task{ID: cur.ID, DivisionID: cur.DivisionID,
-		KpiID: cur.KpiID, ProjectID: cur.ProjectID, AssigneeID: primary, AssigneeRole: role})
+		KpiID: cur.KpiID, ProjectID: cur.ProjectID, AssigneeID: &subject, AssigneeRole: role})
 	if err != nil || !changed {
 		return err
 	}

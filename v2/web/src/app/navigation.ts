@@ -7,6 +7,7 @@ import {
   ChartColumnIcon,
   ClipboardCheckIcon,
   FolderKanbanIcon,
+  GaugeIcon,
   HourglassIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
@@ -31,12 +32,8 @@ export interface NavItem {
 }
 
 const items = {
-  myWork: {
-    id: "my-work",
-    to: "/my-work",
-    label: msg`My work`,
-    icon: ListTodoIcon,
-  },
+  tasks: { id: "tasks", to: "/tasks", label: msg`Tasks`, icon: ListTodoIcon },
+  myKpis: { id: "my-kpis", to: "/my-kpis", label: msg`My KPIs`, icon: GaugeIcon },
   division: { id: "division", to: "/division", label: msg`My division`, icon: Building2Icon },
   divisions: { id: "division", to: "/division", label: msg`Divisions`, icon: TargetIcon },
   reviews: {
@@ -104,27 +101,30 @@ export interface RoleNavigation {
   primary: NavItem[];
   secondary: NavItem[];
   installation: NavItem[];
+  moreOnPhone?: readonly NavItem["id"][];
 }
 
 const installation = [items.platform];
 export const navigationByRole: Record<Role, RoleNavigation> = {
   staff: {
-    home: "/my-work",
-    primary: [items.myWork, items.projects, items.knowledge],
+    home: "/tasks",
+    primary: [items.tasks, items.myKpis, items.projects, items.knowledge],
     secondary: [items.division, items.reviews],
     installation,
   },
   supervisor: {
     home: "/division",
-    primary: [items.division, items.reviews, items.myWork, items.projects],
+    primary: [items.division, items.reviews, items.tasks, items.myKpis, items.projects],
     secondary: [items.overview, items.workload, items.knowledge],
     installation,
+    moreOnPhone: [items.myKpis.id],
   },
   manager: {
     home: "/overview",
-    primary: [items.overview, items.reviews, items.projects, items.myWork],
+    primary: [items.overview, items.reviews, items.projects, items.tasks, items.myKpis],
     secondary: [items.divisions, items.workload, items.durations, items.knowledge],
     installation,
+    moreOnPhone: [items.myKpis.id],
   },
   admin: {
     home: "/org",
@@ -161,10 +161,18 @@ export function navigationFor(
   };
 }
 
+export function phoneNavigation(nav: RoleNavigation): { bar: NavItem[]; more: NavItem[] } {
+  const inMore = (item: NavItem) => nav.moreOnPhone?.includes(item.id) === true;
+  return {
+    bar: nav.primary.filter((item) => !inMore(item)),
+    more: [...nav.primary.filter(inMore), ...nav.secondary],
+  };
+}
+
 export function homeFor(role: Role | null): NavigateOptions {
   switch (role) {
     case "staff":
-      return { to: "/my-work", search: { due: "today" } };
+      return { to: "/tasks" };
     case "supervisor":
       return { to: "/division" };
     case "manager":

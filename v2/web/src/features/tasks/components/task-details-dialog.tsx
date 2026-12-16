@@ -34,6 +34,7 @@ import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
 import { RequiredNote } from "@/shared/forms/required";
 import { SubmitButton } from "@/shared/forms/submit-button";
+import { ReviewRequiredField } from "@/shared/tasks/review-required-field";
 import {
   apiFormOptions,
   useApiFormErrors,
@@ -65,6 +66,7 @@ export default function TaskDetailsDialog({
     title: task.title,
     description: task.description ?? "",
     priority: task.priority as TaskPriority,
+    review_required: task.review_required,
   }));
   const form = useForm({
     ...apiFormOptions,
@@ -72,6 +74,7 @@ export default function TaskDetailsDialog({
       title: task.title,
       description: task.description ?? "",
       priority: task.priority as TaskPriority,
+      review_required: task.review_required,
     },
     validators: { onChange: taskDetailsSchema },
     onSubmitInvalid: errors.focusFirstInvalid,
@@ -87,6 +90,13 @@ export default function TaskDetailsDialog({
       }
       if (value.priority !== base?.priority && value.priority !== task.priority) {
         data.priority = value.priority;
+      }
+      if (
+        value.review_required !== base?.review_required &&
+        value.review_required !== task.review_required &&
+        !task.review_required_by_parent
+      ) {
+        data.review_required = value.review_required;
       }
       if (Object.keys(data).length === 0) return onClose({ force: true });
       try {
@@ -184,6 +194,15 @@ export default function TaskDetailsDialog({
                   </Select>
                 )}
               </FormField>
+            )}
+          </form.Field>
+          <form.Field name="review_required">
+            {(field) => (
+              <ReviewRequiredField
+                field={field}
+                requiredByParent={task.review_required_by_parent}
+                locked={task.permissions?.can_change_review_required !== true}
+              />
             )}
           </form.Field>
         </OverlayBody>

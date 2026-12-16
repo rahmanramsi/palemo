@@ -19,7 +19,7 @@ type ReviewHandlers struct {
 }
 
 func (d *Deps) reviewSvc(ctx context.Context) *reviews.Service {
-	return &reviews.Service{InTx: d.InTx, Now: d.NowTime, Today: func() time.Time { return d.TodayFor(ctx) }}
+	return &reviews.Service{InTx: d.InTx, Now: d.NowTime, Today: func() time.Time { return d.TodayFor(ctx) }, Events: d.Events}
 }
 
 const reviewMaxNotes = 4000
@@ -70,7 +70,8 @@ func reviewQueueItemOut(ctx context.Context, r reviews.Review) gen.ReviewQueueIt
 	}
 	if t := r.Task; t != nil {
 		item.Task = gen.ReviewTask{Id: t.ID, Title: t.Title, DueDate: nullableDateOut(t.DueDate),
-			Assignee: taskAssigneeOut(*t), Context: taskContextOut(*t)}
+			Assignee: taskAssigneeOut(*t), Context: taskContextOut(*t),
+			HasDescription: r.TaskHasDescription, ChecklistTotal: t.ChecklistTotal}
 	}
 	return item
 }
@@ -116,6 +117,55 @@ func (h *ReviewHandlers) SubmitTask(ctx context.Context, req gen.SubmitTaskReque
 	body.Reviews = reviewsOut(ctx, res.History, res.Task.AssigneeID)
 	return gen.SubmitTask200JSONResponse{Body: body, Headers: gen.SubmitTask200ResponseHeaders{
 		ETag: ETag(res.Task.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *ReviewHandlers) MoveTask(ctx context.Context, req gen.MoveTaskRequestObject) (gen.MoveTaskResponseObject, error) {
+	if req.Body == nil {
+		return nil, errEmptyBody
+	}
+	b := req.Body
+	v := &apperr.ValidationError{}
+	var in reviews.MoveInput
+	if b.Status != nil {
+		if !b.Status.Valid() {
+			v.Add("status", "not_allowed", "Unknown status.")
+		}
+		s := string(*b.Status)
+		in.Status = &s
+	}
+	in.AfterID, _ = taskIDIn(v, "after_id", b.AfterId)
+	in.BeforeID, _ = taskIDIn(v, "before_id", b.BeforeId)
+	in.ColumnID = b.ColumnId
+	if in.Status == nil && in.AfterID == nil && in.BeforeID == nil && in.ColumnID == nil {
+		return nil, errNoFields()
+	}
+	if err := v.OrNil(); err != nil {
+		return nil, err
+	}
+	res, err := h.reviewSvc(ctx).Move(ctx, req.TaskId, in)
+	if err != nil {
+		return nil, err
+	}
+	body := taskDetailOut(ctx, res.Task)
+	body.Reviews = reviewsOut(ctx, res.History, res.Task.AssigneeID)
+	return gen.MoveTask200JSONResponse{Body: body, Headers: gen.MoveTask200ResponseHeaders{
+		ETag: ETag(res.Task.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *ReviewHandlers) UpdateReviewNotes(ctx context.Context, req gen.UpdateReviewNotesRequestObject) (gen.UpdateReviewNotesResponseObject, error) {
+	if req.Body == nil {
+		return nil, errEmptyBody
+	}
+	notes, err := reviewNotesIn(req.Body.SubmitNotes)
+	if err != nil {
+		return nil, err
+	}
+	r, err := h.reviewSvc(ctx).UpdateSubmitNotes(ctx, req.ReviewId, notes)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateReviewNotes200JSONResponse{Body: reviewQueueItemOut(ctx, r),
+		Headers: gen.UpdateReviewNotes200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func (h *ReviewHandlers) GetReview(ctx context.Context, req gen.GetReviewRequestObject) (gen.GetReviewResponseObject, error) {
@@ -167,4 +217,26 @@ func (h *ReviewHandlers) ListMyReviews(ctx context.Context, req gen.ListMyReview
 	next, prev := pageCursors(page)
 	return gen.ListMyReviews200JSONResponse{Body: gen.ReviewQueueList{Items: mapItems(page.Items, func(r reviews.Review) gen.ReviewQueueItem { return reviewQueueItemOut(ctx, r) }),
 		NextCursor: next, PrevCursor: prev}, Headers: gen.ListMyReviews200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *ReviewHandlers) ArchiveTask(ctx context.Context, req gen.ArchiveTaskRequestObject) (gen.ArchiveTaskResponseObject, error) {
+	res, err := h.reviewSvc(ctx).SetArchived(ctx, req.TaskId, true)
+	if err != nil {
+		return nil, err
+	}
+	body := taskDetailOut(ctx, res.Task)
+	body.Reviews = reviewsOut(ctx, res.History, res.Task.AssigneeID)
+	return gen.ArchiveTask200JSONResponse{Body: body, Headers: gen.ArchiveTask200ResponseHeaders{
+		ETag: ETag(res.Task.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *ReviewHandlers) UnarchiveTask(ctx context.Context, req gen.UnarchiveTaskRequestObject) (gen.UnarchiveTaskResponseObject, error) {
+	res, err := h.reviewSvc(ctx).SetArchived(ctx, req.TaskId, false)
+	if err != nil {
+		return nil, err
+	}
+	body := taskDetailOut(ctx, res.Task)
+	body.Reviews = reviewsOut(ctx, res.History, res.Task.AssigneeID)
+	return gen.UnarchiveTask200JSONResponse{Body: body, Headers: gen.UnarchiveTask200ResponseHeaders{
+		ETag: ETag(res.Task.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }

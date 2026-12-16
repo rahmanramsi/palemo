@@ -1,15 +1,16 @@
-import { msg } from "@lingui/core/macro";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { KnowledgeEditorPage } from "@/features/knowledge/editor/knowledge-editor-page";
+import { originSearchParam } from "@/app/navigation-origin";
 import { optionalEnum, searchObject } from "@/shared/lib/search";
 
-const title = msg`Edit document`;
-
-const searchSchema = searchObject({ template: optionalEnum(["blank", "sop", "guide"]) });
+const searchSchema = searchObject({
+  from: originSearchParam,
+  template: optionalEnum(["blank", "sop", "guide"]),
+});
 
 export const Route = createFileRoute("/_editor/knowledge/$id/edit")({
   validateSearch: searchSchema,
-  staticData: { title },
-  component: KnowledgeEditorPage,
+  beforeLoad: ({ params, search }) => {
+    throw redirect({ to: "/knowledge/$id", params, search, replace: true });
+  },
 });

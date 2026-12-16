@@ -36,7 +36,7 @@ export function TaskReviewAction({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const { show, dialog } = useSubmitDialog(task);
   if (task.permissions?.can_submit !== true) return null;
-  const resubmit = task.status === "revision";
+  const resubmit = task.revision_requested;
   return (
     <>
       <Button type="button" className="w-fit pointer-coarse:h-11 max-md:w-full" onClick={show}>
@@ -57,7 +57,7 @@ export function useSubmitOnBehalfAction(task: TaskDetail): {
   const { show, dialog } = useSubmitDialog(task);
   if (task.permissions?.can_submit !== true || isAssignee) return { action: null, dialog: null };
   const name = task.assignee?.name;
-  const resubmit = task.status === "revision";
+  const resubmit = task.revision_requested;
   const label = name
     ? resubmit
       ? t`Resubmit for review on behalf of ${name}`

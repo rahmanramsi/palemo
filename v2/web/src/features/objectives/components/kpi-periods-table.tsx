@@ -6,6 +6,8 @@ import type { Kpi } from "@/api/generated/model/kpi";
 import type { KpiPeriodValue } from "@/api/generated/model/kpiPeriodValue";
 import { Button } from "@/components/ui/button";
 import { KpiValue } from "@/features/objectives/components/kpi-cells";
+import { PeriodEvidence } from "@/features/objectives/components/period-evidence";
+import { GiveFeedbackButton, PeriodFeedback } from "@/features/objectives/components/period-feedback";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
@@ -36,6 +38,7 @@ export function KpiPeriodsTable({
   const today = todayInZone(format.timeZone);
   const allPeriods = kpi.periods ?? [];
   const isMobile = useIsMobile();
+  const canGiveFeedback = kpi.permissions?.can_give_feedback === true;
   const [showAll, setShowAll] = useState(false);
   const collapsible = isMobile && allPeriods.length > PHONE_PERIODS;
   const periods = collapsible && !showAll ? recentPeriods(allPeriods, today) : allPeriods;
@@ -61,8 +64,23 @@ export function KpiPeriodsTable({
     );
   };
   const action = (p: KpiPeriodValue) => {
-    if (!canCheckin || p.period.start > today) return null;
     const label = periodText(p.period.label, true);
+    const feedback =
+      canGiveFeedback && p.checkin ? (
+        <GiveFeedbackButton kpiId={kpi.id} checkin={p.checkin} periodLabel={label} />
+      ) : null;
+    const record = recordAction(p, label);
+    if (!feedback) return record;
+    if (!record) return feedback;
+    return (
+      <span className="inline-flex flex-wrap justify-end gap-1">
+        {feedback}
+        {record}
+      </span>
+    );
+  };
+  const recordAction = (p: KpiPeriodValue, label: string) => {
+    if (!canCheckin || p.period.start > today) return null;
     return p.checkin ? (
       <Button
         variant="ghost"
@@ -102,6 +120,8 @@ export function KpiPeriodsTable({
               {p.checkin.note}
             </span>
           ) : null}
+          {p.checkin ? <PeriodEvidence kpiId={kpi.id} checkin={p.checkin} /> : null}
+          {p.checkin ? <PeriodFeedback kpiId={kpi.id} checkin={p.checkin} /> : null}
         </span>
       ),
     },
@@ -131,14 +151,14 @@ export function KpiPeriodsTable({
       width: "6.5rem",
       cell: (p) => value(p.actual_to_date),
     },
-    ...(canCheckin
+    ...(canCheckin || canGiveFeedback
       ? [
           {
             id: "actions",
             header: t`Actions`,
             headerHidden: true,
             align: "end" as const,
-            width: "6rem",
+            width: canCheckin && canGiveFeedback ? "12rem" : "6.5rem",
             cell: action,
           },
         ]
@@ -180,6 +200,8 @@ export function KpiPeriodsTable({
                 {p.checkin.note}
               </p>
             ) : null}
+            {p.checkin ? <PeriodEvidence kpiId={kpi.id} checkin={p.checkin} /> : null}
+            {p.checkin ? <PeriodFeedback kpiId={kpi.id} checkin={p.checkin} /> : null}
           </div>
         )}
         empty={<EmptyState kind="no-data" title={t`No periods`} />}

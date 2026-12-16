@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { findMyTask, laneCard, openTaskPage, openTasks } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
 
 const ZONE = "Asia/Makassar";
@@ -77,20 +78,16 @@ test("J-R2 Membuat task tindak lanjut untuk KPI berisiko", async ({ j, page }) =
 
   await j.login(PIC_ACCOUNTS[pic], { as: `Penanggung jawab KPI (${pic})` });
 
-  await j.step(5, "My work: task tindak lanjut tampil dengan asal KPI dan tenggat", async () => {
-    await j.nav("My work");
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
+  await j.step(5, "Tasks › Assigned to me: task tindak lanjut tampil dengan asal KPI dan tenggat", async () => {
+    await openTasks(j);
+    const card = await findMyTask(page, title);
+    await expect(laneCard(page, "Done", title)).toHaveCount(0);
     await expect(card).toContainText(kpi);
     await expect(card.getByRole("time").first()).toHaveAttribute("datetime", new Date(due).toISOString().slice(0, 10));
   });
 
   await j.step(6, "Buka task, lalu ikuti Part of kembali ke KPI berisiko itu", async () => {
-    await main.getByRole("region", { name: "Tasks", exact: true }).getByRole("link", { name: title, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await openTaskPage(page, title);
     const partOf = main.getByRole("term").filter({ hasText: /^Part of$/ }).locator("xpath=following-sibling::*[1]");
     await partOf.getByRole("link", { name: kpi, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();

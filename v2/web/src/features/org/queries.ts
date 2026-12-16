@@ -31,7 +31,7 @@ import {
   getListShareTargetsQueryKey,
 } from "@/api/generated/endpoints/knowledge/knowledge";
 import { getListKpisQueryKey } from "@/api/generated/endpoints/kpis/kpis";
-import { getListMyReviewsQueryKey, getListMyTasksQueryKey } from "@/api/generated/endpoints/me/me";
+import { getListMyReviewsQueryKey } from "@/api/generated/endpoints/me/me";
 import { getListObjectivesQueryKey } from "@/api/generated/endpoints/objectives/objectives";
 import { getListProjectsQueryKey } from "@/api/generated/endpoints/projects/projects";
 import { getListTasksQueryKey } from "@/api/generated/endpoints/tasks/tasks";
@@ -145,7 +145,6 @@ export async function refreshAfterArchiveChange(queryClient: QueryClient, divisi
     getListProjectsQueryKey(),
     getListTasksQueryKey(),
     getListKnowledgeQueryKey(),
-    getListMyTasksQueryKey(),
     getListMyReviewsQueryKey(),
   ];
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));

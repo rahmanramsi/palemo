@@ -1,6 +1,10 @@
 # 0022. Supervisor per divisi, manager global, dan review per task
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0037](0037-review-opsional-dan-urutan-papan-task.md)
+
+Bagian yang diganti: kewajiban review untuk setiap task dan aturan bahwa task menjadi `done` hanya
+lewat review yang disetujui. Review kini wajib hanya bila task atau induknya menandainya; lihat
+[0037](0037-review-opsional-dan-urutan-papan-task.md).
 
 ## Konteks
 

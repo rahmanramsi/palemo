@@ -74,7 +74,7 @@ WITH kr AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = @year::smallint AND o.division_id = @division_id
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE t.status = 'done') AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'

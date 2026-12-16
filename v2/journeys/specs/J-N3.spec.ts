@@ -43,8 +43,8 @@ test("J-N3 Mengubah bahasa dan tema di Pengaturan saya", async ({ j, page }) => 
     await j.login("staff", { as: OPERATIONS_STAFF_LABEL, email: OPERATIONS_STAFF_EMAIL });
 
     await j.step(5, "Beranda berbahasa Indonesia dan bertema gelap; Pengaturan saya tetap", async () => {
-      await expect(main.getByRole("heading", { level: 1, name: "Pekerjaan saya" })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Utama" }).getByRole("link", { name: /^Pekerjaan saya/ })).toBeVisible();
+      await expect(main.getByRole("heading", { level: 1, name: "Tugas" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Utama" }).getByRole("link", { name: /^Tugas/ })).toBeVisible();
       await expect(html).toHaveClass(/\bdark\b/);
       await j.account("Pengaturan saya");
       await expectIndonesianDark(page);

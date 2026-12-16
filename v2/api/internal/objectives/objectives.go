@@ -15,6 +15,8 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/collab"
+	"github.com/palemo/palemo/v2/api/internal/files"
 	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/org"
@@ -47,8 +49,10 @@ const (
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
 type Service struct {
-	InTx  TxRunner
-	Today func() time.Time
+	InTx   TxRunner
+	Today  func() time.Time
+	Files  *files.Service
+	Events collab.Enqueuer
 }
 
 type Person struct {
@@ -93,6 +97,7 @@ type KPI struct {
 	Aggregation       kpiperiod.Aggregation
 	Definition        *string
 	TrackingOnly      bool
+	EvidenceRequired  bool
 	Monitoring        bool
 	LastCheckinAt     *time.Time
 	Checkin           kpiperiod.Status
@@ -130,6 +135,7 @@ type Objective struct {
 	KnowledgeLinks  []knowledgelinks.Link
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	ReviewRequired  bool
 }
 
 var ErrVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
@@ -216,7 +222,7 @@ func kpiFrom(r kpiRow, year int, today time.Time, loc *time.Location) KPI {
 		Weight: r.Weight, PicID: r.PicID, Source: src, TasksDone: r.TasksDone, TasksTotal: r.TasksTotal,
 		Position: r.Position, Version: r.Version, CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(),
 		PastYear: progress.IsPastYear(year, today), Year: year, Frequency: freq, Aggregation: agg,
-		Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly, Monitoring: progress.Monitoring(r.TrackingOnly, target),
+		Definition: textPtr(r.Definition), TrackingOnly: r.TrackingOnly, EvidenceRequired: r.EvidenceRequired, Monitoring: progress.Monitoring(r.TrackingOnly, target),
 	}
 	if src == SourceCheckins {
 		vals = checkinValues(r.CheckinStarts, r.CheckinValues)
@@ -394,7 +400,12 @@ func loadDetail(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r objRow
 	if err != nil {
 		return Objective{}, err
 	}
+	rr, err := qq.ObjectiveReviewRequired(ctx, q.ObjectiveReviewRequiredParams{TenantID: tenantID, ID: r.ID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Objective{}, err
+	}
 	o := objectiveFrom(r, kpis[r.ID], today)
+	o.ReviewRequired = rr
 	o.ActivityVersion = int64(r.Version) + kv
 	o.Mission = ms[r.MissionID]
 	o.CreatedByName = nameOf(names, r.CreatedBy)
@@ -618,11 +629,12 @@ func (s *Service) GetObjective(ctx context.Context, id uuid.UUID) (Objective, er
 }
 
 type ObjectiveInput struct {
-	DivisionID  uuid.UUID
-	MissionID   *uuid.UUID
-	Year        int32
-	Name        string
-	Description *string
+	DivisionID     uuid.UUID
+	MissionID      *uuid.UUID
+	Year           int32
+	Name           string
+	Description    *string
+	ReviewRequired bool
 }
 
 var errDivisionNotFound = fieldErr("division_id", "not_found", "Division not found.")
@@ -689,7 +701,13 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 		if err != nil {
 			return err
 		}
+		if in.ReviewRequired {
+			if err := qq.SetObjectiveReviewRequired(ctx, q.SetObjectiveReviewRequiredParams{TenantID: p.TenantID, ID: r.ID, ReviewRequired: true}); err != nil {
+				return err
+			}
+		}
 		o = objectiveFrom(objRow(r), nil, today)
+		o.ReviewRequired = in.ReviewRequired
 		o.Mission = m
 		o.DivisionName = div.Name
 		o.People = []Assignment{}
@@ -701,7 +719,7 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 		o.CreatedByName = nameOf(names, r.CreatedBy)
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "objective.create", EntityType: audit.EntityObjective, EntityID: r.ID,
-			After: audit.Fields{"division_id": r.DivisionID.String(), "mission_id": r.MissionID.String(), "year": r.Year, "name": r.Name, "description": strOrNil(o.Description)},
+			After: audit.Fields{"division_id": r.DivisionID.String(), "mission_id": r.MissionID.String(), "year": r.Year, "name": r.Name, "description": strOrNil(o.Description), "review_required": in.ReviewRequired},
 		})
 	})
 	return o, err
@@ -713,6 +731,7 @@ type ObjectivePatch struct {
 	Year           *int32
 	SetDescription bool
 	Description    *string
+	ReviewRequired *bool
 }
 
 func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int32, in ObjectivePatch) (Objective, error) {
@@ -759,6 +778,10 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 				return err
 			}
 		}
+		curReview, err := qq.ObjectiveReviewRequired(ctx, q.ObjectiveReviewRequiredParams{TenantID: p.TenantID, ID: id})
+		if err != nil {
+			return notFoundIfNoRows(err)
+		}
 		r, err := qq.UpdateObjective(ctx, q.UpdateObjectiveParams{
 			Name: ptrText(in.Name), Year: year, SetDescription: in.SetDescription, Description: ptrText(in.Description),
 			MissionID: in.MissionID, TenantID: p.TenantID, ID: id, Version: version,
@@ -769,14 +792,21 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 		if err != nil {
 			return err
 		}
+		newReview := curReview
+		if in.ReviewRequired != nil && *in.ReviewRequired != curReview {
+			newReview = *in.ReviewRequired
+			if err := qq.SetObjectiveReviewRequired(ctx, q.SetObjectiveReviewRequiredParams{TenantID: p.TenantID, ID: id, ReviewRequired: newReview}); err != nil {
+				return err
+			}
+		}
 		o, err = loadDetail(ctx, qq, p.TenantID, objRow(r), today)
 		if err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "objective.update", EntityType: audit.EntityObjective, EntityID: id,
-			Before: audit.Fields{"name": cur.Name, "year": cur.Year, "mission_id": cur.MissionID.String(), "description": strOrNil(textPtr(cur.Description)), "version": cur.Version},
-			After:  audit.Fields{"name": r.Name, "year": r.Year, "mission_id": r.MissionID.String(), "description": strOrNil(textPtr(r.Description)), "version": r.Version},
+			Before: audit.Fields{"name": cur.Name, "year": cur.Year, "mission_id": cur.MissionID.String(), "description": strOrNil(textPtr(cur.Description)), "version": cur.Version, "review_required": curReview},
+			After:  audit.Fields{"name": r.Name, "year": r.Year, "mission_id": r.MissionID.String(), "description": strOrNil(textPtr(r.Description)), "version": r.Version, "review_required": newReview},
 		})
 	})
 	return o, err

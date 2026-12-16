@@ -24,6 +24,7 @@
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { TaskStatus } from './taskStatus.ts';
 
 /**
  * Display-only hints for this task (same rules as the mutations, including the task state where noted).
@@ -33,9 +34,9 @@ export interface TaskPermissions {
   can_set_reviewers: boolean;
   /** `PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. */
   can_edit: boolean;
-  /** `PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. */
+  /** `PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`. */
   can_change_status: boolean;
-  /** `POST /tasks/{id}/submit`: allowed for the caller, the task has an assignee, its status is `todo`, `in_progress` or `revision`, and the project (if any) is not completed/cancelled. */
+  /** `POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled. */
   can_submit: boolean;
   /** `DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only). */
   can_delete: boolean;
@@ -45,4 +46,13 @@ export interface TaskPermissions {
   can_track_time: boolean;
   /** `POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status. */
   can_link_knowledge: boolean;
+  /** `POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled. */
+  can_move: boolean;
+  /** `PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. */
+  can_change_review_required: boolean;
+  /**
+     * Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.
+     * @maxItems 5
+     */
+  move_targets: TaskStatus[];
 }

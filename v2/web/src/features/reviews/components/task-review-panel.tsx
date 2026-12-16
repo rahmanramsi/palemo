@@ -10,7 +10,7 @@ export const TASK_REVIEWS_HEADING_ID = "task-reviews-heading";
 
 export function TaskRevisionNotice({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
-  if (task.status !== "revision") return null;
+  if (!task.revision_requested) return null;
   const latest = task.reviews.find((r) => r.status === "revision_requested");
   const reviewer = latest?.decided_by?.name;
   return (

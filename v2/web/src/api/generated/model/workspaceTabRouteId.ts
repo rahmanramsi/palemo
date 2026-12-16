@@ -34,7 +34,7 @@ export type WorkspaceTabRouteId = typeof WorkspaceTabRouteId[keyof typeof Worksp
 
 export const WorkspaceTabRouteId = {
   '/_app/': '/_app/',
-  '/_app/my-work': '/_app/my-work',
+  '/_app/tasks/': '/_app/tasks/',
   '/_app/workload': '/_app/workload',
   '/_app/project-durations': '/_app/project-durations',
   '/_app/overview/': '/_app/overview/',

@@ -95,6 +95,7 @@ func projDetailOut(ctx context.Context, p projects.Project) gen.ProjectDetail {
 		UpdatedAt: b.UpdatedAt, People: people, Pics: b.Pics,
 		CreatedByUser: b.CreatedByUser, StatusChangedAt: b.StatusChangedAt, StatusChangedBy: b.StatusChangedBy,
 		StatusReason: b.StatusReason, KnowledgeLinks: knowledgeLinksOut(p.KnowledgeLinks),
+		ReviewRequired: p.ReviewRequired,
 	}
 	if pr, ok := caller(ctx); ok {
 		d.Permissions = projPerms(pr, p)
@@ -359,6 +360,7 @@ func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProje
 	b := req.Body
 	v := &apperr.ValidationError{}
 	in := projects.CreateInput{DivisionID: b.DivisionId, Name: requiredName(v, "name", b.Name, maxNameLen)}
+	in.ReviewRequired = b.ReviewRequired != nil && *b.ReviewRequired
 	if in.DivisionID == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
@@ -407,11 +409,12 @@ func (h *ProjectHandlers) UpdateProject(ctx context.Context, req gen.UpdateProje
 	}
 	b := req.Body
 	if b.Name == nil && !b.Description.IsSpecified() && !b.ProjectType.IsSpecified() &&
-		b.StartDate == nil && b.FinishDate == nil && b.Status == nil && b.StatusReason == nil {
+		b.StartDate == nil && b.FinishDate == nil && b.Status == nil && b.StatusReason == nil && b.ReviewRequired == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
 	var in projects.Patch
+	in.ReviewRequired = b.ReviewRequired
 	if b.Name != nil {
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n

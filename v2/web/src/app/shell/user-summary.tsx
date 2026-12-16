@@ -3,26 +3,7 @@ import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 
 import { roleLabels } from "@/app/navigation";
 import { useSession } from "@/app/session";
-
-const titleOrSuffixNotInitial = /^(?:[IVX]+|jr|sr)\.?$|\./i;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-function firstGrapheme(word: string | undefined): string {
-  if (!word) return "";
-  for (const { segment } of graphemes.segment(word)) return segment;
-  return "";
-}
-
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.filter(
-    (word) => /^\p{L}/u.test(word) && !titleOrSuffixNotInitial.test(word),
-  );
-  const parts = letters.length > 0 ? letters : words;
-  const first = firstGrapheme(parts[0]);
-  const last = parts.length > 1 ? firstGrapheme(parts.at(-1)) : "";
-  return (first + last).toLocaleUpperCase() || "?";
-}
+import { initialsOf } from "@/shared/lib/initials";
 
 export type UserSummary = ReturnType<typeof useUserSummary>;
 
@@ -43,7 +24,7 @@ export function useUserSummary() {
     roleText,
     isRolePreview,
     signedIn: me !== null,
-    initials: initials(name),
+    initials: initialsOf(name),
   };
 }
 

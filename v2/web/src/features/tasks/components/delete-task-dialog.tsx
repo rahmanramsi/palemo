@@ -49,7 +49,7 @@ export default function DeleteTaskDialog({
                 replace: true,
               });
             } else {
-              void navigate({ to: "/my-work", search: { due: "today" }, replace: true });
+              void navigate({ to: "/tasks", replace: true });
             }
           })
           .catch(leaveFailureToDialogErrorAlert);

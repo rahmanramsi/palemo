@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react";
 
+import { appRouteOf } from "@/features/knowledge/editor/links";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { saveBlob } from "@/shared/lib/download";
 import { cn } from "@/shared/lib/utils";
@@ -43,8 +44,8 @@ function rewriteConfig(
 }
 
 const FIRST_RUN_KEY = "palemo-editor-defaults";
-const FIRST_RUN_VERSION = "1";
-const FIRST_RUN_PREFERENCES: readonly [string, string][] = [["ribbonCollapsed", "true"]];
+const FIRST_RUN_VERSION = "2";
+const FIRST_RUN_PREFERENCES: readonly [string, string][] = [["ribbonCollapsed", "false"]];
 
 function applyFirstRunDefaults() {
   if (localStorage.getItem(FIRST_RUN_KEY) === FIRST_RUN_VERSION) return;
@@ -202,6 +203,102 @@ async function waitForOpenedDocument(api: WordcraftApi, name: string) {
     if (view?.documents?.some((doc) => doc.active && doc.path === name)) return;
     await new Promise((done) => setTimeout(done, OPEN_POLL_MS));
   }
+}
+
+function viewingPassword(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function lockForViewing(api: WordcraftApi, name: string, narrow: boolean) {
+  await waitForOpenedDocument(api, name);
+  const state = (await api.execute("review.restrict", {
+    mode: "readOnly",
+    password: viewingPassword(),
+  })) as { protection?: unknown } | null;
+  if (state?.protection !== "readOnly") throw new Error("viewing lock failed");
+  if (narrow) {
+    await api.execute("view.webLayout").catch(() => undefined);
+    await api.execute("view.zoom", { value: 100 }).catch(() => undefined);
+  }
+  await api.execute("view.focus", { value: true }).catch(() => undefined);
+}
+
+function useFrameLinks(
+  frameRef: RefObject<HTMLIFrameElement | null>,
+  onOpenLink: RefObject<((path: string) => void) | undefined>,
+) {
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const patch = () => {
+      const win = frame.contentWindow as (Window & { __palemoLinks?: boolean }) | null;
+      if (!win || win.__palemoLinks || win.location.href === "about:blank") return;
+      win.__palemoLinks = true;
+      const original = win.open.bind(win);
+      win.open = (url?: string | URL, target?: string, features?: string) => {
+        const href = url === undefined ? "" : new URL(url, window.location.origin).href;
+        const route = href ? appRouteOf(href) : null;
+        if (route && onOpenLink.current) {
+          onOpenLink.current(route);
+          return null;
+        }
+        if (!/^https?:$/u.test(href ? new URL(href).protocol : "")) {
+          return original(url, target, features);
+        }
+        return window.open(href, "_blank", "noopener,noreferrer");
+      };
+    };
+    frame.addEventListener("load", patch);
+    if (frame.contentDocument?.readyState === "complete") patch();
+    return () => frame.removeEventListener("load", patch);
+  }, [frameRef, onOpenLink]);
+}
+
+const LINK_CLICK_EVENTS = [
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "mousedown",
+  "mousemove",
+  "mouseup",
+  "click",
+] as const;
+
+function usePlainClickFollowsLinks(frameRef: RefObject<HTMLIFrameElement | null>, active: boolean) {
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame || !active) return;
+    let inner: Window | null = null;
+    const followKey = /Mac|iPhone|iPad/u.test(navigator.platform) ? "metaKey" : "ctrlKey";
+    const asLinkClick = (event: Event) => {
+      const e = event as MouseEvent;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      Object.defineProperty(e, followKey, { get: () => true });
+    };
+    const detach = () => {
+      for (const type of LINK_CLICK_EVENTS) inner?.removeEventListener(type, asLinkClick, true);
+      inner = null;
+    };
+    const attach = () => {
+      const win = frame.contentWindow;
+      if (!win || win === inner) return;
+      detach();
+      inner = win;
+      for (const type of LINK_CLICK_EVENTS) win.addEventListener(type, asLinkClick, true);
+    };
+    frame.addEventListener("load", attach);
+    if (
+      frame.contentDocument?.readyState === "complete" &&
+      frame.contentWindow?.location.href !== "about:blank"
+    ) {
+      attach();
+    }
+    return () => {
+      frame.removeEventListener("load", attach);
+      detach();
+    };
+  }, [frameRef, active]);
 }
 
 async function prepareImportedDocument(
@@ -420,7 +517,7 @@ export interface WordcraftHandle {
   execute: (command: string, params?: unknown) => Promise<unknown>;
 }
 
-type Phase = "loading" | "ready" | "open" | "failed";
+type Phase = "loading" | "ready" | "locking" | "open" | "failed";
 
 const SAVE_TIMEOUT_MS = 20_000;
 
@@ -431,14 +528,29 @@ export class EditorSaveError extends Error {
   }
 }
 
+export function EditorCanvasSkeleton() {
+  return (
+    <div
+      data-slot="editor-canvas-skeleton"
+      className="absolute inset-0 grid grid-rows-[auto_minmax(0,1fr)] gap-3 bg-background p-4"
+      aria-hidden="true"
+    >
+      <SkeletonBlock className="h-10 rounded-lg" />
+      <SkeletonBlock className="min-h-64 rounded-lg" />
+    </div>
+  );
+}
+
 export function WordcraftEditor({
   source,
   author,
+  readOnly = false,
   onSave,
   onDirtyChange,
   onFailed,
   onActivity,
   onShare,
+  onOpenLink,
   onDocumentOpen,
   autoFocus = false,
   handleRef,
@@ -446,11 +558,13 @@ export function WordcraftEditor({
 }: {
   source: WordcraftSource | null;
   author: string;
+  readOnly?: boolean;
   onSave: (file: SavedFile) => void;
   onDirtyChange: (dirty: boolean) => void;
   onFailed?: (error: string) => void;
   onActivity?: () => void;
   onShare?: () => void;
+  onOpenLink?: (path: string) => void;
   onDocumentOpen?: (context: DocumentOpenContext) => Promise<boolean>;
   autoFocus?: boolean;
   handleRef?: Ref<WordcraftHandle>;
@@ -464,6 +578,7 @@ export function WordcraftEditor({
     return `/editor/?host=parent&author=${encodeURIComponent(author)}`;
   });
   const bridge = useRef({
+    readOnly,
     converting: false,
     opened: false,
     docName: "Document.docx",
@@ -477,11 +592,13 @@ export function WordcraftEditor({
   const callbacks = useRef({ onSave, onDirtyChange, onFailed });
   const activity = useRef(onActivity);
   const share = useRef(onShare);
+  const openLink = useRef(onOpenLink);
   const allowFocus = useRef<((ms: number) => void) | null>(null);
   useEffect(() => {
     callbacks.current = { onSave, onDirtyChange, onFailed };
     activity.current = onActivity;
     share.current = onShare;
+    openLink.current = onOpenLink;
   });
 
   useEffect(() => () => silenceFontNoticeAndForgetRecentTitles(), []);
@@ -505,7 +622,7 @@ export function WordcraftEditor({
           setPhase((p) => (p === "loading" ? "ready" : p));
           break;
         case "wordcraft:dirty":
-          if (bridge.current.opened && !bridge.current.converting) {
+          if (bridge.current.opened && !bridge.current.converting && !bridge.current.readOnly) {
             callbacks.current.onDirtyChange(message.dirty === true);
           }
           break;
@@ -520,6 +637,7 @@ export function WordcraftEditor({
           const blob = new Blob([message.bytes], {
             type: MEDIA_TYPES[ext] ?? "application/octet-stream",
           });
+          if (bridge.current.readOnly && isWordDocumentName(name)) break;
           if (isWordDocumentName(name)) bridge.current.importName = null;
           const waiting = bridge.current.waiting;
           if (waiting && isWordDocumentName(name)) {
@@ -563,6 +681,8 @@ export function WordcraftEditor({
   useFrameFocus(frameRef, allowFocus);
   useFrameActivity(frameRef, activity);
   useShareRedirect(frameRef, share);
+  useFrameLinks(frameRef, openLink);
+  usePlainClickFollowsLinks(frameRef, readOnly);
   useFrameTheme(frameRef, phase === "open");
 
   useEffect(() => {
@@ -590,6 +710,20 @@ export function WordcraftEditor({
     if (api && frame && frame.clientWidth < NARROW_FRAME_PX) {
       void api.execute("view.zoom", { value: "pageWidth" }).catch(() => undefined);
     }
+    if (bridge.current.readOnly) {
+      setPhase("locking");
+      const failed = () => {
+        setPhase("failed");
+        callbacks.current.onFailed?.("locked");
+      };
+      if (!api) failed();
+      else {
+        const narrow = !!frame && frame.clientWidth < NARROW_FRAME_PX;
+        void lockForViewing(api, source.name, narrow).then(() => setPhase("open"), failed);
+      }
+      return;
+    }
+    void api?.execute("view.focus", { value: false }).catch(() => undefined);
     if (source.startInFirstSection && api) {
       void api
         .execute("caret.docStart")
@@ -631,6 +765,12 @@ export function WordcraftEditor({
     }
   }, [phase, source, author, autoFocus, onDocumentOpen]);
 
+  useEffect(() => {
+    if (phase !== "open" || !bridge.current.readOnly || !autoFocus) return;
+    allowFocus.current?.(1500);
+    focusEditorCanvas(frameRef.current);
+  }, [phase, autoFocus]);
+
   const runAndRefocus = (command: string) => {
     const api = frameApi(frameRef.current);
     if (!api || !bridge.current.opened) return;
@@ -659,7 +799,7 @@ export function WordcraftEditor({
     requestSave: () =>
       new Promise<SavedFile>((resolve, reject) => {
         const api = frameApi(frameRef.current);
-        if (!api || !bridge.current.opened) {
+        if (!api || !bridge.current.opened || bridge.current.readOnly) {
           reject(new EditorSaveError());
           return;
         }
@@ -691,6 +831,9 @@ export function WordcraftEditor({
 
   return (
     <div
+      data-slot="wordcraft-editor"
+      data-phase={phase}
+      data-read-only={readOnly || undefined}
       className={cn(
         "relative h-[calc(100dvh-12rem)] min-h-[32rem] w-full overflow-hidden rounded-xl border bg-muted",
         className,
@@ -704,21 +847,17 @@ export function WordcraftEditor({
         allow="clipboard-read; clipboard-write; fullscreen"
         className="absolute inset-x-0 top-[-32px] h-[calc(100%+32px)] w-full border-0"
       />
-      <div
-        aria-hidden="true"
-        data-slot="wordcraft-file-tab-cover"
-        className="absolute top-0 left-0 h-8 w-12 bg-[#f0f0f0] dark:bg-[#1f1f1f]"
-      />
-      {phase === "loading" || (phase === "ready" && !source) ? (
+      {readOnly ? null : (
         <div
-          className="absolute inset-0 grid content-start gap-3 bg-background p-4"
           aria-hidden="true"
-        >
-          <SkeletonBlock className="h-10 rounded-lg" />
-          <SkeletonBlock className="h-full min-h-64 rounded-lg" />
-        </div>
+          data-slot="wordcraft-file-tab-cover"
+          className="absolute top-0 left-0 h-8 w-12 bg-[#f0f0f0] dark:bg-[#1f1f1f]"
+        />
+      )}
+      {phase === "loading" || phase === "locking" || (phase === "ready" && !source) ? (
+        <EditorCanvasSkeleton />
       ) : null}
-      {phase === "loading" || (phase === "ready" && !source) ? (
+      {phase === "loading" || phase === "locking" || (phase === "ready" && !source) ? (
         <p role="status" className="sr-only">
           {t`Loading editor…`}
         </p>

@@ -27,6 +27,6 @@
 import type { Problem } from './problem.ts';
 
 /**
- * Request body exceeds the route limit (JSON routes: their documented limit; `PUT /knowledge/{knowledge_id}/document`: 50 MiB; Excel import: 10 MiB). Code `payload_too_large`.
+ * Request body exceeds the route limit (JSON routes: their documented limit; `PUT /knowledge/{knowledge_id}/document`: 50 MiB; Excel import: 10 MiB; file uploads: `PALEMO_UPLOAD_MAX_BYTES`, default 25 MiB). Code `payload_too_large`.
  */
 export type PayloadTooLargeResponse = Problem;

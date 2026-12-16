@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { EditorTopBar } from "../../src/features/knowledge/editor/editor-top-bar";
+import { EditorTopBar, ViewerTopBar } from "../../src/features/knowledge/editor/editor-top-bar";
 import type { SaveState } from "../../src/features/knowledge/editor/use-document-session";
 import { renderHtml } from "./render";
 
@@ -66,5 +66,50 @@ describe("EditorTopBar", () => {
     expect(html).toContain("Not saved");
     expect(html).toMatch(/<button[^>]*>Retry<\/button>/);
     expect(html).toContain('role="status"');
+  });
+});
+
+function viewer(props: { compact?: boolean; edit?: boolean; share?: boolean }) {
+  return renderHtml(
+    <ViewerTopBar
+      title="Quarterly SOP"
+      draft={false}
+      compact={props.compact ?? false}
+      actions={[{ id: "info", label: "Info", onSelect: noop }]}
+      onBack={noop}
+      onEdit={props.edit ? noop : undefined}
+      onShare={props.share ? noop : undefined}
+    />,
+  );
+}
+
+describe("ViewerTopBar", () => {
+  test("readers see back, the title, the Viewing mode and the more menu only", () => {
+    const html = viewer({});
+    expect(html).toContain('aria-label="Back"');
+    expect(html).toMatch(/<h1[^>]*>Quarterly SOP<\/h1>/);
+    expect(html).toContain('data-mode="viewing"');
+    expect(html).toContain(">Viewing<");
+    expect(html).toContain('aria-label="More actions"');
+    expect(html).not.toContain('aria-label="Title"');
+    expect(html).not.toContain("save-status");
+    expect(html).not.toContain("Undo");
+    expect(html).not.toContain("Redo");
+    expect(html).not.toContain("Link to work");
+    expect(html).not.toContain("Share");
+    expect(html).not.toContain(">Edit<");
+  });
+
+  test("writers get Edit and Share", () => {
+    const html = viewer({ edit: true, share: true });
+    expect(html).toMatch(/<button[^>]*>.*Edit<\/button>/s);
+    expect(html).toMatch(/<button[^>]*>.*Share<\/button>/s);
+  });
+
+  test("keeps Edit and Share as icon buttons on a phone", () => {
+    const html = viewer({ compact: true, edit: true, share: true });
+    expect(html).toMatch(/<button[^>]*aria-label="Edit"/);
+    expect(html).toMatch(/<button[^>]*aria-label="Share"/);
+    expect(html).toContain('class="sr-only">Viewing<');
   });
 });

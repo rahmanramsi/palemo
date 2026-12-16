@@ -1,15 +1,27 @@
 import { ApiError, CLIENT_ERROR_CODES } from "@/api/client";
-import { getGetKnowledgeDocumentUrl } from "@/api/generated/endpoints/knowledge/knowledge";
+import {
+  getGetKnowledgeDocumentUrl,
+  getGetKnowledgeDocumentVersionFileUrl,
+} from "@/api/generated/endpoints/knowledge/knowledge";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import { downloadFile } from "@/shared/lib/download";
 
-export async function fetchKnowledgeDocument(
+export function fetchKnowledgeDocument(id: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  return fetchKnowledgeFile(getGetKnowledgeDocumentUrl(id), signal);
+}
+
+export function fetchKnowledgeVersionFile(
   id: string,
+  versionId: string,
   signal?: AbortSignal,
 ): Promise<ArrayBuffer> {
+  return fetchKnowledgeFile(getGetKnowledgeDocumentVersionFileUrl(id, versionId), signal);
+}
+
+async function fetchKnowledgeFile(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
   let response: Response;
   try {
-    response = await fetch(getGetKnowledgeDocumentUrl(id), {
+    response = await fetch(url, {
       method: "GET",
       credentials: "same-origin",
       headers: { Accept: "*/*" },

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/collab"
 	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
@@ -27,6 +28,8 @@ const (
 	CodeTaskInReview            = "task_in_review"
 	CodeTaskClosed              = "task_closed"
 	CodeProjectClosed           = "project_closed"
+	CodeReviewRequiredByParent  = "review_required_by_parent"
+	CodeBoardNeighborInvalid    = "board_neighbor_invalid"
 )
 
 const (
@@ -39,7 +42,6 @@ const (
 	StatusTodo       = "todo"
 	StatusInProgress = "in_progress"
 	StatusReview     = "review"
-	StatusRevision   = "revision"
 	StatusDone       = "done"
 	StatusRejected   = "rejected"
 )
@@ -47,43 +49,64 @@ const (
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
 type Service struct {
-	InTx  TxRunner
-	Today func() time.Time
+	InTx       TxRunner
+	Today      func() time.Time
+	Events     collab.Enqueuer
+	OpenReview func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error
 }
 
 type Task struct {
-	ID               uuid.UUID
-	DivisionID       uuid.UUID
-	DivisionName     string
-	KpiID            *uuid.UUID
-	KpiName          *string
-	ObjectiveID      *uuid.UUID
-	ObjectiveName    *string
-	ProjectID        *uuid.UUID
-	ProjectName      *string
-	ProjectStatus    *string
-	Title            string
-	Description      *string
-	Status           string
-	Priority         string
-	AssigneeID       *uuid.UUID
-	Assignee         *org.Person
-	StartDate        *time.Time
-	DueDate          *time.Time
-	Position         int32
-	ChecklistTotal   int32
-	ChecklistDone    int32
-	CompletedAt      *time.Time
-	Version          int32
-	CreatedBy        uuid.UUID
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	Checklist        []ChecklistItem
-	Kpi              *KpiRule
-	RelatedKnowledge []knowledgelinks.Related
-	Assignees        []Assignee
-	Reviewers        []org.Person
-	ReviewerSource   string
+	ID                uuid.UUID
+	DivisionID        uuid.UUID
+	DivisionName      string
+	KpiID             *uuid.UUID
+	KpiName           *string
+	ObjectiveID       *uuid.UUID
+	ObjectiveName     *string
+	ProjectID         *uuid.UUID
+	ProjectName       *string
+	ProjectStatus     *string
+	Title             string
+	Description       *string
+	Status            string
+	Priority          string
+	AssigneeID        *uuid.UUID
+	Assignee          *org.Person
+	StartDate         *time.Time
+	DueDate           *time.Time
+	Position          int32
+	ChecklistTotal    int32
+	ChecklistDone     int32
+	AttachmentCount   int32
+	CompletedAt       *time.Time
+	Version           int32
+	CreatedBy         uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Checklist         []ChecklistItem
+	Kpi               *KpiRule
+	RelatedKnowledge  []knowledgelinks.Related
+	Assignees         []Assignee
+	Reviewers         []org.Person
+	ReviewerSource    string
+	ReviewRequired    bool
+	RevisionRequested bool
+	AwaitingApproval  bool
+	ReviewRequiredBy  *uuid.UUID
+	ParentReview      bool
+	BoardRank         string
+	CallerInProject   bool
+	BoardColumnID     *uuid.UUID
+	ArchivedAt        *time.Time
+	Labels            []Label
+	Recurrence        *Recurrence
+}
+
+func (t Task) TeamMember(p authz.Principal) bool {
+	if t.ProjectID != nil {
+		return t.CallerInProject
+	}
+	return p.MemberOf(t.DivisionID)
 }
 
 type KpiRule struct {
@@ -115,9 +138,11 @@ func (s *Service) taskFrom(r taskRow) Task {
 		ProjectID: r.ProjectID, ProjectName: textPtr(r.ProjectName), ProjectStatus: textPtr(r.ProjectStatus),
 		Title: r.Title, Description: textPtr(r.Description), Status: r.Status, Priority: r.Priority,
 		AssigneeID: r.AssigneeID, StartDate: datePtr(r.StartDate), DueDate: datePtr(r.DueDate),
-		Position: r.Position, ChecklistTotal: r.ChecklistTotal, ChecklistDone: r.ChecklistDone,
+		Position: r.Position, ChecklistTotal: r.ChecklistTotal, ChecklistDone: r.ChecklistDone, AttachmentCount: r.AttachmentCount,
 		CompletedAt: tsPtr(r.CompletedAt), Version: r.Version, CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(),
+		ReviewRequired: r.ReviewRequired, RevisionRequested: r.RevisionRequestedAt.Valid, AwaitingApproval: r.AwaitingApproval, BoardRank: r.BoardRank,
+		BoardColumnID: r.BoardColumnID, ArchivedAt: tsPtr(r.ArchivedAt),
 	}
 	if r.AssigneeID != nil && r.AssigneeName.Valid {
 		t.Assignee = &org.Person{ID: *r.AssigneeID, Name: r.AssigneeName.String, Role: r.AssigneeRole.String}
@@ -223,6 +248,16 @@ func (s *Service) loadDetail(ctx context.Context, qq *q.Queries, tenantID, id uu
 		return Task{}, err
 	}
 	t.Checklist = convRows(items, itemFrom)
+	if t.ParentReview, err = qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: tenantID,
+		ProjectID: t.ProjectID, KpiID: t.KpiID}); err != nil {
+		return Task{}, err
+	}
+	if t.ReviewRequiredBy, err = qq.TaskReviewRequiredBy(ctx, q.TaskReviewRequiredByParams{TenantID: tenantID, ID: id}); err != nil {
+		return Task{}, err
+	}
+	if t.Recurrence, err = taskRecurrence(ctx, qq, tenantID, id); err != nil {
+		return Task{}, err
+	}
 	t.RelatedKnowledge = []knowledgelinks.Related{}
 	if p, ok := authz.PrincipalFrom(ctx); ok {
 		if t.RelatedKnowledge, err = knowledgelinks.RelatedForTask(ctx, qq, p, id, t.KpiID, t.ProjectID); err != nil {

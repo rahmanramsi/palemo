@@ -19,7 +19,7 @@ describe("recentTabs", () => {
       tab("a", "/projects", 1),
       tab("b", "/settings", 5),
       tab("c", "/reviews?x=1", 3),
-      tab("d", "/my-work", 4),
+      tab("d", "/tasks", 4),
     ];
     expect(recentTabs({ tabs, activeId: "d" }).map((t) => t.id)).toEqual(["c", "a"]);
   });

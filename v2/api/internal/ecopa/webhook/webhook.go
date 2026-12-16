@@ -70,7 +70,7 @@ const (
 	maxReasonRunes                = 500
 	maxCredentialLen              = 1024
 	minEmailRunes                 = 3
-	maxEmailRunes                 = 320
+	maxEmailRunes                 = 254
 	maxDisplayNameRunes           = 200
 	callbackPath                  = "/auth/ecopa/callback"
 )

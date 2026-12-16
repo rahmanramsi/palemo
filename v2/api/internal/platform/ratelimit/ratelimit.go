@@ -29,6 +29,9 @@ var (
 	SSO             = Policy{Name: "sso", Quota: 60, Window: time.Minute}
 	Webhook         = Policy{Name: "webhook", Quota: 6000, Window: time.Minute}
 	OIDCLogout      = Policy{Name: "oidc_logout", Quota: 1200, Window: time.Minute}
+	Comment         = Policy{Name: "comment", Quota: 30, Window: time.Minute}
+	Upload          = Policy{Name: "upload", Quota: 30, Window: time.Minute}
+	Stream          = Policy{Name: "stream", Quota: 30, Window: time.Minute}
 )
 
 const defaultMaxTrackedKeys = 100_000

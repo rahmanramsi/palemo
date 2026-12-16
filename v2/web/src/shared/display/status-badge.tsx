@@ -19,6 +19,10 @@ const toneClass: Record<StatusTone, string> = {
   danger: "bg-destructive/10 text-destructive dark:bg-destructive/20",
 };
 
+export function statusToneClass(tone: StatusTone): string {
+  return toneClass[tone];
+}
+
 export function StatusBadge({
   tone = "neutral",
   icon: Icon,

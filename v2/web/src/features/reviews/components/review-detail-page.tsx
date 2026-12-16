@@ -25,6 +25,7 @@ import { DueDate } from "@/shared/display/due-date";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { TaskParent } from "@/shared/display/task-parent";
 import { recallListSearch } from "@/shared/lib/list-memory";
+import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { PicCell } from "@/shared/display/pic-avatars";
 
@@ -57,7 +58,7 @@ function ReviewHistoryDisclosure({ reviews }: { reviews: readonly Review[] }) {
           {t`Review history (${count})`}
         </Button>
       </h2>
-      <div id={panelId} hidden={!open}>
+      <div id={panelId} hidden={!open} className={revealOnOpen}>
         {open ? <ReviewHistory reviews={reviews} showScope={false} /> : null}
       </div>
     </section>

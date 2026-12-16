@@ -1,5 +1,6 @@
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { chooseDue, expectBoardLoaded, expectTasksPage, findMyTask, laneCard, openTasks, tasksBoard } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
 
 const ZONE = "Asia/Makassar";
@@ -36,13 +37,20 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
 
   await j.login("staff");
 
-  await j.step(1, `Staff membuat task "${title}" dengan tenggat sebelum semua task terlambatnya`, async () => {
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "Overdue" }).click();
-    const oldest = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").first().getByRole("time").first();
-    await expect(oldest).toBeVisible();
-    const [y, m, d] = ((await oldest.getAttribute("datetime")) ?? "").split("-").map(Number);
-    pastDue = Math.min(pastDue, Date.UTC(y!, m! - 1, d!) - DAY_MS);
+  await j.step(1, `Staff membuat task "${title}" dengan tenggat sebelum semua task terlambat timnya`, async () => {
+    await expectTasksPage(page);
+    await chooseDue(page, "Overdue");
+    const more = tasksBoard(page).getByRole("button", { name: "Load more" });
+    while (await more.count()) {
+      await more.first().click();
+      await expectBoardLoaded(page);
+    }
+    const times = tasksBoard(page).getByRole("article").locator("time[datetime]");
+    await expect(times.first()).toBeVisible();
+    for (const time of await times.all()) {
+      const [y, m, d] = ((await time.getAttribute("datetime")) ?? "").split("-").map(Number);
+      if (y && m && d) pastDue = Math.min(pastDue, Date.UTC(y, m - 1, d) - DAY_MS);
+    }
     await main.getByRole("button", { name: "Create task" }).click();
     const dialog = page.getByRole("dialog", { name: "Create task" });
     await dialog.getByRole("textbox", { name: /^Title/ }).fill(title);
@@ -155,13 +163,10 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
 
   await j.login("supervisor");
 
-  await j.step(11, "Supervisor menemukan task itu di My work dengan tenggat baru", async () => {
-    await j.nav("My work");
-    await main.getByRole("combobox", { name: "Due" }).click();
-    await page.getByRole("option", { name: "All open" }).click();
-    await main.getByRole("searchbox", { name: "Search" }).fill(title);
-    const card = main.getByRole("region", { name: "Tasks", exact: true }).getByRole("article").filter({ hasText: title });
-    await expect(card).toBeVisible();
+  await j.step(11, "Supervisor menemukan task itu di Tasks › Assigned to me dengan tenggat baru", async () => {
+    await openTasks(j);
+    const card = await findMyTask(page, title);
+    await expect(laneCard(page, "Done", title)).toHaveCount(0);
     await expect(card.getByRole("time")).toHaveText(new RegExp(shown(newDue).replace(/, \d{4}$/, "")));
   });
 

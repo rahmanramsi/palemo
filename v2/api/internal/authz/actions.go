@@ -6,7 +6,6 @@ const (
 	ActionSessionSelf     Action = "session.self"
 	ActionMeRead          Action = "me.read"
 	ActionMeUpdate        Action = "me.update"
-	ActionMyTasks         Action = "me.tasks"
 	ActionMyReviews       Action = "me.reviews"
 	ActionTenantRead      Action = "tenant.read"
 	ActionPeopleList      Action = "people.list"
@@ -66,6 +65,12 @@ const (
 	ActionTaskSubmit             Action = "task.submit"
 	ActionTaskLinkKnowledge      Action = "task.link_knowledge"
 	ActionTaskSetReviewers       Action = "task.set_reviewers"
+	ActionTaskMove               Action = "task.move"
+	ActionTaskComment            Action = "task.comment"
+	ActionTaskAttach             Action = "task.attach"
+	ActionTaskFollowers          Action = "task.followers"
+	ActionKpiFeedback            Action = "kpi.feedback"
+	ActionLabelWrite             Action = "label.write"
 	ActionKpiLinkKnowledge       Action = "kpi.link_knowledge"
 	ActionReviewRead             Action = "review.read"
 	ActionReviewDecide           Action = "review.decide"
@@ -83,7 +88,7 @@ func divisionScoped(a Action) bool {
 		ActionTeamSetMembers, ActionObjectiveRead, ActionObjectiveWrite, ActionKpiRead,
 		ActionKpiWrite, ActionKpiUpdateActual, ActionProjectRead, ActionProjectCreate,
 		ActionProjectWrite, ActionProjectSetPeople, ActionProjectReopen, ActionTaskRead, ActionTaskCreate, ActionTaskUpdate,
-		ActionTaskDelete, ActionTaskManage, ActionTaskSubmit, ActionTaskLinkKnowledge, ActionTaskSetReviewers, ActionKpiLinkKnowledge, ActionReviewRead, ActionReviewDecide,
+		ActionTaskDelete, ActionTaskManage, ActionTaskSubmit, ActionTaskLinkKnowledge, ActionTaskSetReviewers, ActionTaskMove, ActionTaskComment, ActionTaskAttach, ActionTaskFollowers, ActionKpiFeedback, ActionLabelWrite, ActionKpiLinkKnowledge, ActionReviewRead, ActionReviewDecide,
 		ActionTimeStart, ActionKnowledgeRead, ActionKnowledgeCreate, ActionKnowledgeWrite,
 		ActionDashboardDivision:
 		return true
