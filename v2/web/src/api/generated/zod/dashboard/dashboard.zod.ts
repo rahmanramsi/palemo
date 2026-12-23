@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -28,38 +28,8 @@ import * as zod from 'zod';
 
 
 /**
- * Distinct non-null `type` values of the projects the caller can read (admin/manager: every division; others: the divisions they supervise or belong to, the same visibility as `GET /projects`) and `project_type` values of the tenant's project templates (readable by every user), sorted case-insensitively, at most `limit` (default 50, max 100). No cursor: narrow with `q`.
- * Allowed for admins, managers and supervisors (the dashboard role rule) and for any user who may create a project in at least one division (`/me.permissions.create_projects`); others → 403 `forbidden`. `/me.permissions.suggest_project_types` reports the same decision. A user who can edit a project only as its creator after leaving every division is not covered (403).
- * @summary Distinct project types (durations filter values and project type suggestions)
- */
-export const listProjectTypesQueryQMin = 1;
-export const listProjectTypesQueryQMax = 100;
-
-export const listProjectTypesQueryLimitDefault = 50;
-export const listProjectTypesQueryLimitMin = 1;
-export const listProjectTypesQueryLimitMax = 100;
-
-
-
-export const ListProjectTypesQueryParams = zod.object({
-  "q": zod.string().min(listProjectTypesQueryQMin).max(listProjectTypesQueryQMax).optional().describe('Case-insensitive (Unicode lower-case) substring match, after trimming; `%` and `_` are literal. 1–100 characters; blank → 400 `invalid_parameter`.'),
-  "limit": zod.int().min(listProjectTypesQueryLimitMin).max(listProjectTypesQueryLimitMax).default(listProjectTypesQueryLimitDefault).describe('Page size.')
-})
-
-export const listProjectTypesResponseItemsItemMin = 1;
-export const listProjectTypesResponseItemsItemMax = 100;
-
-export const listProjectTypesResponseItemsMax = 100;
-
-
-
-export const ListProjectTypesResponse = zod.object({
-  "items": zod.array(zod.string().min(listProjectTypesResponseItemsItemMin).max(listProjectTypesResponseItemsItemMax)).max(listProjectTypesResponseItemsMax).describe('Distinct project types, sorted case-insensitively; usable as `getDashboardDurations?project_type=`.')
-})
-
-/**
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
- * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
+ * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
@@ -280,7 +250,7 @@ export const GetDashboardOverviewResponse = zod.object({
 
 /**
  * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
- * Visibility: admin and manager any division; supervisor only divisions they supervise; a division the caller cannot read → 404; readable but not allowed (e.g. staff member) → 403 `forbidden`.
+ * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
  */
@@ -477,12 +447,12 @@ export const GetDashboardDivisionResponse = zod.object({
   "total": zod.int().min(getDashboardDivisionResponseProjectsTotalMin).max(getDashboardDivisionResponseProjectsTotalMax).describe('All counted items: on_track + at_risk + late + not_measured.'),
   "monitoring": zod.int().min(getDashboardDivisionResponseProjectsMonitoringMin).max(getDashboardDivisionResponseProjectsMonitoringMax).describe('KPI counts only (0 for objectives and projects): monitoring KPIs (`Kpi.monitoring`). They are a subset of `not_measured` (their `risk_status` is `not_measured`), so "Belum diukur" = `not_measured` − `monitoring` and `total` is unchanged.')
 }).describe('Counts per `RiskStatus` value; `total` = on_track + at_risk + late + not_measured (every counted item). `at_risk` never includes unmeasured items (they are counted in `not_measured`); `not_measured` is always 0 for projects.'),
-  "overdue_task_count": zod.int().min(getDashboardDivisionResponseOverdueTaskCountMin).max(getDashboardDivisionResponseOverdueTaskCountMax).describe('Open tasks (todo, in_progress, review) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.'),
+  "overdue_task_count": zod.int().min(getDashboardDivisionResponseOverdueTaskCountMin).max(getDashboardDivisionResponseOverdueTaskCountMax).describe('Open tasks (backlog, todo, in_progress, review, blocked) of the division with `due_date` before today. The full list: `GET /tasks?division_id=&overdue=true`.'),
   "top_objectives": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopObjectivesItemNameMax),
   "achievement": zod.number().min(getDashboardDivisionResponseTopObjectivesItemAchievementMin).max(getDashboardDivisionResponseTopObjectivesItemAchievementMax).nullable().describe('Objective achievement with each KPI capped at 120. Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ total tasks (0 without tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.')
+  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.')
 })).max(getDashboardDivisionResponseTopObjectivesMax).describe('Objectives of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /objectives?division_id=&year=&risk=`.'),
   "top_kpis": zod.array(zod.object({
   "id": zod.uuid(),
@@ -490,17 +460,17 @@ export const GetDashboardDivisionResponse = zod.object({
   "objective_id": zod.uuid(),
   "objective_name": zod.string().max(getDashboardDivisionResponseTopKpisItemObjectiveNameMax),
   "achievement": zod.number().min(getDashboardDivisionResponseTopKpisItemAchievementMin).max(getDashboardDivisionResponseTopKpisItemAchievementMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ total tasks (0 without tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
+  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopKpisItemPicOneTeamsItemNameMax)
 })).max(getDashboardDivisionResponseTopKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()])
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()])
 })).max(getDashboardDivisionResponseTopKpisMax).describe('KPIs of `year` with risk `late` or `at_risk` (never `not_measured`), late first, then the largest gap. The full list: `GET /kpis?division_id=&year=&risk=`.'),
   "top_projects": zod.array(zod.object({
   "id": zod.uuid(),
@@ -508,7 +478,7 @@ export const GetDashboardDivisionResponse = zod.object({
   "start_date": zod.iso.date().max(getDashboardDivisionResponseTopProjectsItemStartDateMax),
   "finish_date": zod.iso.date().max(getDashboardDivisionResponseTopProjectsItemFinishDateMax),
   "progress": zod.number().min(getDashboardDivisionResponseTopProjectsItemProgressMin).max(getDashboardDivisionResponseTopProjectsItemProgressMax).nullable().describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ total tasks (0 without tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
+  "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.'),
   "task_count": zod.int().min(getDashboardDivisionResponseTopProjectsItemTaskCountMin).max(getDashboardDivisionResponseTopProjectsItemTaskCountMax),
   "done_count": zod.int().min(getDashboardDivisionResponseTopProjectsItemDoneCountMin).max(getDashboardDivisionResponseTopProjectsItemDoneCountMax)
 })).max(getDashboardDivisionResponseTopProjectsMax),
@@ -518,15 +488,15 @@ export const GetDashboardDivisionResponse = zod.object({
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneTeamsItemNameMax)
 })).max(getDashboardDivisionResponseTopOverdueTasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "due_date": zod.iso.date().max(getDashboardDivisionResponseTopOverdueTasksItemDueDateMax),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')
 })).max(getDashboardDivisionResponseTopOverdueTasksMax).describe('Most overdue first (oldest `due_date`).'),
   "kpis_needing_checkin": zod.int().min(getDashboardDivisionResponseKpisNeedingCheckinMin).max(getDashboardDivisionResponseKpisNeedingCheckinMax).describe('KPIs of `year` with `needs_checkin` (check-in due or overdue; check-in KPIs only, monitoring KPIs included, same rule as `Kpi.needs_checkin`). The list: `GET /kpis?division_id=&year=&needs_checkin=true`.'),
   "measured_kpi_count": zod.int().min(getDashboardDivisionResponseMeasuredKpiCountMin).max(getDashboardDivisionResponseMeasuredKpiCountMax).describe('Scored KPIs of `year` with an achievement.'),
@@ -535,9 +505,9 @@ export const GetDashboardDivisionResponse = zod.object({
 }).describe('Top lists hold at most 10 items whose risk is `late` or `at_risk` (late first, then the largest gap between elapsed time and progress); counts cover everything.')
 
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
+ * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
- * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
+ * Visibility: same as `getDashboardDivision` (admin, manager, supervisor of the division; 404 unreadable division, 403 otherwise). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
  */
 export const getDashboardWorkloadQueryDivisionIdMax = 36;
@@ -603,13 +573,13 @@ export const GetDashboardWorkloadResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardWorkloadResponsePeopleItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDashboardWorkloadResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getDashboardWorkloadResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDashboardWorkloadResponsePeopleItemUserTeamsItemNameMax)
 })).max(getDashboardWorkloadResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "done": zod.int().min(getDashboardWorkloadResponsePeopleItemDoneMin).max(getDashboardWorkloadResponsePeopleItemDoneMax),
   "open": zod.int().min(getDashboardWorkloadResponsePeopleItemOpenMin).max(getDashboardWorkloadResponsePeopleItemOpenMax),
   "overdue": zod.int().min(getDashboardWorkloadResponsePeopleItemOverdueMin).max(getDashboardWorkloadResponsePeopleItemOverdueMax)
@@ -617,81 +587,8 @@ export const GetDashboardWorkloadResponse = zod.object({
   "truncated": zod.boolean(),
   "totals": zod.object({
   "done": zod.int().min(getDashboardWorkloadResponseTotalsDoneMin).max(getDashboardWorkloadResponseTotalsDoneMax).describe('Tasks completed (`completed_at`) within the week.'),
-  "open": zod.int().min(getDashboardWorkloadResponseTotalsOpenMin).max(getDashboardWorkloadResponseTotalsOpenMax).describe('Currently open tasks (todo, in_progress, review) with `due_date` within the week.'),
+  "open": zod.int().min(getDashboardWorkloadResponseTotalsOpenMin).max(getDashboardWorkloadResponseTotalsOpenMax).describe('Currently open tasks (backlog, todo, in_progress, review, blocked) with `due_date` within the week.'),
   "overdue": zod.int().min(getDashboardWorkloadResponseTotalsOverdueMin).max(getDashboardWorkloadResponseTotalsOverdueMax).describe('Currently open tasks with `due_date` before today and not after the week\'s Sunday (for the current week this is the whole overdue backlog).')
 }).describe('Sum over all listed people (including people beyond truncation); unassigned tasks are not counted.')
-})
-
-/**
- * Completed projects of the visible divisions whose completion date (organization time zone) is within [`from`, `to`], grouped by `type` (null = untyped).
- * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
- * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
- * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
- * Projects of archived divisions are left out unless `division_id` is given.
- * @summary Project durations per project type (J-M4)
- */
-export const getDashboardDurationsQueryProjectTypeMin = 1;
-export const getDashboardDurationsQueryProjectTypeMax = 100;
-
-export const getDashboardDurationsQueryDivisionIdMax = 36;
-
-export const getDashboardDurationsQueryFromMax = 10;
-
-export const getDashboardDurationsQueryToMax = 10;
-
-
-
-export const GetDashboardDurationsQueryParams = zod.object({
-  "project_type": zod.string().min(getDashboardDurationsQueryProjectTypeMin).max(getDashboardDurationsQueryProjectTypeMax).optional().describe('Exact project type (case-sensitive, trimmed).'),
-  "division_id": zod.uuid().max(getDashboardDurationsQueryDivisionIdMax).optional().describe('Only this division (must be visible to the caller, else 404).'),
-  "from": zod.iso.date().max(getDashboardDurationsQueryFromMax).optional().describe('Inclusive lower bound of the completion date; default January 1 of the current year.'),
-  "to": zod.iso.date().max(getDashboardDurationsQueryToMax).optional().describe('Inclusive upper bound of the completion date; default today (organization time zone).')
-})
-
-export const getDashboardDurationsResponseFromMax = 10;
-
-export const getDashboardDurationsResponseToMax = 10;
-
-export const getDashboardDurationsResponseGroupsItemProjectTypeMax = 100;
-
-export const getDashboardDurationsResponseGroupsItemProjectCountMin = 1;
-export const getDashboardDurationsResponseGroupsItemProjectCountMax = 2147483647;
-
-export const getDashboardDurationsResponseGroupsItemAverageDaysMin = 0;
-export const getDashboardDurationsResponseGroupsItemAverageDaysMax = 1000000;
-
-export const getDashboardDurationsResponseGroupsItemMedianDaysMin = 0;
-export const getDashboardDurationsResponseGroupsItemMedianDaysMax = 1000000;
-
-export const getDashboardDurationsResponseGroupsItemMinDaysMin = 0;
-export const getDashboardDurationsResponseGroupsItemMinDaysMax = 1000000;
-
-export const getDashboardDurationsResponseGroupsItemMaxDaysMin = 0;
-export const getDashboardDurationsResponseGroupsItemMaxDaysMax = 1000000;
-
-export const getDashboardDurationsResponseGroupsItemAveragePlannedDaysMin = 0;
-export const getDashboardDurationsResponseGroupsItemAveragePlannedDaysMax = 1000000;
-
-export const getDashboardDurationsResponseGroupsItemOnTimeCountMin = 0;
-export const getDashboardDurationsResponseGroupsItemOnTimeCountMax = 2147483647;
-
-export const getDashboardDurationsResponseGroupsMax = 200;
-
-
-
-export const GetDashboardDurationsResponse = zod.object({
-  "from": zod.iso.date().max(getDashboardDurationsResponseFromMax),
-  "to": zod.iso.date().max(getDashboardDurationsResponseToMax),
-  "groups": zod.array(zod.object({
-  "project_type": zod.string().max(getDashboardDurationsResponseGroupsItemProjectTypeMax).nullable().describe('Null = projects without a type.'),
-  "project_count": zod.int().min(getDashboardDurationsResponseGroupsItemProjectCountMin).max(getDashboardDurationsResponseGroupsItemProjectCountMax),
-  "average_days": zod.number().min(getDashboardDurationsResponseGroupsItemAverageDaysMin).max(getDashboardDurationsResponseGroupsItemAverageDaysMax).describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "median_days": zod.number().min(getDashboardDurationsResponseGroupsItemMedianDaysMin).max(getDashboardDurationsResponseGroupsItemMedianDaysMax).describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "min_days": zod.int().min(getDashboardDurationsResponseGroupsItemMinDaysMin).max(getDashboardDurationsResponseGroupsItemMinDaysMax),
-  "max_days": zod.int().min(getDashboardDurationsResponseGroupsItemMaxDaysMin).max(getDashboardDurationsResponseGroupsItemMaxDaysMax),
-  "average_planned_days": zod.number().min(getDashboardDurationsResponseGroupsItemAveragePlannedDaysMin).max(getDashboardDurationsResponseGroupsItemAveragePlannedDaysMax).describe('Rounded to 1 decimal, half away from zero (server side, after aggregation; risk uses unrounded values).'),
-  "on_time_count": zod.int().min(getDashboardDurationsResponseGroupsItemOnTimeCountMin).max(getDashboardDurationsResponseGroupsItemOnTimeCountMax).describe('Completed on or before `finish_date`.')
-})).max(getDashboardDurationsResponseGroupsMax).describe('Ordered by project count (desc), then type (nulls last).'),
-  "truncated": zod.boolean().describe('True when more than 200 types exist (the 200 largest are returned).')
 })
 

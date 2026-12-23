@@ -31,7 +31,6 @@ import {
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
 import { ApiForm } from "@/shared/forms/api-form";
-import { CheckboxField } from "@/shared/forms/checkbox-field";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
@@ -101,7 +100,6 @@ function ObjectiveForm({
     name: objective?.name ?? "",
     description: objective?.description ?? "",
     mission_id: objective?.mission.id ?? "",
-    review_required: objective?.review_required ?? false,
   }));
   const form = useForm({
     ...apiFormOptions,
@@ -110,7 +108,6 @@ function ObjectiveForm({
       description: objective?.description ?? "",
       mission_id: initialMission,
       year: String(year),
-      review_required: objective?.review_required ?? false,
     },
     validators: { onChange: noMissions ? objectiveFormSchemaNoMissions : objectiveFormSchema },
     onSubmitInvalid: errors.focusFirstInvalid,
@@ -124,16 +121,12 @@ function ObjectiveForm({
             name?: string;
             description?: string | null;
             mission_id?: string;
-            review_required?: boolean;
           } = {};
           if (data.name !== start.name.trim()) changes.name = data.name;
           if (data.description !== textOrNull(start.description)) {
             changes.description = data.description;
           }
           if (value.mission_id !== start.mission_id) changes.mission_id = value.mission_id;
-          if (value.review_required !== start.review_required) {
-            changes.review_required = value.review_required;
-          }
           if (Object.keys(changes).length === 0) {
             onClose({ force: true });
             return;
@@ -146,7 +139,6 @@ function ObjectiveForm({
             division_id: divisionId,
             ...(value.mission_id ? { mission_id: value.mission_id } : {}),
             year: Number(value.year),
-            review_required: value.review_required,
           });
           form.reset();
           onDirty(false);
@@ -251,15 +243,6 @@ function ObjectiveForm({
                 />
               )}
             </FormField>
-          )}
-        </form.Field>
-        <form.Field name="review_required">
-          {(field) => (
-            <CheckboxField
-              field={field}
-              label={t`Require review for tasks`}
-              help={objective ? t`Applies to tasks added afterwards` : undefined}
-            />
           )}
         </form.Field>
       </OverlayBody>

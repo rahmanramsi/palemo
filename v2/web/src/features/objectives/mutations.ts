@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { ifMatch } from "@/api/client";
 import {
+  getGetKpiQueryKey,
   useCreateKpi as useCreateKpiMutation,
   useDeleteKpi as useDeleteKpiMutation,
   useSetObjectiveKpiWeights,
@@ -161,6 +162,8 @@ export function useDeleteKpi(objectiveId: string) {
   return {
     remove: (kpi: Versioned) =>
       mutation.mutateAsync({ kpiId: kpi.id, headers: { "If-Match": ifMatch(kpi.version) } }),
+    forget: (kpiId: string) =>
+      queryClient.removeQueries({ queryKey: getGetKpiQueryKey(kpiId), exact: true }),
     isPending: mutation.isPending,
   };
 }

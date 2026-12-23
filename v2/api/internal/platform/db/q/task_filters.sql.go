@@ -12,62 +12,112 @@ import (
 	"uuid"
 )
 
+const followedTaskIDsInDivision = `-- name: FollowedTaskIDsInDivision :many
+SELECT tf.task_id
+FROM task_followers tf
+CROSS JOIN LATERAL (
+    SELECT 1 FROM tasks t
+    WHERE t.tenant_id = tf.tenant_id AND t.id = tf.task_id AND t.division_id = $1 AND t.deleted_at IS NULL
+      AND t.parent_task_id IS NULL
+    LIMIT 1
+) t
+WHERE tf.tenant_id = $2 AND tf.user_id = $3 AND tf.muted_at IS NULL
+ORDER BY tf.task_id DESC
+LIMIT $4
+`
+
+type FollowedTaskIDsInDivisionParams struct {
+	DivisionID uuid.UUID
+	TenantID   uuid.UUID
+	UserID     uuid.UUID
+	Cap        int32
+}
+
+func (q *Queries) FollowedTaskIDsInDivision(ctx context.Context, arg FollowedTaskIDsInDivisionParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, followedTaskIDsInDivision,
+		arg.DivisionID,
+		arg.TenantID,
+		arg.UserID,
+		arg.Cap,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var task_id uuid.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasksFilteredByDue = `-- name: ListTasksFilteredByDue :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (t.due_sort, t.id) > ($24::date, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.due_sort, t.id) > ($28::date, $29::uuid)
     ORDER BY t.due_sort, t.id
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY t.due_sort, t.id
 `
 
 type ListTasksFilteredByDueParams struct {
 	TenantID     uuid.UUID
-	HideArchived bool
+	ByParent     bool
+	ParentID     *uuid.UUID
 	Statuses     []string
+	OnlyOpen     bool
 	ByIds        bool
 	MatchIds     []uuid.UUID
 	ByText       bool
 	Q            string
-	ByDivision   bool
-	DivisionIds  []uuid.UUID
+	DivisionID   uuid.UUID
 	ByKpi        bool
 	KpiID        *uuid.UUID
 	ByProject    bool
 	ProjectID    *uuid.UUID
+	NoProject    bool
 	ByStandalone bool
 	Standalone   bool
 	OpenWork     bool
@@ -78,69 +128,75 @@ type ListTasksFilteredByDueParams struct {
 	DueTo        pgtype.Date
 	ByLabel      bool
 	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
 	AfterDue     pgtype.Date
 	AfterID      uuid.UUID
 	RowLimit     int32
 }
 
 type ListTasksFilteredByDueRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredByDue(ctx context.Context, arg ListTasksFilteredByDueParams) ([]ListTasksFilteredByDueRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredByDue,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -151,6 +207,8 @@ func (q *Queries) ListTasksFilteredByDue(ctx context.Context, arg ListTasksFilte
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.AfterDue,
 		arg.AfterID,
 		arg.RowLimit,
@@ -187,22 +245,24 @@ func (q *Queries) ListTasksFilteredByDue(ctx context.Context, arg ListTasksFilte
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -217,59 +277,63 @@ func (q *Queries) ListTasksFilteredByDue(ctx context.Context, arg ListTasksFilte
 const listTasksFilteredByDueBefore = `-- name: ListTasksFilteredByDueBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (t.due_sort, t.id) < ($24::date, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.due_sort, t.id) < ($28::date, $29::uuid)
     ORDER BY t.due_sort DESC, t.id DESC
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY t.due_sort DESC, t.id DESC
 `
 
 type ListTasksFilteredByDueBeforeParams struct {
 	TenantID     uuid.UUID
-	HideArchived bool
+	ByParent     bool
+	ParentID     *uuid.UUID
 	Statuses     []string
+	OnlyOpen     bool
 	ByIds        bool
 	MatchIds     []uuid.UUID
 	ByText       bool
 	Q            string
-	ByDivision   bool
-	DivisionIds  []uuid.UUID
+	DivisionID   uuid.UUID
 	ByKpi        bool
 	KpiID        *uuid.UUID
 	ByProject    bool
 	ProjectID    *uuid.UUID
+	NoProject    bool
 	ByStandalone bool
 	Standalone   bool
 	OpenWork     bool
@@ -280,69 +344,75 @@ type ListTasksFilteredByDueBeforeParams struct {
 	DueTo        pgtype.Date
 	ByLabel      bool
 	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
 	BeforeDue    pgtype.Date
 	BeforeID     uuid.UUID
 	RowLimit     int32
 }
 
 type ListTasksFilteredByDueBeforeRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredByDueBefore(ctx context.Context, arg ListTasksFilteredByDueBeforeParams) ([]ListTasksFilteredByDueBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredByDueBefore,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -353,6 +423,8 @@ func (q *Queries) ListTasksFilteredByDueBefore(ctx context.Context, arg ListTask
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.BeforeDue,
 		arg.BeforeID,
 		arg.RowLimit,
@@ -389,22 +461,24 @@ func (q *Queries) ListTasksFilteredByDueBefore(ctx context.Context, arg ListTask
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -419,59 +493,63 @@ func (q *Queries) ListTasksFilteredByDueBefore(ctx context.Context, arg ListTask
 const listTasksFilteredByPosition = `-- name: ListTasksFilteredByPosition :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (t.position, t.id) > ($24::integer, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.position, t.id) > ($28::integer, $29::uuid)
     ORDER BY t.position, t.id
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY t.position, t.id
 `
 
 type ListTasksFilteredByPositionParams struct {
 	TenantID      uuid.UUID
-	HideArchived  bool
+	ByParent      bool
+	ParentID      *uuid.UUID
 	Statuses      []string
+	OnlyOpen      bool
 	ByIds         bool
 	MatchIds      []uuid.UUID
 	ByText        bool
 	Q             string
-	ByDivision    bool
-	DivisionIds   []uuid.UUID
+	DivisionID    uuid.UUID
 	ByKpi         bool
 	KpiID         *uuid.UUID
 	ByProject     bool
 	ProjectID     *uuid.UUID
+	NoProject     bool
 	ByStandalone  bool
 	Standalone    bool
 	OpenWork      bool
@@ -482,69 +560,75 @@ type ListTasksFilteredByPositionParams struct {
 	DueTo         pgtype.Date
 	ByLabel       bool
 	LabelID       *uuid.UUID
+	ByFollowed    bool
+	FollowerID    *uuid.UUID
 	AfterPosition int32
 	AfterID       uuid.UUID
 	RowLimit      int32
 }
 
 type ListTasksFilteredByPositionRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredByPosition(ctx context.Context, arg ListTasksFilteredByPositionParams) ([]ListTasksFilteredByPositionRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredByPosition,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -555,6 +639,8 @@ func (q *Queries) ListTasksFilteredByPosition(ctx context.Context, arg ListTasks
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.AfterPosition,
 		arg.AfterID,
 		arg.RowLimit,
@@ -591,22 +677,24 @@ func (q *Queries) ListTasksFilteredByPosition(ctx context.Context, arg ListTasks
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -621,59 +709,63 @@ func (q *Queries) ListTasksFilteredByPosition(ctx context.Context, arg ListTasks
 const listTasksFilteredByPositionBefore = `-- name: ListTasksFilteredByPositionBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (t.position, t.id) < ($24::integer, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.position, t.id) < ($28::integer, $29::uuid)
     ORDER BY t.position DESC, t.id DESC
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY t.position DESC, t.id DESC
 `
 
 type ListTasksFilteredByPositionBeforeParams struct {
 	TenantID       uuid.UUID
-	HideArchived   bool
+	ByParent       bool
+	ParentID       *uuid.UUID
 	Statuses       []string
+	OnlyOpen       bool
 	ByIds          bool
 	MatchIds       []uuid.UUID
 	ByText         bool
 	Q              string
-	ByDivision     bool
-	DivisionIds    []uuid.UUID
+	DivisionID     uuid.UUID
 	ByKpi          bool
 	KpiID          *uuid.UUID
 	ByProject      bool
 	ProjectID      *uuid.UUID
+	NoProject      bool
 	ByStandalone   bool
 	Standalone     bool
 	OpenWork       bool
@@ -684,69 +776,75 @@ type ListTasksFilteredByPositionBeforeParams struct {
 	DueTo          pgtype.Date
 	ByLabel        bool
 	LabelID        *uuid.UUID
+	ByFollowed     bool
+	FollowerID     *uuid.UUID
 	BeforePosition int32
 	BeforeID       uuid.UUID
 	RowLimit       int32
 }
 
 type ListTasksFilteredByPositionBeforeRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredByPositionBefore(ctx context.Context, arg ListTasksFilteredByPositionBeforeParams) ([]ListTasksFilteredByPositionBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredByPositionBefore,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -757,6 +855,8 @@ func (q *Queries) ListTasksFilteredByPositionBefore(ctx context.Context, arg Lis
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.BeforePosition,
 		arg.BeforeID,
 		arg.RowLimit,
@@ -793,22 +893,888 @@ func (q *Queries) ListTasksFilteredByPositionBefore(ctx context.Context, arg Lis
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksFilteredByPriority = `-- name: ListTasksFilteredByPriority :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       t.attachment_count
+FROM (
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.priority_rank, t.id) > ($28::smallint, $29::uuid)
+    ORDER BY t.priority_rank, t.id
+    LIMIT $30
+) t
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+ORDER BY t.priority_rank, t.id
+`
+
+type ListTasksFilteredByPriorityParams struct {
+	TenantID      uuid.UUID
+	ByParent      bool
+	ParentID      *uuid.UUID
+	Statuses      []string
+	OnlyOpen      bool
+	ByIds         bool
+	MatchIds      []uuid.UUID
+	ByText        bool
+	Q             string
+	DivisionID    uuid.UUID
+	ByKpi         bool
+	KpiID         *uuid.UUID
+	ByProject     bool
+	ProjectID     *uuid.UUID
+	NoProject     bool
+	ByStandalone  bool
+	Standalone    bool
+	OpenWork      bool
+	ByAssignee    bool
+	AssigneeID    *uuid.UUID
+	Unassigned    bool
+	DueFrom       pgtype.Date
+	DueTo         pgtype.Date
+	ByLabel       bool
+	LabelID       *uuid.UUID
+	ByFollowed    bool
+	FollowerID    *uuid.UUID
+	AfterPriority int16
+	AfterID       uuid.UUID
+	RowLimit      int32
+}
+
+type ListTasksFilteredByPriorityRow struct {
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
+}
+
+func (q *Queries) ListTasksFilteredByPriority(ctx context.Context, arg ListTasksFilteredByPriorityParams) ([]ListTasksFilteredByPriorityRow, error) {
+	rows, err := q.db.Query(ctx, listTasksFilteredByPriority,
+		arg.TenantID,
+		arg.ByParent,
+		arg.ParentID,
+		arg.Statuses,
+		arg.OnlyOpen,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.DivisionID,
+		arg.ByKpi,
+		arg.KpiID,
+		arg.ByProject,
+		arg.ProjectID,
+		arg.NoProject,
+		arg.ByStandalone,
+		arg.Standalone,
+		arg.OpenWork,
+		arg.ByAssignee,
+		arg.AssigneeID,
+		arg.Unassigned,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.ByLabel,
+		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
+		arg.AfterPriority,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksFilteredByPriorityRow{}
+	for rows.Next() {
+		var i ListTasksFilteredByPriorityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
+			&i.DivisionName,
+			&i.TaskPrefix,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.AttachmentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksFilteredByPriorityBefore = `-- name: ListTasksFilteredByPriorityBefore :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       t.attachment_count
+FROM (
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.priority_rank, t.id) < ($28::smallint, $29::uuid)
+    ORDER BY t.priority_rank DESC, t.id DESC
+    LIMIT $30
+) t
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+ORDER BY t.priority_rank DESC, t.id DESC
+`
+
+type ListTasksFilteredByPriorityBeforeParams struct {
+	TenantID       uuid.UUID
+	ByParent       bool
+	ParentID       *uuid.UUID
+	Statuses       []string
+	OnlyOpen       bool
+	ByIds          bool
+	MatchIds       []uuid.UUID
+	ByText         bool
+	Q              string
+	DivisionID     uuid.UUID
+	ByKpi          bool
+	KpiID          *uuid.UUID
+	ByProject      bool
+	ProjectID      *uuid.UUID
+	NoProject      bool
+	ByStandalone   bool
+	Standalone     bool
+	OpenWork       bool
+	ByAssignee     bool
+	AssigneeID     *uuid.UUID
+	Unassigned     bool
+	DueFrom        pgtype.Date
+	DueTo          pgtype.Date
+	ByLabel        bool
+	LabelID        *uuid.UUID
+	ByFollowed     bool
+	FollowerID     *uuid.UUID
+	BeforePriority int16
+	BeforeID       uuid.UUID
+	RowLimit       int32
+}
+
+type ListTasksFilteredByPriorityBeforeRow struct {
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
+}
+
+func (q *Queries) ListTasksFilteredByPriorityBefore(ctx context.Context, arg ListTasksFilteredByPriorityBeforeParams) ([]ListTasksFilteredByPriorityBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listTasksFilteredByPriorityBefore,
+		arg.TenantID,
+		arg.ByParent,
+		arg.ParentID,
+		arg.Statuses,
+		arg.OnlyOpen,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.DivisionID,
+		arg.ByKpi,
+		arg.KpiID,
+		arg.ByProject,
+		arg.ProjectID,
+		arg.NoProject,
+		arg.ByStandalone,
+		arg.Standalone,
+		arg.OpenWork,
+		arg.ByAssignee,
+		arg.AssigneeID,
+		arg.Unassigned,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.ByLabel,
+		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
+		arg.BeforePriority,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksFilteredByPriorityBeforeRow{}
+	for rows.Next() {
+		var i ListTasksFilteredByPriorityBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
+			&i.DivisionName,
+			&i.TaskPrefix,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.AttachmentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksFilteredByStatus = `-- name: ListTasksFilteredByStatus :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       t.attachment_count
+FROM (
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (task_status_rank(t.status), t.id) > ($28::smallint, $29::uuid)
+    ORDER BY task_status_rank(t.status), t.id
+    LIMIT $30
+) t
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+ORDER BY task_status_rank(t.status), t.id
+`
+
+type ListTasksFilteredByStatusParams struct {
+	TenantID        uuid.UUID
+	ByParent        bool
+	ParentID        *uuid.UUID
+	Statuses        []string
+	OnlyOpen        bool
+	ByIds           bool
+	MatchIds        []uuid.UUID
+	ByText          bool
+	Q               string
+	DivisionID      uuid.UUID
+	ByKpi           bool
+	KpiID           *uuid.UUID
+	ByProject       bool
+	ProjectID       *uuid.UUID
+	NoProject       bool
+	ByStandalone    bool
+	Standalone      bool
+	OpenWork        bool
+	ByAssignee      bool
+	AssigneeID      *uuid.UUID
+	Unassigned      bool
+	DueFrom         pgtype.Date
+	DueTo           pgtype.Date
+	ByLabel         bool
+	LabelID         *uuid.UUID
+	ByFollowed      bool
+	FollowerID      *uuid.UUID
+	AfterStatusRank int16
+	AfterID         uuid.UUID
+	RowLimit        int32
+}
+
+type ListTasksFilteredByStatusRow struct {
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
+}
+
+func (q *Queries) ListTasksFilteredByStatus(ctx context.Context, arg ListTasksFilteredByStatusParams) ([]ListTasksFilteredByStatusRow, error) {
+	rows, err := q.db.Query(ctx, listTasksFilteredByStatus,
+		arg.TenantID,
+		arg.ByParent,
+		arg.ParentID,
+		arg.Statuses,
+		arg.OnlyOpen,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.DivisionID,
+		arg.ByKpi,
+		arg.KpiID,
+		arg.ByProject,
+		arg.ProjectID,
+		arg.NoProject,
+		arg.ByStandalone,
+		arg.Standalone,
+		arg.OpenWork,
+		arg.ByAssignee,
+		arg.AssigneeID,
+		arg.Unassigned,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.ByLabel,
+		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
+		arg.AfterStatusRank,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksFilteredByStatusRow{}
+	for rows.Next() {
+		var i ListTasksFilteredByStatusRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
+			&i.DivisionName,
+			&i.TaskPrefix,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.AttachmentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksFilteredByStatusBefore = `-- name: ListTasksFilteredByStatusBefore :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       t.attachment_count
+FROM (
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (task_status_rank(t.status), t.id) < ($28::smallint, $29::uuid)
+    ORDER BY task_status_rank(t.status) DESC, t.id DESC
+    LIMIT $30
+) t
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+ORDER BY task_status_rank(t.status) DESC, t.id DESC
+`
+
+type ListTasksFilteredByStatusBeforeParams struct {
+	TenantID         uuid.UUID
+	ByParent         bool
+	ParentID         *uuid.UUID
+	Statuses         []string
+	OnlyOpen         bool
+	ByIds            bool
+	MatchIds         []uuid.UUID
+	ByText           bool
+	Q                string
+	DivisionID       uuid.UUID
+	ByKpi            bool
+	KpiID            *uuid.UUID
+	ByProject        bool
+	ProjectID        *uuid.UUID
+	NoProject        bool
+	ByStandalone     bool
+	Standalone       bool
+	OpenWork         bool
+	ByAssignee       bool
+	AssigneeID       *uuid.UUID
+	Unassigned       bool
+	DueFrom          pgtype.Date
+	DueTo            pgtype.Date
+	ByLabel          bool
+	LabelID          *uuid.UUID
+	ByFollowed       bool
+	FollowerID       *uuid.UUID
+	BeforeStatusRank int16
+	BeforeID         uuid.UUID
+	RowLimit         int32
+}
+
+type ListTasksFilteredByStatusBeforeRow struct {
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
+}
+
+func (q *Queries) ListTasksFilteredByStatusBefore(ctx context.Context, arg ListTasksFilteredByStatusBeforeParams) ([]ListTasksFilteredByStatusBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listTasksFilteredByStatusBefore,
+		arg.TenantID,
+		arg.ByParent,
+		arg.ParentID,
+		arg.Statuses,
+		arg.OnlyOpen,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.DivisionID,
+		arg.ByKpi,
+		arg.KpiID,
+		arg.ByProject,
+		arg.ProjectID,
+		arg.NoProject,
+		arg.ByStandalone,
+		arg.Standalone,
+		arg.OpenWork,
+		arg.ByAssignee,
+		arg.AssigneeID,
+		arg.Unassigned,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.ByLabel,
+		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
+		arg.BeforeStatusRank,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksFilteredByStatusBeforeRow{}
+	for rows.Next() {
+		var i ListTasksFilteredByStatusBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
+			&i.DivisionName,
+			&i.TaskPrefix,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.AttachmentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -823,59 +1789,63 @@ func (q *Queries) ListTasksFilteredByPositionBefore(ctx context.Context, arg Lis
 const listTasksFilteredByTitle = `-- name: ListTasksFilteredByTitle :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (lower(t.title), t.id) > ($24::text, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (lower(t.title), t.id) > ($28::text, $29::uuid)
     ORDER BY lower(t.title), t.id
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY lower(t.title), t.id
 `
 
 type ListTasksFilteredByTitleParams struct {
 	TenantID     uuid.UUID
-	HideArchived bool
+	ByParent     bool
+	ParentID     *uuid.UUID
 	Statuses     []string
+	OnlyOpen     bool
 	ByIds        bool
 	MatchIds     []uuid.UUID
 	ByText       bool
 	Q            string
-	ByDivision   bool
-	DivisionIds  []uuid.UUID
+	DivisionID   uuid.UUID
 	ByKpi        bool
 	KpiID        *uuid.UUID
 	ByProject    bool
 	ProjectID    *uuid.UUID
+	NoProject    bool
 	ByStandalone bool
 	Standalone   bool
 	OpenWork     bool
@@ -886,69 +1856,75 @@ type ListTasksFilteredByTitleParams struct {
 	DueTo        pgtype.Date
 	ByLabel      bool
 	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
 	AfterTitle   string
 	AfterID      uuid.UUID
 	RowLimit     int32
 }
 
 type ListTasksFilteredByTitleRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredByTitle(ctx context.Context, arg ListTasksFilteredByTitleParams) ([]ListTasksFilteredByTitleRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredByTitle,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -959,6 +1935,8 @@ func (q *Queries) ListTasksFilteredByTitle(ctx context.Context, arg ListTasksFil
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.AfterTitle,
 		arg.AfterID,
 		arg.RowLimit,
@@ -995,22 +1973,24 @@ func (q *Queries) ListTasksFilteredByTitle(ctx context.Context, arg ListTasksFil
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -1025,59 +2005,63 @@ func (q *Queries) ListTasksFilteredByTitle(ctx context.Context, arg ListTasksFil
 const listTasksFilteredByTitleBefore = `-- name: ListTasksFilteredByTitleBefore :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (lower(t.title), t.id) < ($24::text, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (lower(t.title), t.id) < ($28::text, $29::uuid)
     ORDER BY lower(t.title) DESC, t.id DESC
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY lower(t.title) DESC, t.id DESC
 `
 
 type ListTasksFilteredByTitleBeforeParams struct {
 	TenantID     uuid.UUID
-	HideArchived bool
+	ByParent     bool
+	ParentID     *uuid.UUID
 	Statuses     []string
+	OnlyOpen     bool
 	ByIds        bool
 	MatchIds     []uuid.UUID
 	ByText       bool
 	Q            string
-	ByDivision   bool
-	DivisionIds  []uuid.UUID
+	DivisionID   uuid.UUID
 	ByKpi        bool
 	KpiID        *uuid.UUID
 	ByProject    bool
 	ProjectID    *uuid.UUID
+	NoProject    bool
 	ByStandalone bool
 	Standalone   bool
 	OpenWork     bool
@@ -1088,69 +2072,75 @@ type ListTasksFilteredByTitleBeforeParams struct {
 	DueTo        pgtype.Date
 	ByLabel      bool
 	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
 	BeforeTitle  string
 	BeforeID     uuid.UUID
 	RowLimit     int32
 }
 
 type ListTasksFilteredByTitleBeforeRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredByTitleBefore(ctx context.Context, arg ListTasksFilteredByTitleBeforeParams) ([]ListTasksFilteredByTitleBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredByTitleBefore,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -1161,6 +2151,8 @@ func (q *Queries) ListTasksFilteredByTitleBefore(ctx context.Context, arg ListTa
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.BeforeTitle,
 		arg.BeforeID,
 		arg.RowLimit,
@@ -1197,22 +2189,456 @@ func (q *Queries) ListTasksFilteredByTitleBefore(ctx context.Context, arg ListTa
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksFilteredByUpdated = `-- name: ListTasksFilteredByUpdated :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       t.attachment_count
+FROM (
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.updated_at, t.id) < ($28::timestamptz, $29::uuid)
+    ORDER BY t.updated_at DESC, t.id DESC
+    LIMIT $30
+) t
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+ORDER BY t.updated_at DESC, t.id DESC
+`
+
+type ListTasksFilteredByUpdatedParams struct {
+	TenantID     uuid.UUID
+	ByParent     bool
+	ParentID     *uuid.UUID
+	Statuses     []string
+	OnlyOpen     bool
+	ByIds        bool
+	MatchIds     []uuid.UUID
+	ByText       bool
+	Q            string
+	DivisionID   uuid.UUID
+	ByKpi        bool
+	KpiID        *uuid.UUID
+	ByProject    bool
+	ProjectID    *uuid.UUID
+	NoProject    bool
+	ByStandalone bool
+	Standalone   bool
+	OpenWork     bool
+	ByAssignee   bool
+	AssigneeID   *uuid.UUID
+	Unassigned   bool
+	DueFrom      pgtype.Date
+	DueTo        pgtype.Date
+	ByLabel      bool
+	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
+	BoundAt      pgtype.Timestamptz
+	BoundID      uuid.UUID
+	RowLimit     int32
+}
+
+type ListTasksFilteredByUpdatedRow struct {
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
+}
+
+func (q *Queries) ListTasksFilteredByUpdated(ctx context.Context, arg ListTasksFilteredByUpdatedParams) ([]ListTasksFilteredByUpdatedRow, error) {
+	rows, err := q.db.Query(ctx, listTasksFilteredByUpdated,
+		arg.TenantID,
+		arg.ByParent,
+		arg.ParentID,
+		arg.Statuses,
+		arg.OnlyOpen,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.DivisionID,
+		arg.ByKpi,
+		arg.KpiID,
+		arg.ByProject,
+		arg.ProjectID,
+		arg.NoProject,
+		arg.ByStandalone,
+		arg.Standalone,
+		arg.OpenWork,
+		arg.ByAssignee,
+		arg.AssigneeID,
+		arg.Unassigned,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.ByLabel,
+		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
+		arg.BoundAt,
+		arg.BoundID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksFilteredByUpdatedRow{}
+	for rows.Next() {
+		var i ListTasksFilteredByUpdatedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
+			&i.DivisionName,
+			&i.TaskPrefix,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.AttachmentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksFilteredByUpdatedAfter = `-- name: ListTasksFilteredByUpdatedAfter :many
+SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
+       t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
+       k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
+       ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
+       t.attachment_count
+FROM (
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.updated_at, t.id) > ($28::timestamptz, $29::uuid)
+    ORDER BY t.updated_at, t.id
+    LIMIT $30
+) t
+LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
+LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
+LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
+ORDER BY t.updated_at, t.id
+`
+
+type ListTasksFilteredByUpdatedAfterParams struct {
+	TenantID     uuid.UUID
+	ByParent     bool
+	ParentID     *uuid.UUID
+	Statuses     []string
+	OnlyOpen     bool
+	ByIds        bool
+	MatchIds     []uuid.UUID
+	ByText       bool
+	Q            string
+	DivisionID   uuid.UUID
+	ByKpi        bool
+	KpiID        *uuid.UUID
+	ByProject    bool
+	ProjectID    *uuid.UUID
+	NoProject    bool
+	ByStandalone bool
+	Standalone   bool
+	OpenWork     bool
+	ByAssignee   bool
+	AssigneeID   *uuid.UUID
+	Unassigned   bool
+	DueFrom      pgtype.Date
+	DueTo        pgtype.Date
+	ByLabel      bool
+	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
+	BoundAt      pgtype.Timestamptz
+	BoundID      uuid.UUID
+	RowLimit     int32
+}
+
+type ListTasksFilteredByUpdatedAfterRow struct {
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
+}
+
+func (q *Queries) ListTasksFilteredByUpdatedAfter(ctx context.Context, arg ListTasksFilteredByUpdatedAfterParams) ([]ListTasksFilteredByUpdatedAfterRow, error) {
+	rows, err := q.db.Query(ctx, listTasksFilteredByUpdatedAfter,
+		arg.TenantID,
+		arg.ByParent,
+		arg.ParentID,
+		arg.Statuses,
+		arg.OnlyOpen,
+		arg.ByIds,
+		arg.MatchIds,
+		arg.ByText,
+		arg.Q,
+		arg.DivisionID,
+		arg.ByKpi,
+		arg.KpiID,
+		arg.ByProject,
+		arg.ProjectID,
+		arg.NoProject,
+		arg.ByStandalone,
+		arg.Standalone,
+		arg.OpenWork,
+		arg.ByAssignee,
+		arg.AssigneeID,
+		arg.Unassigned,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.ByLabel,
+		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
+		arg.BoundAt,
+		arg.BoundID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksFilteredByUpdatedAfterRow{}
+	for rows.Next() {
+		var i ListTasksFilteredByUpdatedAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.KpiID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.PriorityRank,
+			&i.AssigneeID,
+			&i.StartDate,
+			&i.DueDate,
+			&i.Position,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReviewRequired,
+			&i.RevisionRequestedAt,
+			&i.AwaitingApproval,
+			&i.BoardRank,
+			&i.BoardColumnID,
+			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
+			&i.DivisionName,
+			&i.TaskPrefix,
+			&i.KpiName,
+			&i.ObjectiveID,
+			&i.ObjectiveName,
+			&i.ProjectName,
+			&i.ProjectStatus,
+			&i.AssigneeName,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
+			&i.KpiLive,
+			&i.KpiDivisionID,
+			&i.KpiPicID,
+			&i.KpiYear,
+			&i.KpiPicIds,
+			&i.AttachmentCount,
 		); err != nil {
 			return nil, err
 		}
@@ -1227,59 +2653,63 @@ func (q *Queries) ListTasksFilteredByTitleBefore(ctx context.Context, arg ListTa
 const listTasksFilteredNewest = `-- name: ListTasksFilteredNewest :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (t.created_at, t.id) < ($24::timestamptz, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.created_at, t.id) < ($28::timestamptz, $29::uuid)
     ORDER BY t.created_at DESC, t.id DESC
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY t.created_at DESC, t.id DESC
 `
 
 type ListTasksFilteredNewestParams struct {
 	TenantID     uuid.UUID
-	HideArchived bool
+	ByParent     bool
+	ParentID     *uuid.UUID
 	Statuses     []string
+	OnlyOpen     bool
 	ByIds        bool
 	MatchIds     []uuid.UUID
 	ByText       bool
 	Q            string
-	ByDivision   bool
-	DivisionIds  []uuid.UUID
+	DivisionID   uuid.UUID
 	ByKpi        bool
 	KpiID        *uuid.UUID
 	ByProject    bool
 	ProjectID    *uuid.UUID
+	NoProject    bool
 	ByStandalone bool
 	Standalone   bool
 	OpenWork     bool
@@ -1290,69 +2720,75 @@ type ListTasksFilteredNewestParams struct {
 	DueTo        pgtype.Date
 	ByLabel      bool
 	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
 	BoundAt      pgtype.Timestamptz
 	BoundID      uuid.UUID
 	RowLimit     int32
 }
 
 type ListTasksFilteredNewestRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredNewest(ctx context.Context, arg ListTasksFilteredNewestParams) ([]ListTasksFilteredNewestRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredNewest,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -1363,6 +2799,8 @@ func (q *Queries) ListTasksFilteredNewest(ctx context.Context, arg ListTasksFilt
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.BoundAt,
 		arg.BoundID,
 		arg.RowLimit,
@@ -1399,22 +2837,24 @@ func (q *Queries) ListTasksFilteredNewest(ctx context.Context, arg ListTasksFilt
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -1429,59 +2869,63 @@ func (q *Queries) ListTasksFilteredNewest(ctx context.Context, arg ListTasksFilt
 const listTasksFilteredNewestAfter = `-- name: ListTasksFilteredNewestAfter :many
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority,
        t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version,
-       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at,
-       t.division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
-       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.role AS assignee_role,
+       t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.number, t.parent_task_id,
+       t.division_name, t.task_prefix, k.name AS kpi_name, k.objective_id, o.name AS objective_name,
+       p.name AS project_name, p.status AS project_status, u.display_name AS assignee_name, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        (k.id IS NOT NULL AND k.deleted_at IS NULL AND o.deleted_at IS NULL)::boolean AS kpi_live,
        k.division_id AS kpi_division_id, k.pic_id AS kpi_pic_id, o.year AS kpi_year,
        ARRAY(SELECT kp.user_id FROM kpi_pics kp WHERE kp.tenant_id = k.tenant_id AND kp.kpi_id = k.id ORDER BY kp.user_id LIMIT 10)::uuid[] AS kpi_pic_ids,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id)::integer AS checklist_total,
-       t.attachment_count,
-       (SELECT count(*) FROM checklist_items c WHERE c.tenant_id = t.tenant_id AND c.task_id = t.id AND c.is_done)::integer AS checklist_done
+       t.attachment_count
 FROM (
-    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, d.name AS division_name
+    SELECT t.id, t.tenant_id, t.division_id, t.due_sort, t.kpi_id, t.project_id, t.title, t.description, t.status, t.priority, t.priority_rank, t.assignee_id, t.start_date, t.due_date, t.position, t.completed_at, t.version, t.created_by, t.created_at, t.updated_at, t.review_required, t.revision_requested_at, (t.status = 'done' AND NOT task_counts_done(t.status, t.review_required, t.tenant_id, t.id))::boolean AS awaiting_approval, t.board_rank, t.board_column_id, t.archived_at, t.attachment_count, t.number, t.parent_task_id, d.name AS division_name, d.task_prefix
     FROM tasks t
     JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
     WHERE t.tenant_id = $1
-      AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
       AND t.deleted_at IS NULL
-      AND t.status = ANY($3::text[])
-      AND NOT ($4::boolean AND NOT t.id = ANY($5::uuid[]))
-      AND NOT ($6::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($7::text))))
-      AND NOT ($8::boolean AND NOT t.division_id = ANY($9::uuid[]))
-      AND NOT ($10::boolean AND t.kpi_id IS DISTINCT FROM $11::uuid)
-      AND NOT ($12::boolean AND t.project_id IS DISTINCT FROM $13::uuid)
-      AND NOT ($14::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $15::boolean))
-      AND NOT ($16::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
-      AND NOT ($17::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $18::uuid))
-      AND NOT ($19::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
-      AND t.due_sort BETWEEN $20::date AND $21::date
-      AND NOT ($22::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $23::uuid))
-      AND (t.created_at, t.id) > ($24::timestamptz, $25::uuid)
+      AND (CASE WHEN $2::boolean THEN t.parent_task_id = $3::uuid AND NOT (t.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks pa WHERE pa.tenant_id = t.tenant_id AND pa.id = $3::uuid AND pa.archived_at IS NOT NULL)) ELSE t.parent_task_id IS NULL END)
+      AND t.status = ANY($4::text[])
+      AND NOT ($5::boolean AND NOT task_is_open(t.status))
+      AND NOT ($6::boolean AND NOT t.id = ANY($7::uuid[]))
+      AND NOT ($8::boolean AND NOT (to_tsvector('simple'::regconfig, t.title) @@ (SELECT app_prefix_tsquery($9::text))))
+      AND t.division_id = $10
+      AND NOT ($11::boolean AND t.kpi_id IS DISTINCT FROM $12::uuid)
+      AND NOT ($13::boolean AND t.project_id IS DISTINCT FROM $14::uuid)
+      AND NOT ($15::boolean AND t.project_id IS NOT NULL)
+      AND NOT ($16::boolean AND NOT ((t.kpi_id IS NULL AND t.project_id IS NULL) = $17::boolean))
+      AND NOT ($18::boolean AND EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active'))
+      AND NOT ($19::boolean AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id AND ta.user_id = $20::uuid))
+      AND NOT ($21::boolean AND EXISTS (SELECT 1 FROM task_assignees ua WHERE ua.tenant_id = t.tenant_id AND ua.task_id = t.id))
+      AND t.due_sort BETWEEN $22::date AND $23::date
+      AND NOT ($24::boolean AND NOT EXISTS (SELECT 1 FROM task_label_links tl WHERE tl.tenant_id = t.tenant_id AND tl.task_id = t.id AND tl.label_id = $25::uuid))
+      AND NOT ($26::boolean AND NOT EXISTS (SELECT 1 FROM task_followers tf WHERE tf.tenant_id = t.tenant_id AND tf.user_id = $27::uuid AND tf.task_id = t.id AND tf.muted_at IS NULL))
+      AND (t.created_at, t.id) > ($28::timestamptz, $29::uuid)
     ORDER BY t.created_at, t.id
-    LIMIT $26
+    LIMIT $30
 ) t
 LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 ORDER BY t.created_at, t.id
 `
 
 type ListTasksFilteredNewestAfterParams struct {
 	TenantID     uuid.UUID
-	HideArchived bool
+	ByParent     bool
+	ParentID     *uuid.UUID
 	Statuses     []string
+	OnlyOpen     bool
 	ByIds        bool
 	MatchIds     []uuid.UUID
 	ByText       bool
 	Q            string
-	ByDivision   bool
-	DivisionIds  []uuid.UUID
+	DivisionID   uuid.UUID
 	ByKpi        bool
 	KpiID        *uuid.UUID
 	ByProject    bool
 	ProjectID    *uuid.UUID
+	NoProject    bool
 	ByStandalone bool
 	Standalone   bool
 	OpenWork     bool
@@ -1492,69 +2936,75 @@ type ListTasksFilteredNewestAfterParams struct {
 	DueTo        pgtype.Date
 	ByLabel      bool
 	LabelID      *uuid.UUID
+	ByFollowed   bool
+	FollowerID   *uuid.UUID
 	BoundAt      pgtype.Timestamptz
 	BoundID      uuid.UUID
 	RowLimit     int32
 }
 
 type ListTasksFilteredNewestAfterRow struct {
-	ID                  uuid.UUID
-	DivisionID          uuid.UUID
-	KpiID               *uuid.UUID
-	ProjectID           *uuid.UUID
-	Title               string
-	Description         pgtype.Text
-	Status              string
-	Priority            string
-	PriorityRank        int16
-	AssigneeID          *uuid.UUID
-	StartDate           pgtype.Date
-	DueDate             pgtype.Date
-	Position            int32
-	CompletedAt         pgtype.Timestamptz
-	Version             int32
-	CreatedBy           uuid.UUID
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	ReviewRequired      bool
-	RevisionRequestedAt pgtype.Timestamptz
-	AwaitingApproval    bool
-	BoardRank           string
-	BoardColumnID       *uuid.UUID
-	ArchivedAt          pgtype.Timestamptz
-	DivisionName        string
-	KpiName             pgtype.Text
-	ObjectiveID         *uuid.UUID
-	ObjectiveName       pgtype.Text
-	ProjectName         pgtype.Text
-	ProjectStatus       pgtype.Text
-	AssigneeName        pgtype.Text
-	AssigneeRole        pgtype.Text
-	KpiLive             bool
-	KpiDivisionID       *uuid.UUID
-	KpiPicID            *uuid.UUID
-	KpiYear             pgtype.Int2
-	KpiPicIds           []uuid.UUID
-	ChecklistTotal      int32
-	AttachmentCount     int32
-	ChecklistDone       int32
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Description          pgtype.Text
+	Status               string
+	Priority             string
+	PriorityRank         int16
+	AssigneeID           *uuid.UUID
+	StartDate            pgtype.Date
+	DueDate              pgtype.Date
+	Position             int32
+	CompletedAt          pgtype.Timestamptz
+	Version              int32
+	CreatedBy            uuid.UUID
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ReviewRequired       bool
+	RevisionRequestedAt  pgtype.Timestamptz
+	AwaitingApproval     bool
+	BoardRank            string
+	BoardColumnID        *uuid.UUID
+	ArchivedAt           pgtype.Timestamptz
+	Number               int64
+	ParentTaskID         *uuid.UUID
+	DivisionName         string
+	TaskPrefix           string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	KpiLive              bool
+	KpiDivisionID        *uuid.UUID
+	KpiPicID             *uuid.UUID
+	KpiYear              pgtype.Int2
+	KpiPicIds            []uuid.UUID
+	AttachmentCount      int32
 }
 
 func (q *Queries) ListTasksFilteredNewestAfter(ctx context.Context, arg ListTasksFilteredNewestAfterParams) ([]ListTasksFilteredNewestAfterRow, error) {
 	rows, err := q.db.Query(ctx, listTasksFilteredNewestAfter,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.ByParent,
+		arg.ParentID,
 		arg.Statuses,
+		arg.OnlyOpen,
 		arg.ByIds,
 		arg.MatchIds,
 		arg.ByText,
 		arg.Q,
-		arg.ByDivision,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.ByKpi,
 		arg.KpiID,
 		arg.ByProject,
 		arg.ProjectID,
+		arg.NoProject,
 		arg.ByStandalone,
 		arg.Standalone,
 		arg.OpenWork,
@@ -1565,6 +3015,8 @@ func (q *Queries) ListTasksFilteredNewestAfter(ctx context.Context, arg ListTask
 		arg.DueTo,
 		arg.ByLabel,
 		arg.LabelID,
+		arg.ByFollowed,
+		arg.FollowerID,
 		arg.BoundAt,
 		arg.BoundID,
 		arg.RowLimit,
@@ -1601,22 +3053,24 @@ func (q *Queries) ListTasksFilteredNewestAfter(ctx context.Context, arg ListTask
 			&i.BoardRank,
 			&i.BoardColumnID,
 			&i.ArchivedAt,
+			&i.Number,
+			&i.ParentTaskID,
 			&i.DivisionName,
+			&i.TaskPrefix,
 			&i.KpiName,
 			&i.ObjectiveID,
 			&i.ObjectiveName,
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.KpiLive,
 			&i.KpiDivisionID,
 			&i.KpiPicID,
 			&i.KpiYear,
 			&i.KpiPicIds,
-			&i.ChecklistTotal,
 			&i.AttachmentCount,
-			&i.ChecklistDone,
 		); err != nil {
 			return nil, err
 		}
@@ -1632,23 +3086,17 @@ const taskTitleSortKey = `-- name: TaskTitleSortKey :one
 SELECT lower(t.title)::text AS title_key
 FROM tasks t
 WHERE t.tenant_id = $1 AND t.id = $2 AND t.deleted_at IS NULL
-  AND NOT ($3::boolean AND NOT t.division_id = ANY($4::uuid[]))
+  AND t.division_id = $3
 `
 
 type TaskTitleSortKeyParams struct {
-	TenantID    uuid.UUID
-	ID          uuid.UUID
-	ByDivision  bool
-	DivisionIds []uuid.UUID
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	DivisionID uuid.UUID
 }
 
 func (q *Queries) TaskTitleSortKey(ctx context.Context, arg TaskTitleSortKeyParams) (string, error) {
-	row := q.db.QueryRow(ctx, taskTitleSortKey,
-		arg.TenantID,
-		arg.ID,
-		arg.ByDivision,
-		arg.DivisionIds,
-	)
+	row := q.db.QueryRow(ctx, taskTitleSortKey, arg.TenantID, arg.ID, arg.DivisionID)
 	var title_key string
 	err := row.Scan(&title_key)
 	return title_key, err

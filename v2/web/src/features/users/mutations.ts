@@ -36,7 +36,7 @@ export function useCreateUser() {
   const mutation = useCreateUserMutation({
     mutation: {
       onSuccess: (user, { data }) => {
-        if (data.team_ids?.length || data.division_ids?.length) {
+        if (data.team_ids?.length || data.memberships?.length) {
           void invalidateMemberships(queryClient);
         }
         return storeUser(queryClient, user);
@@ -54,7 +54,7 @@ export function usePatchUser() {
   const mutation = useUpdateUser({
     mutation: {
       onSuccess: (user, { data }) => {
-        if (data.role !== undefined || data.status !== undefined) {
+        if (data.tenant_role !== undefined || data.status !== undefined) {
           void invalidateMemberships(queryClient);
         }
         return storeUser(queryClient, user);

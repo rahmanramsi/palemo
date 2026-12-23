@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import fs from "node:fs";
 import path from "node:path";
 
 import { isHumanPace } from "./lib/pace";
@@ -8,11 +9,14 @@ import { claimPoolRunBeforeOutputIsCleaned, isPool, POOL_WORKERS } from "./lib/p
 const singleWorkerSharingOneDbCopy = 1;
 const oneDbCopyAndApiPerPoolWorker = POOL_WORKERS;
 const videoRecordedByJourneyFixture = "off";
+const groupsFile = new URL("./groups.json", import.meta.url);
+const pausedJourneys = (JSON.parse(fs.readFileSync(groupsFile, "utf8")) as { paused: { id: string }[] }).paused;
 
 claimPoolRunBeforeOutputIsCleaned();
 
 export default defineConfig({
   testDir: "./specs",
+  testIgnore: pausedJourneys.map(({ id }) => `**/${id}.spec.ts`),
   outputDir: isPool ? path.join(OUT, "test-results-pool") : DIRS.testResults,
   workers: isPool ? oneDbCopyAndApiPerPoolWorker : singleWorkerSharingOneDbCopy,
   fullyParallel: false,

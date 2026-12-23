@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -25,23 +25,33 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CursorParameter } from './cursorParameter.ts';
-import type { FilterDivisionIdParameter } from './filterDivisionIdParameter.ts';
 import type { LimitParameter } from './limitParameter.ts';
 import type { NameQueryParameter } from './nameQueryParameter.ts';
+import type { ProjectFieldsParameter } from './projectFieldsParameter.ts';
+import type { ProjectMineParameter } from './projectMineParameter.ts';
 import type { ProjectSort } from './projectSort.ts';
-import type { ProjectStatus } from './projectStatus.ts';
+import type { ProjectStatusFilterParameter } from './projectStatusFilterParameter.ts';
 import type { Risk } from './risk.ts';
+import type { ScopeDivisionIdParameter } from './scopeDivisionIdParameter.ts';
 
 export type ListProjectsParams = {
   /**
-   * Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization's id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.
+   * The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization's id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.
    * @maxLength 36
    */
-  division_id?: FilterDivisionIdParameter;
-  /** Only projects with this computed risk (organization time zone). */
+  division_id: ScopeDivisionIdParameter;
+  /** Only projects with this computed risk (organization time zone). Not combinable with `fields=compact` (400 `invalid_parameter`). */
   risk?: Risk;
-  /** Only projects with this status. */
-  status?: ProjectStatus;
+  /**
+   * Only projects with one of these statuses; repeat the parameter for more than one (`status=active&status=completed`). Absent = every status. Duplicates are ignored. Part of the cursor binding.
+   * @minItems 1
+   * @maxItems 3
+   */
+  status?: ProjectStatusFilterParameter;
+  /** When true, only projects where the caller (from the session) is a PIC (`is_pic` member). There is no parameter for another user. `false` or absent = no such filter. Part of the cursor binding. */
+  mine?: ProjectMineParameter;
+  /** `compact` returns `ProjectCompactList`; `full` (default) returns `ProjectList`. Part of the cursor binding. */
+  fields?: ProjectFieldsParameter;
   /**
    * Case-insensitive (Unicode lower-case) substring match on `name`, after trimming (`ana` matches "Banana Ops"; `%` and `_` are literal). 1–100 characters; blank → 400 `invalid_parameter`. Part of the cursor binding: changing `q` with an old cursor → 400 `invalid_cursor`.
    * @minLength 1

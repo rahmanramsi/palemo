@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { ClipboardCheckIcon, PlusIcon, ScaleIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -17,29 +17,24 @@ import {
   KpiTargetValue,
 } from "@/features/objectives/components/kpi-cells";
 import { KpiRowActions } from "@/features/objectives/components/kpi-row-actions";
-import { KpiTasks } from "@/features/objectives/components/kpi-tasks";
-import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import {
   useWeightEditor,
   type WeightEditorParts,
 } from "@/features/objectives/components/weight-editor";
 import { useCheckinOverlay } from "@/features/objectives/checkins";
 import { useDeleteKpi } from "@/features/objectives/mutations";
-import { useObjectiveKpis } from "@/features/objectives/queries";
-import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
+import { KPI_LIMIT, useObjectiveKpis } from "@/features/objectives/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 import { ViewAllLabel, viewAllLinkClass } from "@/shared/detail/view-all-link";
 
 const ActualDialog = lazyWithRetry(() => import("@/features/objectives/components/actual-dialog"));
-const CreateTaskDialog = lazyWithRetry(() => import("@/shared/tasks/create-task-dialog"));
 const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/components/delete-dialog"));
 const CheckinDialog = lazyWithRetry(
   () => import("@/features/objectives/components/checkin-dialog"),
 );
 
-const KPI_LIMIT = 50;
 const KPI_PREVIEW = 10;
 
 const routeApi = getRouteApi("/_app/objectives/$objectiveId/");
@@ -55,10 +50,7 @@ export function KpiSection({
   const checkinLabel = (name: string) => t`Record actual for ${name}`;
   const query = useObjectiveKpis(objective.id);
   const kpis = query.data?.items ?? [];
-  const showAll = routeApi.useSearch({ select: (s) => s.kpis === "all" });
-  const hash = useLocation({ select: (l) => l.hash });
-  const linkedIndex = kpis.findIndex((k) => hash === `kpi-${k.id}`);
-  const preview = !showAll && linkedIndex < KPI_PREVIEW;
+  const preview = routeApi.useSearch({ select: (s) => s.kpis !== "all" });
   const shown = preview ? kpis.slice(0, KPI_PREVIEW) : kpis;
   const shownQuery =
     query.data && shown.length !== kpis.length
@@ -96,17 +88,11 @@ export function KpiSection({
   const checkinMounted = useMountAfterFirstOpen(checkinOpen);
   const openCheckin = (k: Kpi) => checkin.open({ kpi: k.id, checkin: "new" });
   const actualOverlay = useOverlayParam("actual");
-  const taskOverlay = useOverlayParam("task");
   const actualKpi = kpis.find((k) => k.id === actualOverlay.value);
-  const taskKpi = kpis.find((k) => k.id === taskOverlay.value);
   const actualOpen = actualKpi !== undefined && canUpdateManualActual(actualKpi);
-  const taskOpen = taskKpi !== undefined && canEdit;
   const actualMounted = useMountAfterFirstOpen(actualOpen);
-  const taskMounted = useMountAfterFirstOpen(taskOpen);
   const [shownActual, setShownActual] = useState(actualKpi);
   if (actualKpi && actualKpi !== shownActual) setShownActual(actualKpi);
-  const [shownTask, setShownTask] = useState(taskKpi);
-  if (taskKpi && taskKpi !== shownTask) setShownTask(taskKpi);
 
   const del = useDeleteKpi(objective.id);
   const [toDelete, setToDelete] = useState<{ kpi: Kpi; seq: number } | null>(null);
@@ -129,12 +115,7 @@ export function KpiSection({
       }}
     />
   );
-  const canLinkKnowledge = (kpi: Kpi) => kpi.permissions?.can_link_knowledge === true;
-  const hasActions =
-    canEdit ||
-    kpis.some(canUpdateManualActual) ||
-    kpis.some(canCheckin) ||
-    kpis.some(canLinkKnowledge);
+  const hasActions = canEdit || kpis.some(canUpdateManualActual) || kpis.some(canCheckin);
   const stopEditingWeights = () => {
     restoreWeightsFocus.current = true;
     setEditingWeights(false);
@@ -160,7 +141,7 @@ export function KpiSection({
       getRowKey={(k) => k.id}
       rowClassName="h-16"
       skeletonRows={3}
-      cardSkeletonClassName="h-[15rem]"
+      cardSkeletonClassName="h-[14.5rem]"
       columns={[
         {
           id: "name",
@@ -196,7 +177,7 @@ export function KpiSection({
           id: "achievement",
           header: t`Achievement`,
           width: "9.5rem",
-          cell: (k) => <KpiScore kpi={k} />,
+          cell: (k) => <KpiScore kpi={k} monitoringLabelVisible={showRisk} />,
         },
         ...(showRisk
           ? [
@@ -260,16 +241,9 @@ export function KpiSection({
     <>
       <section aria-labelledby="kpis-heading" className="grid gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex items-center gap-1.5">
-            <h2 id="kpis-heading" className="font-heading text-lg font-semibold">
-              <Trans>KPIs</Trans>
-            </h2>
-            <ReadingGuide
-              topics={["achievement", "risk", "time-elapsed"]}
-              year={year}
-              elapsedPercent={year > currentYear() ? null : yearElapsedPercent(year)}
-            />
-          </div>
+          <h2 id="kpis-heading" className="font-heading text-lg font-semibold">
+            <Trans>KPIs</Trans>
+          </h2>
           <div className="flex flex-wrap gap-2">
             {canWeights && scored.length > 1 && !editingWeights ? (
               <Button
@@ -302,14 +276,6 @@ export function KpiSection({
           <ViewAllKpis total={kpis.length} />
         ) : null}
       </section>
-      {shown.length > 0 ? (
-        <KpiTasks
-          kpis={shown}
-          canAdd={canEdit}
-          onAddTask={(k) => taskOverlay.open(k.id)}
-          footer={preview && kpis.length > KPI_PREVIEW ? <ViewAllKpis total={kpis.length} /> : null}
-        />
-      ) : null}
       {actualMounted ? (
         <Suspense fallback={null}>
           <ActualDialog open={actualOpen} onClose={actualOverlay.close} kpi={shownActual} />
@@ -324,21 +290,6 @@ export function KpiSection({
           />
         </Suspense>
       ) : null}
-      {taskMounted && shownTask ? (
-        <Suspense fallback={null}>
-          <CreateTaskDialog
-            parent={{
-              kind: "kpi",
-              id: shownTask.id,
-              name: shownTask.name,
-              divisionId: shownTask.division_id,
-              reviewRequired: objective.review_required,
-            }}
-            open={taskOpen}
-            onClose={taskOverlay.close}
-          />
-        </Suspense>
-      ) : null}
       {deleteMounted && toDelete ? (
         <Suspense fallback={null}>
           <DeleteDialog
@@ -350,6 +301,7 @@ export function KpiSection({
             confirmLabel={t`Delete KPI`}
             onConfirm={async () => {
               await del.remove(toDelete.kpi);
+              del.forget(toDelete.kpi.id);
               toast.add({ type: "success", title: t`KPI deleted` });
             }}
           />

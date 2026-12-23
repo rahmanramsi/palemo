@@ -17,18 +17,18 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { Role } from './role.ts';
+import type { TenantRole } from './tenantRole.ts';
 import type { UserStatus } from './userStatus.ts';
 
 /**
- * Role or status changes revoke/rotate the user's sessions. Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin. A demotion or deactivation that would leave none is refused with 422 `last_admin`, and a caller who is no longer an active admin when the change is applied gets 403 `forbidden`.
+ * Tenant role or status changes revoke/rotate the user's sessions; division memberships are not changed. Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin. A demotion or deactivation that would leave none is refused with 422 `last_admin`, and a caller who is no longer an active admin when the change is applied gets 403 `forbidden`.
  */
 export type UserUpdate = {
   /**
@@ -36,7 +36,8 @@ export type UserUpdate = {
      * @maxLength 200
      */
   name?: string;
-  role?: Role;
+  /** New organization-wide role; null removes it. */
+  tenant_role?: TenantRole | null;
   status?: UserStatus;
   /**
      * Link this account to an Ecopa subject explicitly (admin only, audited; never matched by email). Null unlinks. Already linked to another user of the organization → 409 `ecopa_sub_taken`.
@@ -45,4 +46,4 @@ export type UserUpdate = {
      * @nullable
      */
   ecopa_sub?: string | null;
-} & ({ name: string; } | { role: Role; } | { status: UserStatus; } | { ecopa_sub: string | null; });
+} & ({ name: string; } | { tenant_role: TenantRole | null; } | { status: UserStatus; } | { ecopa_sub: string | null; });

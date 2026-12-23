@@ -279,7 +279,7 @@ func TestCase1LinkedTenant(t *testing.T) {
 	tenantA := seedOrgTenant(t, e.db, "org-a")
 	tenantB := seedOrgTenant(t, e.db, "org-b")
 	e.db.Seed(t, tenantA, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO users (tenant_id, email, display_name, role) VALUES ($1, 'clash@example.com', 'Local', 'admin')`, tenantA)
+		_, err := tx.Exec(ctx, `INSERT INTO users (tenant_id, email, display_name, tenant_role) VALUES ($1, 'clash@example.com', 'Local', 'admin')`, tenantA)
 		return err
 	})
 
@@ -288,7 +288,7 @@ func TestCase1LinkedTenant(t *testing.T) {
 		t.Fatalf("Location %s", l)
 	}
 	id := e.identity(resp)
-	if id.Principal.TenantID != tenantA || id.Principal.Role != "staff" || id.Provider != auth.ProviderEcopa {
+	if id.Principal.TenantID != tenantA || id.Principal.TenantRole != authz.TenantRoleNone || id.Provider != auth.ProviderEcopa {
 		t.Fatalf("identity %+v", id.Principal)
 	}
 	var n int
@@ -379,7 +379,7 @@ func TestCase2And3Onboarding(t *testing.T) {
 	if !isOK {
 		t.Fatalf("create workspace: %T", out)
 	}
-	if ok.Body.Role != "admin" || ok.Headers.Location != "/api/v1/me" || ok.Headers.SetCookie == nil {
+	if v, _ := ok.Body.TenantRole.Get(); v != gen.Admin || ok.Headers.Location != "/api/v1/me" || ok.Headers.SetCookie == nil {
 		t.Fatalf("201: %+v", ok)
 	}
 	rec := httptest.NewRecorder()
@@ -400,7 +400,7 @@ func TestCase2And3Onboarding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second owner: %v", err)
 	}
-	if o201, isOK := out2.(handlers.EcopaWorkspaceCreated); !isOK || o201.Body.Role != "staff" {
+	if o201, isOK := out2.(handlers.EcopaWorkspaceCreated); !isOK || !o201.Body.TenantRole.IsNull() {
 		t.Fatalf("second owner: %+v", out2)
 	}
 	var tenants, audits int
@@ -416,7 +416,7 @@ func TestCase2And3Onboarding(t *testing.T) {
 		t.Fatalf("tenants=%d audits=%d", tenants, audits)
 	}
 	id := e.identity(e.login("/", claims("owner-1", "org-new", "user", "o1@example.com")))
-	if id.Principal.TenantID != tid || id.Principal.Role != "admin" {
+	if id.Principal.TenantID != tid || id.Principal.TenantRole != authz.TenantRoleAdmin {
 		t.Fatalf("owner relogin: %+v", id.Principal)
 	}
 }
@@ -441,14 +441,14 @@ func TestAdminLinksEcopaSub(t *testing.T) {
 			dst         *uuid.UUID
 			email, role string
 		}{{&admin, "adm@example.com", "admin"}, {&local1, "l1@example.com", "staff"}, {&local2, "l2@example.com", "staff"}} {
-			if err := tx.QueryRow(ctx, `INSERT INTO users (tenant_id, email, display_name, role) VALUES ($1, $2, 'N', $3) RETURNING id`,
+			if err := tx.QueryRow(ctx, `INSERT INTO users (tenant_id, email, display_name, tenant_role) VALUES ($1, $2, 'N', NULLIF($3, 'staff')) RETURNING id`,
 				tenantA, x.email, x.role).Scan(x.dst); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-	actx := auth.WithIdentity(ctx, auth.Identity{Principal: authz.Principal{TenantID: tenantA, UserID: admin, Role: authz.RoleAdmin}})
+	actx := auth.WithIdentity(ctx, auth.Identity{Principal: authz.Principal{TenantID: tenantA, UserID: admin, TenantRole: authz.TenantRoleAdmin}})
 	svc := &users.Service{InTx: func(ctx context.Context, fn func(pgx.Tx) error) error {
 		return db.InTenantTx(ctx, e.db.App, tenantA, fn)
 	}}

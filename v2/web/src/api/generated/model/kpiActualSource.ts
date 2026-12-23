@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -26,7 +26,7 @@
  */
 
 /**
- * `manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI. `tasks_done_percent`: done ÷ total tasks × 100. Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.
+ * `manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.
  */
 export type KpiActualSource = typeof KpiActualSource[keyof typeof KpiActualSource];
 

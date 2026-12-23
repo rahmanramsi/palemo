@@ -4,15 +4,12 @@ import { useId, useState, type ReactNode } from "react";
 
 import type { UserSummary } from "@/api/generated/model/userSummary";
 import { Button } from "@/components/ui/button";
-import { shortRecordId } from "@/shared/detail/detail-id";
 import type { DetailFact, DetailFactEntry } from "@/shared/detail/detail-page";
-import { CopyButton } from "@/shared/display/copy-button";
 import { useFormat } from "@/shared/lib/format";
 import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 
 export interface DetailInfoProps {
-  recordId?: string | undefined;
   createdBy?: Pick<UserSummary, "name"> | null | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
@@ -22,7 +19,6 @@ export interface DetailInfoProps {
 }
 
 export function DetailInfo({
-  recordId,
   createdBy,
   createdAt,
   updatedAt,
@@ -41,21 +37,6 @@ export function DetailInfo({
     ...(createdAt ? [{ label: t`Created`, value: timestamp(createdAt) }] : []),
     ...(updatedAt && updatedAt !== createdAt
       ? [{ label: t`Updated`, value: timestamp(updatedAt) }]
-      : []),
-    ...(recordId
-      ? [
-          {
-            label: t`ID`,
-            value: (
-              <span className="inline-flex items-center gap-1">
-                <span className="font-mono text-xs" title={recordId}>
-                  {shortRecordId(recordId)}
-                </span>
-                <CopyButton value={recordId} label={t`Copy ID`} />
-              </span>
-            ),
-          },
-        ]
       : []),
   ];
   return (

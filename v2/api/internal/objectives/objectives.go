@@ -6,7 +6,6 @@ import (
 	"math"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 	"uuid"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/collab"
 	"github.com/palemo/palemo/v2/api/internal/files"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
@@ -56,9 +54,9 @@ type Service struct {
 }
 
 type Person struct {
-	ID   uuid.UUID
-	Name string
-	Role string
+	ID         uuid.UUID
+	Name       string
+	TenantRole string
 }
 
 type Assignment struct {
@@ -67,30 +65,30 @@ type Assignment struct {
 }
 
 type KPI struct {
-	ID             uuid.UUID
-	ObjectiveID    uuid.UUID
-	DivisionID     uuid.UUID
-	Name           string
-	Unit           string
-	Baseline       *float64
-	Target         *float64
-	Direction      progress.Direction
-	Weight         int32
-	PicID          *uuid.UUID
-	PicName        string
-	PICs           []KpiPic
-	PastYear       bool
-	Source         progress.Source
-	Actual         *float64
-	Achievement    *float64
-	Risk           progress.Risk
-	TasksDone      int32
-	TasksTotal     int32
-	Position       int32
-	Version        int32
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	KnowledgeLinks *[]knowledgelinks.Link
+	ID          uuid.UUID
+	ObjectiveID uuid.UUID
+	DivisionID  uuid.UUID
+	Name        string
+	Unit        string
+	Baseline    *float64
+	Target      *float64
+	Direction   progress.Direction
+	Weight      int32
+	PicID       *uuid.UUID
+	PicName     string
+	PICs        []KpiPic
+	PastYear    bool
+	Source      progress.Source
+	Actual      *float64
+	Achievement *float64
+	Risk        progress.Risk
+	TasksDone   int32
+	TasksTotal  int32
+	Position    int32
+	Version     int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	HasTasks    *bool
 
 	Year              int
 	Frequency         kpiperiod.Frequency
@@ -132,10 +130,8 @@ type Objective struct {
 	CreatedByName   *string
 	DivisionName    string
 	ActivityVersion int64
-	KnowledgeLinks  []knowledgelinks.Link
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
-	ReviewRequired  bool
 }
 
 var ErrVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
@@ -320,7 +316,7 @@ func peopleOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid
 			continue
 		}
 		out[r.ObjectiveID] = append(out[r.ObjectiveID], Assignment{
-			User: Person{ID: r.UserID, Name: r.DisplayName, Role: r.UserRole}, Role: r.PeopleRole,
+			User: Person{ID: r.UserID, Name: r.DisplayName, TenantRole: r.UserTenantRole.String}, Role: r.PeopleRole,
 		})
 	}
 	return out, nil
@@ -400,12 +396,7 @@ func loadDetail(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r objRow
 	if err != nil {
 		return Objective{}, err
 	}
-	rr, err := qq.ObjectiveReviewRequired(ctx, q.ObjectiveReviewRequiredParams{TenantID: tenantID, ID: r.ID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return Objective{}, err
-	}
 	o := objectiveFrom(r, kpis[r.ID], today)
-	o.ReviewRequired = rr
 	o.ActivityVersion = int64(r.Version) + kv
 	o.Mission = ms[r.MissionID]
 	o.CreatedByName = nameOf(names, r.CreatedBy)
@@ -414,18 +405,7 @@ func loadDetail(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r objRow
 	if o.People == nil {
 		o.People = []Assignment{}
 	}
-	if o.KnowledgeLinks, err = linksOf(ctx, qq, knowledgelinks.TargetObjective, r.ID); err != nil {
-		return Objective{}, err
-	}
 	return o, nil
-}
-
-func linksOf(ctx context.Context, qq *q.Queries, typ knowledgelinks.TargetType, id uuid.UUID) ([]knowledgelinks.Link, error) {
-	p, ok := authz.PrincipalFrom(ctx)
-	if !ok {
-		return []knowledgelinks.Link{}, nil
-	}
-	return knowledgelinks.ListForTarget(ctx, qq, p, knowledgelinks.Target{Type: typ, ID: id})
 }
 
 func objectiveRes(r objRow, today time.Time, extraYears ...int32) authz.Resource {
@@ -437,12 +417,11 @@ func objectiveRes(r objRow, today time.Time, extraYears ...int32) authz.Resource
 }
 
 type ListParams struct {
-	DivisionID *uuid.UUID
-	MissionID  *uuid.UUID
-	Year       *int32
-	Risk       *progress.Risk
-	Cursor     *string
-	Limit      int
+	MissionID *uuid.UUID
+	Year      *int32
+	Risk      *progress.Risk
+	Cursor    *string
+	Limit     int
 }
 
 const sentinelYearSortsFirst = 2101
@@ -452,16 +431,15 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	if err != nil {
 		return pagination.Page[Objective]{}, err
 	}
-	if err := authz.Require(ctx, authz.ActionObjectiveList, authz.Resource{}); err != nil {
+	sc, ok := authz.ScopeFrom(ctx)
+	if !ok {
+		return pagination.Page[Objective]{}, apperr.ErrNotFound
+	}
+	if err := authz.Require(ctx, authz.ActionObjectiveList, authz.Resource{DivisionID: sc.DivisionID}); err != nil {
 		return pagination.Page[Objective]{}, err
 	}
 	today := s.today()
-	vis := authz.ReadableDivisions(p)
-	filters := pagination.Filters{}
-	if lp.DivisionID != nil {
-		filters["division_id"] = lp.DivisionID.String()
-		vis, _ = vis.Intersect(*lp.DivisionID)
-	}
+	filters := pagination.Filters{"division_id": sc.DivisionID.String()}
 	if lp.Year != nil {
 		filters["year"] = strconv.Itoa(int(*lp.Year))
 	}
@@ -471,9 +449,7 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	if lp.Risk != nil {
 		filters["risk"] = string(*lp.Risk)
 	}
-	filters["visible"] = visibilityKey(vis)
 	fh := pagination.FilterHash("objectives:year_desc,name,id", filters)
-	hideArchivedUnlessScopedToDivisionOrMission := lp.DivisionID == nil && lp.MissionID == nil
 
 	var year pgtype.Int2
 	if lp.Year != nil {
@@ -483,15 +459,12 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	if lp.Risk != nil {
 		risk = pgtype.Text{String: string(*lp.Risk), Valid: true}
 	}
-	visible := func(div uuid.UUID) bool { return vis.All || slices.Contains(vis.IDs, div) }
 
 	var out pagination.Page[Objective]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		if !vis.All && len(vis.IDs) == 0 {
-			_, badCursorErr := pagination.Decode(lp.Cursor, fh)
-			out = pagination.Page[Objective]{Items: []Objective{}}
-			return badCursorErr
+		if err := scopedDivisionExists(ctx, qq, p.TenantID, sc.DivisionID); err != nil {
+			return err
 		}
 		resolveBoundaryOnlyIfVisible := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetObjectiveBoundary(ctx, q.GetObjectiveBoundaryParams{TenantID: p.TenantID, ID: id})
@@ -501,7 +474,7 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 				}
 				return nil, err
 			}
-			if !visible(r.DivisionID) {
+			if r.DivisionID != sc.DivisionID {
 				return nil, pagination.ErrInvalidCursor
 			}
 			return []string{strconv.Itoa(int(r.Year)), r.Name}, nil
@@ -521,26 +494,26 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 			if lp.Risk == nil {
 				if backward {
 					rs, err := qq.ListObjectivesPageBefore(ctx, q.ListObjectivesPageBeforeParams{
-						TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs),
+						TenantID: p.TenantID, DivisionID: sc.DivisionID,
 						Year: year, MissionID: lp.MissionID, BeforeYear: by, BeforeName: bn, BeforeID: id, RowLimit: limit,
 					})
 					return convRows(rs, func(r q.ListObjectivesPageBeforeRow) objRow { return objRow(r) }), err
 				}
 				rs, err := qq.ListObjectivesPage(ctx, q.ListObjectivesPageParams{
-					TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs),
+					TenantID: p.TenantID, DivisionID: sc.DivisionID,
 					Year: year, MissionID: lp.MissionID, AfterYear: by, AfterName: bn, AfterID: id, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListObjectivesPageRow) objRow { return objRow(r) }), err
 			}
 			if backward {
 				rs, err := qq.ListObjectivesBefore(ctx, q.ListObjectivesBeforeParams{
-					Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
+					Today: pgDate(today), TenantID: p.TenantID, DivisionID: sc.DivisionID, AchievementCap: progress.AchievementCapPercent,
 					Year: year, MissionID: lp.MissionID, BeforeYear: by, BeforeName: bn, BeforeID: id, Risk: risk, RowLimit: limit,
 				})
 				return convRows(rs, func(r q.ListObjectivesBeforeRow) objRow { return objRow(r) }), err
 			}
 			rs, err := qq.ListObjectives(ctx, q.ListObjectivesParams{
-				Today: pgDate(today), TenantID: p.TenantID, Restricted: !vis.All, HideArchived: hideArchivedUnlessScopedToDivisionOrMission, DivisionIds: idsOrEmpty(vis.IDs), AchievementCap: progress.AchievementCapPercent,
+				Today: pgDate(today), TenantID: p.TenantID, DivisionID: sc.DivisionID, AchievementCap: progress.AchievementCapPercent,
 				Year: year, MissionID: lp.MissionID, AfterYear: by, AfterName: bn, AfterID: id, Risk: risk, RowLimit: limit,
 			})
 			return convRows(rs, func(r q.ListObjectivesRow) objRow { return objRow(r) }), err
@@ -577,23 +550,15 @@ func (s *Service) ListObjectives(ctx context.Context, lp ListParams) (pagination
 	return out, err
 }
 
-func visibilityKey(f authz.DivisionFilter) string {
-	if f.All {
-		return "all"
+func scopedDivisionExists(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID) error {
+	rows, err := qq.RefDivisions(ctx, q.RefDivisionsParams{TenantID: tenantID, Ids: []uuid.UUID{divisionID}})
+	if err != nil {
+		return err
 	}
-	ids := make([]string, 0, len(f.IDs))
-	for _, id := range f.IDs {
-		ids = append(ids, id.String())
+	if len(rows) == 0 {
+		return apperr.ErrNotFound
 	}
-	slices.Sort(ids)
-	return "ids:" + strings.Join(ids, ",")
-}
-
-func idsOrEmpty(ids []uuid.UUID) []uuid.UUID {
-	if ids == nil {
-		return []uuid.UUID{}
-	}
-	return ids
+	return nil
 }
 
 func pgDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
@@ -629,12 +594,11 @@ func (s *Service) GetObjective(ctx context.Context, id uuid.UUID) (Objective, er
 }
 
 type ObjectiveInput struct {
-	DivisionID     uuid.UUID
-	MissionID      *uuid.UUID
-	Year           int32
-	Name           string
-	Description    *string
-	ReviewRequired bool
+	DivisionID  uuid.UUID
+	MissionID   *uuid.UUID
+	Year        int32
+	Name        string
+	Description *string
 }
 
 var errDivisionNotFound = fieldErr("division_id", "not_found", "Division not found.")
@@ -675,9 +639,6 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 	today := s.today()
 	res := authz.Resource{DivisionID: in.DivisionID, PastYear: progress.IsPastYear(int(in.Year), today)}
 	if err := authz.Require(ctx, authz.ActionObjectiveWrite, res); err != nil {
-		if errors.Is(err, apperr.ErrNotFound) {
-			return Objective{}, errDivisionNotFound
-		}
 		return Objective{}, err
 	}
 	var o Objective
@@ -701,13 +662,7 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 		if err != nil {
 			return err
 		}
-		if in.ReviewRequired {
-			if err := qq.SetObjectiveReviewRequired(ctx, q.SetObjectiveReviewRequiredParams{TenantID: p.TenantID, ID: r.ID, ReviewRequired: true}); err != nil {
-				return err
-			}
-		}
 		o = objectiveFrom(objRow(r), nil, today)
-		o.ReviewRequired = in.ReviewRequired
 		o.Mission = m
 		o.DivisionName = div.Name
 		o.People = []Assignment{}
@@ -719,7 +674,7 @@ func (s *Service) CreateObjective(ctx context.Context, in ObjectiveInput) (Objec
 		o.CreatedByName = nameOf(names, r.CreatedBy)
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "objective.create", EntityType: audit.EntityObjective, EntityID: r.ID,
-			After: audit.Fields{"division_id": r.DivisionID.String(), "mission_id": r.MissionID.String(), "year": r.Year, "name": r.Name, "description": strOrNil(o.Description), "review_required": in.ReviewRequired},
+			After: audit.Fields{"division_id": r.DivisionID.String(), "mission_id": r.MissionID.String(), "year": r.Year, "name": r.Name, "description": strOrNil(o.Description)},
 		})
 	})
 	return o, err
@@ -731,7 +686,6 @@ type ObjectivePatch struct {
 	Year           *int32
 	SetDescription bool
 	Description    *string
-	ReviewRequired *bool
 }
 
 func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int32, in ObjectivePatch) (Objective, error) {
@@ -778,10 +732,6 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 				return err
 			}
 		}
-		curReview, err := qq.ObjectiveReviewRequired(ctx, q.ObjectiveReviewRequiredParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
 		r, err := qq.UpdateObjective(ctx, q.UpdateObjectiveParams{
 			Name: ptrText(in.Name), Year: year, SetDescription: in.SetDescription, Description: ptrText(in.Description),
 			MissionID: in.MissionID, TenantID: p.TenantID, ID: id, Version: version,
@@ -792,21 +742,14 @@ func (s *Service) UpdateObjective(ctx context.Context, id uuid.UUID, version int
 		if err != nil {
 			return err
 		}
-		newReview := curReview
-		if in.ReviewRequired != nil && *in.ReviewRequired != curReview {
-			newReview = *in.ReviewRequired
-			if err := qq.SetObjectiveReviewRequired(ctx, q.SetObjectiveReviewRequiredParams{TenantID: p.TenantID, ID: id, ReviewRequired: newReview}); err != nil {
-				return err
-			}
-		}
 		o, err = loadDetail(ctx, qq, p.TenantID, objRow(r), today)
 		if err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "objective.update", EntityType: audit.EntityObjective, EntityID: id,
-			Before: audit.Fields{"name": cur.Name, "year": cur.Year, "mission_id": cur.MissionID.String(), "description": strOrNil(textPtr(cur.Description)), "version": cur.Version, "review_required": curReview},
-			After:  audit.Fields{"name": r.Name, "year": r.Year, "mission_id": r.MissionID.String(), "description": strOrNil(textPtr(r.Description)), "version": r.Version, "review_required": newReview},
+			Before: audit.Fields{"name": cur.Name, "year": cur.Year, "mission_id": cur.MissionID.String(), "description": strOrNil(textPtr(cur.Description)), "version": cur.Version},
+			After:  audit.Fields{"name": r.Name, "year": r.Year, "mission_id": r.MissionID.String(), "description": strOrNil(textPtr(r.Description)), "version": r.Version},
 		})
 	})
 	return o, err
@@ -912,7 +855,7 @@ func (s *Service) SetPeople(ctx context.Context, id uuid.UUID, version int32, pe
 			for i, uid := range ids {
 				if !slices.Contains(ok, uid) {
 					v.Add(apperr.Index("people", i)+".user_id", "not_allowed",
-						"Must be an active member or supervisor of the objective's division, a manager or an admin.")
+						"Must be an active member of the objective's division, a manager or an admin.")
 				}
 			}
 			if err := v.OrNil(); err != nil {

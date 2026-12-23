@@ -5,6 +5,155 @@ Halaman ini mencatat run journey terakhir yang lengkap. Cara menjalankan uji ada
 Video, screenshot, dan galeri `index.html` disimpan di direktori output `JOURNEYS_OUT`; path bukti di
 bawah relatif terhadap direktori itu.
 
+## Gerbang akhir, ronde 4 setelah ADR 0058–0063 (2026-12-23)
+
+Kode setelah pemangkasan fitur dan susunan Detail task baru (ADR 0058–0063, migrasi sampai `000086`), `.web-dist`
+dibangun ulang, database dan template pool baru (`--fresh`, devseed, `ANALYZE`). Pool 4 worker, `JOURNEY_PACE=fast`,
+90 run desktop dan ponsel. J-M5, J-W1, dan J-W10 dihapus; J-S3 dijeda (2 run dilewati, timer disembunyikan).
+
+Pemeriksaan awal tanpa aplikasi: `tsc`, `lint-goto`, `lint:comments` lulus; katalog, spec, dan `groups.json` cocok
+(68 journey). Pemeriksaan katalog terhadap ADR menemukan empat sisa: J-V5 masih menyebut "Open full page" dan
+kehilangan cek "Division supervisors (default)" (dipulihkan di katalog dan spec); J-T2 tidak menyebut bahwa
+task-nya tanpa "Perlu review" (ADR 0062) dan menyebut tombol ⋯ yang tidak diperiksa; J-S21 menyebut header,
+bukan properti PIC.
+
+**Run penuh 1: 85 lulus, 5 gagal.**
+
+| Penyebab | Run |
+|---|---|
+| Cacat aplikasi [D-42](defects.md#d-42--part-of-di-panel-properti-hanya-menampilkan-ikon-kpi-induk-tidak-bisa-dibuka): "Part of" hanya ikon, KPI induk tidak bisa dibuka | J-R2 (desktop) |
+| Spec usang: Labels kosong disembunyikan dan ditambah lewat **Add property** › **Labels** (ADR 0063) | J-S11 (desktop) |
+| Spec: baris Kotak masuk merender "Returns …" dua kali untuk lebar layar berbeda; spec kini memilih yang terlihat | J-S20 (desktop) |
+| Spec: judul "JRN draf ‹cap run›" adalah himpunan kata dari dokumen J-W12 "JRN dok draf ‹cap run›" yang dibagikan ke divisi, sehingga pencarian supervisor benar menemukannya; judul kini "JRN draf W9 ‹cap run›" | J-W9 (desktop) |
+| Spec: `setRowsPerPage` balapan dengan paginasi yang hilang saat semua baris muat di satu halaman | J-V2 (ponsel) |
+
+Tidak ada kegagalan karena beban. Langkah foto kamera 4032×3024 sekitar 5 MB (JPEG dibuat dengan ffmpeg,
+`cameraPhotoFile`) ditambahkan untuk lampiran task (J-S14 langkah 8) dan bukti KPI (J-K10 langkah 4); keduanya lulus
+di desktop, J-S14 juga di ponsel. Run ulang yang diperbaiki lulus.
+
+**Run penuh akhir, database baru dengan build akhir: 90 lulus, 0 gagal** (12,1 menit).
+
+| Katalog | Desktop lulus/gagal | Ponsel lulus/gagal |
+|---|---|---|
+| Staff | 28/0 | 9/0 |
+| Supervisor | 19/0 | 7/0 |
+| Manager | 8/0 | 2/0 |
+| Admin | 8/0 | 2/0 |
+| Shell dan navigasi | 4/0 | 3/0 |
+
+Setelah run akhir, [D-43](defects.md#d-43--pembaca-layar-menyebut-reviewer-task-sebagai-pic) (teks pembaca layar
+reviewer) diperbaiki; journey yang membaca PIC atau reviewer di Detail task (J-T1, J-T2, J-V2, J-V3, J-V5, J-V6,
+J-R1, J-S7, J-S11, J-S21) dijalankan ulang di build itu dan 15 run lulus.
+
+Bukti: `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/r4/final` (`index.html`, `results.json`, video),
+run 1 dengan trace kegagalan di `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/r4/run1`, run ulang di
+`…/r4/rerun1`–`rerun3`.
+
+## Gerbang akhir, ronde 3 setelah perbaikan D-41 (2026-12-19)
+
+Kode setelah perbaikan D-41, `.web-dist` dibangun ulang, database dan template pool baru (`--fresh`, migrasi sampai
+`000077`, `ANALYZE`). Run tertarget tempo manusiawi: J-M3, J-V2 (desktop dan ponsel), J-S8, dan J-S6 lulus; J-A3
+gagal di database baru karena filter "diubah" dari ronde 2 terlalu sempit, lalu spec diubah menjadi event terbaru yang
+bukan event pembuatan dan lulus di desktop dan ponsel.
+
+Run penuh tempo manusiawi, 6 worker: **91 lulus, 5 gagal** dari 96 run, 56,9 menit. Tidak ada jawaban `5xx` di log API pool.
+
+| Katalog | Desktop lulus/gagal | Ponsel lulus/gagal |
+|---|---|---|
+| Staff | 27/4 | 10/1 |
+| Supervisor | 19/0 | 7/0 |
+| Manager | 9/0 | 2/0 |
+| Admin | 8/0 | 2/0 |
+| Shell dan navigasi | 4/0 | 3/0 |
+
+| Penyebab | Run |
+|---|---|
+| Spec: `waitForEvent("download")` memakai batas aksi 15 detik yang juga mencakup gerak kursor tempo manusiawi ke **More** › menu. Batas unduhan kini 60 detik; kriteria tidak berubah. Lulus sendiri dengan tempo manusiawi | J-W5, J-W12 |
+| Beban 6 worker tempo manusiawi; lulus sendiri dengan tempo manusiawi | J-W2, J-W11, J-S17 (ponsel) |
+
+Tidak ada cacat aplikasi yang tersisa dari gerbang akhir. Bukti: `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/journeys-final3`
+(`index.html`, `results.json`, video) dan run tertarget di `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/journeys-r3`.
+
+## Gerbang akhir, ronde 2 setelah perbaikan D-29–D-40 (2026-12-19)
+
+Lingkungan sama dengan ronde 1, dengan kode setelah perbaikan D-29–D-40 (migrasi sampai `000077`), database dan
+template pool baru, dan `ANALYZE` setelah reset dan clone. Run ulang 28 run yang gagal di ronde 1 (mode cepat):
+semua lulus setelah tiga perbaikan spec (J-T2 ponsel menutup sheet sebelum memeriksa kolom, J-A2 memakai nama
+aksesibel baru Antrean tinjauan dan membuka **Tampilkan detail** di ponsel, J-M1 menutup laci setelah kembali ke
+beranda).
+
+Run penuh tempo manusiawi, 6 worker: **86 lulus, 10 gagal** dari 96 run, 56,2 menit.
+
+| Katalog | Desktop lulus/gagal | Ponsel lulus/gagal |
+|---|---|---|
+| Staff | 25/6 | 10/1 |
+| Supervisor | 18/1 | 7/0 |
+| Manager | 8/1 | 2/0 |
+| Admin | 8/0 | 1/1 |
+| Shell dan navigasi | 4/0 | 3/0 |
+
+| Penyebab | Run |
+|---|---|
+| Cacat aplikasi [D-41](defects.md#d-41--toast-tab-closed--reopen-menutup-bar-keputusan-review) (toast menutup bar keputusan) | J-M3, J-V2, J-S8 (desktop) |
+| Spec: J-S6 membaca nama aksesibel badge lama; J-A3 membuka event terbaru yang kini event pembuatan (tanpa Sebelum). Keduanya diperbaiki dan lulus di desktop dan ponsel | J-S6, J-A3 (ponsel) |
+| Beban 6 worker tempo manusiawi; lulus saat dijalankan sendiri | J-W2, J-W5, J-W11, J-W12, J-S17 (ponsel) |
+
+Run sendiri (mode cepat, satu worker) untuk 10 journey itu: J-M3, J-S8, J-V2 (desktop dan ponsel), J-S17, J-W2,
+J-W5, J-W11, J-W12 lulus; J-S6 dan J-A3 lulus setelah perbaikan spec. D-29–D-40 diperbaiki; satu cacat baru, D-41.
+Bukti: `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/journeys-final2` (`index.html`, `results.json`, video).
+
+## Gerbang akhir workspace divisi dan ruang Work (2026-12-19)
+
+Run ini menutup [rencana workspace dan Work](../plans/implementasi-workspace-dan-work.md#verifikasi).
+Katalog dan spec diperbarui ke shell baru (rail, ruang Organisasi, panel Work, laci ponsel), satu
+divisi aktif, nomor task, status Backlog/Blocked/Rejected, papan tanpa ⋯ di kartu, sub-tugas, dan
+Kotak masuk. Journey baru: J-S17–J-S22, J-V8, J-N4. Bagian di bawah judul ini (15 Desember) adalah
+run sebelumnya.
+
+Lingkungan:
+
+- Database dibuat ulang dengan `scripts/reset-db.sh --fresh`: dump baru `palemo_v2`, migrasi sampai
+  `000074`, lalu devseed (divisi Finance dan keanggotaan ganda) dan Operations sebagai divisi aktif
+  akun dev. Pool 6 worker (`scripts/pool.sh up 6 --fresh-tpl`, port 8100–8105) dari template baru.
+- API `-tags devlogin` dan build web mode development dari kode akhir (setelah thread kode selesai).
+- Playwright 1.65, Chromium, **tempo manusiawi**, desktop 1280 px dan ponsel 360×780.
+
+Total 96 run (71 desktop, 25 ponsel) dari 71 journey: **68 lulus, 28 gagal**, durasi 53,9 menit.
+
+| Katalog | Desktop lulus/gagal | Ponsel lulus/gagal |
+|---|---|---|
+| Staff | 23/8 | 9/2 |
+| Supervisor | 14/5 | 3/4 |
+| Manager | 7/2 | 1/1 |
+| Admin | 4/4 | 0/2 |
+| Shell dan navigasi | 4/0 | 3/0 |
+
+Penyebab 28 run yang gagal:
+
+| Penyebab | Run |
+|---|---|
+| Cacat aplikasi, gagal juga saat dijalankan sendiri | J-A1, J-A2 (desktop dan ponsel), J-A5, J-A6, J-M1 (desktop dan ponsel), J-S4 (desktop dan ponsel), J-S10, J-S20, J-T2 (ponsel), J-V3 (desktop dan ponsel), J-V7 (desktop dan ponsel), J-V8 |
+| Cacat aplikasi di bawah beban: **Decided** di Antrean tinjauan menjawab `503 query_timeout` ([D-31](defects.md#d-31--daftar-decided-di-antrean-tinjauan-timeout-di-bawah-beban)) | J-V2 (desktop dan ponsel), J-T1, J-M3, J-S8 |
+| Beban 6 worker tempo manusiawi (editor Wordcraft, unduhan, toast); lulus saat dijalankan ulang sendiri | J-W2, J-W5, J-W11, J-W12, J-A3 (ponsel), J-S17 (ponsel) |
+
+Run ulang sendiri (mode cepat, satu worker, port 8098) untuk 11 journey yang meragukan: J-A3, J-S17,
+J-W2, J-W5, J-W11, J-W12, J-M3, J-S8, J-T1 lulus; J-V7 gagal di langkah 8 ([D-33](defects.md#d-33--task-rejected-menampilkan-submit-for-review-sebagai-aksi-utama));
+J-V2 desktop gagal di langkah 1 karena pilihan **Rows per page** pada database dengan 33 review
+menunggu (catatan skrip, bukan cacat aplikasi).
+
+Catatan skrip dan data:
+
+- `reset-db.sh` kini menjalankan devseed setelah migrasi dan menyimpan Operations sebagai divisi
+  aktif akun dev. Tanpa itu, divisi aktif Dev Supervisor jatuh ke Finance (keanggotaan pertama
+  menurut nama) dan journey supervisor tidak mulai di Operations.
+- `lib/journey.ts` `nav()` dan `account()` memakai rail, panel Work, ruang Organisasi, dan laci
+  ponsel **Navigation**. Pencocokan label menerima nama aksesibel yang diawali badge
+  ([D-40](defects.md#d-40--nama-aksesibel-antrean-tinjauan-di-rail-diawali-koma)).
+- Editor Wordcraft harus terpasang di `v2/api/.wordcraft` checkout yang menjalankan API; tanpa itu
+  semua journey knowledge gagal (`/editor/` `404`).
+- Bukti: `JOURNEYS_OUT=/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/journeys-final`
+  (`index.html`, `results.json`, `videos/`, `shots/`, `pool/api-*.log`).
+
 Pada 15 Desember 2026, semua journey dalam mode cepat selesai dalam 7,5 menit dengan 4 worker,
 dibanding 25,4 menit dengan 1 worker.
 

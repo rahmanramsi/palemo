@@ -242,7 +242,7 @@ Token yang dipakai (dari `src/styles/tokens.css` dan `src/styles/theme.css`):
   dengan teks alternatif kosong (`content: '*' / ''`), sehingga pembaca layar hanya membacakan teks
   tersembunyi, bukan "bintang". Error field selalu tampil di bawah petunjuk
   (`FieldDescription`) lewat `FieldErrorMessage` (`src/shared/forms`), termasuk di field tunggal
-  seperti tambah item checklist dan pengaturan.
+  seperti pengaturan.
 - **Jangan**: "(opsional)" atau "(optional)" di label; `RequiredNote` di form tanpa field wajib;
   error di atas petunjuk.
 - **Cek**: buka setiap dialog dan form. Label tanpa "(opsional)". Form punya field wajib bila dan

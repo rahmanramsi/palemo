@@ -44,6 +44,7 @@ const labelActionClass = "-me-2 pointer-coarse:h-11";
 function MissionMenu({ mission, editing }: { mission: Mission; editing: StatementEditing }) {
   const { t } = useLingui();
   const number = mission.number ?? "";
+  const name = t`Mission ${number}`;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -51,7 +52,7 @@ function MissionMenu({ mission, editing }: { mission: Mission; editing: Statemen
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={t`Mission ${number} actions`}
+            aria-label={t`Actions for ${name}`}
             className="pointer-coarse:size-11"
           />
         }

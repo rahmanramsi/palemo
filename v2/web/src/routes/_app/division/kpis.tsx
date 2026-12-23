@@ -17,15 +17,11 @@ const title = msg`KPIs`;
 
 const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
-  division: uuid,
   year: yearParam,
   risk: optionalEnum(["on_track", "at_risk", "late", "not_measured"]),
-  view: optionalEnum(["periods"]),
   needs_checkin: optionalBoolean,
-  about: optionalEnum(["edit", "mission", "vision"]),
+  about: optionalEnum(["mission", "vision"]),
   editMission: uuid,
-  rename: optionalEnum(["division"]),
-  supervisors: optionalEnum(["edit"]),
   from: originSearchParam,
 });
 

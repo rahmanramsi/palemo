@@ -206,11 +206,11 @@ func TestObjectiveMissionMustBeActiveInSameDivision(t *testing.T) {
 		t.Fatalf("edit with archived current mission = %d %s", w.Code, w.Body)
 	}
 
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?mission_id="+m2.String(), f.cookie, ""))); !slices.Equal(ids, []string{o.ID}) {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+divA.String()+"&mission_id="+m2.String(), f.cookie, ""))); !slices.Equal(ids, []string{o.ID}) {
 		t.Fatalf("mission filter = %v", ids)
 	}
 	for _, m := range []uuid.UUID{m1, otherMission} {
-		if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?mission_id="+m.String(), f.cookie, ""))); len(ids) != 0 || slices.Contains(ids, otherObj.String()) {
+		if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+divA.String()+"&mission_id="+m.String(), f.cookie, ""))); len(ids) != 0 || slices.Contains(ids, otherObj.String()) {
 			t.Fatalf("mission filter %s = %v", m, ids)
 		}
 	}

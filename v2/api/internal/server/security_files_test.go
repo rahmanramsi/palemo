@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -144,8 +145,8 @@ func TestTaskAttachmentDownloadHeadersAndRules(t *testing.T) {
 	}
 	pdf := mustAttachment(t, do(h, rawUpload(attachPath(e.task), e.aCookie, "plan.pdf", pdfBytes)))
 
-	if got := e.kinds(t, e.staffA); len(got) != 1 || got[0] != collab.KindAttachmentAdded {
-		t.Fatalf("follower notifications = %v", got)
+	if got := e.kinds(t, e.staffA); len(got) != 0 {
+		t.Fatalf("attachments notified a follower: %v", got)
 	}
 	if got := e.kinds(t, e.staffC); len(got) != 0 {
 		t.Fatalf("uploader notified about own upload: %v", got)
@@ -292,6 +293,33 @@ func TestUploadTypeAllowlistFromContent(t *testing.T) {
 	cw := do(h, req(http.MethodGet, path+"/"+c.ID+"/file?inline=true", e.cCookie, ""))
 	if !strings.HasPrefix(cw.Header().Get("Content-Disposition"), "attachment;") || cw.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("csv headers = %v", cw.Header())
+	}
+}
+
+func TestUploadsAcceptFilesUpToTheUploadLimit(t *testing.T) {
+	t.Parallel()
+	e := newFilesEnv(t, config.Upload{})
+	f, h := e.f, e.h
+	photo := append(append([]byte{}, pngBytes[:16]...), bytes.Repeat([]byte{1}, 5<<20)...)
+
+	a := mustAttachment(t, do(h, rawUpload(attachPath(e.task), e.aCookie, "photo.png", photo)))
+	if a.File.SizeBytes != int64(len(photo)) {
+		t.Fatalf("stored size = %d, want %d", a.File.SizeBytes, len(photo))
+	}
+
+	uploads, _ := handlers.FileTransferPatterns(server.APIBasePath)
+	if len(uploads) == 0 {
+		t.Fatal("no upload routes")
+	}
+	ids := regexp.MustCompile(`\{[a-z_]+\}`)
+	for _, pattern := range uploads {
+		path := ids.ReplaceAllString(strings.TrimPrefix(pattern, http.MethodPost+" "), uuid.NewV7().String())
+		if w := do(h, rawUpload(path, f.cookie, "photo.png", photo)); w.Code != http.StatusNotFound {
+			t.Errorf("%s with 5 MB = %d %s, want 404 for the unknown parent", pattern, w.Code, w.Body)
+		}
+		over := rawUpload(path, f.cookie, "photo.png", pngBytes)
+		over.ContentLength = config.DefaultUploadMaxBytes + 1
+		problemOf(t, do(h, over), http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge)
 	}
 }
 

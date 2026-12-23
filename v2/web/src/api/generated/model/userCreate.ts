@@ -17,15 +17,16 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { DivisionMembership } from './divisionMembership.ts';
 import type { Locale } from './locale.ts';
-import type { Role } from './role.ts';
+import type { TenantRole } from './tenantRole.ts';
 
 /**
  * Creates the user directly in the caller's tenant (no invitation flow in v1). The user signs in with dev login (development) or, later, Ecopa SSO; there is no password.
@@ -41,16 +42,16 @@ export interface UserCreate {
      * @maxLength 200
      */
   name: string;
-  role: Role;
+  /** Optional organization-wide role; omitted or null = none (rights only through division memberships). */
+  tenant_role?: TenantRole | null;
   locale?: Locale;
   /**
-     * Optional. Divisions this user supervises; only allowed when `role` is `supervisor` (otherwise 422 `not_allowed` on `division_ids`). Same effect as `PUT /divisions/{id}/supervisors`, in the same transaction.
+     * Optional. Division memberships to add (one entry per division). Same effect as `PUT /divisions/{id}/members/{user_id}`, in the same transaction.
      * @maxItems 50
-     * @items.maxLength 36
      */
-  division_ids?: string[];
+  memberships?: DivisionMembership[];
   /**
-     * Optional. Teams to add the user to (any role); team membership is how staff belong to a division. Same effect as `PUT /teams/{id}/members`, in the same transaction.
+     * Optional. Teams to add the user to. Every team's division must be in `memberships` (else 422 `not_allowed` on `team_ids`). Same effect as `PUT /teams/{id}/members`, in the same transaction.
      * @maxItems 50
      * @items.maxLength 36
      */

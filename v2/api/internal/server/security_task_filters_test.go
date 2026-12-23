@@ -86,31 +86,34 @@ func TestTaskListFiltersStayInsideTenantAndDivisionScope(t *testing.T) {
 	createTask(t, h, staffC, `{"division_id":"`+divA.String()+`","title":"alpha today","due_date":"`+today+`",`+mine+`}`)
 	createTask(t, h, f.cookie, `{"division_id":"`+divA.String()+`","title":"Bravo nobody","assignee_ids":[]}`)
 
+	scope := "division_id=" + divA.String()
 	for _, q := range []string{"unassigned=true", "unassigned=true&sort=newest", "due=today", "due=none&sort=title", "sort=board&unassigned=true", "unassigned=true&due=today&open=true"} {
-		for _, it := range filterList(t, h, staffC, "/api/v1/tasks", q).Items {
+		wantStatus(t, do(h, req(http.MethodGet, "/api/v1/tasks?"+q, staffC, "")), http.StatusBadRequest)
+		for _, it := range filterList(t, h, staffC, "/api/v1/tasks", scope+"&"+q).Items {
 			if it.ID == hiddenB.task.String() || it.ID == foreign.task.String() {
 				t.Fatalf("%s leaked task %s of another division or tenant", q, it.ID)
 			}
 		}
-		for _, it := range filterList(t, h, f.cookie, "/api/v1/tasks", q).Items {
-			if it.ID == foreign.task.String() {
-				t.Fatalf("admin %s leaked task of another tenant", q)
+		for _, d := range []uuid.UUID{divA, divB} {
+			for _, it := range filterList(t, h, f.cookie, "/api/v1/tasks", "division_id="+d.String()+"&"+q).Items {
+				if it.ID == foreign.task.String() {
+					t.Fatalf("admin %s leaked task of another tenant", q)
+				}
 			}
 		}
 	}
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+divB.String()+"&unassigned=true", staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+otherDiv.String()+"&due=today&sort=title", f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-	if p := filterList(t, h, staffC, "/api/v1/tasks", "project_id="+hiddenB.project.String()+"&open=true&sort=due"); len(p.Items) != 0 {
+	if p := filterList(t, h, staffC, "/api/v1/tasks", scope+"&project_id="+hiddenB.project.String()+"&open=true&sort=due"); len(p.Items) != 0 {
 		t.Fatalf("project outside the caller's divisions = %v", filterTitles(p))
 	}
-	if p := filterList(t, h, f.cookie, "/api/v1/tasks", "project_id="+foreign.project.String()+"&unassigned=true"); len(p.Items) != 0 {
+	if p := filterList(t, h, f.cookie, "/api/v1/tasks", scope+"&project_id="+foreign.project.String()+"&unassigned=true"); len(p.Items) != 0 {
 		t.Fatalf("project of another tenant = %v", filterTitles(p))
 	}
-	if p := filterList(t, h, staffC, "/api/v1/tasks", "assignee_id="+staff.String()+"&project_id="+hiddenB.project.String()); len(p.Items) != 0 {
+	if p := filterList(t, h, staffC, "/api/v1/tasks", scope+"&assignee_id="+staff.String()+"&project_id="+hiddenB.project.String()); len(p.Items) != 0 {
 		t.Fatalf("my tasks of an unreadable project = %v", filterTitles(p))
 	}
 
-	scope := "division_id=" + divA.String()
 	if got := filterTitles(filterList(t, h, staffC, "/api/v1/tasks", scope+"&unassigned=true")); !slices.Equal(got, []string{"Bravo nobody"}) {
 		t.Fatalf("unassigned = %v", got)
 	}
@@ -158,9 +161,9 @@ func TestTaskListFiltersStayInsideTenantAndDivisionScope(t *testing.T) {
 		"due=today&overdue=true",
 		"sort=newest&overdue=true",
 		"due=later",
-		"sort=priority",
+		"sort=rank",
 		"open=true&kpi_id=" + uuid.NewV7().String(),
 	} {
-		wantStatus(t, do(h, req(http.MethodGet, "/api/v1/tasks?"+q, staffC, "")), http.StatusBadRequest)
+		wantStatus(t, do(h, req(http.MethodGet, "/api/v1/tasks?"+scope+"&"+q, staffC, "")), http.StatusBadRequest)
 	}
 }

@@ -81,8 +81,7 @@ WHERE k.tenant_id = $1 AND k.id = $2 AND k.status = 'draft' AND k.author_id = $3
   AND k.body_markdown = '' AND k.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM knowledge_documents kd WHERE kd.tenant_id = k.tenant_id AND kd.item_id = k.id)
   AND NOT EXISTS (SELECT 1 FROM knowledge_document_working w WHERE w.tenant_id = k.tenant_id AND w.item_id = k.id)
-  AND NOT EXISTS (SELECT 1 FROM knowledge_links l WHERE l.tenant_id = k.tenant_id AND l.knowledge_id = k.id)
-  AND NOT EXISTS (SELECT 1 FROM template_task_knowledge_links tl WHERE tl.tenant_id = k.tenant_id AND tl.knowledge_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = k.tenant_id AND e.knowledge_id = k.id)
 RETURNING k.id
 `
 
@@ -893,7 +892,7 @@ func (q *Queries) KnowledgeShareCounts(ctx context.Context, arg KnowledgeShareCo
 	return items, nil
 }
 
-const listKnowledgeAll = `-- name: ListKnowledgeAll :many
+const listDivisionKnowledge = `-- name: ListDivisionKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
        k.open_comment_count
@@ -901,7 +900,7 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = $1
-  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
+  AND k.division_id = $2
   AND k.deleted_at IS NULL
   AND k.kind = ANY($3::text[])
   AND k.open_comment_count >= $4::integer
@@ -915,9 +914,9 @@ ORDER BY k.updated_at DESC, k.id DESC
 LIMIT $12
 `
 
-type ListKnowledgeAllParams struct {
+type ListDivisionKnowledgeParams struct {
 	TenantID        uuid.UUID
-	HideArchived    bool
+	DivisionID      uuid.UUID
 	Kinds           []string
 	MinOpenComments int32
 	Statuses        []string
@@ -930,7 +929,7 @@ type ListKnowledgeAllParams struct {
 	RowLimit        int32
 }
 
-type ListKnowledgeAllRow struct {
+type ListDivisionKnowledgeRow struct {
 	ID               uuid.UUID
 	DivisionID       uuid.UUID
 	DivisionName     string
@@ -947,10 +946,10 @@ type ListKnowledgeAllRow struct {
 	OpenCommentCount int32
 }
 
-func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllParams) ([]ListKnowledgeAllRow, error) {
-	rows, err := q.db.Query(ctx, listKnowledgeAll,
+func (q *Queries) ListDivisionKnowledge(ctx context.Context, arg ListDivisionKnowledgeParams) ([]ListDivisionKnowledgeRow, error) {
+	rows, err := q.db.Query(ctx, listDivisionKnowledge,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.DivisionID,
 		arg.Kinds,
 		arg.MinOpenComments,
 		arg.Statuses,
@@ -966,9 +965,9 @@ func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllPara
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListKnowledgeAllRow{}
+	items := []ListDivisionKnowledgeRow{}
 	for rows.Next() {
-		var i ListKnowledgeAllRow
+		var i ListDivisionKnowledgeRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DivisionID,
@@ -995,7 +994,7 @@ func (q *Queries) ListKnowledgeAll(ctx context.Context, arg ListKnowledgeAllPara
 	return items, nil
 }
 
-const listKnowledgeAllBefore = `-- name: ListKnowledgeAllBefore :many
+const listDivisionKnowledgeBefore = `-- name: ListDivisionKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
        k.open_comment_count
@@ -1003,7 +1002,7 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = $1
-  AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
+  AND k.division_id = $2
   AND k.deleted_at IS NULL
   AND k.kind = ANY($3::text[])
   AND k.open_comment_count >= $4::integer
@@ -1017,9 +1016,9 @@ ORDER BY k.updated_at, k.id
 LIMIT $12
 `
 
-type ListKnowledgeAllBeforeParams struct {
+type ListDivisionKnowledgeBeforeParams struct {
 	TenantID        uuid.UUID
-	HideArchived    bool
+	DivisionID      uuid.UUID
 	Kinds           []string
 	MinOpenComments int32
 	Statuses        []string
@@ -1032,7 +1031,7 @@ type ListKnowledgeAllBeforeParams struct {
 	RowLimit        int32
 }
 
-type ListKnowledgeAllBeforeRow struct {
+type ListDivisionKnowledgeBeforeRow struct {
 	ID               uuid.UUID
 	DivisionID       uuid.UUID
 	DivisionName     string
@@ -1049,10 +1048,10 @@ type ListKnowledgeAllBeforeRow struct {
 	OpenCommentCount int32
 }
 
-func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeAllBeforeParams) ([]ListKnowledgeAllBeforeRow, error) {
-	rows, err := q.db.Query(ctx, listKnowledgeAllBefore,
+func (q *Queries) ListDivisionKnowledgeBefore(ctx context.Context, arg ListDivisionKnowledgeBeforeParams) ([]ListDivisionKnowledgeBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listDivisionKnowledgeBefore,
 		arg.TenantID,
-		arg.HideArchived,
+		arg.DivisionID,
 		arg.Kinds,
 		arg.MinOpenComments,
 		arg.Statuses,
@@ -1068,9 +1067,9 @@ func (q *Queries) ListKnowledgeAllBefore(ctx context.Context, arg ListKnowledgeA
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListKnowledgeAllBeforeRow{}
+	items := []ListDivisionKnowledgeBeforeRow{}
 	for rows.Next() {
-		var i ListKnowledgeAllBeforeRow
+		var i ListDivisionKnowledgeBeforeRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DivisionID,
@@ -1461,338 +1460,6 @@ func (q *Queries) ListKnowledgeRecentOpenIDs(ctx context.Context, arg ListKnowle
 	return items, nil
 }
 
-const listKnowledgeScoped = `-- name: ListKnowledgeScoped :many
-SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
-       k.open_comment_count
-FROM knowledge_items k
-JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
-JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
-WHERE k.tenant_id = $1
-  AND k.deleted_at IS NULL
-  AND k.status = ANY($2::text[])
-  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
-  AND k.id IN (
-    SELECT b.id FROM (
-      (SELECT x.updated_at, x.id FROM unnest($4::uuid[]) AS dv(division_id)
-       CROSS JOIN LATERAL (
-         SELECT i.updated_at, i.id FROM knowledge_items i
-         WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL AND i.status = 'published'
-           AND i.kind = ANY($5::text[])
-           AND i.open_comment_count >= $6::integer
-           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-           AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                     ELSE true END)
-           AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
-         ORDER BY i.updated_at DESC, i.id DESC LIMIT $13) x
-       ORDER BY x.updated_at DESC, x.id DESC LIMIT $13)
-      UNION ALL
-      (SELECT i.updated_at, i.id FROM knowledge_items i
-       WHERE i.tenant_id = $1 AND i.deleted_at IS NULL
-         AND i.author_id = $14
-         AND i.division_id = coalesce($15::uuid, i.division_id)
-         AND i.kind = ANY($5::text[])
-         AND i.open_comment_count >= $6::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $13)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
-       WHERE s.tenant_id = $1
-         AND s.division_id = ANY($16::uuid[])
-         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce($15::uuid, i.division_id)
-         AND i.kind = ANY($5::text[])
-         AND i.open_comment_count >= $6::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $13)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
-       WHERE s.tenant_id = $1
-         AND s.team_id = ANY($17::uuid[])
-         AND st.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce($15::uuid, i.division_id)
-         AND i.kind = ANY($5::text[])
-         AND i.open_comment_count >= $6::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) < ($11::timestamptz, $12::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT $13)
-    ) b)
-ORDER BY k.updated_at DESC, k.id DESC
-LIMIT $13
-`
-
-type ListKnowledgeScopedParams struct {
-	TenantID         uuid.UUID
-	Statuses         []string
-	CallerID         uuid.UUID
-	DivisionIds      []uuid.UUID
-	Kinds            []string
-	MinOpenComments  int32
-	HideArchived     bool
-	SearchMode       string
-	MatchIds         []uuid.UUID
-	Q                string
-	AfterAt          pgtype.Timestamptz
-	AfterID          uuid.UUID
-	RowLimit         int32
-	AuthorID         uuid.UUID
-	OwnerDivisionID  *uuid.UUID
-	ShareDivisionIds []uuid.UUID
-	TeamIds          []uuid.UUID
-}
-
-type ListKnowledgeScopedRow struct {
-	ID               uuid.UUID
-	DivisionID       uuid.UUID
-	DivisionName     string
-	AuthorID         uuid.UUID
-	AuthorName       string
-	Kind             string
-	Title            string
-	Version          int32
-	VersionOffset    int16
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
-	ContentFormat    string
-	Status           string
-	OpenCommentCount int32
-}
-
-func (q *Queries) ListKnowledgeScoped(ctx context.Context, arg ListKnowledgeScopedParams) ([]ListKnowledgeScopedRow, error) {
-	rows, err := q.db.Query(ctx, listKnowledgeScoped,
-		arg.TenantID,
-		arg.Statuses,
-		arg.CallerID,
-		arg.DivisionIds,
-		arg.Kinds,
-		arg.MinOpenComments,
-		arg.HideArchived,
-		arg.SearchMode,
-		arg.MatchIds,
-		arg.Q,
-		arg.AfterAt,
-		arg.AfterID,
-		arg.RowLimit,
-		arg.AuthorID,
-		arg.OwnerDivisionID,
-		arg.ShareDivisionIds,
-		arg.TeamIds,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListKnowledgeScopedRow{}
-	for rows.Next() {
-		var i ListKnowledgeScopedRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.DivisionName,
-			&i.AuthorID,
-			&i.AuthorName,
-			&i.Kind,
-			&i.Title,
-			&i.Version,
-			&i.VersionOffset,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ContentFormat,
-			&i.Status,
-			&i.OpenCommentCount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listKnowledgeScopedBefore = `-- name: ListKnowledgeScopedBefore :many
-SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
-       k.open_comment_count
-FROM knowledge_items k
-JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
-JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
-WHERE k.tenant_id = $1
-  AND k.deleted_at IS NULL
-  AND k.status = ANY($2::text[])
-  AND NOT (k.status = 'draft' AND k.author_id <> $3::uuid)
-  AND k.id IN (
-    SELECT b.id FROM (
-      (SELECT x.updated_at, x.id FROM unnest($4::uuid[]) AS dv(division_id)
-       CROSS JOIN LATERAL (
-         SELECT i.updated_at, i.id FROM knowledge_items i
-         WHERE i.tenant_id = $1 AND i.division_id = dv.division_id AND i.deleted_at IS NULL AND i.status = 'published'
-           AND i.kind = ANY($5::text[])
-           AND i.open_comment_count >= $6::integer
-           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-           AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                     ELSE true END)
-           AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
-         ORDER BY i.updated_at, i.id LIMIT $13) x
-       ORDER BY x.updated_at, x.id LIMIT $13)
-      UNION ALL
-      (SELECT i.updated_at, i.id FROM knowledge_items i
-       WHERE i.tenant_id = $1 AND i.deleted_at IS NULL
-         AND i.author_id = $14
-         AND i.division_id = coalesce($15::uuid, i.division_id)
-         AND i.kind = ANY($5::text[])
-         AND i.open_comment_count >= $6::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $13)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
-       WHERE s.tenant_id = $1
-         AND s.division_id = ANY($16::uuid[])
-         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce($15::uuid, i.division_id)
-         AND i.kind = ANY($5::text[])
-         AND i.open_comment_count >= $6::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $13)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
-       WHERE s.tenant_id = $1
-         AND s.team_id = ANY($17::uuid[])
-         AND st.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce($15::uuid, i.division_id)
-         AND i.kind = ANY($5::text[])
-         AND i.open_comment_count >= $6::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-         AND (CASE $8::text WHEN 'ids' THEN i.id = ANY($9::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', $10::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) > ($11::timestamptz, $12::uuid)
-       ORDER BY i.updated_at, i.id LIMIT $13)
-    ) b)
-ORDER BY k.updated_at, k.id
-LIMIT $13
-`
-
-type ListKnowledgeScopedBeforeParams struct {
-	TenantID         uuid.UUID
-	Statuses         []string
-	CallerID         uuid.UUID
-	DivisionIds      []uuid.UUID
-	Kinds            []string
-	MinOpenComments  int32
-	HideArchived     bool
-	SearchMode       string
-	MatchIds         []uuid.UUID
-	Q                string
-	BeforeAt         pgtype.Timestamptz
-	BeforeID         uuid.UUID
-	RowLimit         int32
-	AuthorID         uuid.UUID
-	OwnerDivisionID  *uuid.UUID
-	ShareDivisionIds []uuid.UUID
-	TeamIds          []uuid.UUID
-}
-
-type ListKnowledgeScopedBeforeRow struct {
-	ID               uuid.UUID
-	DivisionID       uuid.UUID
-	DivisionName     string
-	AuthorID         uuid.UUID
-	AuthorName       string
-	Kind             string
-	Title            string
-	Version          int32
-	VersionOffset    int16
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
-	ContentFormat    string
-	Status           string
-	OpenCommentCount int32
-}
-
-func (q *Queries) ListKnowledgeScopedBefore(ctx context.Context, arg ListKnowledgeScopedBeforeParams) ([]ListKnowledgeScopedBeforeRow, error) {
-	rows, err := q.db.Query(ctx, listKnowledgeScopedBefore,
-		arg.TenantID,
-		arg.Statuses,
-		arg.CallerID,
-		arg.DivisionIds,
-		arg.Kinds,
-		arg.MinOpenComments,
-		arg.HideArchived,
-		arg.SearchMode,
-		arg.MatchIds,
-		arg.Q,
-		arg.BeforeAt,
-		arg.BeforeID,
-		arg.RowLimit,
-		arg.AuthorID,
-		arg.OwnerDivisionID,
-		arg.ShareDivisionIds,
-		arg.TeamIds,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListKnowledgeScopedBeforeRow{}
-	for rows.Next() {
-		var i ListKnowledgeScopedBeforeRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.DivisionID,
-			&i.DivisionName,
-			&i.AuthorID,
-			&i.AuthorName,
-			&i.Kind,
-			&i.Title,
-			&i.Version,
-			&i.VersionOffset,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ContentFormat,
-			&i.Status,
-			&i.OpenCommentCount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listKnowledgeShares = `-- name: ListKnowledgeShares :many
 SELECT s.division_id, s.team_id, coalesce(d.name, t.name, '')::text AS name
 FROM knowledge_shares s
@@ -1825,6 +1492,214 @@ func (q *Queries) ListKnowledgeShares(ctx context.Context, arg ListKnowledgeShar
 	for rows.Next() {
 		var i ListKnowledgeSharesRow
 		if err := rows.Scan(&i.DivisionID, &i.TeamID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedKnowledge = `-- name: ListSharedKnowledge :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+WHERE k.tenant_id = $1
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = $2::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = $2::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = $1
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = $2::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = $1)
+  AND (CASE $3::text WHEN 'ids' THEN k.id = ANY($4::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $5::text)
+            ELSE true END)
+  AND (k.updated_at, k.id) < ($6::timestamptz, $7::uuid)
+ORDER BY k.updated_at DESC, k.id DESC
+LIMIT $8
+`
+
+type ListSharedKnowledgeParams struct {
+	TenantID   uuid.UUID
+	ViewerID   uuid.UUID
+	SearchMode string
+	MatchIds   []uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListSharedKnowledgeRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
+}
+
+func (q *Queries) ListSharedKnowledge(ctx context.Context, arg ListSharedKnowledgeParams) ([]ListSharedKnowledgeRow, error) {
+	rows, err := q.db.Query(ctx, listSharedKnowledge,
+		arg.TenantID,
+		arg.ViewerID,
+		arg.SearchMode,
+		arg.MatchIds,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedKnowledgeRow{}
+	for rows.Next() {
+		var i ListSharedKnowledgeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedKnowledgeBefore = `-- name: ListSharedKnowledgeBefore :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+WHERE k.tenant_id = $1
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = $2::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = $2::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = $1
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = $2::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = $1)
+  AND (CASE $3::text WHEN 'ids' THEN k.id = ANY($4::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', $5::text)
+            ELSE true END)
+  AND (k.updated_at, k.id) > ($6::timestamptz, $7::uuid)
+ORDER BY k.updated_at, k.id
+LIMIT $8
+`
+
+type ListSharedKnowledgeBeforeParams struct {
+	TenantID   uuid.UUID
+	ViewerID   uuid.UUID
+	SearchMode string
+	MatchIds   []uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListSharedKnowledgeBeforeRow struct {
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	Kind             string
+	Title            string
+	Version          int32
+	VersionOffset    int16
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	ContentFormat    string
+	Status           string
+	OpenCommentCount int32
+}
+
+func (q *Queries) ListSharedKnowledgeBefore(ctx context.Context, arg ListSharedKnowledgeBeforeParams) ([]ListSharedKnowledgeBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listSharedKnowledgeBefore,
+		arg.TenantID,
+		arg.ViewerID,
+		arg.SearchMode,
+		arg.MatchIds,
+		arg.Q,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedKnowledgeBeforeRow{}
+	for rows.Next() {
+		var i ListSharedKnowledgeBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Kind,
+			&i.Title,
+			&i.Version,
+			&i.VersionOffset,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ContentFormat,
+			&i.Status,
+			&i.OpenCommentCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

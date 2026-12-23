@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { DetailInfoPanel } from "../../src/shared/detail/detail-info";
+import { DetailOverflowMenu } from "../../src/shared/detail/detail-actions";
 import { taskStatusDisplay } from "../../src/shared/display/task-status";
 import { renderHtml } from "./render";
 
@@ -44,4 +45,8 @@ describe("DetailInfoPanel", () => {
   test("renders nothing without rows", () => {
     expect(renderHtml(<DetailInfoPanel rows={[]} />)).toBe("");
   });
+});
+
+test("the overflow menu renders nothing without actions", () => {
+  expect(renderHtml(<DetailOverflowMenu actions={[]} />)).toBe("");
 });

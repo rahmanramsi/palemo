@@ -1,6 +1,6 @@
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { CalendarIcon, CalendarX2Icon } from "lucide-react";
+import { CalendarX2Icon } from "lucide-react";
 
 import { StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
@@ -66,7 +66,7 @@ export function DueDate({
   const format = useFormat();
   if (!dueDate) {
     return (
-      <span className={cn("text-muted-foreground", className)}>
+      <span className={cn("whitespace-nowrap text-muted-foreground", className)}>
         {label ? t`No due date` : t`None`}
       </span>
     );
@@ -81,12 +81,9 @@ export function DueDate({
         className,
       )}
     >
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <CalendarIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        <time dateTime={dueDate} className="font-numeric tabular-nums">
-          {label ? t`Due ${date}` : date}
-        </time>
-      </span>
+      <time dateTime={dueDate} className="font-numeric whitespace-nowrap tabular-nums">
+        {label ? t`Due ${date}` : date}
+      </time>
       <OverdueMark dueDate={dueDate} closed={closed} as={overdueAs} />
     </span>
   );

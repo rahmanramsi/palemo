@@ -261,7 +261,7 @@ func seriesNames(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, rows []
 		return nil, err
 	}
 	for _, u := range people {
-		out[u.ID] = org.Person{ID: u.ID, Name: u.DisplayName, Role: u.Role}
+		out[u.ID] = person(u.ID, u.DisplayName, u.TenantRole)
 	}
 	return out, nil
 }
@@ -315,17 +315,26 @@ func (s *Service) GetSeries(ctx context.Context, id uuid.UUID) (Series, error) {
 	}
 	var out Series
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		out, err = s.loadSeries(ctx, q.New(tx), p, id)
+		qq := q.New(tx)
+		r, err := qq.GetRecurringSeries(ctx, q.GetRecurringSeriesParams{TenantID: p.TenantID, ID: id})
+		if err != nil {
+			return notFoundIfNoRows(err)
+		}
+		if err := s.requireSeriesRead(ctx, p, r.DivisionID); err != nil {
+			return err
+		}
+		names, err := seriesNames(ctx, qq, p.TenantID, []seriesRow{r})
 		if err != nil {
 			return err
 		}
-		return s.requireSeriesRead(ctx, p, out.DivisionID)
+		out = s.seriesFrom(p, r, names)
+		return nil
 	})
 	return out, err
 }
 
 type SeriesFilter struct {
-	DivisionID *uuid.UUID
+	DivisionID uuid.UUID
 	ProjectID  *uuid.UUID
 	KpiID      *uuid.UUID
 }
@@ -335,15 +344,21 @@ func (s *Service) ListSeries(ctx context.Context, f SeriesFilter) ([]Series, err
 	if err != nil {
 		return nil, err
 	}
-	if f.DivisionID != nil && !p.CanReadDivision(*f.DivisionID) {
+	sc, ok := authz.ScopeFrom(ctx)
+	if !ok || sc.DivisionID != f.DivisionID {
 		return nil, apperr.ErrNotFound
+	}
+	if err := authz.Require(ctx, authz.ActionTaskList, authz.Resource{DivisionID: sc.DivisionID}); err != nil {
+		return nil, err
 	}
 	var out []Series
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
+		if err := liveDivision(ctx, qq, p.TenantID, sc.DivisionID); err != nil {
+			return err
+		}
 		rows, err := qq.ListActiveRecurringSeries(ctx, q.ListActiveRecurringSeriesParams{TenantID: p.TenantID,
-			AllDivisions: p.SeesAllDivisions(), DivisionIds: slices.Concat(p.MemberDivisionIDs, p.SupervisedDivisionIDs),
-			DivisionID: f.DivisionID, ProjectID: f.ProjectID, KpiID: f.KpiID})
+			DivisionID: sc.DivisionID, ProjectID: f.ProjectID, KpiID: f.KpiID})
 		if err != nil {
 			return err
 		}
@@ -365,17 +380,18 @@ func (s *Service) ListSeries(ctx context.Context, f SeriesFilter) ([]Series, err
 }
 
 func (s *Service) checkSeriesPeople(ctx context.Context, qq *q.Queries, p authz.Principal, divisionID uuid.UUID,
-	creator bool, pics, reviewers []uuid.UUID, reviewersChanged bool) error {
+	creator bool, pics, reviewers, current []uuid.UUID, reviewersChanged bool) error {
 	if err := checkAssignees(ctx, qq, p.TenantID, divisionID, pics, "assignee_ids"); err != nil {
 		return err
 	}
 	if len(reviewers) == 0 || !reviewersChanged {
 		return nil
 	}
-	if err := requireSetReviewers(ctx, divisionID, creator, pics, p.UserID); err != nil {
+	if err := authz.Require(ctx, authz.ActionSeriesSetReviewers, authz.Resource{DivisionID: divisionID, IsCreator: creator,
+		IsAssignee: slices.Contains(pics, p.UserID)}); err != nil {
 		return asForbidden(err)
 	}
-	return checkReviewers(ctx, qq, p.TenantID, divisionID, reviewers, pics)
+	return checkReviewers(ctx, qq, p, divisionID, reviewers, current, pics)
 }
 
 func (s *Service) CreateSeries(ctx context.Context, in SeriesInput) (Series, error) {
@@ -394,11 +410,14 @@ func (s *Service) CreateSeries(ctx context.Context, in SeriesInput) (Series, err
 	if rule.Start.Before(today) {
 		return Series{}, ruleErr(apperr.ErrValidation, CodeDateRangeInvalid, "start_date", "The start date cannot be in the past.")
 	}
+	if _, err := authz.DivisionScope(ctx, in.DivisionID); err != nil {
+		return Series{}, err
+	}
 	var out Series
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
 		if in.KpiID != nil {
-			if err := s.requireKpiTaskWrite(ctx, qq, p, *in.KpiID, &in.DivisionID); err != nil {
+			if err := s.requireKpiTaskCreate(ctx, qq, p, *in.KpiID, &in.DivisionID); err != nil {
 				return err
 			}
 		} else if err := authz.Require(ctx, authz.ActionTaskCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
@@ -415,7 +434,7 @@ func (s *Service) CreateSeries(ctx context.Context, in SeriesInput) (Series, err
 				return err
 			}
 		}
-		if err := s.checkSeriesPeople(ctx, qq, p, in.DivisionID, true, in.AssigneeIDs, in.ReviewerIDs, true); err != nil {
+		if err := s.checkSeriesPeople(ctx, qq, p, in.DivisionID, true, in.AssigneeIDs, in.ReviewerIDs, nil, true); err != nil {
 			return err
 		}
 		n, err := qq.CountActiveRecurringSeries(ctx, p.TenantID)
@@ -539,7 +558,7 @@ func (s *Service) UpdateSeries(ctx context.Context, id uuid.UUID, version int32,
 			reviewers = nonNilIDs(in.ReviewerIDs)
 		}
 		if in.SetAssignees || in.SetReviewers {
-			if err := s.checkSeriesPeople(ctx, qq, p, cur.DivisionID, cur.CreatedBy == p.UserID, pics, reviewers,
+			if err := s.checkSeriesPeople(ctx, qq, p, cur.DivisionID, cur.CreatedBy == p.UserID, pics, reviewers, cur.ReviewerIds,
 				in.SetReviewers || in.SetAssignees); err != nil {
 				return err
 			}

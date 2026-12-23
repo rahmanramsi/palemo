@@ -36,6 +36,11 @@ export function KpiCount({ objective }: { objective: Objective }) {
   );
 }
 
+export function KpiCountNumber({ objective }: { objective: Objective }) {
+  const format = useFormat();
+  return <span className="font-numeric tabular-nums">{format.number(objective.kpis.length)}</span>;
+}
+
 export function ObjectiveRisk({ objective }: { objective: Objective }) {
   const { i18n } = useLinguiRuntime();
   const status = objective.risk_status;

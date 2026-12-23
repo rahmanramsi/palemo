@@ -16,7 +16,7 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000003_work_structure` | `project_templates`, `objectives`, `kpis`, `projects`, `objective_people`, `project_people`, `tasks`, `checklist_items`. |
 | `000004_reviews` | `reviews` (satu baris per pengajuan) dan `review_reviewers`. |
 | `000005_contract_alignment` | Menyamakan skema dengan `openapi.yaml`: status task `revision`/`rejected` (tanpa `cancelled`), `tasks.start_date`, `kpis.position`, `kpis.weight` bilangan bulat 1–100, tanpa status project `on_hold`, pool reviewer `assigned_reviewers`. |
-| `000006_foundation_phase1` | `tenants.tone`, `users.theme`, `sessions.idle_expires_at`; indeks keyset `(tenant_id, name/display_name, id)`; `palemo_app` hanya boleh UPDATE `tenants (name, tone, version)`; `EXECUTE` dicabut dari `PUBLIC` untuk fungsi milik owner; fungsi definer `auth_dev_login_lookup(text)` dan `maint_purge_expired_idempotency_keys(int)`. |
+| `000006_foundation_phase1` | `tenants.tone` (dihapus di `000079`), `users.theme`, `sessions.idle_expires_at`; indeks keyset `(tenant_id, name/display_name, id)`; `palemo_app` hanya boleh UPDATE `tenants (name, tone, version)`; `EXECUTE` dicabut dari `PUBLIC` untuk fungsi milik owner; fungsi definer `auth_dev_login_lookup(text)` dan `maint_purge_expired_idempotency_keys(int)`. |
 | `000007_devlogin_lookup_revoke` | Mencabut `EXECUTE auth_dev_login_lookup` dari `palemo_app`. `make seed-dev` memberikannya lagi hanya di development. |
 | `000008_work_phase2` | Penyesuaian kontrak Objective, KPI, Project, dan Task; indeks keyset untuk urutan daftar; fungsi SQL aturan risiko dan capaian. |
 | `000009_work_list_indexes` | Indeks performa daftar Task (tenggat kosong diurutkan terakhir). |
@@ -30,10 +30,10 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000017_audit_retention` | Masa retensi log audit per Organisasi (default 365 hari, 30–3650) dan fungsi `audit_purge_expired`. |
 | `000018_dashboard_indexes` | Indeks dashboard. |
 | `000019_ecopa_instance_refs` | Mengganti nama kolom `tenant_id` di tabel Ecopa tingkat instance, karena aturan katalog RLS menganggap setiap tabel dengan `tenant_id` sebagai data tenant. |
-| `000020_project_types_index` | Indeks jenis Project per tenant. |
+| `000020_project_types_index` | Indeks jenis Project per tenant (dihapus di `000080`). |
 | `000021_kpi_actual_function` | `progress_kpi_actual(source, stored, done, total)`, satu-satunya definisi SQL nilai aktual KPI (cermin Go `progress.Actual`, diuji paritasnya), dan batas `progress_kpi_achievement` ±1e12. |
 | `000022_pending_onboarding_sub_index` | Indeks parsial untuk membatalkan onboarding Ecopa yang terbuka berdasarkan subject. |
-| `000023_user_workspace_tabs` | Halaman terbuka per user (`GET`/`PUT /me/workspace-tabs`). |
+| `000023_user_workspace_tabs` | Halaman terbuka per user (`GET`/`PUT /me/workspace-tabs`); dihapus di `000078`. |
 | `000024_division_missions` | Misi divisi menjadi daftar bernomor `division_missions`; `objectives.mission_id` wajib. |
 | `000025_drop_division_mission` | Langkah kontrak dari `000024`: menghapus kolom teks bebas `divisions.mission`. |
 | `000026_risk_not_measured` | Definisi SQL risiko Objective dan KPI per tahun dengan nilai baru `not_measured`. |
@@ -47,8 +47,21 @@ Security (RLS), fungsi SQL cermin aturan Go, dan data append-only. Keputusan mod
 | `000036_knowledge_document_versions` | Daftar versi dokumen Knowledge (`knowledge_document_versions`); byte dokumen pindah ke object storage. Lihat [Siapkan object storage dokumen Knowledge](../how-to/object-storage.md). |
 | `000037_knowledge_documents_drop_content` | Langkah kontrak dari `000036`: menghapus `knowledge_documents.content` dan kolom metadata yang kini milik versi. |
 | `000039_knowledge_drafts_working_copy` | Draf privat dan sesi editor Knowledge: `knowledge_items.status` (`draft`/`published`, data lama menjadi `published`) dan `published_at`, nama versi (`knowledge_document_versions.name`), working copy per dokumen (`knowledge_document_working`), dan dokumen yang baru dibuka per user (`knowledge_recent_opens`). RLS tetap hanya tenant; privasi draf ditegakkan di authz Go (`PrivateDraft`) dan di query (`NOT (status = 'draft' AND author_id <> user)`). Rollback menghapus status, sehingga draf menjadi terlihat sesuai berbaginya. |
+| `000069_task_snoozes` | Tunda per user dan task (`task_snoozes`, RLS); `notifications.snoozed_until`, `snooze_returned_at`, `snoozed_updates`, dan jenis notifikasi `snooze_reminder`. |
+| `000070_drop_task_checklist` | Menghapus `checklist_items` dan item checklist di `project_templates.structure_json` ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)). |
+| `000071_notification_archived_order` | Index sebagian untuk urutan tab Diarsipkan dan urungkan arsip. |
+| `000072_notification_undo_tokens` | Token urungkan Kotak masuk (`notification_undo_tokens`, RLS): hash SHA-256 token acak, sekali pakai, kedaluwarsa 60 detik. |
+| `000073_notification_undo_snoozes` | Tunda yang diakhiri **Arsipkan tugas selesai** (`notification_undo_snoozes`, RLS), terhapus bersama tokennya; dihapus di `000083`. |
+| `000078_drop_workspace_tabs` | Menghapus `user_workspace_tabs` dan `users.workspace_tabs` ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). |
+| `000079_drop_tenant_tone` | Menghapus `tenants.tone`. |
+| `000080_drop_project_type` | Menghapus `projects.type`, `project_templates.project_type`, dan indeks `projects_type_idx` serta `projects_completed_idx`. |
+| `000081_drop_template_task_knowledge` | Menghapus `template_task_knowledge_links`. |
+| `000082_drop_attachment_added_notifications` | Menghapus notifikasi `attachment_added` dan mengeluarkan jenis itu dari `notifications_kind_check`. |
+| `000083_drop_notification_undo_snoozes` | Menghapus `notification_undo_snoozes`. |
+| `000084_drop_project_templates` | Menghapus `project_templates` dan `projects.template_id`. Nilai `projects.source` tidak diubah. Rollback mengembalikan struktur, bukan isi; organisasi yang punya project dari template mendapat satu baris template pengganti yang sudah terhapus ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#konsekuensi)). |
+| `000085_drop_knowledge_links` | Menghapus `knowledge_links`. Rollback mengembalikan struktur, bukan isi. |
 
-Nomor `000032` tidak dipakai.
+Nomor `000032` tidak dipakai. Nomor `000040` sampai `000068` dan `000074` sampai `000077` belum dicatat di tabel ini; isinya ada di file migrasinya.
 
 ## Konvensi skema
 
@@ -64,14 +77,13 @@ Nomor `000032` tidak dipakai.
 - **Enum**: `text` + `CHECK (col IN (...))`, bukan tipe enum Postgres. Menambah nilai cukup satu
   `ALTER TABLE ... DROP/ADD CONSTRAINT` dengan down yang simetris. Tipe enum tidak bisa membuang
   nilai dan mempersulit down migration.
-- **Batas**: pemeriksaan `char_length` mencerminkan batas OpenAPI: nama dan judul ≤ 200 (checklist
-  ≤ 500), deskripsi ≤ 10000, catatan review ≤ 5000, visi ≤ 5000. Ukuran JSONB dibatasi dengan
+- **Batas**: pemeriksaan `char_length` mencerminkan batas OpenAPI: nama dan judul ≤ 200, deskripsi ≤ 10000, catatan review ≤ 5000, visi ≤ 5000. Ukuran JSONB dibatasi dengan
   `pg_column_size`. Nama wajib di-trim dan email dinormalisasi (`lower(btrim())`).
 - **CHECK pada kolom nullable** menangani NULL secara eksplisit (`notes IS NOT NULL AND ...`),
   karena CHECK yang bernilai NULL dianggap lolos.
 - **Soft delete**: entitas dengan `deleted_at` tidak mendapat grant `DELETE`; indeks unik dan indeks
   utama bersifat parsial (`WHERE deleted_at IS NULL`). Baris keanggotaan dan penugasan
-  (`*_people`, `team_members`, `division_supervisors`) dan `checklist_items` dihapus permanen. User
+  (`*_people`, `team_members`, `division_supervisors`) dihapus permanen. User
   dinonaktifkan (`deactivated_at`), tidak pernah dihapus.
 - **Daftar keyset** diurutkan `(name, id)` (`display_name` untuk user) dengan indeks
   `(tenant_id, name, id)` yang sesuai. Query maju memakai `> (after_name, after_id)` (halaman
@@ -84,8 +96,8 @@ Nomor `000032` tidak dipakai.
 - **`updated_at`** dijaga trigger `set_updated_at()`. **`version`** dinaikkan aplikasi; `If-Match`
   yang basi menghasilkan `412`.
 - **Aturan lintas tabel** ditegakkan di lapisan service: bobot KPI per Objective berjumlah 100,
-  supervisor ber-role `supervisor`, Penanggung jawab KPI berada di divisi yang sama, jumlah item
-  checklist per Task, dan kelayakan reviewer.
+  supervisor ber-role `supervisor`, Penanggung jawab KPI berada di divisi yang sama, dan kelayakan
+  reviewer.
 
 ## Idiom SQL
 
@@ -116,7 +128,7 @@ Nomor `000032` tidak dipakai.
 
 Beberapa tabel sengaja diberi grant yang sempit, dan kode mengikuti bentuk grant itu:
 
-- `tenants`: `palemo_app` hanya punya `UPDATE` per kolom (`name`, `tone`, `version`; `timezone`;
+- `tenants`: `palemo_app` hanya punya `UPDATE` per kolom (`name`, `version`; `timezone`;
   `audit_retention_days`). Karena itu zona waktu diubah lewat statement terpisah
   (`UpdateTenantTimezone`), hanya bila nilainya berubah.
 - `ecopa_webhook_receipts`: hanya `SELECT`, `INSERT`, dan `DELETE`, tanpa `UPDATE`. Receipt ditulis

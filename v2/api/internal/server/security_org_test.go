@@ -25,7 +25,7 @@ func (f *fixture) seedDivision(t *testing.T, tenant uuid.UUID, name string) uuid
 	t.Helper()
 	id := uuid.NewV7()
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO divisions (id, tenant_id, name) VALUES ($1, $2, $3)`, id, tenant, name)
+		_, err := tx.Exec(context.Background(), `INSERT INTO divisions (id, tenant_id, name, task_prefix) VALUES ($1, $2, $3, upper(substr(md5($1::uuid::text), 1, 10)))`, id, tenant, name)
 		return err
 	})
 	return id
@@ -40,7 +40,11 @@ func (f *fixture) seedTeam(t *testing.T, tenant, division uuid.UUID, name string
 			return err
 		}
 		for _, m := range members {
-			if _, err := tx.Exec(ctx, `INSERT INTO team_members (tenant_id, team_id, user_id) VALUES ($1, $2, $3)`, tenant, id, m); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO division_members (tenant_id, division_id, user_id, role) VALUES ($1, $2, $3, 'staff')
+ON CONFLICT (tenant_id, division_id, user_id) DO NOTHING`, tenant, division, m); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO team_members (tenant_id, division_id, team_id, user_id) VALUES ($1, $2, $3, $4)`, tenant, division, id, m); err != nil {
 				return err
 			}
 		}
@@ -52,8 +56,8 @@ func (f *fixture) seedTeam(t *testing.T, tenant, division uuid.UUID, name string
 func (f *fixture) seedSupervisor(t *testing.T, tenant, division, user, by uuid.UUID) {
 	t.Helper()
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by) VALUES ($1, $2, $3, $4)`,
-			tenant, division, user, by)
+		_, err := tx.Exec(context.Background(), `INSERT INTO division_members (tenant_id, division_id, user_id, role, created_by) VALUES ($1, $2, $3, 'supervisor', $4)
+ON CONFLICT (tenant_id, division_id, user_id) DO UPDATE SET role = 'supervisor'`, tenant, division, user, by)
 		return err
 	})
 }
@@ -118,13 +122,15 @@ func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 	for _, r := range []*http.Request{
 		req(http.MethodGet, d, f.cookie, ""),
 		withIfMatch(http.MethodPatch, d, f.cookie, `{"name":"pwned"}`, "1"),
-		withIfMatch(http.MethodPut, d+"/supervisors", f.cookie, `{"user_ids":["`+ownSup.String()+`"]}`, "1"),
-		withIfMatch(http.MethodPut, d+"/supervisors", f.cookie, `{"user_ids":[]}`, "1"),
+		withIdemKey(req(http.MethodPut, d+"/members/"+ownSup.String(), f.cookie, `{"role":"supervisor"}`)),
+		withIdemKey(req(http.MethodPut, d+"/members/"+otherSup.String(), f.cookie, `{"role":"staff"}`)),
+		req(http.MethodGet, d+"/members", f.cookie, ""),
+		req(http.MethodDelete, d+"/members/"+otherAdmin.String(), f.cookie, ""),
 		req(http.MethodGet, tm, f.cookie, ""),
 		withIfMatch(http.MethodPatch, tm, f.cookie, `{"name":"pwned"}`, "1"),
 		withIfMatch(http.MethodPut, tm+"/members", f.cookie, `{"user_ids":[]}`, "1"),
 		req(http.MethodGet, u, f.cookie, ""),
-		withIfMatch(http.MethodPatch, u, f.cookie, `{"role":"staff"}`, "1"),
+		withIfMatch(http.MethodPatch, u, f.cookie, `{"tenant_role":null}`, "1"),
 		withIfMatch(http.MethodPatch, u, f.cookie, `{"status":"disabled"}`, "1"),
 		req(http.MethodDelete, u+"/sessions", f.cookie, ""),
 	} {
@@ -147,7 +153,10 @@ func TestCrossTenantOrgResourcesAre404(t *testing.T) {
 	if n := f.countRows(t, other, `SELECT count(*) FROM teams t JOIN team_members m ON m.team_id = t.id WHERE t.name = 'Secret Team' AND t.version = 1`); n != 1 {
 		t.Errorf("other tenant's team or members changed")
 	}
-	if n := f.countRows(t, other, `SELECT count(*) FROM users WHERE id = $1 AND role = 'admin' AND deactivated_at IS NULL`, otherAdmin); n != 1 {
+	if n := f.countRows(t, other, `SELECT count(*) FROM division_members WHERE division_id = $1`, div); n != 1 {
+		t.Errorf("other tenant's division members changed: %d rows", n)
+	}
+	if n := f.countRows(t, other, `SELECT count(*) FROM users WHERE id = $1 AND tenant_role = 'admin' AND deactivated_at IS NULL`, otherAdmin); n != 1 {
 		t.Errorf("other tenant's user changed")
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events`); n != 0 {
@@ -174,7 +183,7 @@ func TestForbiddenRolesAre403(t *testing.T) {
 		return r
 	}
 	createUser := func(c string) *http.Request {
-		r := req(http.MethodPost, "/api/v1/users", c, `{"email":"new@example.test","name":"New","role":"admin"}`)
+		r := req(http.MethodPost, "/api/v1/users", c, `{"email":"new@example.test","name":"New","tenant_role":"admin"}`)
 		r.Header.Set("Idempotency-Key", "k-"+uuid.NewV7().String())
 		return r
 	}
@@ -185,13 +194,17 @@ func TestForbiddenRolesAre403(t *testing.T) {
 		{"staff GET /users", req(http.MethodGet, "/api/v1/users", staffC, "")},
 		{"staff createDivision", createDiv(staffC)},
 		{"staff updateTenant", withIfMatch(http.MethodPatch, "/api/v1/tenant", staffC, `{"name":"X"}`, "1")},
-		{"supervisor setDivisionSupervisors (own division)", withIfMatch(http.MethodPut, "/api/v1/divisions/"+div.String()+"/supervisors", supC, `{"user_ids":["`+sup.String()+`"]}`, "1")},
+		{"supervisor promotes staff to supervisor (own division)", withIdemKey(req(http.MethodPut, "/api/v1/divisions/"+div.String()+"/members/"+staff.String(), supC, `{"role":"supervisor"}`))},
+		{"supervisor adds a supervisor (own division)", withIdemKey(req(http.MethodPut, "/api/v1/divisions/"+div.String()+"/members/"+mgr.String(), supC, `{"role":"supervisor"}`))},
+		{"staff adds a member", withIdemKey(req(http.MethodPut, "/api/v1/divisions/"+div.String()+"/members/"+mgr.String(), staffC, `{"role":"staff"}`))},
+		{"staff removes a member", req(http.MethodDelete, "/api/v1/divisions/"+div.String()+"/members/"+sup.String(), staffC, "")},
+		{"manager adds a member", withIdemKey(req(http.MethodPut, "/api/v1/divisions/"+div.String()+"/members/"+staff.String(), mgrC, `{"role":"supervisor"}`))},
 		{"supervisor rename own division", withIfMatch(http.MethodPatch, "/api/v1/divisions/"+div.String(), supC, `{"name":"Renamed"}`, "1")},
-		{"manager updateUser", withIfMatch(http.MethodPatch, "/api/v1/users/"+staff.String(), mgrC, `{"role":"admin"}`, "1")},
-		{"staff updateUser self (role escalation)", withIfMatch(http.MethodPatch, "/api/v1/users/"+staff.String(), staffC, `{"role":"admin"}`, "1")},
+		{"manager updateUser", withIfMatch(http.MethodPatch, "/api/v1/users/"+staff.String(), mgrC, `{"tenant_role":"admin"}`, "1")},
+		{"staff updateUser self (role escalation)", withIfMatch(http.MethodPatch, "/api/v1/users/"+staff.String(), staffC, `{"tenant_role":"admin"}`, "1")},
 		{"manager createUser", createUser(mgrC)},
 		{"manager GET /users", req(http.MethodGet, "/api/v1/users", mgrC, "")},
-		{"manager updateTenant", withIfMatch(http.MethodPatch, "/api/v1/tenant", mgrC, `{"tone":"ocean"}`, "1")},
+		{"manager updateTenant", withIfMatch(http.MethodPatch, "/api/v1/tenant", mgrC, `{"timezone":"Asia/Jakarta"}`, "1")},
 		{"manager createDivision", createDiv(mgrC)},
 		{"manager revokeUserSessions", req(http.MethodDelete, "/api/v1/users/"+staff.String()+"/sessions", mgrC, "")},
 	}
@@ -203,8 +216,14 @@ func TestForbiddenRolesAre403(t *testing.T) {
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events`); n != 0 {
 		t.Errorf("%d audit rows after forbidden requests, want 0", n)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM users WHERE role = 'admin'`); n != 1 {
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM users WHERE tenant_role = 'admin'`); n != 1 {
 		t.Errorf("admins = %d, want 1 (escalation happened)", n)
+	}
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_members WHERE division_id = $1 AND ((user_id = $2 AND role = 'staff') OR (user_id = $3 AND role = 'supervisor'))`, div, staff, sup); n != 2 {
+		t.Errorf("division members changed by forbidden requests: %d of 2 rows intact", n)
+	}
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_members WHERE user_id = $1`, mgr); n != 0 {
+		t.Errorf("manager became a member through a forbidden request")
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM divisions`); n != 1 {
 		t.Errorf("divisions = %d, want 1", n)
@@ -309,7 +328,7 @@ func TestSessionExpiryAndRoleChangeTakeEffectImmediately(t *testing.T) {
 		t.Fatalf("admin GET /users = %d %s", w.Code, w.Body)
 	}
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE users SET role = 'staff' WHERE id = $1`, second)
+		_, err := tx.Exec(ctx, `UPDATE users SET tenant_role = NULL WHERE id = $1`, second)
 		return err
 	})
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/users", c, "")), http.StatusForbidden, authz.CodeForbidden)

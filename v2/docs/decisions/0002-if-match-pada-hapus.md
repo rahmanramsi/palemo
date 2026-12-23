@@ -1,6 +1,9 @@
 # 0002. `If-Match` pada hapus
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md) dan
+[0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti 0058: `deleteProjectTemplate` dihapus bersama template project.
 
 ## Konteks
 

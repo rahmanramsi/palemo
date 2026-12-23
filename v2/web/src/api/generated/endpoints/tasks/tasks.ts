@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -48,10 +48,6 @@ import type {
 } from '../../model/activityList.ts';
 
 import type {
-  AddTaskKnowledgeLinkHeaders
-} from '../../model/addTaskKnowledgeLinkHeaders.ts';
-
-import type {
   ArchiveTaskHeaders
 } from '../../model/archiveTaskHeaders.ts';
 
@@ -60,24 +56,8 @@ import type {
 } from '../../model/badRequestResponse.ts';
 
 import type {
-  ChecklistItem
-} from '../../model/checklistItem.ts';
-
-import type {
-  ChecklistItemCreate
-} from '../../model/checklistItemCreate.ts';
-
-import type {
-  ChecklistItemUpdate
-} from '../../model/checklistItemUpdate.ts';
-
-import type {
   ConflictResponse
 } from '../../model/conflictResponse.ts';
-
-import type {
-  CreateChecklistItemHeaders
-} from '../../model/createChecklistItemHeaders.ts';
 
 import type {
   CreateLabelHeaders
@@ -104,10 +84,6 @@ import type {
 } from '../../model/createTaskHeaders.ts';
 
 import type {
-  DeleteChecklistItemHeaders
-} from '../../model/deleteChecklistItemHeaders.ts';
-
-import type {
   DeleteTaskCommentHeaders
 } from '../../model/deleteTaskCommentHeaders.ts';
 
@@ -128,20 +104,16 @@ import type {
 } from '../../model/getTaskAttachmentFileParams.ts';
 
 import type {
+  GetTaskByKeyParams
+} from '../../model/getTaskByKeyParams.ts';
+
+import type {
   InternalErrorResponse
 } from '../../model/internalErrorResponse.ts';
 
 import type {
   InvalidCursorResponse
 } from '../../model/invalidCursorResponse.ts';
-
-import type {
-  KnowledgeLink
-} from '../../model/knowledgeLink.ts';
-
-import type {
-  KnowledgeLinkCreate
-} from '../../model/knowledgeLinkCreate.ts';
 
 import type {
   Label
@@ -178,6 +150,10 @@ import type {
 import type {
   ListTaskCommentsParams
 } from '../../model/listTaskCommentsParams.ts';
+
+import type {
+  ListTaskFeedParams
+} from '../../model/listTaskFeedParams.ts';
 
 import type {
   ListTasksParams
@@ -272,6 +248,10 @@ import type {
 } from '../../model/taskDetail.ts';
 
 import type {
+  TaskFeedList
+} from '../../model/taskFeedList.ts';
+
+import type {
   TaskFollow
 } from '../../model/taskFollow.ts';
 
@@ -322,10 +302,6 @@ import type {
 import type {
   UnsupportedMediaTypeResponse
 } from '../../model/unsupportedMediaTypeResponse.ts';
-
-import type {
-  UpdateChecklistItemHeaders
-} from '../../model/updateChecklistItemHeaders.ts';
 
 import type {
   UpdateLabelHeaders
@@ -728,10 +704,18 @@ export const useDeleteLabel = <TError = ErrorType<UnauthorizedResponse | Forbidd
       > => {
       return useMutation(getDeleteLabelMutationOptions(options), queryClient);
     }
-    export const getListTasksUrl = (params?: ListTasksParams,) => {
+    export const getListTasksUrl = (params: ListTasksParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["status"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
 
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value))
@@ -744,10 +728,10 @@ export const useDeleteLabel = <TError = ErrorType<UnauthorizedResponse | Forbidd
 }
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
  * @summary List tasks
  */
-export const listTasks = async (params?: ListTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
+export const listTasks = async (params: ListTasksParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskList> => {
 
   return apiFetch<TaskList>(getListTasksUrl(params),
   {
@@ -769,7 +753,7 @@ export const getListTasksQueryKey = (params?: ListTasksParams,) => {
     }
 
 
-export const getListTasksQueryOptions = <TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListTasksQueryOptions = <TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -792,11 +776,11 @@ export type ListTasksQueryError = ErrorType<InvalidCursorResponse | Unauthorized
 
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListTasksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>> & Pick<
+ params: ListTasksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listTasks>>,
           TError,
@@ -806,11 +790,11 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>> & Pick<
+ params: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listTasks>>,
           TError,
@@ -820,19 +804,19 @@ export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
  * @summary List tasks
  */
 export function useListTasks<TData = Awaited<ReturnType<typeof listTasks>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params: ListTasksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTasks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -857,8 +841,8 @@ export const getCreateTaskUrl = () => {
 }
 
 /**
- * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
- * @summary Create a task (KPI, project or standalone)
+ * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Any member of the division, a manager or an admin may create one, also directly under a KPI of the division (KPI of a past objective year: admin only, 403 `objective_year_closed`). Request body limit 512 KiB (413 `payload_too_large`). The task gets the next number of its division (`Task.number`, from the division counter in the same transaction; numbers are never reused; an Idempotency-Key replay returns the same task and number). `status` may be any `TaskStatus` (default `todo`): `review` creates the task and then submits it for review in the same transaction, with the rules of moving a card to `review` (`moveTask`: reviewer chain, empty note; 422 `no_eligible_reviewer` and nothing is created); `done` with `review_required` creates the task `done` and opens a review; `done` sets `completed_at`. Audited as `task.create` (with `number` in `after`), plus `review.submit` when created in `review`. Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division. Sub-task: `parent_task_id` (see `TaskCreate`) creates a direct sub-task of that task; allowed to whoever may create a task in the parent's context (its KPI, project or standalone) and read the parent; it takes the parent's `kpi_id` and `project_id`; audited `task.create` with `parent_task_id` in `after`.
+ * @summary Create a task (KPI, project or standalone) in any status
  */
 export const createTask = async (taskCreate: TaskCreate,
     headers: CreateTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
@@ -911,8 +895,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateTaskMutationVariables = {data: BodyType<TaskCreate>;headers: CreateTaskHeaders}
 
     /**
- * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
- * @summary Create a task (KPI, project or standalone)
+ * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Any member of the division, a manager or an admin may create one, also directly under a KPI of the division (KPI of a past objective year: admin only, 403 `objective_year_closed`). Request body limit 512 KiB (413 `payload_too_large`). The task gets the next number of its division (`Task.number`, from the division counter in the same transaction; numbers are never reused; an Idempotency-Key replay returns the same task and number). `status` may be any `TaskStatus` (default `todo`): `review` creates the task and then submits it for review in the same transaction, with the rules of moving a card to `review` (`moveTask`: reviewer chain, empty note; 422 `no_eligible_reviewer` and nothing is created); `done` with `review_required` creates the task `done` and opens a review; `done` sets `completed_at`. Audited as `task.create` (with `number` in `after`), plus `review.submit` when created in `review`. Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division. Sub-task: `parent_task_id` (see `TaskCreate`) creates a direct sub-task of that task; allowed to whoever may create a task in the parent's context (its KPI, project or standalone) and read the parent; it takes the parent's `kpi_id` and `project_id`; audited `task.create` with `parent_task_id` in `after`.
+ * @summary Create a task (KPI, project or standalone) in any status
  */
 export const useCreateTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTask>>, TError,CreateTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -924,7 +908,127 @@ export const useCreateTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
       > => {
       return useMutation(getCreateTaskMutationOptions(options), queryClient);
     }
-    export const getGetTaskUrl = (taskId: string,) => {
+    export const getGetTaskByKeyUrl = (params: GetTaskByKeyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/by-key?${stringifiedParams}` : `/api/v1/tasks/by-key`
+}
+
+/**
+ * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
+ * @summary Get a task by its number (route resolver)
+ */
+export const getTaskByKey = async (params: GetTaskByKeyParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
+
+  return apiFetch<TaskDetail>(getGetTaskByKeyUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTaskByKeyQueryKey = (params?: GetTaskByKeyParams,) => {
+    return [
+    `/api/v1/tasks/by-key`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTaskByKeyQueryOptions = <TData = Awaited<ReturnType<typeof getTaskByKey>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: GetTaskByKeyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskByKey>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTaskByKeyQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTaskByKey>>> = ({ signal }) => getTaskByKey(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTaskByKey>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTaskByKeyQueryResult = NonNullable<Awaited<ReturnType<typeof getTaskByKey>>>
+export type GetTaskByKeyQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
+ * @summary Get a task by its number (route resolver)
+ */
+export function useGetTaskByKey<TData = Awaited<ReturnType<typeof getTaskByKey>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskByKeyParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskByKey>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskByKey>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskByKey>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
+ * @summary Get a task by its number (route resolver)
+ */
+export function useGetTaskByKey<TData = Awaited<ReturnType<typeof getTaskByKey>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskByKeyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskByKey>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTaskByKey>>,
+          TError,
+          Awaited<ReturnType<typeof getTaskByKey>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
+ * @summary Get a task by its number (route resolver)
+ */
+export function useGetTaskByKey<TData = Awaited<ReturnType<typeof getTaskByKey>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskByKeyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskByKey>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
+ * @summary Get a task by its number (route resolver)
+ */
+export function useGetTaskByKey<TData = Awaited<ReturnType<typeof getTaskByKey>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetTaskByKeyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTaskByKey>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTaskByKeyQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetTaskUrl = (taskId: string,) => {
 
 
 
@@ -933,8 +1037,8 @@ export const useCreateTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * Returns the task with its checklist, review history, display-only permission flags and `ETag`.
- * @summary Get a task with checklist and review history
+ * Returns the task with its parent (`parent`), its first direct sub-tasks (`subtasks`, `subtasks_next_cursor`), review history, display-only permission flags and `ETag`. A sub-task is readable here, through `getTaskByKey` and through links like any task.
+ * @summary Get a task with sub-tasks and review history
  */
 export const getTask = async (taskId: string, options?: Parameters<typeof apiFetch>[1]): Promise<TaskDetail> => {
 
@@ -981,8 +1085,8 @@ export type GetTaskQueryError = ErrorType<InvalidCursorResponse | UnauthorizedRe
 
 
 /**
- * Returns the task with its checklist, review history, display-only permission flags and `ETag`.
- * @summary Get a task with checklist and review history
+ * Returns the task with its parent (`parent`), its first direct sub-tasks (`subtasks`, `subtasks_next_cursor`), review history, display-only permission flags and `ETag`. A sub-task is readable here, through `getTaskByKey` and through links like any task.
+ * @summary Get a task with sub-tasks and review history
  */
 export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  taskId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTask>>, TError, TData>> & Pick<
@@ -995,8 +1099,8 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError =
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the task with its checklist, review history, display-only permission flags and `ETag`.
- * @summary Get a task with checklist and review history
+ * Returns the task with its parent (`parent`), its first direct sub-tasks (`subtasks`, `subtasks_next_cursor`), review history, display-only permission flags and `ETag`. A sub-task is readable here, through `getTaskByKey` and through links like any task.
+ * @summary Get a task with sub-tasks and review history
  */
 export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTask>>, TError, TData>> & Pick<
@@ -1009,16 +1113,16 @@ export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError =
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the task with its checklist, review history, display-only permission flags and `ETag`.
- * @summary Get a task with checklist and review history
+ * Returns the task with its parent (`parent`), its first direct sub-tasks (`subtasks`, `subtasks_next_cursor`), review history, display-only permission flags and `ETag`. A sub-task is readable here, through `getTaskByKey` and through links like any task.
+ * @summary Get a task with sub-tasks and review history
  */
 export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTask>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the task with its checklist, review history, display-only permission flags and `ETag`.
- * @summary Get a task with checklist and review history
+ * Returns the task with its parent (`parent`), its first direct sub-tasks (`subtasks`, `subtasks_next_cursor`), review history, display-only permission flags and `ETag`. A sub-task is readable here, through `getTaskByKey` and through links like any task.
+ * @summary Get a task with sub-tasks and review history
  */
 export function useGetTask<TData = Awaited<ReturnType<typeof getTask>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
  taskId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTask>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -1046,7 +1150,7 @@ export const getUpdateTaskUrl = (taskId: string,) => {
 }
 
 /**
- * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived.
+ * `status` may be set to `backlog`, `todo`, `in_progress` or `blocked`; other statuses change through `POST /tasks/{id}/move`, submit and review decisions. While the task is in `review` the submitted work is frozen: only `position`, `reviewer_ids` and `review_required` may change; any other member → 409 `task_in_review`. Allowed for every member of the task's division, managers and admins (`permissions.can_edit`), also for project tasks of a project they are not in; `parent_task_id` and switching off `review_required` keep narrower rules. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived. `parent_task_id` sets, changes or removes the parent (division supervisor, manager, admin or the creator; `permissions.can_set_parent`; rules in `TaskUpdate`); audited `task.parent` with the parent before and after. Changing `kpi_id` or `project_id` of a parent changes them on all its sub-tasks in the same transaction.
  * @summary Update a task
  */
 export const updateTask = async (taskId: string,
@@ -1101,7 +1205,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateTaskMutationVariables = {taskId: string;data: BodyType<TaskUpdate>;headers: UpdateTaskHeaders}
 
     /**
- * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived.
+ * `status` may be set to `backlog`, `todo`, `in_progress` or `blocked`; other statuses change through `POST /tasks/{id}/move`, submit and review decisions. While the task is in `review` the submitted work is frozen: only `position`, `reviewer_ids` and `review_required` may change; any other member → 409 `task_in_review`. Allowed for every member of the task's division, managers and admins (`permissions.can_edit`), also for project tasks of a project they are not in; `parent_task_id` and switching off `review_required` keep narrower rules. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived. `parent_task_id` sets, changes or removes the parent (division supervisor, manager, admin or the creator; `permissions.can_set_parent`; rules in `TaskUpdate`); audited `task.parent` with the parent before and after. Changing `kpi_id` or `project_id` of a parent changes them on all its sub-tasks in the same transaction.
  * @summary Update a task
  */
 export const useUpdateTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1123,7 +1227,7 @@ export const useUpdateTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived.
+ * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project.
  * @summary Delete (soft) a task
  */
 export const deleteTask = async (taskId: string,
@@ -1177,7 +1281,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteTaskMutationVariables = {taskId: string;headers?: DeleteTaskHeaders}
 
     /**
- * 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived.
+ * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project.
  * @summary Delete (soft) a task
  */
 export const useDeleteTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1207,7 +1311,7 @@ export const useDeleteTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * Events of the task itself (create, update, submit, review decision), of its checklist items (also deleted ones; `entity.type` `checklist_item`) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the task itself (create, update, submit, review decision) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a task
  */
 export const listTaskActivity = async (taskId: string,
@@ -1258,7 +1362,7 @@ export type ListTaskActivityQueryError = ErrorType<InvalidCursorResponse | Unaut
 
 
 /**
- * Events of the task itself (create, update, submit, review decision), of its checklist items (also deleted ones; `entity.type` `checklist_item`) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the task itself (create, update, submit, review decision) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a task
  */
 export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1273,7 +1377,7 @@ export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskAc
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the task itself (create, update, submit, review decision), of its checklist items (also deleted ones; `entity.type` `checklist_item`) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the task itself (create, update, submit, review decision) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a task
  */
 export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1288,7 +1392,7 @@ export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskAc
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the task itself (create, update, submit, review decision), of its checklist items (also deleted ones; `entity.type` `checklist_item`) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the task itself (create, update, submit, review decision) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a task
  */
 export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1297,7 +1401,7 @@ export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskAc
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the task itself (create, update, submit, review decision), of its checklist items (also deleted ones; `entity.type` `checklist_item`) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the task itself (create, update, submit, review decision) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a task
  */
 export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1307,6 +1411,134 @@ export function useListTaskActivity<TData = Awaited<ReturnType<typeof listTaskAc
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListTaskActivityQueryOptions(taskId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListTaskFeedUrl = (taskId: string,
+    params?: ListTaskFeedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tasks/${taskId}/feed?${stringifiedParams}` : `/api/v1/tasks/${taskId}/feed`
+}
+
+/**
+ * The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set.
+ * @summary Comments and activity of a task in one list
+ */
+export const listTaskFeed = async (taskId: string,
+    params?: ListTaskFeedParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskFeedList> => {
+
+  return apiFetch<TaskFeedList>(getListTaskFeedUrl(taskId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTaskFeedQueryKey = (taskId: string,
+    params?: ListTaskFeedParams,) => {
+    return [
+    `/api/v1/tasks/${taskId}/feed`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListTaskFeedQueryOptions = <TData = Awaited<ReturnType<typeof listTaskFeed>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string,
+    params?: ListTaskFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFeed>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTaskFeedQueryKey(taskId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTaskFeed>>> = ({ signal }) => listTaskFeed(taskId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTaskFeed>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListTaskFeedQueryResult = NonNullable<Awaited<ReturnType<typeof listTaskFeed>>>
+export type ListTaskFeedQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set.
+ * @summary Comments and activity of a task in one list
+ */
+export function useListTaskFeed<TData = Awaited<ReturnType<typeof listTaskFeed>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: undefined |  ListTaskFeedParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFeed>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskFeed>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskFeed>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set.
+ * @summary Comments and activity of a task in one list
+ */
+export function useListTaskFeed<TData = Awaited<ReturnType<typeof listTaskFeed>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListTaskFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFeed>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listTaskFeed>>,
+          TError,
+          Awaited<ReturnType<typeof listTaskFeed>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set.
+ * @summary Comments and activity of a task in one list
+ */
+export function useListTaskFeed<TData = Awaited<ReturnType<typeof listTaskFeed>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListTaskFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFeed>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set.
+ * @summary Comments and activity of a task in one list
+ */
+export function useListTaskFeed<TData = Awaited<ReturnType<typeof listTaskFeed>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params?: ListTaskFeedParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTaskFeed>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListTaskFeedQueryOptions(taskId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -1935,7 +2167,7 @@ export const getCreateTaskAttachmentUrl = (taskId: string,
  * Body: the raw file bytes (not multipart), streamed to object storage without being held in memory. `Content-Length` is required (411 `length_required`). Accepted types are decided from the content and the extension of `name` together, never from `Content-Type` (which may be any value; `application/octet-stream` is declared): JPEG (`.jpg`, `.jpeg`), PNG (`.png`), WebP (`.webp`), PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and CSV (`.csv`, UTF-8 text). The signature must match the extension, Office files must be OOXML packages whose `[Content_Types].xml` declares the main part of that format without macros and whose uncompressed size stays within 250 MiB and 10000 entries, and CSV must be valid UTF-8 without NUL bytes or markup. Anything else (HTML, SVG, executables, ZIP or other archives, a `.pdf` holding HTML, a fake `.docx`) → 415 `file_type_not_allowed`.
  * Limits are instance settings: `PALEMO_UPLOAD_MAX_BYTES` (default 26214400, 25 MiB) per file → 413 `payload_too_large`; `PALEMO_UPLOAD_TENANT_QUOTA_BYTES` (default 5368709120, 5 GiB) for all live files of the organization → 409 `storage_quota_exceeded`.
  * Requires `Idempotency-Key`; the key's fingerprint includes the SHA-256 of the streamed bytes, so a retry with the same file replays the first answer and a different file with the same key → 422 `idempotency_key_reused`.
- * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Followers of the task (except the uploader) receive an `attachment_added` notification. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
  * @summary Upload a file to a task
  */
 export const createTaskAttachment = async (taskId: string,
@@ -1995,7 +2227,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * Body: the raw file bytes (not multipart), streamed to object storage without being held in memory. `Content-Length` is required (411 `length_required`). Accepted types are decided from the content and the extension of `name` together, never from `Content-Type` (which may be any value; `application/octet-stream` is declared): JPEG (`.jpg`, `.jpeg`), PNG (`.png`), WebP (`.webp`), PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and CSV (`.csv`, UTF-8 text). The signature must match the extension, Office files must be OOXML packages whose `[Content_Types].xml` declares the main part of that format without macros and whose uncompressed size stays within 250 MiB and 10000 entries, and CSV must be valid UTF-8 without NUL bytes or markup. Anything else (HTML, SVG, executables, ZIP or other archives, a `.pdf` holding HTML, a fake `.docx`) → 415 `file_type_not_allowed`.
  * Limits are instance settings: `PALEMO_UPLOAD_MAX_BYTES` (default 26214400, 25 MiB) per file → 413 `payload_too_large`; `PALEMO_UPLOAD_TENANT_QUOTA_BYTES` (default 5368709120, 5 GiB) for all live files of the organization → 409 `storage_quota_exceeded`.
  * Requires `Idempotency-Key`; the key's fingerprint includes the SHA-256 of the streamed bytes, so a retry with the same file replays the first answer and a different file with the same key → 422 `idempotency_key_reused`.
- * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Followers of the task (except the uploader) receive an `attachment_added` notification. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
  * @summary Upload a file to a task
  */
 export const useCreateTaskAttachment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | LengthRequiredResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -2965,7 +3197,7 @@ export const useSubmitTask = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * Requires `Idempotency-Key`. Changes the status and/or the card order. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_move`); actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. Reordering alone does not change `version`.
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
  * @summary Move a task on the board
  */
 export const moveTask = async (taskId: string,
@@ -2987,7 +3219,7 @@ export const moveTask = async (taskId: string,
 
 export const getMoveTaskMutationKey = () => ['moveTask'] as const;
 
-export const getMoveTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+export const getMoveTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveTask>>, TError,MoveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof moveTask>>, TError,MoveTaskMutationVariables, TContext> => {
 
@@ -3016,14 +3248,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type MoveTaskMutationResult = NonNullable<Awaited<ReturnType<typeof moveTask>>>
     export type MoveTaskMutationBody = BodyType<TaskMove>
-    export type MoveTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type MoveTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
     export type MoveTaskMutationVariables = {taskId: string;data: BodyType<TaskMove>;headers: MoveTaskHeaders}
 
     /**
- * Requires `Idempotency-Key`. Changes the status and/or the card order. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_move`); actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. Reordering alone does not change `version`.
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
  * @summary Move a task on the board
  */
-export const useMoveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+export const useMoveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveTask>>, TError,MoveTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof moveTask>>,
@@ -3042,7 +3274,7 @@ export const useMoveTask = <TError = ErrorType<BadRequestResponse | Unauthorized
 }
 
 /**
- * Requires `Idempotency-Key`. Same people as `moveTask` (`permissions.can_move`). Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
+ * Requires `Idempotency-Key`. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_label`). 409 `project_closed` in a completed or cancelled project. Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
  * @summary Replace the labels of a task
  */
 export const setTaskLabels = async (taskId: string,
@@ -3097,7 +3329,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetTaskLabelsMutationVariables = {taskId: string;data: BodyType<TaskLabelsSet>;headers: SetTaskLabelsHeaders}
 
     /**
- * Requires `Idempotency-Key`. Same people as `moveTask` (`permissions.can_move`). Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
+ * Requires `Idempotency-Key`. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_label`). 409 `project_closed` in a completed or cancelled project. Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
  * @summary Replace the labels of a task
  */
 export const useSetTaskLabels = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -3119,7 +3351,7 @@ export const useSetTaskLabels = <TError = ErrorType<BadRequestResponse | Unautho
 }
 
 /**
- * Requires `Idempotency-Key`. Same people as `moveTask`. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive.
+ * Requires `Idempotency-Key`. Same people as `setTaskLabels` (`permissions.can_archive`). 409 `project_closed` in a completed or cancelled project. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive. Archiving a parent also archives every sub-task that is not archived yet, whatever its status (audited `task.archive` per sub-task); a sub-task archived with its parent is the only archived task that may be in another status. Moving the parent out of `done` restores those sub-tasks with it.
  * @summary Archive a done or rejected task
  */
 export const archiveTask = async (taskId: string,
@@ -3173,7 +3405,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ArchiveTaskMutationVariables = {taskId: string;headers: ArchiveTaskHeaders}
 
     /**
- * Requires `Idempotency-Key`. Same people as `moveTask`. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive.
+ * Requires `Idempotency-Key`. Same people as `setTaskLabels` (`permissions.can_archive`). 409 `project_closed` in a completed or cancelled project. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive. Archiving a parent also archives every sub-task that is not archived yet, whatever its status (audited `task.archive` per sub-task); a sub-task archived with its parent is the only archived task that may be in another status. Moving the parent out of `done` restores those sub-tasks with it.
  * @summary Archive a done or rejected task
  */
 export const useArchiveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -3195,7 +3427,7 @@ export const useArchiveTask = <TError = ErrorType<BadRequestResponse | Unauthori
 }
 
 /**
- * Requires `Idempotency-Key`. Same people as `moveTask`. Restoring a task that is not archived changes nothing.
+ * Requires `Idempotency-Key`. Same people as `setTaskLabels` (`permissions.can_archive`). 409 `project_closed` in a completed or cancelled project. Restoring a task that is not archived changes nothing. Restoring a parent also restores the sub-tasks that were archived together with it.
  * @summary Restore an archived task to the board
  */
 export const unarchiveTask = async (taskId: string,
@@ -3249,7 +3481,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UnarchiveTaskMutationVariables = {taskId: string;headers: UnarchiveTaskHeaders}
 
     /**
- * Requires `Idempotency-Key`. Same people as `moveTask`. Restoring a task that is not archived changes nothing.
+ * Requires `Idempotency-Key`. Same people as `setTaskLabels` (`permissions.can_archive`). 409 `project_closed` in a completed or cancelled project. Restoring a task that is not archived changes nothing. Restoring a parent also restores the sub-tasks that were archived together with it.
  * @summary Restore an archived task to the board
  */
 export const useUnarchiveTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -3262,395 +3494,7 @@ export const useUnarchiveTask = <TError = ErrorType<BadRequestResponse | Unautho
       > => {
       return useMutation(getUnarchiveTaskMutationOptions(options), queryClient);
     }
-    export const getCreateChecklistItemUrl = (taskId: string,) => {
-
-
-
-
-  return `/api/v1/tasks/${taskId}/checklist`
-}
-
-/**
- * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Add a checklist item
- */
-export const createChecklistItem = async (taskId: string,
-    checklistItemCreate: ChecklistItemCreate,
-    headers: CreateChecklistItemHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<ChecklistItem> => {
-
-  return apiFetch<ChecklistItem>(getCreateChecklistItemUrl(taskId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(checklistItemCreate)
-  }
-);}
-
-
-
-
-
-export const getCreateChecklistItemMutationKey = () => ['createChecklistItem'] as const;
-
-export const getCreateChecklistItemMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createChecklistItem>>, TError,CreateChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createChecklistItem>>, TError,CreateChecklistItemMutationVariables, TContext> => {
-
-const mutationKey = getCreateChecklistItemMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createChecklistItem>>, CreateChecklistItemMutationVariables> = (props) => {
-          const {taskId,data,headers} = props ?? {};
-
-          return  createChecklistItem(taskId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof createChecklistItem>>>
-    export type CreateChecklistItemMutationBody = BodyType<ChecklistItemCreate>
-    export type CreateChecklistItemMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type CreateChecklistItemMutationVariables = {taskId: string;data: BodyType<ChecklistItemCreate>;headers: CreateChecklistItemHeaders}
-
-    /**
- * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Add a checklist item
- */
-export const useCreateChecklistItem = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createChecklistItem>>, TError,CreateChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createChecklistItem>>,
-        TError,
-        CreateChecklistItemMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateChecklistItemMutationOptions(options), queryClient);
-    }
-    export const getUpdateChecklistItemUrl = (taskId: string,
-    itemId: string,) => {
-
-
-
-
-  return `/api/v1/tasks/${taskId}/checklist/${itemId}`
-}
-
-/**
- * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Rename, reorder or tick a checklist item
- */
-export const updateChecklistItem = async (taskId: string,
-    itemId: string,
-    checklistItemUpdate: ChecklistItemUpdate,
-    headers: UpdateChecklistItemHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<ChecklistItem> => {
-
-  return apiFetch<ChecklistItem>(getUpdateChecklistItemUrl(taskId,itemId),
-  {
-    ...options,
-    method: 'PATCH',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(checklistItemUpdate)
-  }
-);}
-
-
-
-
-
-export const getUpdateChecklistItemMutationKey = () => ['updateChecklistItem'] as const;
-
-export const getUpdateChecklistItemMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChecklistItem>>, TError,UpdateChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateChecklistItem>>, TError,UpdateChecklistItemMutationVariables, TContext> => {
-
-const mutationKey = getUpdateChecklistItemMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateChecklistItem>>, UpdateChecklistItemMutationVariables> = (props) => {
-          const {taskId,itemId,data,headers} = props ?? {};
-
-          return  updateChecklistItem(taskId,itemId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UpdateChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof updateChecklistItem>>>
-    export type UpdateChecklistItemMutationBody = BodyType<ChecklistItemUpdate>
-    export type UpdateChecklistItemMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type UpdateChecklistItemMutationVariables = {taskId: string;itemId: string;data: BodyType<ChecklistItemUpdate>;headers: UpdateChecklistItemHeaders}
-
-    /**
- * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Rename, reorder or tick a checklist item
- */
-export const useUpdateChecklistItem = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChecklistItem>>, TError,UpdateChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof updateChecklistItem>>,
-        TError,
-        UpdateChecklistItemMutationVariables,
-        TContext
-      > => {
-      return useMutation(getUpdateChecklistItemMutationOptions(options), queryClient);
-    }
-    export const getDeleteChecklistItemUrl = (taskId: string,
-    itemId: string,) => {
-
-
-
-
-  return `/api/v1/tasks/${taskId}/checklist/${itemId}`
-}
-
-/**
- * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Delete a checklist item
- */
-export const deleteChecklistItem = async (taskId: string,
-    itemId: string,
-    headers?: DeleteChecklistItemHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
-
-  return apiFetch<NoContentResponse>(getDeleteChecklistItemUrl(taskId,itemId),
-  {
-    ...options,
-    method: 'DELETE',
-    headers: getHeaders(headers, options?.headers)
-
-  }
-);}
-
-
-
-
-
-export const getDeleteChecklistItemMutationKey = () => ['deleteChecklistItem'] as const;
-
-export const getDeleteChecklistItemMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteChecklistItem>>, TError,DeleteChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof deleteChecklistItem>>, TError,DeleteChecklistItemMutationVariables, TContext> => {
-
-const mutationKey = getDeleteChecklistItemMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteChecklistItem>>, DeleteChecklistItemMutationVariables> = (props) => {
-          const {taskId,itemId,headers} = props ?? {};
-
-          return  deleteChecklistItem(taskId,itemId,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof deleteChecklistItem>>>
-
-    export type DeleteChecklistItemMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type DeleteChecklistItemMutationVariables = {taskId: string;itemId: string;headers?: DeleteChecklistItemHeaders}
-
-    /**
- * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Delete a checklist item
- */
-export const useDeleteChecklistItem = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteChecklistItem>>, TError,DeleteChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteChecklistItem>>,
-        TError,
-        DeleteChecklistItemMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteChecklistItemMutationOptions(options), queryClient);
-    }
-    export const getAddTaskKnowledgeLinkUrl = (taskId: string,) => {
-
-
-
-
-  return `/api/v1/tasks/${taskId}/knowledge-links`
-}
-
-/**
- * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this task
- */
-export const addTaskKnowledgeLink = async (taskId: string,
-    knowledgeLinkCreate: KnowledgeLinkCreate,
-    headers: AddTaskKnowledgeLinkHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeLink> => {
-
-  return apiFetch<KnowledgeLink>(getAddTaskKnowledgeLinkUrl(taskId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(knowledgeLinkCreate)
-  }
-);}
-
-
-
-
-
-export const getAddTaskKnowledgeLinkMutationKey = () => ['addTaskKnowledgeLink'] as const;
-
-export const getAddTaskKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addTaskKnowledgeLink>>, TError,AddTaskKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof addTaskKnowledgeLink>>, TError,AddTaskKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getAddTaskKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addTaskKnowledgeLink>>, AddTaskKnowledgeLinkMutationVariables> = (props) => {
-          const {taskId,data,headers} = props ?? {};
-
-          return  addTaskKnowledgeLink(taskId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type AddTaskKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof addTaskKnowledgeLink>>>
-    export type AddTaskKnowledgeLinkMutationBody = BodyType<KnowledgeLinkCreate>
-    export type AddTaskKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type AddTaskKnowledgeLinkMutationVariables = {taskId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddTaskKnowledgeLinkHeaders}
-
-    /**
- * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this task
- */
-export const useAddTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addTaskKnowledgeLink>>, TError,AddTaskKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof addTaskKnowledgeLink>>,
-        TError,
-        AddTaskKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getAddTaskKnowledgeLinkMutationOptions(options), queryClient);
-    }
-    export const getRemoveTaskKnowledgeLinkUrl = (taskId: string,
-    knowledgeId: string,) => {
-
-
-
-
-  return `/api/v1/tasks/${taskId}/knowledge-links/${knowledgeId}`
-}
-
-/**
- * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this task
- */
-export const removeTaskKnowledgeLink = async (taskId: string,
-    knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
-
-  return apiFetch<NoContentResponse>(getRemoveTaskKnowledgeLinkUrl(taskId,knowledgeId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-
-
-
-export const getRemoveTaskKnowledgeLinkMutationKey = () => ['removeTaskKnowledgeLink'] as const;
-
-export const getRemoveTaskKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTaskKnowledgeLink>>, TError,RemoveTaskKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof removeTaskKnowledgeLink>>, TError,RemoveTaskKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getRemoveTaskKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTaskKnowledgeLink>>, RemoveTaskKnowledgeLinkMutationVariables> = (props) => {
-          const {taskId,knowledgeId} = props ?? {};
-
-          return  removeTaskKnowledgeLink(taskId,knowledgeId,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type RemoveTaskKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof removeTaskKnowledgeLink>>>
-
-    export type RemoveTaskKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type RemoveTaskKnowledgeLinkMutationVariables = {taskId: string;knowledgeId: string}
-
-    /**
- * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this task
- */
-export const useRemoveTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTaskKnowledgeLink>>, TError,RemoveTaskKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof removeTaskKnowledgeLink>>,
-        TError,
-        RemoveTaskKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getRemoveTaskKnowledgeLinkMutationOptions(options), queryClient);
-    }
-    export const getListRecurringSeriesUrl = (params?: ListRecurringSeriesParams,) => {
+    export const getListRecurringSeriesUrl = (params: ListRecurringSeriesParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -3666,10 +3510,10 @@ export const useRemoveTaskKnowledgeLink = <TError = ErrorType<BadRequestResponse
 }
 
 /**
- * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * Active series (not ended) of the required `division_id` (see the parameter for 404/400), ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `project_id` or `kpi_id` filters narrow the list without revealing anything.
  * @summary List active recurring task series
  */
-export const listRecurringSeries = async (params?: ListRecurringSeriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeriesList> => {
+export const listRecurringSeries = async (params: ListRecurringSeriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringSeriesList> => {
 
   return apiFetch<RecurringSeriesList>(getListRecurringSeriesUrl(params),
   {
@@ -3691,7 +3535,7 @@ export const getListRecurringSeriesQueryKey = (params?: ListRecurringSeriesParam
     }
 
 
-export const getListRecurringSeriesQueryOptions = <TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListRecurringSeriesQueryOptions = <TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -3714,11 +3558,11 @@ export type ListRecurringSeriesQueryError = ErrorType<InvalidCursorResponse | Un
 
 
 /**
- * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * Active series (not ended) of the required `division_id` (see the parameter for 404/400), ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `project_id` or `kpi_id` filters narrow the list without revealing anything.
  * @summary List active recurring task series
  */
 export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListRecurringSeriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>> & Pick<
+ params: ListRecurringSeriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listRecurringSeries>>,
           TError,
@@ -3728,11 +3572,11 @@ export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRec
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * Active series (not ended) of the required `division_id` (see the parameter for 404/400), ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `project_id` or `kpi_id` filters narrow the list without revealing anything.
  * @summary List active recurring task series
  */
 export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>> & Pick<
+ params: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listRecurringSeries>>,
           TError,
@@ -3742,19 +3586,19 @@ export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRec
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * Active series (not ended) of the required `division_id` (see the parameter for 404/400), ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `project_id` or `kpi_id` filters narrow the list without revealing anything.
  * @summary List active recurring task series
  */
 export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * Active series (not ended) of the required `division_id` (see the parameter for 404/400), ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `project_id` or `kpi_id` filters narrow the list without revealing anything.
  * @summary List active recurring task series
  */
 export function useListRecurringSeries<TData = Awaited<ReturnType<typeof listRecurringSeries>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params: ListRecurringSeriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRecurringSeries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 

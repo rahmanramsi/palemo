@@ -96,7 +96,7 @@ function RunCard({ run }: { run: EcopaReconcileRun }) {
   const { i18n } = useLinguiRuntime();
   const reason = useRunReason(run);
   return (
-    <div className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
+    <div className="grid gap-2 rounded-xl border bg-card p-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <RelativeTime timestamp={run.created_at} className="font-medium" />
         <RunState run={run} />
@@ -244,7 +244,7 @@ export function ReconcileSection({ integration }: { integration: EcopaIntegratio
           },
         ]}
         renderCard={(run) => <RunCard run={run} />}
-        cardSkeletonClassName="h-36"
+        cardSkeletonClassName="h-34"
         empty={<EmptyState kind="no-data" title={t`No sync runs yet`} />}
       />
     </div>

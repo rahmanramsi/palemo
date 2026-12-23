@@ -7,16 +7,43 @@ import type { TaskStatus } from "@/api/generated/model/taskStatus";
 import { taskFilterParams, type TaskFilters } from "@/features/tasks/filters/filter-model";
 
 export const BOARD_PAGE_SIZE = 50;
+export const BOARD_KEPT_MS = 30 * 60_000;
 export const BOARD_SUFFIX = "board";
 export const ARCHIVE_SUFFIX = "board-archive";
+export const BOARD_COLUMN_W = "w-72 shrink-0";
+export const BOARD_FILL_H =
+  "h-[max(calc(100dvh_-_var(--board-top,0px)_-_var(--board-below,0px)),min(28rem,60dvh))]";
 
-export const boardColumns = ["todo", "in_progress", "review", "done"] as const;
+const EDGE = 48;
+const EDGE_STEP = 18;
+
+export function edgeScrollDelta(position: number, start: number, end: number): number {
+  if (position < start + EDGE) return -EDGE_STEP;
+  if (position > end - EDGE) return EDGE_STEP;
+  return 0;
+}
+
+export const boardColumns = [
+  "backlog",
+  "todo",
+  "in_progress",
+  "review",
+  "blocked",
+  "done",
+] as const;
 export const boardColumnsWithRejected = [...boardColumns, "rejected"] as const;
 
 export type BoardScope = {
+  division_id: string;
   project_id?: string;
   assignee_id?: string;
-  division_id?: string;
+};
+
+export type BoardBarDialog = "labels" | "archive";
+
+export type BoardBar = {
+  dialog: BoardBarDialog | null;
+  onClose: () => void;
 };
 
 export type Placement = { after_id?: string; before_id?: string };
@@ -51,26 +78,6 @@ export function planMove(task: MovableTask, target: TaskStatus): MovePlan {
   return { kind: "refuse", reason: "no_permission" };
 }
 
-export type ReviewMarkTask = Pick<
-  Task,
-  "status" | "review_required" | "revision_requested" | "awaiting_approval"
->;
-
-export type ReviewMarkKind = "revision" | "requested";
-
-export function reviewMarkKind(task: ReviewMarkTask): ReviewMarkKind | null {
-  if (task.revision_requested) return "revision";
-  if (
-    task.review_required &&
-    task.status !== "review" &&
-    task.status !== "done" &&
-    task.status !== "rejected"
-  ) {
-    return "requested";
-  }
-  return null;
-}
-
 export function canReorder(task: Pick<Task, "permissions">): boolean {
   return task.permissions?.can_move === true;
 }
@@ -92,28 +99,6 @@ export function samePlace(ids: readonly string[], movingId: string, placement: P
   const above = ids[at - 1];
   const below = ids[at + 1];
   return above === placement.after_id && below === placement.before_id;
-}
-
-export type ReorderMoves = {
-  up?: Placement;
-  down?: Placement;
-  top?: Placement;
-  bottom?: Placement;
-};
-
-export function reorderMoves(ids: readonly string[], id: string): ReorderMoves {
-  const at = ids.indexOf(id);
-  if (at < 0) return {};
-  const moves: ReorderMoves = {};
-  if (at > 0) {
-    moves.up = placementAt(ids, id, at - 1);
-    moves.top = placementAt(ids, id, 0);
-  }
-  if (at < ids.length - 1) {
-    moves.down = placementAt(ids, id, at + 2);
-    moves.bottom = placementAt(ids, id, ids.length);
-  }
-  return moves;
 }
 
 export function insertAt<T extends { id: string }>(
@@ -158,7 +143,15 @@ export function boardLanes(
     c.id ? [{ key: c.id, status: c.category, columnId: c.id, name: c.name }] : [],
   );
   if (custom.length === 0) return standardLanes(showRejected);
-  return showRejected ? [...custom, statusLane("rejected")] : custom;
+  const firstDone = custom.findIndex((l) => l.status === "done");
+  const blockedAt = firstDone < 0 ? custom.length : firstDone;
+  const lanes = [
+    statusLane("backlog"),
+    ...custom.slice(0, blockedAt),
+    statusLane("blocked"),
+    ...custom.slice(blockedAt),
+  ];
+  return showRejected ? [...lanes, statusLane("rejected")] : lanes;
 }
 
 export function laneOf(
@@ -182,14 +175,6 @@ export function planLaneMove(task: MovableTask, from: BoardLane, to: BoardLane):
   return planMove(task, to.status);
 }
 
-export function laneTargets(
-  task: MovableTask,
-  from: BoardLane,
-  lanes: readonly BoardLane[],
-): BoardLane[] {
-  return lanes.filter((l) => l.key !== from.key && planLaneMove(task, from, l).kind !== "refuse");
-}
-
 export function moveBody(from: BoardLane, to: BoardLane, placement: Placement): TaskMove {
   if (from.key !== to.key && to.columnId) return { column_id: to.columnId, ...placement };
   if (from.status !== to.status) return { status: to.status, ...placement };
@@ -204,7 +189,7 @@ export function hidesArchived(status: TaskStatus): boolean {
 }
 
 export function canArchive(task: Pick<Task, "status" | "permissions" | "archived_at">): boolean {
-  return hidesArchived(task.status) && canReorder(task) && !task.archived_at;
+  return hidesArchived(task.status) && task.permissions?.can_archive === true && !task.archived_at;
 }
 
 export function laneParams(
@@ -215,7 +200,7 @@ export function laneParams(
   return {
     ...scope,
     ...taskFilterParams(filters),
-    ...(lane.columnId ? { board_column_id: lane.columnId } : { status: lane.status }),
+    ...(lane.columnId ? { board_column_id: lane.columnId } : { status: [lane.status] }),
     ...(hidesArchived(lane.status) ? { archived: false } : { ...openWorkOnly(scope) }),
     sort: "board",
     limit: BOARD_PAGE_SIZE,
@@ -238,12 +223,10 @@ export function archiveParams(scope: BoardScope, filters: TaskFilters = {}): Lis
 
 export type QuickAddTarget = { status: TaskCreateStatus } | { board_column_id: string };
 
-const quickAddStatuses: readonly TaskStatus[] = ["todo", "in_progress", "done"];
-
-export function quickAddTarget(lane: BoardLane): QuickAddTarget | null {
-  if (!quickAddStatuses.includes(lane.status)) return null;
+export function quickAddTarget(lane: BoardLane): QuickAddTarget {
   if (lane.columnId) return { board_column_id: lane.columnId };
-  return { status: lane.status as TaskCreateStatus };
+  const status: TaskCreateStatus = lane.status;
+  return { status };
 }
 
 type Paged<T> = { pages: { items: T[] }[] };

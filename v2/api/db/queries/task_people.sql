@@ -1,7 +1,9 @@
 -- name: TaskAssigneesFor :many
-SELECT ta.task_id, ta.user_id, u.display_name, u.role, ta.is_primary
+SELECT ta.task_id, ta.user_id, u.display_name, u.tenant_role, dm.role AS division_role, ta.is_primary
 FROM task_assignees ta
 JOIN users u ON u.tenant_id = ta.tenant_id AND u.id = ta.user_id
+JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+LEFT JOIN division_members dm ON dm.tenant_id = ta.tenant_id AND dm.division_id = t.division_id AND dm.user_id = ta.user_id
 WHERE ta.tenant_id = @tenant_id
   AND ta.task_id = ANY(@task_ids::uuid[])
 ORDER BY ta.task_id, ta.is_primary DESC, ta.position, u.display_name, ta.user_id
@@ -36,19 +38,10 @@ ON CONFLICT (tenant_id, task_id, user_id) DO NOTHING;
 -- name: TaskUsersInDivision :many
 SELECT u.id
 FROM users u
+JOIN division_members dm ON dm.tenant_id = u.tenant_id AND dm.user_id = u.id AND dm.division_id = @division_id
 WHERE u.tenant_id = @tenant_id
   AND u.deactivated_at IS NULL
-  AND u.id = ANY(@user_ids::uuid[])
-  AND u.id IN (
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams tt ON tt.tenant_id = tm.tenant_id AND tt.id = tm.team_id AND tt.deleted_at IS NULL
-      WHERE tm.tenant_id = @tenant_id AND tt.division_id = @division_id AND tm.user_id = ANY(@user_ids::uuid[])
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      JOIN users s ON s.tenant_id = ds.tenant_id AND s.id = ds.user_id AND s.role = 'supervisor'
-      WHERE ds.tenant_id = @tenant_id AND ds.division_id = @division_id AND ds.user_id = ANY(@user_ids::uuid[]));
+  AND u.id = ANY(@user_ids::uuid[]);
 
 -- name: TaskReviewerIDs :many
 SELECT tr.user_id
@@ -70,8 +63,9 @@ SELECT @tenant_id::uuid, @task_id::uuid, x.user_id, (array_position(@user_ids::u
 FROM unnest(@user_ids::uuid[]) AS x(user_id);
 
 -- name: PeopleByIDs :many
-SELECT u.id, u.display_name, u.role
+SELECT u.id, u.display_name, u.tenant_role, dm.role AS division_role
 FROM users u
+LEFT JOIN division_members dm ON dm.tenant_id = u.tenant_id AND dm.division_id = @division_id AND dm.user_id = u.id
 WHERE u.tenant_id = @tenant_id
   AND u.id = ANY(@ids::uuid[])
 ORDER BY u.display_name, u.id
@@ -99,9 +93,11 @@ FROM unnest(@user_ids::uuid[]) AS x(user_id)
 ON CONFLICT (tenant_id, review_id, user_id) DO NOTHING;
 
 -- name: KpiPicsFor :many
-SELECT kp.kpi_id, kp.user_id, u.display_name, u.role, kp.is_primary
+SELECT kp.kpi_id, kp.user_id, u.display_name, u.tenant_role, dm.role AS division_role, kp.is_primary
 FROM kpi_pics kp
 JOIN users u ON u.tenant_id = kp.tenant_id AND u.id = kp.user_id
+JOIN kpis k ON k.tenant_id = kp.tenant_id AND k.id = kp.kpi_id
+LEFT JOIN division_members dm ON dm.tenant_id = kp.tenant_id AND dm.division_id = k.division_id AND dm.user_id = kp.user_id
 WHERE kp.tenant_id = @tenant_id
   AND kp.kpi_id = ANY(@kpi_ids::uuid[])
 ORDER BY kp.kpi_id, kp.is_primary DESC, kp.position, u.display_name, kp.user_id
@@ -140,11 +136,14 @@ WHERE k.tenant_id = @tenant_id
 ON CONFLICT (tenant_id, kpi_id, user_id) DO NOTHING;
 
 -- name: ProjectPicsFor :many
-SELECT pp.project_id, pp.user_id, u.display_name, u.role
+SELECT pp.project_id, pp.user_id, u.display_name, u.tenant_role, dm.role AS division_role
 FROM project_people pp
 JOIN users u ON u.tenant_id = pp.tenant_id AND u.id = pp.user_id
+JOIN projects p ON p.tenant_id = pp.tenant_id AND p.id = pp.project_id
+LEFT JOIN division_members dm ON dm.tenant_id = pp.tenant_id AND dm.division_id = p.division_id AND dm.user_id = pp.user_id
 WHERE pp.tenant_id = @tenant_id
   AND pp.project_id = ANY(@project_ids::uuid[])
   AND pp.is_pic
 ORDER BY pp.project_id, u.display_name, pp.user_id
 LIMIT 2000;
+

@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { addUser, openUsers } from "../lib/admin-users";
 
 test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) => {
   const stamp = j.uid("user").replace(/^JRN user /, "");
@@ -24,14 +25,9 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
 
   await j.login("admin");
 
-  await j.step(1, "User › Tambah user JRN (Staff), lalu admin keluar", async () => {
-    await j.nav("Pengguna");
-    await page.getByRole("button", { name: "Tambah pengguna" }).click();
-    const dlg = page.getByRole("dialog", { name: "Tambah pengguna" });
-    await dlg.getByRole("textbox", { name: /^Nama lengkap/ }).fill(name);
-    await dlg.getByRole("textbox", { name: /^Email kerja/ }).fill(email);
-    await dlg.getByRole("button", { name: "Tambah pengguna" }).click();
-    await expect(dlg).toBeHidden();
+  await j.step(1, "Pengguna › Tambah pengguna JRN sebagai Staff di Operations, lalu admin keluar", async () => {
+    await openUsers(j);
+    await addUser(j, { name, email, staffIn: ["Operations"] });
     await findUser();
     await expect(userRow()).toContainText("Aktif");
     await j.account("Keluar");
@@ -49,8 +45,8 @@ test("J-A7 Menonaktifkan user yang keluar dari organisasi", async ({ j, page }) 
 
   await j.login("admin");
 
-  await j.step(3, "User › menu baris › Keluarkan user dari semua perangkat", async () => {
-    await j.nav("Pengguna");
+  await j.step(3, "Pengguna › menu baris › Keluarkan pengguna dari semua perangkat", async () => {
+    await openUsers(j);
     await findUser();
     await rowAction("Keluarkan pengguna dari semua perangkat");
     const dlg = page.getByRole("alertdialog", { name: `Keluarkan ${name} dari semua perangkat?` });

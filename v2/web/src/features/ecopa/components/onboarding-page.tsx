@@ -16,11 +16,10 @@ import {
 import type { EcopaOnboarding } from "@/api/generated/model/ecopaOnboarding";
 import type { Me } from "@/api/generated/model/me";
 import { problemMessage } from "@/api/problem-messages";
-import { homeFor } from "@/app/navigation";
-import { meQueryOptions } from "@/app/session";
+import { homeFor } from "@/app/shell/shell-model";
+import { meQueryOptions, viewRole } from "@/app/session";
 import { removeUserQueries } from "@/app/session-cache";
 import { BrandMark } from "@/app/shell/brand-mark";
-import { LanguageMenu, ThemeMenu } from "@/app/shell/lazy-preference-menus";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,14 +51,10 @@ export function OnboardingWorkspacePage() {
   }, [expired, navigate]);
 
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
-      <div className="flex justify-end gap-1 p-3">
-        <LanguageMenu />
-        <ThemeMenu />
-      </div>
+    <div className="grid min-h-dvh pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
       <main
         id="main"
-        className="grid items-start justify-items-center px-4 pt-4 pb-16 md:items-center md:pt-0"
+        className="grid items-start justify-items-center px-4 py-16 md:items-center md:pt-0"
       >
         <div className="grid w-full max-w-md gap-5 rounded-xl border bg-card p-6 shadow-popover md:p-8">
           <div className="grid gap-3">
@@ -133,7 +128,7 @@ function WorkspaceForm({ onboarding }: { onboarding: EcopaOnboarding }) {
       const usedUpOnboardingKeyStillObservedByThisPage = getGetEcopaOnboardingQueryKey();
       removeUserQueries(queryClient, [usedUpOnboardingKeyStillObservedByThisPage]);
       queryClient.setQueryData(meQueryOptions.queryKey, me);
-      await router.navigate({ ...homeFor(me.role), replace: true });
+      await router.navigate({ ...homeFor(viewRole(me)), replace: true });
       queryClient.removeQueries({
         queryKey: usedUpOnboardingKeyStillObservedByThisPage,
         exact: true,

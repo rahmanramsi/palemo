@@ -1,6 +1,6 @@
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
-import { expectTasksPage, findMyTask, laneCard, openTaskPage, openTasks } from "../lib/tasks";
+import { expectTasksPage, findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 
 const daysFromToday = (days: number) => {
   const d = new Date();
@@ -56,7 +56,7 @@ test("J-V6 Menugaskan task ke anggota tim dan anggota menemukannya di Tasks", { 
   });
 
   await j.step(5, "Buka task: penerima Dev Staff dan tenggat yang sama, bisa mulai dikerjakan", async () => {
-    await openTaskPage(page, title);
+    await openTaskDetail(page, title);
     await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
     await expect(main.getByText(due.shown).first()).toBeVisible();
     await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();

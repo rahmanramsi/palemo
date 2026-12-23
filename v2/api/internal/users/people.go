@@ -14,7 +14,10 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
 
-const maxDivisionIDs = 200
+const (
+	maxDivisionIDs = 200
+	maxMemberships = 1000
+)
 
 type personRow = q.ListPeopleRow
 
@@ -32,17 +35,16 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 		}
 		return s.reviewerCandidates(ctx, p, *divisionID, role, qPrefix, lq)
 	}
-	filters := pagination.Filters{"q": strVal(qPrefix), "role": strVal(role)}
-	vis := authz.ReadableDivisions(p)
+	filters := pagination.Filters{"q": strVal(qPrefix), "tenant_role": strVal(role)}
+	all := p.SeesAllDivisions() && divisionID == nil
 	if divisionID != nil {
 		filters["division_id"] = divisionID.String()
-		vis, _ = vis.Intersect(*divisionID)
 	}
 	fh := pagination.FilterHash("people:name_asc", filters)
 	var out org.Page[org.Person]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		if !vis.All && len(vis.IDs) == 0 {
+		if divisionID != nil && !p.CanReadDivision(*divisionID) {
 			_, err := pagination.Decode(lq.Cursor, fh)
 			out = org.Page[org.Person]{Items: []org.Person{}}
 			return err
@@ -55,12 +57,18 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 			if err != nil {
 				return "", err
 			}
-			if !vis.All {
+			if !all {
 				rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: p.TenantID, UserIds: []uuid.UUID{id}, IncludeArchived: true})
 				if err != nil {
 					return "", err
 				}
-				if !slices.ContainsFunc(rows, func(d q.ListPeopleDivisionIDsRow) bool { return slices.Contains(vis.IDs, d.DivisionID) }) {
+				visible := func(d q.ListPeopleDivisionIDsRow) bool {
+					if divisionID != nil {
+						return d.DivisionID == *divisionID
+					}
+					return p.MemberOf(d.DivisionID)
+				}
+				if !slices.ContainsFunc(rows, visible) {
 					return "", pagination.ErrInvalidCursor
 				}
 			}
@@ -69,17 +77,23 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 		qt, rt := strVal(qPrefix), text(role)
 		fetch := func(name string, id uuid.UUID, limit int32, backward bool) ([]personRow, error) {
 			switch {
-			case vis.All && !backward:
-				return qq.ListPeople(ctx, q.ListPeopleParams{TenantID: p.TenantID, Q: qt, Role: rt, AfterName: name, AfterID: id, RowLimit: limit})
-			case vis.All:
-				rs, err := qq.ListPeopleBefore(ctx, q.ListPeopleBeforeParams{TenantID: p.TenantID, Q: qt, Role: rt, BeforeName: name, BeforeID: id, RowLimit: limit})
+			case all && !backward:
+				return qq.ListPeople(ctx, q.ListPeopleParams{TenantID: p.TenantID, Q: qt, TenantRole: rt, AfterName: name, AfterID: id, RowLimit: limit})
+			case all:
+				rs, err := qq.ListPeopleBefore(ctx, q.ListPeopleBeforeParams{TenantID: p.TenantID, Q: qt, TenantRole: rt, BeforeName: name, BeforeID: id, RowLimit: limit})
 				return conv(rs, func(r q.ListPeopleBeforeRow) personRow { return personRow(r) }), err
+			case divisionID != nil && !backward:
+				rs, err := qq.ListPeopleInDivision(ctx, q.ListPeopleInDivisionParams{TenantID: p.TenantID, Q: qt, TenantRole: rt, DivisionID: *divisionID, AfterName: name, AfterID: id, RowLimit: limit})
+				return conv(rs, func(r q.ListPeopleInDivisionRow) personRow { return personRow(r) }), err
+			case divisionID != nil:
+				rs, err := qq.ListPeopleInDivisionBefore(ctx, q.ListPeopleInDivisionBeforeParams{TenantID: p.TenantID, Q: qt, TenantRole: rt, DivisionID: *divisionID, BeforeName: name, BeforeID: id, RowLimit: limit})
+				return conv(rs, func(r q.ListPeopleInDivisionBeforeRow) personRow { return personRow(r) }), err
 			case !backward:
-				rs, err := qq.ListPeopleInDivisions(ctx, q.ListPeopleInDivisionsParams{TenantID: p.TenantID, Q: qt, Role: rt, DivisionIds: vis.IDs, AfterName: name, AfterID: id, RowLimit: limit})
-				return conv(rs, func(r q.ListPeopleInDivisionsRow) personRow { return personRow(r) }), err
+				rs, err := qq.ListPeopleSharingDivisions(ctx, q.ListPeopleSharingDivisionsParams{TenantID: p.TenantID, Q: qt, TenantRole: rt, ViewerID: p.UserID, AfterName: name, AfterID: id, RowLimit: limit})
+				return conv(rs, func(r q.ListPeopleSharingDivisionsRow) personRow { return personRow(r) }), err
 			default:
-				rs, err := qq.ListPeopleInDivisionsBefore(ctx, q.ListPeopleInDivisionsBeforeParams{TenantID: p.TenantID, Q: qt, Role: rt, DivisionIds: vis.IDs, BeforeName: name, BeforeID: id, RowLimit: limit})
-				return conv(rs, func(r q.ListPeopleInDivisionsBeforeRow) personRow { return personRow(r) }), err
+				rs, err := qq.ListPeopleSharingDivisionsBefore(ctx, q.ListPeopleSharingDivisionsBeforeParams{TenantID: p.TenantID, Q: qt, TenantRole: rt, ViewerID: p.UserID, BeforeName: name, BeforeID: id, RowLimit: limit})
+				return conv(rs, func(r q.ListPeopleSharingDivisionsBeforeRow) personRow { return personRow(r) }), err
 			}
 		}
 		page, err := org.PageByName(lq, fh, func(r personRow) (string, uuid.UUID) { return r.DisplayName, r.ID }, resolveBoundaryVisibleToCaller, fetch)
@@ -121,7 +135,7 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 			if d == nil {
 				d = []uuid.UUID{}
 			}
-			per := org.Person{ID: r.ID, Name: r.DisplayName, Role: r.Role, DivisionIDs: d}
+			per := org.Person{ID: r.ID, Name: r.DisplayName, TenantRole: r.TenantRole.String, DivisionIDs: d}
 			if teams != nil {
 				per.Teams = teams[r.ID]
 				if per.Teams == nil {
@@ -136,7 +150,7 @@ func (s *Service) People(ctx context.Context, divisionID *uuid.UUID, role, qPref
 }
 
 func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, divisionID uuid.UUID, role, qPrefix *string, lq org.ListQuery) (org.Page[org.Person], error) {
-	filters := pagination.Filters{"q": strVal(qPrefix), "role": strVal(role), "purpose": "reviewer", "division_id": divisionID.String()}
+	filters := pagination.Filters{"q": strVal(qPrefix), "tenant_role": strVal(role), "purpose": "reviewer", "division_id": divisionID.String()}
 	fh := pagination.FilterHash("people:name_asc", filters)
 	var out org.Page[org.Person]
 	err := s.InTx(ctx, func(tx pgx.Tx) error {
@@ -171,10 +185,10 @@ func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, div
 		qt, rt := strVal(qPrefix), text(role)
 		fetch := func(name string, id uuid.UUID, limit int32, backward bool) ([]personRow, error) {
 			if !backward {
-				rs, err := qq.ListReviewerCandidates(ctx, q.ListReviewerCandidatesParams{TenantID: p.TenantID, Role: rt, Q: qt, DivisionID: divisionID, AfterName: name, AfterID: id, RowLimit: limit})
+				rs, err := qq.ListReviewerCandidates(ctx, q.ListReviewerCandidatesParams{TenantID: p.TenantID, TenantRole: rt, Q: qt, DivisionID: divisionID, AfterName: name, AfterID: id, RowLimit: limit})
 				return conv(rs, func(r q.ListReviewerCandidatesRow) personRow { return personRow(r) }), err
 			}
-			rs, err := qq.ListReviewerCandidatesBefore(ctx, q.ListReviewerCandidatesBeforeParams{TenantID: p.TenantID, Role: rt, Q: qt, DivisionID: divisionID, BeforeName: name, BeforeID: id, RowLimit: limit})
+			rs, err := qq.ListReviewerCandidatesBefore(ctx, q.ListReviewerCandidatesBeforeParams{TenantID: p.TenantID, TenantRole: rt, Q: qt, DivisionID: divisionID, BeforeName: name, BeforeID: id, RowLimit: limit})
 			return conv(rs, func(r q.ListReviewerCandidatesBeforeRow) personRow { return personRow(r) }), err
 		}
 		page, err := org.PageByName(lq, fh, func(r personRow) (string, uuid.UUID) { return r.DisplayName, r.ID }, resolveBoundaryInCandidateSet, fetch)
@@ -182,7 +196,7 @@ func (s *Service) reviewerCandidates(ctx context.Context, p authz.Principal, div
 			return err
 		}
 		out = org.MapPage(page, func(r personRow) org.Person {
-			return org.Person{ID: r.ID, Name: r.DisplayName, Role: r.Role}
+			return org.Person{ID: r.ID, Name: r.DisplayName, TenantRole: r.TenantRole.String}
 		})
 		return nil
 	})

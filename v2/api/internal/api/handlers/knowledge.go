@@ -13,7 +13,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/knowledge"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
@@ -48,7 +47,7 @@ func knowDetailOut(i knowledge.Item) gen.KnowledgeDetail {
 		Title: i.Title, BodyMarkdown: i.Body, Shares: shares, CanEdit: i.CanEdit, Version: i.Version,
 		DisplayVersion: i.DisplayVersion(), CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, Permissions: knowPerms(i),
 		Format: gen.KnowledgeFormat(i.Format), Document: knowDocumentOut(i.Document), Reading: knowReadingOut(i),
-		LinkedTargets: knowLinkedOut(i.LinkedTargets), LinkedTargetsTruncated: i.LinkedTargetsTruncated,
+
 		Status: gen.KnowledgeStatus(i.Status), PublishedAt: nullableTime(i.PublishedAt), WorkingCopy: knowWorkingOut(i.Working),
 		UpdatedBy: knowEditorOut(i), OpenCommentCount: i.OpenCommentCount,
 	}
@@ -153,15 +152,6 @@ func knowImageOut(im docx.Image, src string) gen.KnowledgeReadingImage {
 	return out
 }
 
-func knowLinkedOut(ts []knowledgelinks.LinkedTarget) []gen.KnowledgeLinkedTarget {
-	out := make([]gen.KnowledgeLinkedTarget, 0, len(ts))
-	for _, t := range ts {
-		out = append(out, gen.KnowledgeLinkedTarget{Type: gen.KnowledgeLinkTargetType(t.Type), Id: t.ID, Name: t.Name,
-			DivisionId: t.DivisionID, LinkedAt: t.LinkedAt})
-	}
-	return out
-}
-
 func knowKind(v *apperr.ValidationError, k gen.KnowledgeKind) string {
 	s := string(k)
 	if !slices.Contains(knowledge.Kinds, s) {
@@ -218,10 +208,6 @@ func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowl
 		v := string(*st)
 		f.Status = &v
 	}
-	if req.Params.DivisionId != nil {
-		d := uuid.UUID(*req.Params.DivisionId)
-		f.DivisionID = &d
-	}
 	if req.Params.Kind != nil {
 		k := string(*req.Params.Kind)
 		if !slices.Contains(knowledge.Kinds, k) {
@@ -229,12 +215,8 @@ func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowl
 		}
 		f.Kind = &k
 	}
-	if req.Params.Q != nil {
-		s := strings.TrimSpace(*req.Params.Q)
-		if s == "" || utf8.RuneCountInString(s) > knowledge.MaxQuery || !utf8.ValidString(s) || hasControl(s) {
-			return nil, errParam("q", "q must be 1 to 200 characters.")
-		}
-		f.Q = &s
+	if f.Q, err = knowQuery(req.Params.Q); err != nil {
+		return nil, err
 	}
 	page, err := h.knowSvc().ListKnowledge(ctx, f)
 	if err != nil {
@@ -244,6 +226,36 @@ func (h *KnowledgeHandlers) ListKnowledge(ctx context.Context, req gen.ListKnowl
 	return gen.ListKnowledge200JSONResponse{Body: gen.KnowledgeList{
 		Items: mapItems(page.Items, knowItemOut), NextCursor: next, PrevCursor: prev,
 	}, Headers: gen.ListKnowledge200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func knowQuery(q *string) (*string, error) {
+	if q == nil {
+		return nil, nil
+	}
+	s := strings.TrimSpace(*q)
+	if s == "" || utf8.RuneCountInString(s) > knowledge.MaxQuery || !utf8.ValidString(s) || hasControl(s) {
+		return nil, errParam("q", "q must be 1 to 200 characters.")
+	}
+	return &s, nil
+}
+
+func (h *KnowledgeHandlers) ListSharedKnowledge(ctx context.Context, req gen.ListSharedKnowledgeRequestObject) (gen.ListSharedKnowledgeResponseObject, error) {
+	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	f := knowledge.SharedFilter{Cursor: lq.Cursor, Limit: lq.Limit}
+	if f.Q, err = knowQuery(req.Params.Q); err != nil {
+		return nil, err
+	}
+	page, err := h.knowSvc().ListShared(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	next, prev := pageCursors(page)
+	return gen.ListSharedKnowledge200JSONResponse{Body: gen.KnowledgeList{
+		Items: mapItems(page.Items, knowItemOut), NextCursor: next, PrevCursor: prev,
+	}, Headers: gen.ListSharedKnowledge200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func (h *KnowledgeHandlers) ListShareTargets(ctx context.Context, req gen.ListShareTargetsRequestObject) (gen.ListShareTargetsResponseObject, error) {
@@ -309,7 +321,7 @@ func (h *KnowledgeHandlers) CreateKnowledge(ctx context.Context, req gen.CreateK
 		}
 		in.Status = string(*b.Status)
 	}
-	if in.DivisionID != nil && *in.DivisionID == uuid.Nil() {
+	if in.DivisionID == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
 	if b.Shares != nil {

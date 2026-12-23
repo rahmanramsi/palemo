@@ -6,24 +6,23 @@ import {
   PlusIcon,
   RotateCcwIcon,
   Trash2Icon,
-  UsersIcon,
   XCircleIcon,
 } from "lucide-react";
 import { Suspense, useState } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { usePinDetailAction } from "@/app/shell/pins-section/pin-menu";
 import type { ProjectDetail } from "@/api/generated/model/projectDetail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
-import { KnowledgeLinksSection } from "@/features/knowledge";
 import { useProjectAccess } from "@/features/projects/access";
 import {
   DateRange,
   DivisionName,
   ProjectStatusBadge,
+  showsProjectStatus,
   TaskCount,
 } from "@/features/projects/components/project-cells";
-import { ProjectPeopleSection } from "@/features/projects/components/project-info-section";
 import {
   ProjectBanner,
   ProjectCompletedOn,
@@ -31,8 +30,9 @@ import {
 } from "@/features/projects/components/project-overview";
 import type { ProjectStatusAction } from "@/features/projects/components/project-status-dialog";
 import { ProjectTasksSection } from "@/features/projects/components/project-tasks-section";
-import { projectRoute, usePrefetchProjectTasks, useProject } from "@/features/projects/queries";
+import { projectRoute, useProject } from "@/features/projects/queries";
 import type { DetailAction } from "@/shared/detail/detail-actions";
+import { PeopleSection } from "@/shared/detail/people-section";
 import { isRecordId } from "@/shared/detail/detail-nav";
 import { DetailPage } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
@@ -68,7 +68,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
   const canDelete = access.canDelete(project);
   const canComplete = active && access.canComplete(project);
   const canReopen = project.status === "completed" && access.canReopen(project);
-  const canLinkKnowledge = project.permissions?.can_link_knowledge === true;
 
   const people = useOverlayParam("people");
   const peopleOpen = canEditPeople && people.value === "edit";
@@ -84,7 +83,13 @@ function ProjectView({ project }: { project: ProjectDetail }) {
     setActionOpen(true);
   };
 
+  const pinAction = usePinDetailAction({
+    itemType: "project",
+    itemId: project.id,
+    divisionId: project.division_id,
+  });
   const more: DetailAction[] = [];
+  if (pinAction) more.push(pinAction);
   if (canComplete) {
     more.push({
       id: "complete",
@@ -124,8 +129,9 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       label: t`Delete project`,
       icon: Trash2Icon,
       destructive: true,
-      disabledReason:
-        project.tasks_total > 0 ? t`Only a project without tasks can be deleted.` : undefined,
+      disabledReason: project.has_tasks
+        ? t`Only a project without tasks can be deleted.`
+        : undefined,
       onSelect: () => confirm("delete"),
     });
   }
@@ -141,19 +147,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       {t`Create task`}
     </Button>
   ) : null;
-  const managePeopleButton = canEditPeople ? (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => people.open("edit")}
-      className="pointer-coarse:h-11"
-      aria-label={t`Manage members and reviewers`}
-    >
-      <UsersIcon aria-hidden="true" data-icon="inline-start" />
-      {t`Manage`}
-    </Button>
-  ) : null;
-
   const board = search.view === "board";
   const tasksSection = (
     <ProjectTasksSection
@@ -180,7 +173,7 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       ]}
       status={
         <>
-          <ProjectStatusBadge status={project.status} />
+          {showsProjectStatus(project) ? <ProjectStatusBadge status={project.status} /> : null}
           {active ? (
             <span className="inline-flex items-center gap-1">
               <RiskBadge risk={project.risk} />
@@ -222,6 +215,8 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             project.tasks_total > 0 ? (
               <span className="grid max-w-64 gap-1">
                 <ProgressBar
+                  className="h-5"
+                  showValue={false}
                   value={completionPercent(project.tasks_done, project.tasks_total)}
                   label={t`Project progress`}
                 />
@@ -232,10 +227,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
             ) : (
               <TaskCount labelled done={project.tasks_done} total={project.tasks_total} />
             ),
-        },
-        {
-          label: t`Task review`,
-          value: project.review_required ? t`Required` : t`Not required`,
         },
         project.status === "completed" && {
           label: t`Completed`,
@@ -254,23 +245,14 @@ function ProjectView({ project }: { project: ProjectDetail }) {
       sectionNav={board ? tasksSection : undefined}
       childList={board ? undefined : tasksSection}
       aside={
-        <>
-          <ProjectPeopleSection project={project} manageButton={managePeopleButton} />
-          {project.knowledge_links.length > 0 || canLinkKnowledge ? (
-            <KnowledgeLinksSection
-              targetType="project"
-              targetId={project.id}
-              links={project.knowledge_links}
-              canLink={canLinkKnowledge}
-              divisionId={project.division_id}
-              card={project.knowledge_links.length > 0}
-              headingId="project-knowledge-heading"
-            />
-          ) : null}
-        </>
+        <PeopleSection
+          id="project-people-heading"
+          members={project.people.filter((p) => p.role === "member").map((p) => p.user)}
+          reviewers={project.people.filter((p) => p.role === "reviewer").map((p) => p.user)}
+          onManage={canEditPeople ? () => people.open("edit") : undefined}
+        />
       }
       info={{
-        recordId: project.id,
         createdBy: project.created_by_user,
         createdAt: project.created_at,
         updatedAt: project.updated_at,
@@ -285,7 +267,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
               />
             ),
           },
-          project.project_type ? { label: t`Project type`, value: project.project_type } : null,
         ],
       }}
     >
@@ -302,7 +283,6 @@ function ProjectView({ project }: { project: ProjectDetail }) {
               id: project.id,
               name: project.name,
               divisionId: project.division_id,
-              reviewRequired: project.review_required,
             }}
             open={taskOpen}
             onClose={newTask.close}
@@ -330,7 +310,6 @@ export function ProjectDetailPage() {
   const search = projectRoute.useSearch();
   const query = useProject(projectId);
   const perms = usePermissions();
-  usePrefetchProjectTasks(projectId, search);
   const legacyEdit = useLegacySearchParam("edit");
 
   if (legacyEdit === "project")
@@ -344,7 +323,7 @@ export function ProjectDetailPage() {
       validId={isRecordId(projectId)}
       objectName={t`Project`}
       errorTitle={t`Project couldn’t be loaded`}
-      facts={3}
+      facts={2}
       unavailable={{
         title: t`Project not available`,
         list: { label: t`Go to Projects`, link: { to: "/projects" } },

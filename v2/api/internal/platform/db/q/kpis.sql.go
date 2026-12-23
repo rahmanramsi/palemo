@@ -99,7 +99,7 @@ FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -230,18 +230,9 @@ func (q *Queries) GetKpiAcrossBoundary(ctx context.Context, arg GetKpiAcrossBoun
 const isActiveDivisionMember = `-- name: IsActiveDivisionMember :one
 SELECT EXISTS (
     SELECT 1
-    FROM (
-        SELECT tm.user_id
-        FROM team_members tm
-        JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-        WHERE tm.tenant_id = $1 AND tm.user_id = $2 AND t.division_id = $3
-        UNION ALL
-        SELECT ds.user_id
-        FROM division_supervisors ds
-        WHERE ds.tenant_id = $1 AND ds.user_id = $2 AND ds.division_id = $3
-    ) m
-    JOIN users u ON u.id = m.user_id
-    WHERE u.tenant_id = $1 AND u.deactivated_at IS NULL
+    FROM division_members dm
+    JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+    WHERE dm.tenant_id = $1 AND dm.user_id = $2 AND dm.division_id = $3
 ) AS is_member
 `
 
@@ -296,7 +287,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -317,40 +308,39 @@ FROM (
         OFFSET 0
     ) a
     WHERE o.tenant_id = $2
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND o.deleted_at IS NULL
-      AND NOT ($4::boolean AND o.division_id <> ALL($5::uuid[]))
-      AND o.year = coalesce($6::smallint, o.year)
-      AND o.id = coalesce($7::uuid, o.id)
-      AND NOT ($8::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $8::uuid))
-      AND NOT ($9::boolean IS NOT NULL
-               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $1::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date),
+      AND o.division_id = $3
+      AND o.year = coalesce($4::smallint, o.year)
+      AND o.id = coalesce($5::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), $6::text) > 0
+      AND NOT ($7::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $7::uuid))
+      AND NOT ($8::boolean IS NOT NULL
+               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $1::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
                                WHERE cd.tenant_id = k.tenant_id AND cd.kpi_id = k.id
                                  AND cd.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $1::date,
-                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date))),
+                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date))),
                        (SELECT count(*) FROM kpi_checkins co
                         WHERE co.tenant_id = k.tenant_id AND co.kpi_id = k.id
-                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date)
+                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date)
                           AND co.period_start < kpi_overdue_before(k.frequency, o.year, $1::date)))
-                   IS DISTINCT FROM $9::boolean)
-      AND o.year <= $11::smallint
+                   IS DISTINCT FROM $8::boolean)
+      AND o.year <= $10::smallint
       AND (-o.year, o.name, o.id, k.position, k.id)
-          > (0 - $11::smallint, $12::text, $13::uuid, $14::int, $15::uuid)
+          > (0 - $10::smallint, $11::text, $12::uuid, $13::int, $14::uuid)
 ) x
-WHERE x.risk = coalesce($16::text, x.risk)
+WHERE x.risk = coalesce($15::text, x.risk)
 ORDER BY x.objective_year DESC, x.objective_name, x.objective_id, x.position, x.id
-LIMIT $17
+LIMIT $16
 `
 
 type ListKpisAcrossParams struct {
 	Today            pgtype.Date
 	TenantID         uuid.UUID
-	HideArchived     bool
-	Restricted       bool
-	DivisionIds      []uuid.UUID
+	DivisionID       uuid.UUID
 	Year             pgtype.Int2
 	ObjectiveID      *uuid.UUID
+	Q                string
 	PicID            *uuid.UUID
 	NeedsCheckin     pgtype.Bool
 	Tz               string
@@ -399,11 +389,10 @@ func (q *Queries) ListKpisAcross(ctx context.Context, arg ListKpisAcrossParams) 
 	rows, err := q.db.Query(ctx, listKpisAcross,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.ObjectiveID,
+		arg.Q,
 		arg.PicID,
 		arg.NeedsCheckin,
 		arg.Tz,
@@ -482,7 +471,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -503,40 +492,39 @@ FROM (
         OFFSET 0
     ) a
     WHERE o.tenant_id = $2
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND o.deleted_at IS NULL
-      AND NOT ($4::boolean AND o.division_id <> ALL($5::uuid[]))
-      AND o.year = coalesce($6::smallint, o.year)
-      AND o.id = coalesce($7::uuid, o.id)
-      AND NOT ($8::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $8::uuid))
-      AND NOT ($9::boolean IS NOT NULL
-               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $1::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date),
+      AND o.division_id = $3
+      AND o.year = coalesce($4::smallint, o.year)
+      AND o.id = coalesce($5::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), $6::text) > 0
+      AND NOT ($7::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $7::uuid))
+      AND NOT ($8::boolean IS NOT NULL
+               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $1::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
                                WHERE cd.tenant_id = k.tenant_id AND cd.kpi_id = k.id
                                  AND cd.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $1::date,
-                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date))),
+                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date))),
                        (SELECT count(*) FROM kpi_checkins co
                         WHERE co.tenant_id = k.tenant_id AND co.kpi_id = k.id
-                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date)
+                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date)
                           AND co.period_start < kpi_overdue_before(k.frequency, o.year, $1::date)))
-                   IS DISTINCT FROM $9::boolean)
-      AND o.year >= $11::smallint
+                   IS DISTINCT FROM $8::boolean)
+      AND o.year >= $10::smallint
       AND (-o.year, o.name, o.id, k.position, k.id)
-          < (0 - $11::smallint, $12::text, $13::uuid, $14::int, $15::uuid)
+          < (0 - $10::smallint, $11::text, $12::uuid, $13::int, $14::uuid)
 ) x
-WHERE x.risk = coalesce($16::text, x.risk)
+WHERE x.risk = coalesce($15::text, x.risk)
 ORDER BY x.objective_year, x.objective_name DESC, x.objective_id DESC, x.position DESC, x.id DESC
-LIMIT $17
+LIMIT $16
 `
 
 type ListKpisAcrossBeforeParams struct {
 	Today             pgtype.Date
 	TenantID          uuid.UUID
-	HideArchived      bool
-	Restricted        bool
-	DivisionIds       []uuid.UUID
+	DivisionID        uuid.UUID
 	Year              pgtype.Int2
 	ObjectiveID       *uuid.UUID
+	Q                 string
 	PicID             *uuid.UUID
 	NeedsCheckin      pgtype.Bool
 	Tz                string
@@ -585,11 +573,10 @@ func (q *Queries) ListKpisAcrossBefore(ctx context.Context, arg ListKpisAcrossBe
 	rows, err := q.db.Query(ctx, listKpisAcrossBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.ObjectiveID,
+		arg.Q,
 		arg.PicID,
 		arg.NeedsCheckin,
 		arg.Tz,
@@ -664,32 +651,32 @@ FROM (
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     WHERE o.tenant_id = $1
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $2::boolean))
       AND o.deleted_at IS NULL
-      AND NOT ($3::boolean AND o.division_id <> ALL($4::uuid[]))
-      AND o.year = coalesce($5::smallint, o.year)
-      AND o.id = coalesce($6::uuid, o.id)
-      AND NOT ($7::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $7::uuid))
-      AND NOT ($8::boolean IS NOT NULL
-               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $9::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date),
+      AND o.division_id = $2
+      AND o.year = coalesce($3::smallint, o.year)
+      AND o.id = coalesce($4::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), $5::text) > 0
+      AND NOT ($6::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $6::uuid))
+      AND NOT ($7::boolean IS NOT NULL
+               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $8::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
                                WHERE cd.tenant_id = k.tenant_id AND cd.kpi_id = k.id
-                                 AND cd.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $9::date,
-                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date))),
+                                 AND cd.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $8::date,
+                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date))),
                        (SELECT count(*) FROM kpi_checkins co
                         WHERE co.tenant_id = k.tenant_id AND co.kpi_id = k.id
-                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date)
-                          AND co.period_start < kpi_overdue_before(k.frequency, o.year, $9::date)))
-                   IS DISTINCT FROM $8::boolean)
-      AND o.year <= $11::smallint
+                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date)
+                          AND co.period_start < kpi_overdue_before(k.frequency, o.year, $8::date)))
+                   IS DISTINCT FROM $7::boolean)
+      AND o.year <= $10::smallint
       AND (-o.year, o.name, o.id, k.position, k.id)
-          > (0 - $11::smallint, $12::text, $13::uuid, $14::int, $15::uuid)
+          > (0 - $10::smallint, $11::text, $12::uuid, $13::int, $14::uuid)
     ORDER BY o.year DESC, o.name, o.id, k.position, k.id
-    LIMIT $16
+    LIMIT $15
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c
@@ -705,11 +692,10 @@ ORDER BY x.objective_year DESC, x.objective_name, x.objective_id, x.position, x.
 
 type ListKpisAcrossPageParams struct {
 	TenantID         uuid.UUID
-	HideArchived     bool
-	Restricted       bool
-	DivisionIds      []uuid.UUID
+	DivisionID       uuid.UUID
 	Year             pgtype.Int2
 	ObjectiveID      *uuid.UUID
+	Q                string
 	PicID            *uuid.UUID
 	NeedsCheckin     pgtype.Bool
 	Today            pgtype.Date
@@ -757,11 +743,10 @@ type ListKpisAcrossPageRow struct {
 func (q *Queries) ListKpisAcrossPage(ctx context.Context, arg ListKpisAcrossPageParams) ([]ListKpisAcrossPageRow, error) {
 	rows, err := q.db.Query(ctx, listKpisAcrossPage,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.ObjectiveID,
+		arg.Q,
 		arg.PicID,
 		arg.NeedsCheckin,
 		arg.Today,
@@ -836,32 +821,32 @@ FROM (
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     WHERE o.tenant_id = $1
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $2::boolean))
       AND o.deleted_at IS NULL
-      AND NOT ($3::boolean AND o.division_id <> ALL($4::uuid[]))
-      AND o.year = coalesce($5::smallint, o.year)
-      AND o.id = coalesce($6::uuid, o.id)
-      AND NOT ($7::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $7::uuid))
-      AND NOT ($8::boolean IS NOT NULL
-               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $9::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date),
+      AND o.division_id = $2
+      AND o.year = coalesce($3::smallint, o.year)
+      AND o.id = coalesce($4::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), $5::text) > 0
+      AND NOT ($6::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = $6::uuid))
+      AND NOT ($7::boolean IS NOT NULL
+               AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, $8::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date),
                        EXISTS (SELECT 1 FROM kpi_checkins cd
                                WHERE cd.tenant_id = k.tenant_id AND cd.kpi_id = k.id
-                                 AND cd.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $9::date,
-                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date))),
+                                 AND cd.period_start = kpi_checkin_due_period_from(k.frequency, o.year, $8::date,
+                                                           kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date))),
                        (SELECT count(*) FROM kpi_checkins co
                         WHERE co.tenant_id = k.tenant_id AND co.kpi_id = k.id
-                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($10::text, k.created_at)::date)
-                          AND co.period_start < kpi_overdue_before(k.frequency, o.year, $9::date)))
-                   IS DISTINCT FROM $8::boolean)
-      AND o.year >= $11::smallint
+                          AND co.period_start >= kpi_checkin_tracked_from(k.frequency, o.year, timezone($9::text, k.created_at)::date)
+                          AND co.period_start < kpi_overdue_before(k.frequency, o.year, $8::date)))
+                   IS DISTINCT FROM $7::boolean)
+      AND o.year >= $10::smallint
       AND (-o.year, o.name, o.id, k.position, k.id)
-          < (0 - $11::smallint, $12::text, $13::uuid, $14::int, $15::uuid)
+          < (0 - $10::smallint, $11::text, $12::uuid, $13::int, $14::uuid)
     ORDER BY o.year, o.name DESC, o.id DESC, k.position DESC, k.id DESC
-    LIMIT $16
+    LIMIT $15
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c
@@ -877,11 +862,10 @@ ORDER BY x.objective_year, x.objective_name DESC, x.objective_id DESC, x.positio
 
 type ListKpisAcrossPageBeforeParams struct {
 	TenantID          uuid.UUID
-	HideArchived      bool
-	Restricted        bool
-	DivisionIds       []uuid.UUID
+	DivisionID        uuid.UUID
 	Year              pgtype.Int2
 	ObjectiveID       *uuid.UUID
+	Q                 string
 	PicID             *uuid.UUID
 	NeedsCheckin      pgtype.Bool
 	Today             pgtype.Date
@@ -929,11 +913,10 @@ type ListKpisAcrossPageBeforeRow struct {
 func (q *Queries) ListKpisAcrossPageBefore(ctx context.Context, arg ListKpisAcrossPageBeforeParams) ([]ListKpisAcrossPageBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listKpisAcrossPageBefore,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.ObjectiveID,
+		arg.Q,
 		arg.PicID,
 		arg.NeedsCheckin,
 		arg.Today,
@@ -1003,7 +986,7 @@ SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -1151,7 +1134,7 @@ SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -1270,7 +1253,7 @@ SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c

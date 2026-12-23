@@ -2,36 +2,14 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import {
-  hashKey,
-  useInfiniteQuery,
-  useQueryClient,
-  type InfiniteData,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { hashKey, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  ArchiveIcon,
-  Columns3Icon,
-  EllipsisIcon,
-  Loader2Icon,
-  PlusIcon,
-  TagIcon,
-} from "lucide-react";
-import {
-  Fragment,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type DragEvent,
-  type MouseEvent,
-} from "react";
+import { ArchiveIcon, Columns3Icon, Loader2Icon, PlusIcon, TagIcon } from "lucide-react";
+import { Fragment, Suspense, useEffect, useRef, useState, type DragEvent } from "react";
 
 import { createIdempotencyKey } from "@/api/client";
 import { useGetProject, useListBoardColumns } from "@/api/generated/endpoints/projects/projects";
 import {
-  archiveTask,
   createTask,
   getListTasksQueryKey,
   listTasks,
@@ -40,77 +18,75 @@ import {
 } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import type { TaskCreate } from "@/api/generated/model/taskCreate";
-import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import type { TaskList } from "@/api/generated/model/taskList";
 import { problemMessage } from "@/api/problem-messages";
 import { holdRealtimeUpdates } from "@/app/realtime/stream";
 import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
-import { BoardAttachments } from "@/features/tasks/board/board-attachments";
 import { BoardDue } from "@/features/tasks/board/board-due";
-import { BoardReviewMark } from "@/features/tasks/board/board-review-mark";
+import { BoardPriority } from "@/features/tasks/board/board-priority";
 import { RejectedToggle } from "@/features/tasks/board/rejected-toggle";
+import { edgeScroll, fillHeight } from "@/features/tasks/board/board-fill";
+import { openReviewNote } from "@/features/tasks/board/review-note-store";
 import {
   ARCHIVE_SUFFIX,
+  BOARD_COLUMN_W,
+  BOARD_FILL_H,
+  BOARD_KEPT_MS,
   BOARD_SUFFIX,
   appendToPages,
   boardLanes,
-  canArchive,
-  hidesArchived,
   canReorder,
   laneOf,
   laneParams,
-  laneTargets,
   moveBody,
   placementAt,
   planLaneMove,
   quickAddTarget,
-  reorderMoves,
   samePlace,
   standardLanes,
   withSessionCards,
+  type BoardBar,
+  type BoardBarDialog,
   type BoardLane,
   type BoardScope,
-  type Decision,
   type Placement,
   type RefuseReason,
-  type ReorderMoves,
 } from "@/features/tasks/board/board-model";
+import {
+  asTask,
+  cachedIds,
+  withoutTask,
+  withTaskAt,
+  withTaskReplaced,
+  type BoardPages,
+} from "@/features/tasks/board/board-pages";
+import { useBoardMemory } from "@/features/tasks/board/use-board-memory";
 import type { TaskFilters } from "@/features/tasks/filters/filter-model";
-import { LabelChips } from "@/features/tasks/labels/label-chips";
 import { useDivisionLabels } from "@/features/tasks/labels/queries";
-import { useTaskSheet } from "@/features/tasks/sheet/use-task-sheet";
 import { useFlip } from "@/features/tasks/board/use-flip";
-import { fetchLatestTask, storeTask } from "@/features/tasks/queries";
+import { originalPlacement, submittedReviewId } from "@/features/tasks/undo/task-undo-model";
+import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
+import { openedFromBoard } from "@/features/tasks/opened-from";
+import { storeTask } from "@/features/tasks/queries";
 import { ErrorState } from "@/shared/async/error-state";
 import { SkeletonBlock } from "@/shared/async/skeletons";
 import { nextCursorParam } from "@/shared/data-table/load-more";
 import { PicAvatars } from "@/shared/display/pic-avatars";
+import { TaskNumber } from "@/shared/display/task-number";
 import { TaskParent } from "@/shared/display/task-parent";
 import { taskStatusLabels } from "@/shared/display/task-status";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
+import { isPlainClick } from "@/shared/lib/plain-click";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 import { enterAfterMove } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
-import { defaultDivisionId, divisionsWhere, useDivisionLookup } from "@/shared/lookups/divisions";
+import { divisionsWhere, useDivisionLookup } from "@/shared/lookups/divisions";
 import { TASK_TITLE_MAX } from "@/shared/tasks/schema";
 
-const BoardNoteDialog = lazyWithRetry(() => import("@/features/tasks/board/board-note-dialog"));
-const BoardDecisionDialog = lazyWithRetry(
-  () => import("@/features/tasks/board/board-decision-dialog"),
-);
 const BoardColumnsDialog = lazyWithRetry(
   () => import("@/features/tasks/board/board-columns-dialog"),
 );
@@ -125,8 +101,6 @@ const refuseMessages: Record<RefuseReason, MessageDescriptor> = {
   no_permission: msg`You can’t move this task.`,
 };
 
-type Page = InfiniteData<TaskList, string | undefined>;
-
 function laneKey(scope: BoardScope, lane: BoardLane, filters: TaskFilters) {
   return [...getListTasksQueryKey(laneParams(scope, lane, filters)), BOARD_SUFFIX] as const;
 }
@@ -139,56 +113,12 @@ function useLane(scope: BoardScope, lane: BoardLane, filters: TaskFilters) {
       listTasks({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
+    enabled: Boolean(scope.division_id),
+    gcTime: BOARD_KEPT_MS,
   });
 }
 
-function withoutTask(data: Page | undefined, id: string): Page | undefined {
-  if (!data) return data;
-  return {
-    ...data,
-    pages: data.pages.map((p) => ({ ...p, items: p.items.filter((t) => t.id !== id) })),
-  };
-}
-
-function withTaskAt(data: Page | undefined, task: Task, placement: Placement): Page | undefined {
-  const base = withoutTask(data, task.id);
-  if (!base || base.pages.length === 0) return base;
-  const anchor = placement.after_id ?? placement.before_id;
-  let at = anchor ? base.pages.findIndex((p) => p.items.some((t) => t.id === anchor)) : -1;
-  if (at < 0) at = 0;
-  const pages = base.pages.map((p, i) => {
-    if (i !== at) return p;
-    const items = p.items;
-    const after = placement.after_id ? items.findIndex((t) => t.id === placement.after_id) : -1;
-    const before = placement.before_id ? items.findIndex((t) => t.id === placement.before_id) : -1;
-    const index = after >= 0 ? after + 1 : before >= 0 ? before : 0;
-    return { ...p, items: [...items.slice(0, index), task, ...items.slice(index)] };
-  });
-  return { ...base, pages };
-}
-
-function cachedIds(queryClient: QueryClient, key: readonly unknown[]): string[] {
-  const data = queryClient.getQueryData<Page>(key);
-  return data ? data.pages.flatMap((p) => p.items.map((t) => t.id)) : [];
-}
-
-function replaceInCache(queryClient: QueryClient, key: readonly unknown[], task: Task) {
-  queryClient.setQueryData<Page>(key, (d) =>
-    d
-      ? {
-          ...d,
-          pages: d.pages.map((p) => ({
-            ...p,
-            items: p.items.map((t) => (t.id === task.id ? task : t)),
-          })),
-        }
-      : d,
-  );
-}
-
-type Pending = { task: TaskDetail; reviewId: string; decision: Decision };
-
-type Note = { taskId: string; title: string; reviewId: string };
+type CardState = ReturnType<typeof openedFromBoard>;
 
 type DropAt = { lane: string; index: number };
 
@@ -196,48 +126,34 @@ type QuickAddContext = {
   base: Pick<TaskCreate, "division_id" | "project_id" | "assignee_ids">;
 };
 
-function asTask(detail: TaskDetail): Task {
-  const {
-    checklist: _c,
-    reviews: _r,
-    reviewers: _rv,
-    reviewer_source: _s,
-    related_knowledge: _k,
-    review_required_by_parent: _p,
-    ...task
-  } = detail;
-  return task;
-}
-
-function uniq(ids: readonly string[]): string[] {
-  return [...new Set(ids)];
-}
-
 export default function TaskBoard({
   scope,
   showRejected = false,
   label,
   filters = noFilters,
+  bar,
+  highlight = false,
 }: {
   scope: BoardScope;
   showRejected?: boolean;
   label: string;
   filters?: TaskFilters | undefined;
+  bar?: BoardBar | undefined;
+  highlight?: boolean;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const queryClient = useQueryClient();
   const { me } = useSession();
-  const sheet = useTaskSheet();
+  const { offerMove } = useTaskUndo();
   const projectId = scope.project_id;
   const [dragging, setDragging] = useState<Task | null>(null);
   const [dropAt, setDropAt] = useState<DropAt | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [note, setNote] = useState<Note | null>(null);
-  const [added, setAdded] = useState<Record<string, Task[]>>({});
-  const [dialog, setDialog] = useState<"columns" | "labels" | "archive" | null>(null);
+  const [ownDialog, setOwnDialog] = useState<"columns" | BoardBarDialog | null>(null);
+  const dialog = bar ? bar.dialog : ownDialog;
+  const closeDialog = () => (bar ? bar.onClose() : setOwnDialog(null));
   const holdingLiveUpdates = dragging !== null || busy !== null;
   useEffect(() => (holdingLiveUpdates ? holdRealtimeUpdates() : undefined), [holdingLiveUpdates]);
 
@@ -246,6 +162,13 @@ export default function TaskBoard({
     query: { enabled: Boolean(projectId) },
   });
   const divisions = useDivisionLookup({ enabled: !projectId });
+  const boardRef = useRef<HTMLDivElement>(null);
+  const { added, setAdded, rememberOpened } = useBoardMemory(
+    [scope, filters, showRejected],
+    boardRef,
+    !projectId || columns.data !== undefined,
+  );
+  const cardState = openedFromBoard(projectId ? project.data?.name : undefined);
 
   const lanes =
     projectId && columns.data?.customized
@@ -255,20 +178,8 @@ export default function TaskBoard({
   const boardKeys = new Set(lanes.map((lane) => hashKey(laneKey(scope, lane, filters))));
   const isBoardKey = (key: readonly unknown[]) => boardKeys.has(hashKey(key));
 
-  const ownDivisionIds = me ? uniq([...me.member_division_ids, ...me.supervised_division_ids]) : [];
-  const labelDivisionIds = projectId
-    ? project.data
-      ? [project.data.division_id]
-      : []
-    : scope.division_id
-      ? [scope.division_id]
-      : ownDivisionIds;
-  const manageDivisionId =
-    labelDivisionIds.length === 1
-      ? labelDivisionIds[0]
-      : labelDivisionIds.length > 1
-        ? (me?.default_division_id ?? undefined)
-        : undefined;
+  const memberOfScope = me?.memberships.some((m) => m.division_id === scope.division_id) === true;
+  const manageDivisionId = projectId ? project.data?.division_id : scope.division_id || undefined;
   const labels = useDivisionLabels(manageDivisionId);
 
   let quickAdd: QuickAddContext | null = null;
@@ -279,18 +190,13 @@ export default function TaskBoard({
         base: { division_id: p.division_id, project_id: p.id, assignee_ids: [] },
       };
     }
-  } else if (divisions.data && me) {
+  } else if (divisions.data && me && scope.division_id) {
     const creatable = divisionsWhere(divisions.data.options, "can_create_task");
-    const divisionId = scope.division_id
-      ? creatable.some((d) => d.id === scope.division_id)
-        ? scope.division_id
-        : ""
-      : defaultDivisionId(creatable, me);
-    if (divisionId) {
+    if (creatable.some((d) => d.id === scope.division_id)) {
       quickAdd = {
         base: {
-          division_id: divisionId,
-          assignee_ids: ownDivisionIds.includes(divisionId) ? [me.user.id] : [],
+          division_id: scope.division_id,
+          assignee_ids: memberOfScope ? [me.user.id] : [],
         },
       };
     }
@@ -324,8 +230,9 @@ export default function TaskBoard({
     const changesLane = from.key !== to.key;
     const fromKey = laneKey(scope, from, filters);
     const toKey = laneKey(scope, to, filters);
-    const fromBefore = queryClient.getQueryData<Page>(fromKey);
-    const toBefore = queryClient.getQueryData<Page>(toKey);
+    const fromBefore = queryClient.getQueryData<BoardPages>(fromKey);
+    const toBefore = queryClient.getQueryData<BoardPages>(toKey);
+    const origin = originalPlacement(cachedIds(queryClient, fromKey), task.id);
     const optimistic: Task = {
       ...task,
       status: to.status,
@@ -333,8 +240,8 @@ export default function TaskBoard({
     };
     setMoved(task.id);
     dropAdded(task.id);
-    if (changesLane) queryClient.setQueryData<Page>(fromKey, (d) => withoutTask(d, task.id));
-    queryClient.setQueryData<Page>(toKey, (d) => withTaskAt(d, optimistic, placement));
+    if (changesLane) queryClient.setQueryData<BoardPages>(fromKey, (d) => withoutTask(d, task.id));
+    queryClient.setQueryData<BoardPages>(toKey, (d) => withTaskAt(d, optimistic, placement));
     setBusy(task.id);
     try {
       const updated = await moveTask(task.id, moveBody(from, to, placement), {
@@ -342,20 +249,19 @@ export default function TaskBoard({
       });
       storeTask(queryClient, updated);
       const lane = laneOf(updated, lanes) ?? to;
-      replaceInCache(queryClient, laneKey(scope, lane, filters), asTask(updated));
-      const review = submit ? updated.reviews.find((r) => r.status === "pending") : undefined;
-      if (review) {
-        toast.add({
-          type: "success",
-          title: submittedText,
-          timeout: 8000,
-          actionProps: {
+      queryClient.setQueryData<BoardPages>(laneKey(scope, lane, filters), (d) =>
+        withTaskReplaced(d, asTask(updated)),
+      );
+      const reviewId = submittedReviewId(submit, updated);
+      const title = reviewId ? submittedText : movedText;
+      const addNote = reviewId
+        ? {
             children: addNoteText,
-            onClick: () => setNote({ taskId: task.id, title: task.title, reviewId: review.id }),
-          },
-        });
-      } else if (changesLane) {
-        toast.add({ type: "success", title: movedText });
+            onClick: () => openReviewNote({ taskId: task.id, title: task.title, reviewId }),
+          }
+        : undefined;
+      if (!offerMove(title, task, updated, origin, addNote) && changesLane) {
+        toast.add({ type: "success", title });
       }
     } catch (e) {
       queryClient.setQueryData(fromKey, fromBefore);
@@ -381,31 +287,8 @@ export default function TaskBoard({
     }
     const plan = planLaneMove(task, from, to);
     if (plan.kind === "none") return;
-    if (plan.kind === "refuse") return refuse(plan.reason);
-    if (plan.kind === "move") return send(task, from, to, placement, plan.submit);
-    setBusy(task.id);
-    try {
-      const detail = await fetchLatestTask(queryClient, task.id);
-      const review = detail.reviews.find((r) => r.status === "pending");
-      const allowed =
-        plan.decision === "approve"
-          ? review?.permissions?.can_approve === true
-          : review?.permissions?.can_decide === true;
-      if (!review || !allowed) {
-        toast.add({ type: "error", title: t`Only a reviewer of this task can decide it.` });
-        return;
-      }
-      setPending({ task: detail, reviewId: review.id, decision: plan.decision });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const moveToLane = (task: Task, from: BoardLane, to: BoardLane) => {
-    const first = cachedIds(queryClient, laneKey(scope, to, filters)).find((id) => id !== task.id);
-    void move(task, from, to, first ? { before_id: first } : {}, []);
+    if (plan.kind !== "move") return refuse("no_permission");
+    return send(task, from, to, placement, plan.submit);
   };
 
   const create = useIdempotentAction((body: TaskCreate, key) =>
@@ -413,14 +296,13 @@ export default function TaskBoard({
   );
 
   const quickCreate = async (lane: BoardLane, title: string): Promise<boolean> => {
-    const target = quickAdd ? quickAddTarget(lane) : null;
-    if (!quickAdd || !target) return false;
+    if (!quickAdd) return false;
     try {
-      const detail = await create({ ...quickAdd.base, title, ...target });
+      const detail = await create({ ...quickAdd.base, title, ...quickAddTarget(lane) });
       storeTask(queryClient, detail);
       const task = asTask(detail);
       const key = laneKey(scope, laneOf(task, lanes) ?? lane, filters);
-      queryClient.setQueryData<Page>(key, (d) => appendToPages(d, task));
+      queryClient.setQueryData<BoardPages>(key, (d) => appendToPages(d, task));
       setAdded((prev) => ({ ...prev, [lane.key]: [...(prev[lane.key] ?? []), task] }));
       void invalidateAfterTaskChange(queryClient, detail, isBoardKey);
       return true;
@@ -444,39 +326,6 @@ export default function TaskBoard({
     }
   };
 
-  const archive = async (task: Task, lane: BoardLane) => {
-    const archivedText = t`Archived`;
-    const undoText = t`Undo`;
-    const key = laneKey(scope, lane, filters);
-    const before = queryClient.getQueryData<Page>(key);
-    queryClient.setQueryData<Page>(key, (d) => withoutTask(d, task.id));
-    dropAdded(task.id);
-    setBusy(task.id);
-    try {
-      const updated = await archiveTask(task.id, { "Idempotency-Key": createIdempotencyKey() });
-      storeTask(queryClient, updated);
-      toast.add({
-        type: "success",
-        title: archivedText,
-        timeout: 8000,
-        actionProps: { children: undoText, onClick: () => void restore(task.id) },
-      });
-      void queryClient.invalidateQueries({
-        predicate: (q) => q.queryKey.at(-1) === ARCHIVE_SUFFIX,
-      });
-    } catch (e) {
-      queryClient.setQueryData(key, before);
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const closePending = () => {
-    setPending(null);
-    void invalidateAfterTaskChange(queryClient, pending?.task);
-  };
-
   const endDrag = () => {
     setDragging(null);
     setDropAt(null);
@@ -495,111 +344,100 @@ export default function TaskBoard({
   const canManageLabels = Boolean(manageDivisionId) && labels.data?.can_manage === true;
 
   return (
-    <div className="grid gap-3" data-task-board="">
-      <div className="flex flex-wrap items-end gap-3" data-board-toolbar="">
-        <RejectedToggle shown={showRejected} />
-        {canManageLabels ? (
+    <div className="grid gap-4" data-task-board="">
+      {bar ? null : (
+        <div className="flex flex-wrap items-end gap-3" data-board-toolbar="">
+          <RejectedToggle shown={showRejected} />
+          {canManageLabels ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="pointer-coarse:h-11"
+              onClick={() => setOwnDialog("labels")}
+              data-board-labels=""
+            >
+              <TagIcon aria-hidden="true" data-icon="inline-start" />
+              {t`Labels`}
+            </Button>
+          ) : null}
+          {canEditColumns ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="pointer-coarse:h-11"
+              onClick={() => setOwnDialog("columns")}
+              data-board-edit-columns=""
+            >
+              <Columns3Icon aria-hidden="true" data-icon="inline-start" />
+              {t`Edit columns`}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
             className="pointer-coarse:h-11"
-            onClick={() => setDialog("labels")}
-            data-board-labels=""
+            onClick={() => setOwnDialog("archive")}
+            data-board-archive=""
           >
-            <TagIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Labels`}
+            <ArchiveIcon aria-hidden="true" data-icon="inline-start" />
+            {t({ message: "Archive", context: "board archived cards" })}
           </Button>
-        ) : null}
-        {canEditColumns ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="pointer-coarse:h-11"
-            onClick={() => setDialog("columns")}
-            data-board-edit-columns=""
-          >
-            <Columns3Icon aria-hidden="true" data-icon="inline-start" />
-            {t`Edit columns`}
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          className="pointer-coarse:h-11"
-          onClick={() => setDialog("archive")}
-          data-board-archive=""
-        >
-          <ArchiveIcon aria-hidden="true" data-icon="inline-start" />
-          {t({ message: "Archive", context: "board archived cards" })}
-        </Button>
-      </div>
-      <ul
-        aria-label={label}
-        data-board=""
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0"
+        </div>
+      )}
+      <ScrollArea
+        ref={fillHeight}
+        orientation="horizontal"
+        className={cn("-mx-4 md:mx-0", BOARD_FILL_H)}
+        viewportProps={{
+          ref: boardRef,
+          className: dragging ? undefined : "snap-x snap-mandatory",
+          onDragOverCapture: (e) => {
+            if (dragging) edgeScroll(e.currentTarget, "x", e.clientX, e.clientY);
+          },
+        }}
       >
-        {lanes.map((lane) => (
-          <BoardColumn
-            key={lane.key}
-            scope={scope}
-            lane={lane}
-            lanes={lanes}
-            name={laneName(lane)}
-            filters={filters}
-            added={added[lane.key]}
-            canAdd={quickAdd ? quickAddTarget(lane) !== null : false}
-            showProject={showProject}
-            dragging={dragging}
-            dropIndex={dropAt?.lane === lane.key ? dropAt.index : null}
-            busy={busy}
-            moved={moved}
-            laneName={laneName}
-            onDragStart={setDragging}
-            onDragEnd={endDrag}
-            onDragOver={(index) => setDropAt({ lane: lane.key, index })}
-            onDrop={(task, from, ids) => {
-              const index = dropAt?.lane === lane.key ? dropAt.index : ids.length;
-              endDrag();
-              void move(task, from, lane, placementAt(ids, task.id, index), ids);
-            }}
-            onMove={moveToLane}
-            onReorder={(task, placement, ids) => void move(task, lane, lane, placement, ids)}
-            onArchive={(task) => void archive(task, lane)}
-            onOpen={sheet.open}
-            onCreate={(title) => quickCreate(lane, title)}
-          />
-        ))}
-      </ul>
+        <ul aria-label={label} data-board="" className="flex h-full gap-3 px-4 pb-2 md:px-0">
+          {lanes.map((lane) => (
+            <BoardColumn
+              key={lane.key}
+              scope={scope}
+              lane={lane}
+              lanes={lanes}
+              name={laneName(lane)}
+              filters={filters}
+              added={added[lane.key]}
+              canAdd={quickAdd !== null}
+              showProject={showProject}
+              highlight={highlight}
+              dragging={dragging}
+              dropIndex={dropAt?.lane === lane.key ? dropAt.index : null}
+              busy={busy}
+              moved={moved}
+              onDragStart={setDragging}
+              onDragEnd={endDrag}
+              onDragOver={(index) => setDropAt({ lane: lane.key, index })}
+              onDrop={(task, from, ids) => {
+                const index = dropAt?.lane === lane.key ? dropAt.index : ids.length;
+                endDrag();
+                void move(task, from, lane, placementAt(ids, task.id, index), ids);
+              }}
+              cardState={cardState}
+              onOpen={rememberOpened}
+              onCreate={(title) => quickCreate(lane, title)}
+            />
+          ))}
+        </ul>
+      </ScrollArea>
       <Suspense fallback={null}>
-        {pending ? (
-          <BoardDecisionDialog
-            task={pending.task}
-            reviewId={pending.reviewId}
-            decision={pending.decision}
-            onClose={closePending}
-          />
-        ) : null}
-        {note ? (
-          <BoardNoteDialog
-            taskId={note.taskId}
-            taskTitle={note.title}
-            reviewId={note.reviewId}
-            onClose={() => setNote(null)}
-          />
-        ) : null}
         {dialog === "columns" && projectId && columns.data ? (
-          <BoardColumnsDialog
-            projectId={projectId}
-            columns={columns.data}
-            onClose={() => setDialog(null)}
-          />
+          <BoardColumnsDialog projectId={projectId} columns={columns.data} onClose={closeDialog} />
         ) : null}
         {dialog === "labels" && manageDivisionId ? (
           <ManageLabelsDialog
             divisionId={manageDivisionId}
             open
             onOpenChange={(open: boolean) => {
-              if (!open) setDialog(null);
+              if (!open) closeDialog();
             }}
           />
         ) : null}
@@ -608,7 +446,7 @@ export default function TaskBoard({
             scope={scope}
             filters={filters}
             onRestore={restore}
-            onClose={() => setDialog(null)}
+            onClose={closeDialog}
           />
         ) : null}
       </Suspense>
@@ -618,21 +456,16 @@ export default function TaskBoard({
 
 export function BoardSkeleton() {
   return (
-    <div className="flex gap-3 overflow-hidden" aria-hidden="true">
-      {Array.from({ length: 5 }, (_, i) => (
-        <SkeletonBlock
-          key={i}
-          className="h-64 w-[min(85vw,18rem)] shrink-0 rounded-xl md:w-auto md:min-w-40 md:flex-1"
-        />
+    <div
+      ref={fillHeight}
+      className={cn("flex gap-3 overflow-hidden pb-2", BOARD_FILL_H)}
+      aria-hidden="true"
+    >
+      {Array.from({ length: 6 }, (_, i) => (
+        <SkeletonBlock key={i} className={cn("h-full rounded-xl", BOARD_COLUMN_W)} />
       ))}
     </div>
   );
-}
-
-function canDropIn(dragging: Task | null, lane: BoardLane, lanes: readonly BoardLane[]): boolean {
-  if (!dragging) return false;
-  const from = laneOf(dragging, lanes);
-  return from?.key !== lane.key || canReorder(dragging);
 }
 
 const noTasks: Task[] = [];
@@ -647,18 +480,16 @@ function BoardColumn({
   added = noTasks,
   canAdd,
   showProject,
+  highlight,
   dragging,
   dropIndex,
   busy,
   moved,
-  laneName,
   onDragStart,
   onDragEnd,
   onDragOver,
   onDrop,
-  onMove,
-  onReorder,
-  onArchive,
+  cardState,
   onOpen,
   onCreate,
 }: {
@@ -670,18 +501,16 @@ function BoardColumn({
   added?: Task[] | undefined;
   canAdd: boolean;
   showProject: boolean;
+  highlight: boolean;
   dragging: Task | null;
   dropIndex: number | null;
   busy: string | null;
   moved: string | null;
-  laneName: (lane: BoardLane) => string;
   onDragStart: (task: Task) => void;
   onDragEnd: () => void;
   onDragOver: (index: number) => void;
   onDrop: (task: Task, from: BoardLane, ids: string[]) => void;
-  onMove: (task: Task, from: BoardLane, to: BoardLane) => void;
-  onReorder: (task: Task, placement: Placement, ids: readonly string[]) => void;
-  onArchive: (task: Task) => void;
+  cardState: CardState;
   onOpen: (taskId: string) => void;
   onCreate: (title: string) => Promise<boolean>;
 }) {
@@ -692,7 +521,7 @@ function BoardColumn({
   const tasks = withSessionCards(loaded, added);
   const ids = tasks.map((task) => task.id);
   const headingId = `board-${lane.key}`;
-  const canDrop = canDropIn(dragging, lane, lanes);
+  const canDrop = dragging !== null;
   const over = dropIndex !== null && canDrop;
   const empty = query.isSuccess && tasks.length === 0 && !query.hasNextPage && !over && !adding;
   const handleDragOver = (e: DragEvent) => {
@@ -723,10 +552,8 @@ function BoardColumn({
   return (
     <li
       className={cn(
-        "grid shrink-0 snap-start content-start gap-2 rounded-xl bg-muted/60 ring-primary ring-inset transition-shadow duration-150 ease-out",
-        empty
-          ? "w-12 justify-items-center px-1 py-3"
-          : "w-[min(85vw,18rem)] p-2 md:w-auto md:max-w-80 md:min-w-40 md:flex-1",
+        "flex min-h-0 shrink-0 snap-start flex-col gap-2 rounded-xl bg-muted/60 p-2 pb-0 ring-primary ring-inset transition-shadow duration-150 ease-out",
+        BOARD_COLUMN_W,
         over ? "ring-2" : null,
       )}
       data-board-column={lane.key}
@@ -740,102 +567,95 @@ function BoardColumn({
         if (from) onDrop(dragging, from, ids);
       }}
     >
-      <h3
-        id={headingId}
-        className={cn(
-          "flex min-w-0 items-center justify-between gap-2 text-sm font-semibold",
-          empty ? "[writing-mode:vertical-rl]" : "px-1",
-        )}
-      >
-        <span className="min-w-0 truncate" title={name}>
-          {name}
-        </span>
-        {query.data ? (
-          <span className="font-numeric text-xs font-medium text-muted-foreground tabular-nums">
-            {query.hasNextPage ? `${tasks.length}+` : tasks.length}
+      <div className="flex min-h-8 min-w-0 items-center gap-2 px-1">
+        <h3 id={headingId} className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+          <span className="min-w-0 flex-1 truncate" title={name}>
+            {name}
           </span>
-        ) : null}
-      </h3>
-      {query.isPending ? (
-        <div className="grid gap-2" aria-hidden="true">
-          <SkeletonBlock className="h-20 rounded-lg" />
-          <SkeletonBlock className="h-20 rounded-lg" />
-        </div>
-      ) : query.error && tasks.length === 0 ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-      ) : empty ? null : (
-        <ul ref={listRef} aria-labelledby={headingId} className="grid min-h-12 content-start gap-2">
-          {tasks.map((task, index) => (
-            <Fragment key={task.id}>
-              {indicator(index)}
-              <BoardCard
-                task={task}
-                lane={lane}
-                targets={laneTargets(task, lane, lanes)}
-                laneName={laneName}
-                reorder={canReorder(task) ? reorderMoves(ids, task.id) : {}}
-                showProject={showProject}
-                busy={busy === task.id}
-                moved={moved === task.id}
-                dragging={dragging?.id === task.id}
-                onDragStart={() => onDragStart(task)}
-                onDragEnd={onDragEnd}
-                onDragOver={(e) => cardDragOver(e, index)}
-                onMove={(to) => onMove(task, lane, to)}
-                onReorder={(placement) => onReorder(task, placement, ids)}
-                onArchive={() => onArchive(task)}
-                onOpen={() => onOpen(task.id)}
-              />
-            </Fragment>
-          ))}
-          {indicator(tasks.length)}
-        </ul>
-      )}
-      {query.hasNextPage ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="pointer-coarse:h-11"
-          disabled={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          {query.isFetchingNextPage ? (
-            <Loader2Icon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          {query.data ? (
+            <span className="font-numeric text-xs font-medium text-muted-foreground tabular-nums">
+              {query.hasNextPage ? `${tasks.length}+` : tasks.length}
+            </span>
           ) : null}
-          {t`Load more`}
-        </Button>
-      ) : null}
-      {canAdd && query.isSuccess ? (
-        adding ? (
-          <QuickAdd name={name} onCreate={onCreate} onClose={() => setAdding(false)} />
-        ) : empty ? (
+        </h3>
+        {canAdd && query.isSuccess && !adding ? (
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-8 text-muted-foreground pointer-coarse:size-11"
+            className="size-8 shrink-0 text-muted-foreground pointer-coarse:size-11"
             aria-label={t`Add card to ${name}`}
             onClick={() => setAdding(true)}
             data-board-add={lane.key}
           >
             <PlusIcon aria-hidden="true" />
           </Button>
-        ) : (
+        ) : null}
+      </div>
+      <ScrollArea
+        className="-mx-2 -mt-1 flex-1"
+        viewportProps={{
+          className: "overscroll-y-contain px-2 pt-1 pb-2",
+          onDragOverCapture: (e) => {
+            if (dragging) edgeScroll(e.currentTarget, "y", e.clientX, e.clientY);
+          },
+        }}
+        contentClassName="flex flex-col gap-2 *:shrink-0"
+      >
+        {query.isPending ? (
+          <div className="grid gap-2" aria-hidden="true">
+            <SkeletonBlock className="h-20 rounded-lg" />
+            <SkeletonBlock className="h-20 rounded-lg" />
+          </div>
+        ) : query.error && tasks.length === 0 ? (
+          <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+        ) : empty ? null : (
+          <ul
+            ref={listRef}
+            aria-labelledby={headingId}
+            className="grid min-h-12 content-start gap-2"
+          >
+            {tasks.map((task, index) => (
+              <Fragment key={task.id}>
+                {indicator(index)}
+                <BoardCard
+                  task={task}
+                  lane={lane}
+                  showProject={showProject}
+                  highlight={highlight}
+                  busy={busy === task.id}
+                  moved={moved === task.id}
+                  dragging={dragging?.id === task.id}
+                  onDragStart={() => onDragStart(task)}
+                  onDragEnd={onDragEnd}
+                  onDragOver={(e) => cardDragOver(e, index)}
+                  cardState={cardState}
+                  onOpen={() => onOpen(task.id)}
+                />
+              </Fragment>
+            ))}
+            {indicator(tasks.length)}
+          </ul>
+        )}
+        {query.hasNextPage ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="justify-start text-muted-foreground pointer-coarse:h-11"
-            aria-label={t`Add card to ${name}`}
-            onClick={() => setAdding(true)}
-            data-board-add={lane.key}
+            className="pointer-coarse:h-11"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
           >
-            <PlusIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Add card`}
+            {query.isFetchingNextPage ? (
+              <Loader2Icon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+            ) : null}
+            {t`Load more`}
           </Button>
-        )
-      ) : null}
+        ) : null}
+        {canAdd && adding ? (
+          <QuickAdd name={name} onCreate={onCreate} onClose={() => setAdding(false)} />
+        ) : null}
+      </ScrollArea>
     </li>
   );
 }
@@ -903,7 +723,7 @@ function QuickAdd({
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="sm"
           className="pointer-coarse:h-11"
           onClick={onClose}
@@ -915,61 +735,36 @@ function QuickAdd({
   );
 }
 
-function openInSheet(e: MouseEvent<HTMLAnchorElement>, open: () => void) {
-  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  open();
-}
-
 function BoardCard({
   task,
   lane,
-  targets,
-  laneName,
-  reorder,
   showProject,
+  highlight,
   busy,
   moved,
   dragging,
   onDragStart,
   onDragEnd,
   onDragOver,
-  onMove,
-  onReorder,
-  onArchive,
+  cardState,
   onOpen,
 }: {
   task: Task;
   lane: BoardLane;
-  targets: BoardLane[];
-  laneName: (lane: BoardLane) => string;
-  reorder: ReorderMoves;
   showProject: boolean;
+  highlight: boolean;
   busy: boolean;
   moved: boolean;
   dragging: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
   onDragOver: (e: DragEvent<HTMLElement>) => void;
-  onMove: (to: BoardLane) => void;
-  onReorder: (placement: Placement) => void;
-  onArchive: () => void;
+  cardState: CardState;
   onOpen: () => void;
 }) {
-  const { t } = useLingui();
   const title = task.title;
   const closed = task.status === "done" || task.status === "rejected";
-  const archivable = canArchive(task);
-  const orderItems = [
-    { key: "top", label: t`Top of column`, placement: reorder.top },
-    { key: "up", label: t`Move up`, placement: reorder.up },
-    { key: "down", label: t`Move down`, placement: reorder.down },
-    { key: "bottom", label: t`Bottom of column`, placement: reorder.bottom },
-  ].filter(
-    (item): item is { key: string; label: string; placement: Placement } => !!item.placement,
-  );
-  const movable = !busy && (canReorder(task) || task.status === "review");
-  const hasMenu = targets.length > 0 || orderItems.length > 0 || archivable;
+  const movable = !busy && canReorder(task);
   return (
     <li className="grid min-w-0" onDragOver={onDragOver}>
       <article
@@ -987,19 +782,27 @@ function BoardCard({
         data-board-card={task.id}
         data-board-lane={lane.key}
         className={cn(
-          "relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-card p-3 text-sm transition-[opacity,scale] duration-200 ease-out has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring",
+          "relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-card p-3 text-sm transition-[opacity,scale,background-color] duration-200 ease-out has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring",
           moved ? enterAfterMove : null,
           movable ? "cursor-grab active:cursor-grabbing" : null,
           dragging ? "opacity-40" : busy ? "opacity-60" : null,
+          highlight && !dragging ? "pointer-fine:hover:bg-muted/40" : null,
         )}
       >
-        {task.labels.length > 0 ? <LabelChips labels={task.labels} max={3} /> : null}
+        <div className="flex min-w-0 items-center gap-2">
+          <TaskNumber value={task.key} />
+          <BoardPriority priority={task.priority} className="ms-auto" />
+        </div>
         <h4 className="line-clamp-3 min-w-0 font-medium [overflow-wrap:anywhere]" title={title}>
           <Link
             to="/tasks/$taskId"
             params={{ taskId: task.id }}
             draggable={false}
-            onClick={(e) => openInSheet(e, onOpen)}
+            state={cardState}
+            onClick={(e) => {
+              if (dragging) e.preventDefault();
+              else if (isPlainClick(e)) onOpen();
+            }}
             className="outline-none after:absolute after:inset-0 after:rounded-lg hover:underline underline-offset-4"
           >
             {title}
@@ -1010,77 +813,14 @@ function BoardCard({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <BoardDue dueDate={task.due_date} closed={closed} />
-          <BoardAttachments count={task.attachment_count} />
-          <BoardReviewMark task={task} />
           <div className="ms-auto flex items-center gap-1">
-            <PicAvatars people={task.assignees} className="relative z-10" />
-            {hasMenu ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="relative z-10 -me-1 size-8 shrink-0 text-muted-foreground pointer-coarse:size-11"
-                      aria-label={t`Move ${title} to…`}
-                      data-board-move={task.id}
-                    />
-                  }
-                >
-                  {busy ? (
-                    <Loader2Icon
-                      aria-hidden="true"
-                      className="animate-spin motion-reduce:animate-none"
-                    />
-                  ) : (
-                    <EllipsisIcon aria-hidden="true" />
-                  )}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
-                  {targets.length > 0 ? (
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>{t`Move to`}</DropdownMenuLabel>
-                      {targets.map((to) => (
-                        <DropdownMenuItem
-                          key={to.key}
-                          onClick={() => onMove(to)}
-                          data-board-target={to.key}
-                        >
-                          <span className="min-w-0 truncate">{laneName(to)}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  ) : null}
-                  {targets.length > 0 && orderItems.length > 0 ? <DropdownMenuSeparator /> : null}
-                  {orderItems.length > 0 ? (
-                    <DropdownMenuGroup>
-                      <DropdownMenuLabel>{t`Order`}</DropdownMenuLabel>
-                      {orderItems.map((item) => (
-                        <DropdownMenuItem
-                          key={item.key}
-                          onClick={() => onReorder(item.placement)}
-                          data-board-order={item.key}
-                        >
-                          {item.label}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuGroup>
-                  ) : null}
-                  {archivable ? (
-                    <>
-                      {targets.length > 0 || orderItems.length > 0 ? (
-                        <DropdownMenuSeparator />
-                      ) : null}
-                      <DropdownMenuItem onClick={onArchive} data-board-archive-card={task.id}>
-                        <ArchiveIcon aria-hidden="true" />
-                        {t`Archive`}
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
+            {busy ? (
+              <Loader2Icon
+                aria-hidden="true"
+                className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none"
+              />
             ) : null}
+            <PicAvatars people={task.assignees} className="relative z-10" />
           </div>
         </div>
       </article>

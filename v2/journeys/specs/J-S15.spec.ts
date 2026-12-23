@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { findMyTask, laneCard, openTaskPage, openTasks } from "../lib/tasks";
+import { chooseBoardMenu, findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 
 test("J-S15 Membuat task harian berulang lalu menghentikan serinya", async ({ j, page }) => {
   await j.login("staff");
@@ -33,13 +33,13 @@ test("J-S15 Membuat task harian berulang lalu menghentikan serinya", async ({ j,
   });
 
   await j.step(4, "Buka task: penanda Repeats daily", async () => {
-    await openTaskPage(page, title);
+    await openTaskDetail(page, title);
     await expect(main.getByRole("button", { name: "Repeats daily", exact: true })).toBeVisible();
   });
 
-  await j.step(5, "Tasks › Recurring: buka seri", async () => {
+  await j.step(5, "Tasks › More › Recurring: buka seri", async () => {
     await openTasks(j);
-    await main.getByRole("button", { name: "Recurring", exact: true }).click();
+    await chooseBoardMenu(page, "Recurring");
     const list = page.getByRole("dialog", { name: "Recurring series" });
     await expect(list).toBeVisible();
     await list.getByRole("button", { name: new RegExp(title) }).click();
@@ -67,7 +67,7 @@ test("J-S15 Membuat task harian berulang lalu menghentikan serinya", async ({ j,
   await j.step(7, "Muat ulang dan buka task: seri berakhir, task tetap ada", async () => {
     await j.reload();
     await findMyTask(page, title);
-    await openTaskPage(page, title);
+    await openTaskDetail(page, title);
     await expect(main.getByRole("button", { name: "Repeats daily · Ended", exact: true })).toBeVisible();
   });
 });

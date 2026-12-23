@@ -22,6 +22,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import type { FieldControlProps } from "@/shared/forms/form-field";
 import { RequiredMark } from "@/shared/forms/required";
 import { useDebouncedValue } from "@/shared/lib/use-debounced-value";
@@ -34,7 +35,7 @@ import { OptionLabel } from "@/shared/pickers/option-label";
 const Q_MAX = 100;
 const SUGGESTION_LIMIT = 20;
 
-export type PeopleFilters = Pick<ListPeopleParams, "role" | "division_id">;
+export type PeopleFilters = Pick<ListPeopleParams, "tenant_role" | "division_id" | "purpose">;
 
 type CommonProps = {
   label?: ReactNode;
@@ -43,11 +44,10 @@ type CommonProps = {
   control?: Partial<FieldControlProps>;
   filters?: PeopleFilters;
   taskReadersOf?: string;
+  hidden?: readonly string[];
   disabled?: boolean;
   placeholder?: string;
   onBlur?: () => void;
-  openDrawerOnMount?: boolean;
-  onOpenChange?: (open: boolean) => void;
   className?: string;
 };
 
@@ -73,8 +73,9 @@ function usePeopleSuggestions(
 ) {
   const params: ListPeopleParams = {
     limit: SUGGESTION_LIMIT,
-    ...(filters?.role ? { role: filters.role } : {}),
+    ...(filters?.tenant_role ? { tenant_role: filters.tenant_role } : {}),
     ...(filters?.division_id ? { division_id: filters.division_id } : {}),
+    ...(filters?.purpose ? { purpose: filters.purpose } : {}),
     ...(q ? { q } : {}),
   };
   const people = useListPeople(params, {
@@ -111,6 +112,7 @@ function PersonOption({
 
 export function PeoplePicker(props: PeoplePickerProps) {
   const { label, description, required, control, filters, disabled = false, className } = props;
+  const labelHidden = useFilterLabelsHidden();
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const ownId = useId();
@@ -121,11 +123,7 @@ export function PeoplePicker(props: PeoplePickerProps) {
   const selectedName = props.multiple ? undefined : props.value?.name;
   const [input, setInput] = useState(selectedName ?? "");
   const drawer = useIsMobile();
-  const [open, setOpenState] = useState(() => drawer && props.openDrawerOnMount === true);
-  const setOpen = (next: boolean) => {
-    setOpenState(next);
-    props.onOpenChange?.(next);
-  };
+  const [open, setOpen] = useState(false);
   const [shownName, setShownName] = useState(selectedName);
   if (selectedName !== shownName) {
     setShownName(selectedName);
@@ -136,7 +134,7 @@ export function PeoplePicker(props: PeoplePickerProps) {
   const q = useDebouncedValue(typed.slice(0, Q_MAX));
   const suggestions = usePeopleSuggestions(q, open && !disabled, filters, props.taskReadersOf);
   const divisions = useDivisionLookup({ enabled: open });
-  const items = suggestions.data ?? [];
+  const items = (suggestions.data ?? []).filter((p) => !props.hidden?.includes(p.id));
 
   const emptyText = suggestions.error
     ? i18n._(problemMessage(suggestions.error))
@@ -300,7 +298,7 @@ export function PeoplePicker(props: PeoplePickerProps) {
   }
   return (
     <Field className={className}>
-      <FieldLabel htmlFor={id} className="gap-1">
+      <FieldLabel htmlFor={id} className={labelHidden ? "sr-only" : "gap-1"}>
         {label}
         {required ? <RequiredMark /> : null}
       </FieldLabel>

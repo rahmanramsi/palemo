@@ -113,11 +113,11 @@ func truncate(s string, n int) string {
 	return strings.TrimSpace(string([]rune(s)[:n]))
 }
 
-func InitialRole(platformAdmin bool) string {
+func InitialRole(platformAdmin bool) pgtype.Text {
 	if platformAdmin {
-		return string(authz.RoleAdmin)
+		return pgtype.Text{String: string(authz.TenantRoleAdmin), Valid: true}
 	}
-	return string(authz.RoleStaff)
+	return pgtype.Text{}
 }
 
 type errRejected struct{ code string }
@@ -211,7 +211,7 @@ func upsertLinkedUser(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, id ide
 		}
 		role := InitialRole(id.PlatformAdmin)
 		userID, err := qq.CreateEcopaUser(ctx, q.CreateEcopaUserParams{
-			TenantID: tenantID, Email: id.Email, DisplayName: id.Name, Role: role, EcopaSub: pgtype.Text{String: id.Sub, Valid: true},
+			TenantID: tenantID, Email: id.Email, DisplayName: id.Name, TenantRole: role, EcopaSub: pgtype.Text{String: id.Sub, Valid: true},
 			PlatformAdmin: id.PlatformAdmin,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -316,7 +316,7 @@ func (s *Service) CreateWorkspace(ctx context.Context, r *http.Request, token, i
 			}
 			if err := audit.Record(actx, tx, audit.Event{
 				Action: "user.created_via_ecopa", EntityType: audit.EntityUser, EntityID: userID,
-				After: audit.Fields{"role": string(authz.RoleAdmin), "status": "active", "platform_admin": p.PlatformAdmin},
+				After: audit.Fields{"tenant_role": string(authz.TenantRoleAdmin), "status": "active", "platform_admin": p.PlatformAdmin},
 			}); err != nil {
 				return err
 			}

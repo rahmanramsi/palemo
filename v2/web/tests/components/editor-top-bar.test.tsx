@@ -30,13 +30,13 @@ describe("EditorTopBar", () => {
     expect(html).toContain('aria-label="Title"');
     expect(html).toContain('value="Quarterly SOP"');
     expect(html).toMatch(/<button[^>]*>.*Share<\/button>/s);
-    expect(html).toContain('aria-label="More actions"');
+    expect(html).toContain('aria-label="More"');
   });
 
   test("keeps share visible as an icon button on a phone", () => {
     const html = bar({ compact: true });
     expect(html).toMatch(/<button[^>]*aria-label="Share"/);
-    expect(html).toContain('aria-label="More actions"');
+    expect(html).toContain('aria-label="More"');
   });
 
   test("hides share when the caller can't share", () => {
@@ -90,12 +90,11 @@ describe("ViewerTopBar", () => {
     expect(html).toMatch(/<h1[^>]*>Quarterly SOP<\/h1>/);
     expect(html).toContain('data-mode="viewing"');
     expect(html).toContain(">Viewing<");
-    expect(html).toContain('aria-label="More actions"');
+    expect(html).toContain('aria-label="More"');
     expect(html).not.toContain('aria-label="Title"');
     expect(html).not.toContain("save-status");
     expect(html).not.toContain("Undo");
     expect(html).not.toContain("Redo");
-    expect(html).not.toContain("Link to work");
     expect(html).not.toContain("Share");
     expect(html).not.toContain(">Edit<");
   });

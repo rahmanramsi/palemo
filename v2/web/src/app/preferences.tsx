@@ -9,16 +9,11 @@ import { problemMessage } from "@/api/problem-messages";
 import { changeLocale, isLocale, type Locale } from "@/app/i18n";
 import {
   applyThemeMode,
-  applyTone,
-  applyWorkspaceTabs,
   readThemeMode,
-  readTone,
-  readWorkspaceTabs,
   storageKeys,
   subscribeSystemDark,
   writePreference,
   type ThemeMode,
-  type Tone,
 } from "@/app/preferences-storage";
 import { meQueryOptions, useSession } from "@/app/session";
 import { toast } from "@/components/ui/toast-manager";
@@ -26,12 +21,9 @@ import { toast } from "@/components/ui/toast-manager";
 interface Preferences {
   themeMode: ThemeMode;
   setThemeMode: (mode: ThemeMode) => void;
-  tone: Tone;
   locale: Locale;
   localePreference: Locale | null;
   setLocale: (locale: Locale | null) => void;
-  workspaceTabs: boolean;
-  setWorkspaceTabs: (on: boolean) => void;
 }
 
 const PreferencesContext = createContext<Preferences | null>(null);
@@ -44,13 +36,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const { me } = useSession();
   const [signedOutThemeMode, setSignedOutThemeMode] = useState<ThemeMode>(readThemeMode);
   const themeMode = me?.theme ?? signedOutThemeMode;
-  const [cachedTone] = useState<Tone>(readTone);
-  const tone = me?.tone ?? cachedTone;
   const locale: Locale = isLocale(i18n.locale) ? i18n.locale : "en";
-  const [cachedWorkspaceTabs] = useState<boolean>(readWorkspaceTabs);
-  const workspaceTabs = me ? me.workspace_tabs : cachedWorkspaceTabs;
   const serverLocale = me?.locale;
-  const serverTone = me?.tone;
 
   useEffect(() => {
     applyThemeMode(themeMode);
@@ -58,17 +45,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     if (themeMode !== "system") return;
     return subscribeSystemDark(() => applyThemeMode("system"));
   }, [themeMode]);
-
-  useEffect(() => {
-    applyWorkspaceTabs(workspaceTabs);
-    writePreference(storageKeys.workspaceTabs, workspaceTabs ? "on" : "off");
-  }, [workspaceTabs]);
-
-  useEffect(() => {
-    if (!serverTone) return;
-    applyTone(serverTone);
-    writePreference(storageKeys.tone, serverTone);
-  }, [serverTone]);
 
   useEffect(() => {
     if (serverLocale && serverLocale !== locale) void changeLocale(serverLocale);
@@ -122,16 +98,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       if (me) saveWithoutMutationObserver({ theme: mode });
       else setSignedOutThemeMode(mode);
     },
-    tone,
     locale,
     localePreference: me ? me.locale_preference : locale,
     setLocale: (next) => {
       if (me) saveWithoutMutationObserver({ locale: next });
       else if (next) void changeLocale(next);
-    },
-    workspaceTabs,
-    setWorkspaceTabs: (on) => {
-      if (me) saveWithoutMutationObserver({ workspace_tabs: on });
     },
   };
 

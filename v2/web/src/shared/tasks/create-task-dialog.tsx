@@ -28,6 +28,7 @@ import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
+import { reviewerCandidates, reviewersOfAnyDivision } from "@/shared/pickers/reviewer-candidates";
 import { DivisionField, ParentSummary } from "@/shared/tasks/create-task-fields";
 import { useCreateRecurringSeries, useCreateTask } from "@/shared/tasks/mutations";
 import {
@@ -58,6 +59,14 @@ import type { TaskParent } from "@/shared/tasks/task-parent";
 
 type Close = (options?: { force?: boolean }) => void;
 
+function maySetReviewers(
+  assignees: readonly UserSummary[],
+  frequency: RepeatChoice,
+  userId: string | undefined,
+) {
+  return frequency === "none" || !assignees.some((p) => p.id === userId);
+}
+
 export default function CreateTaskDialog({
   parent,
   open,
@@ -79,18 +88,14 @@ export default function CreateTaskDialog({
   const divisions = useDivisionLookup();
   const standalone = parent.kind === "standalone";
   const navigate = useNavigate();
-  const parentReview = parent.kind === "standalone" ? false : parent.reviewRequired;
-  const requiredByParent = parentReview === true;
 
   const divisionsAllowingTaskCreation =
     standalone && divisions.data ? divisionsWhere(divisions.data.options, "can_create_task") : [];
-  const ownDivisionIds = [
-    ...new Set([...(me?.member_division_ids ?? []), ...(me?.supervised_division_ids ?? [])]),
-  ];
+  const ownDivisionIds = me?.memberships.map((m) => m.division_id) ?? [];
   const divisionsWhereSelfIsAssignable = new Set(ownDivisionIds);
   const fallbackDivision = !standalone
     ? parent.divisionId
-    : defaultDivisionId(divisionsAllowingTaskCreation, me, parent.divisionId);
+    : defaultDivisionId(divisionsAllowingTaskCreation, me?.active_division_id, parent.divisionId);
 
   const form = useForm({
     ...apiFormOptions,
@@ -103,7 +108,7 @@ export default function CreateTaskDialog({
       reviewers: [] as UserSummary[],
       start_date: "",
       due_date: "",
-      review_required: parentReview ?? false,
+      review_required: false,
       frequency: "none" as RepeatChoice,
       weekdays: [] as number[],
       month_day: "",
@@ -123,12 +128,13 @@ export default function CreateTaskDialog({
         description: textOrNull(value.description),
         priority: value.priority,
         assignee_ids: value.assignees.map((p) => p.id),
-        ...(value.reviewers.length > 0 && !value.assignees.some((p) => p.id === me?.user.id)
+        ...(value.reviewers.length > 0 &&
+        maySetReviewers(value.assignees, value.frequency, me?.user.id)
           ? { reviewer_ids: value.reviewers.map((p) => p.id) }
           : {}),
         start_date: value.start_date || null,
         due_date: value.due_date || null,
-        ...(value.review_required && !requiredByParent ? { review_required: true } : {}),
+        ...(value.review_required ? { review_required: true } : {}),
       };
       const assignedToCreator =
         Boolean(me) && bodyBuiltOutsideTryForReactCompiler.assignee_ids.includes(me?.user.id ?? "");
@@ -211,7 +217,7 @@ export default function CreateTaskDialog({
               {
                 id: me.user.id,
                 name: me.user.name,
-                division_ids: [...me.member_division_ids, ...me.supervised_division_ids],
+                division_ids: me.memberships.map((m) => m.division_id),
               },
             ]
           : [];
@@ -222,9 +228,10 @@ export default function CreateTaskDialog({
       if (kept.length !== current.length) form.setFieldValue("assignees", kept);
     }
   }, [standalone, open, division, selfAssignableInDivision, me, form]);
-  const selfIsPic = useStore(form.store, (s) =>
-    s.values.assignees.some((p) => p.id === me?.user.id),
+  const reviewersShown = useStore(form.store, (s) =>
+    maySetReviewers(s.values.assignees, s.values.frequency, me?.user.id),
   );
+  const picIds = useStore(form.store, (s) => s.values.assignees).map((p) => p.id);
   const frequency = useStore(form.store, (s) => s.values.frequency);
   const ruleStart = useStore(form.store, (s) => s.values.start_date);
   const today = todayInZone(timeZone);
@@ -254,7 +261,16 @@ export default function CreateTaskDialog({
       divisionField = <SkeletonBlock className="h-14 rounded-lg" />;
     } else {
       divisionField = (
-        <form.Field name="division_id">
+        <form.Field
+          name="division_id"
+          listeners={{
+            onChange: () =>
+              form.setFieldValue(
+                "reviewers",
+                reviewersOfAnyDivision(form.getFieldValue("reviewers")),
+              ),
+          }}
+        >
           {(field) => (
             <DivisionField
               field={field}
@@ -329,7 +345,7 @@ export default function CreateTaskDialog({
               </FormField>
             )}
           </form.Field>
-          {selfIsPic ? null : (
+          {reviewersShown ? (
             <form.Field name="reviewers">
               {(field) => (
                 <FormField choice field={field} label={t`Reviewer`}>
@@ -339,6 +355,9 @@ export default function CreateTaskDialog({
                       control={control}
                       value={field.state.value}
                       onValueChange={(next) => field.handleChange(next.slice(0, REVIEWER_MAX))}
+                      disabled={!division}
+                      {...(division ? { filters: reviewerCandidates(division) } : {})}
+                      hidden={me ? [...picIds, me.user.id] : picIds}
                       onBlur={field.handleBlur}
                       placeholder={t`Default`}
                     />
@@ -346,9 +365,9 @@ export default function CreateTaskDialog({
                 </FormField>
               )}
             </form.Field>
-          )}
+          ) : null}
           <form.Field name="review_required">
-            {(field) => <ReviewRequiredField field={field} requiredByParent={requiredByParent} />}
+            {(field) => <ReviewRequiredField field={field} />}
           </form.Field>
           <form.Field
             name="frequency"
@@ -387,7 +406,7 @@ export default function CreateTaskDialog({
               <form.Field name="skip_weekends">
                 {(field) => <SkipWeekendsField field={field} />}
               </form.Field>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-5 sm:grid-cols-2">
                 <form.Field name="start_date">
                   {(field) => (
                     <RuleDateField field={field} label={t`Starts`} required min={today} />

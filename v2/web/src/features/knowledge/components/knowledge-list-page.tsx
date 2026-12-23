@@ -33,7 +33,6 @@ import {
 import { useKnowledgeList, useRecentKnowledge } from "@/features/knowledge/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { PageHeader } from "@/shared/components/page";
-import { ListOriginBreadcrumb } from "@/shared/detail/list-origin-breadcrumb";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
@@ -73,6 +72,7 @@ function RecentDocuments() {
   const { t } = useLingui();
   const query = useRecentKnowledge();
   const items = query.data?.items ?? [];
+  if (query.isSuccess && items.length === 0) return null;
   return (
     <section
       aria-labelledby="knowledge-recent-heading"
@@ -91,9 +91,7 @@ function RecentDocuments() {
               </li>
             ))}
           </ul>
-        ) : query.isError ? null : items.length === 0 ? (
-          <p className="flex h-[5.75rem] items-center text-sm text-muted-foreground">{t`None`}</p>
-        ) : (
+        ) : query.isError ? null : (
           <ul className="flex h-full snap-x gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin]">
             {items.map((k) => (
               <li
@@ -101,10 +99,11 @@ function RecentDocuments() {
                 className={`${recentCardClass} relative grid min-w-0 grid-cols-1 content-between gap-1 overflow-hidden border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring`}
               >
                 <KnowledgeLink item={k} stretched />
-                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                  {k.status === "draft" ? <DraftBadge /> : null}
-                  <UpdatedAt value={k.updated_at} className="truncate" />
-                </span>
+                {k.status === "draft" ? (
+                  <span className="flex min-w-0 items-center">
+                    <DraftBadge />
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -119,19 +118,20 @@ export function KnowledgeListPage() {
   const access = useKnowledgeAccess();
   const list = useListSearch();
   useRememberListSearch();
-  const { search, query } = useKnowledgeList();
+  const { search, query, noDivision } = useKnowledgeList();
   const rowKeyResultSet = query.isPlaceholderData
     ? "previous"
     : [
+        search.source,
         search.q,
         search.kind,
-        search.division_id,
         search.status,
         search.comments,
         search.cursor,
         search.limit,
       ].join("|");
   const drafts = search.status === "draft";
+  const showDivision = search.source === "shared";
 
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;
@@ -144,7 +144,9 @@ export function KnowledgeListPage() {
       title={t`No results for “${q}”`}
       onClearFilters={() => list.clearFilters(knowledgeFilterKeys)}
     />
-  ) : search.kind || search.division_id || search.comments || (drafts && !access.canWrite) ? (
+  ) : search.source === "shared" ? (
+    <EmptyState kind="no-data" title={t`Nothing shared with you`} />
+  ) : search.kind || search.comments || (drafts && !access.canWrite) ? (
     <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(knowledgeFilterKeys)} />
   ) : drafts ? (
     <EmptyState
@@ -162,95 +164,100 @@ export function KnowledgeListPage() {
 
   return (
     <>
-      <PageHeader
-        title={title}
-        breadcrumb={<ListOriginBreadcrumb listArea="/knowledge" current={t`Knowledge`} />}
-        actions={access.canWrite ? writeButton : undefined}
-      />
+      <PageHeader title={title} actions={access.canWrite ? writeButton : undefined} />
 
       <div className="grid gap-4">
         <RecentDocuments />
         <KnowledgeFilters showDrafts={access.canWrite} />
-        <DataTable<KnowledgeItem>
-          caption={t`Knowledge`}
-          errorTitle={t`Knowledge couldn’t be loaded`}
-          query={query}
-          getRowKey={(k) => `${rowKeyResultSet}:${k.id}`}
-          paginationLabel={t`Knowledge pages`}
-          columns={[
-            {
-              id: "title",
-              header: t`Title`,
-              rowHeader: true,
-              className: "min-w-48 md:min-w-64 max-w-96",
-              cell: (k) => (
-                <span className="flex min-w-0 items-start gap-2">
-                  <KnowledgeLink item={k} />
-                  {k.status === "draft" ? <DraftBadge /> : null}
-                  <OpenCommentsBadge count={k.open_comment_count} />
-                </span>
-              ),
-            },
-            {
-              id: "kind",
-              header: t`Kind`,
-              className: "xl:w-28",
-              skeletonWidth: "4rem",
-              cell: (k) => <KindBadge kind={k.kind} />,
-            },
-            {
-              id: "division",
-              header: t`Division`,
-              className: "max-w-48 wrap-anywhere xl:w-48",
-              skeletonWidth: "6rem",
-              cell: (k) => <span dir="auto">{k.division_name}</span>,
-            },
-            {
-              id: "author",
-              header: t`Created by`,
-              className: "max-w-48 wrap-anywhere xl:w-48",
-              skeletonWidth: "6rem",
-              cell: (k) => <span dir="auto">{k.author.name}</span>,
-            },
-            {
-              id: "shared",
-              header: t`Sharing`,
-              className: "xl:w-48",
-              skeletonWidth: "6rem",
-              cell: (k) => <SharedCount count={k.shares_count} />,
-            },
-            {
-              id: "updated",
-              header: t`Updated`,
-              className: "xl:w-40",
-              skeletonWidth: "5rem",
-              cell: (k) => <UpdatedAt value={k.updated_at} />,
-            },
-          ]}
-          renderCard={(k) => (
-            <div className="relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-              <div className="flex min-w-0 items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <KnowledgeLink item={k} stretched />
+        {noDivision ? (
+          <EmptyState kind="no-data" title={t`No division yet`} />
+        ) : (
+          <DataTable<KnowledgeItem>
+            caption={t`Knowledge`}
+            errorTitle={t`Knowledge couldn’t be loaded`}
+            query={query}
+            getRowKey={(k) => `${rowKeyResultSet}:${k.id}`}
+            paginationLabel={t`Knowledge pages`}
+            columns={[
+              {
+                id: "title",
+                header: t`Title`,
+                rowHeader: true,
+                className: "min-w-48 md:min-w-64 max-w-96",
+                cell: (k) => (
+                  <span className="flex min-w-0 items-start gap-2">
+                    <KnowledgeLink item={k} />
+                    {k.status === "draft" ? <DraftBadge /> : null}
+                    <OpenCommentsBadge count={k.open_comment_count} />
+                  </span>
+                ),
+              },
+              {
+                id: "kind",
+                header: t`Kind`,
+                className: "xl:w-28",
+                skeletonWidth: "4rem",
+                cell: (k) => <KindBadge kind={k.kind} />,
+              },
+              ...(showDivision
+                ? [
+                    {
+                      id: "division",
+                      header: t`Division`,
+                      className: "max-w-48 wrap-anywhere xl:w-48",
+                      skeletonWidth: "6rem",
+                      cell: (k: KnowledgeItem) => <span dir="auto">{k.division_name}</span>,
+                    },
+                  ]
+                : []),
+              {
+                id: "author",
+                header: t`Created by`,
+                className: "max-w-48 wrap-anywhere xl:w-48",
+                skeletonWidth: "6rem",
+                cell: (k) => <span dir="auto">{k.author.name}</span>,
+              },
+              {
+                id: "shared",
+                header: t`Sharing`,
+                className: "xl:w-48",
+                skeletonWidth: "6rem",
+                cell: (k) => <SharedCount count={k.shares_count} />,
+              },
+              {
+                id: "updated",
+                header: t`Updated`,
+                className: "xl:w-40",
+                skeletonWidth: "5rem",
+                cell: (k) => <UpdatedAt value={k.updated_at} />,
+              },
+            ]}
+            renderCard={(k) => (
+              <div className="relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <KnowledgeLink item={k} stretched />
+                  </div>
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                    {k.status === "draft" ? <DraftBadge /> : null}
+                    <OpenCommentsBadge count={k.open_comment_count} />
+                    <KindBadge kind={k.kind} />
+                  </span>
                 </div>
-                <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                  {k.status === "draft" ? <DraftBadge /> : null}
-                  <OpenCommentsBadge count={k.open_comment_count} />
-                  <KindBadge kind={k.kind} />
-                </span>
+                <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
+                  <span className="min-w-0 truncate">
+                    {showDivision ? `${k.division_name} · ` : null}
+                    {k.author.name}
+                  </span>
+                  <SharedCount count={k.shares_count} />
+                  <UpdatedAt value={k.updated_at} className="relative z-10" />
+                </p>
               </div>
-              <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {k.division_name} · {k.author.name}
-                </span>
-                <SharedCount count={k.shares_count} />
-                <UpdatedAt value={k.updated_at} className="relative z-10" />
-              </p>
-            </div>
-          )}
-          cardSkeletonClassName="h-[5.5rem]"
-          empty={empty}
-        />
+            )}
+            cardSkeletonClassName="h-[5.5rem]"
+            empty={empty}
+          />
+        )}
       </div>
     </>
   );

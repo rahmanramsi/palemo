@@ -19,6 +19,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/kpiimport"
+	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/clientip"
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
 	"github.com/palemo/palemo/v2/api/internal/platform/health"
@@ -233,11 +234,7 @@ func rateLimit(l *ratelimit.Limiter, ips *clientip.Resolver, ix *authz.PolicyInd
 				p = ratelimit.Upload
 			case pol.OperationID == "listMentionCandidates":
 				p = ratelimit.Search
-			case pol.OperationID == "listProjectTypes":
-				if r.URL.Query().Has("q") {
-					p = ratelimit.Search
-				}
-			case pol.Action == authz.ActionDashboardView || pol.Action == authz.ActionDashboardDivision,
+			case pol.Action == authz.ActionDashboardOverview || pol.Action == authz.ActionDashboardDivision,
 				importOpsRateLimitedAsExpensive[pol.OperationID]:
 				p = ratelimit.Expensive
 			case pol.OperationID == "getEcopaOnboarding" || pol.OperationID == "createEcopaWorkspace":
@@ -299,6 +296,17 @@ func precheck(ix *authz.PolicyIndex, logger *slog.Logger) gen.MiddlewareFunc {
 				res.DivisionID, _ = uuid.Parse(r.PathValue("division_id"))
 			case authz.ResUserPath:
 				res.UserID, _ = uuid.Parse(r.PathValue("user_id"))
+			case authz.ResDivisionQuery:
+				d, ok := queryDivisionID(r)
+				if !ok {
+					next.ServeHTTP(w, r)
+					return
+				}
+				if !p.CanReadDivision(d) {
+					httpx.WriteError(w, r, logger, apperr.ErrNotFound)
+					return
+				}
+				res.DivisionID = d
 			}
 			if err := authz.Decide(p, pol.Action, res).Err(); err != nil {
 				httpx.WriteError(w, r, logger, err)
@@ -317,14 +325,56 @@ func guard(logger *slog.Logger) gen.StrictMiddlewareFunc {
 				return nil, fmt.Errorf("authz: operation %s has no policy", operation)
 			}
 			checkAlsoTrackingWrittenDivisions := &authz.Check{}
-			resp, err := f(authz.WithCheck(ctx, checkAlsoTrackingWrittenDivisions), w, r, request)
+			ctx = authz.WithCheck(ctx, checkAlsoTrackingWrittenDivisions)
+			if err := installScope(ctx, r, pol.Resource); err != nil {
+				return nil, err
+			}
+			resp, err := f(ctx, w, r, request)
 			if err == nil && pol.Resource == authz.ResHandler && !checkAlsoTrackingWrittenDivisions.Done() {
 				logger.ErrorContext(ctx, "handler returned without an authorization decision", slog.String("operation", id))
 				return nil, fmt.Errorf("authz: %s did not call authz.Require", id)
 			}
+			if err == nil && pol.Scope == authz.ScopeDivision && !checkAlsoTrackingWrittenDivisions.Scoped() {
+				logger.ErrorContext(ctx, "division operation returned without a division scope", slog.String("operation", id))
+				return nil, fmt.Errorf("authz: %s did not resolve a division scope", id)
+			}
 			return resp, err
 		}
 	}
+}
+
+func queryDivisionID(r *http.Request) (uuid.UUID, bool) {
+	vs := r.URL.Query()["division_id"]
+	if len(vs) != 1 {
+		return uuid.Nil(), false
+	}
+	d, err := uuid.Parse(vs[0])
+	if err != nil || d == uuid.Nil() {
+		return uuid.Nil(), false
+	}
+	return d, true
+}
+
+func installScope(ctx context.Context, r *http.Request, from authz.ResourceFrom) error {
+	var d uuid.UUID
+	switch from {
+	case authz.ResDivisionPath:
+		parsed, err := uuid.Parse(r.PathValue("division_id"))
+		if err != nil {
+			return apperr.ErrNotFound
+		}
+		d = parsed
+	case authz.ResDivisionQuery:
+		parsed, ok := queryDivisionID(r)
+		if !ok {
+			return apperr.ErrNotFound
+		}
+		d = parsed
+	default:
+		return nil
+	}
+	_, err := authz.DivisionScope(ctx, d)
+	return err
 }
 
 func responseError(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
@@ -361,7 +411,7 @@ func newRouter(o Options, logger *slog.Logger) *httpx.Router {
 		routeMiddlewaresInnermostFirst := []gen.MiddlewareFunc{
 			handlers.RequiredMembers(APIBasePath, logger),
 			precheck(authz.NewPolicyIndex(APIBasePath), logger),
-			handlers.OperationBodyLimits(APIBasePath),
+			handlers.OperationBodyLimits(APIBasePath, o.UploadMaxBytes),
 			handlers.DocumentDeadlines(APIBasePath),
 			handlers.FileDeadlines(APIBasePath),
 		}

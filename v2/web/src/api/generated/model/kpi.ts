@@ -17,14 +17,13 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { KnowledgeLinkItem } from './knowledgeLinkItem.ts';
 import type { KpiActualSource } from './kpiActualSource.ts';
 import type { KpiActualSourceV2 } from './kpiActualSourceV2.ts';
 import type { KpiAggregation } from './kpiAggregation.ts';
@@ -97,10 +96,13 @@ export interface Kpi {
   /** Risk including `not_measured` (see `RiskStatus`). */
   risk_status: RiskStatus;
   /**
+     * Tasks of the KPI counted for progress: every live task except `rejected` and except sub-tasks (the denominator of `tasks_done_percent`).
      * @minimum 0
      * @maximum 100000
      */
   tasks_total: number;
+  /** Present in `getKpi` only: true while any live task references the KPI, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `kpi_has_tasks` guard of `deleteKpi`. */
+  has_tasks?: boolean;
   /**
      * @minimum 0
      * @maximum 100000
@@ -122,11 +124,6 @@ export interface Kpi {
   updated_at: string;
   /** Display hints for the caller. */
   permissions?: KpiPermissions;
-  /**
-     * Sent only on single-KPI responses (`GET`/`PATCH /kpis/{kpi_id}`, `POST /objectives/{objective_id}/kpis`); omitted in lists. Direct knowledge links on this KPI, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /kpis/{id}/knowledge-links`.
-     * @maxItems 10
-     */
-  knowledge_links?: KnowledgeLinkItem[];
   /** Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`. */
   actual_source_v2: KpiActualSourceV2;
   frequency: KpiFrequency;
@@ -190,7 +187,7 @@ export interface Kpi {
      */
   due_period_start: string | null;
   /**
-     * Every period of the objective's year in order, with its check-in (if any), the expected value and the actual to date (chart and period table). Sent on single-KPI responses (`GET`/`PATCH /kpis/{kpi_id}`, `POST /objectives/{objective_id}/kpis`) and in `GET /kpis?include_periods=true`; omitted elsewhere. Present for every KPI (for non check-in KPIs `checkin` is always null).
+     * Every period of the objective's year in order, with its check-in (if any), the expected value and the actual to date (chart and period table). Sent on single-KPI responses (`GET`/`PATCH /kpis/{kpi_id}`, `POST /objectives/{objective_id}/kpis`); omitted elsewhere. Present for every KPI (for non check-in KPIs `checkin` is always null).
      * @maxItems 12
      */
   periods?: KpiPeriodValue[];

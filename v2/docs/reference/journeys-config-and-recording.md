@@ -85,7 +85,7 @@ keluar. Overlay memakai constructed stylesheet, jadi CSP aplikasi tidak dilewati
 Playwright menserialisasi `overlayInit` sebagai teks sumber. Karena itu, fungsi tersebut tidak boleh
 memakai import atau variabel dari luar fungsinya.
 
-- Caption tampil di kanan bawah (desktop) atau di atas bottom nav (ponsel). Caption pindah ke pojok
+- Caption tampil di kanan bawah (desktop) atau 84 px di atas tepi bawah layar (ponsel). Caption pindah ke pojok
   seberang saat pointer mendekat agar tidak menutupi elemen yang diklik.
 - Titik merah menandai pointer. Titik mengecil saat ditekan, dan cincin menandai klik atau tap.
 - Banner akhir (±2 detik) berisi "BERHASIL ✓" atau "GAGAL ✗ langkah n: … — ERROR".

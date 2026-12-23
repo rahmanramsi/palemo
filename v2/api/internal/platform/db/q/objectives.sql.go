@@ -262,9 +262,11 @@ func (q *Queries) InsertObjectivePeople(ctx context.Context, arg InsertObjective
 }
 
 const listObjectivePeople = `-- name: ListObjectivePeople :many
-SELECT op.objective_id, op.role AS people_role, u.id AS user_id, u.display_name, u.role AS user_role
+SELECT op.objective_id, op.role AS people_role, u.id AS user_id, u.display_name, u.tenant_role AS user_tenant_role, dm.role AS user_division_role
 FROM objective_people op
 JOIN users u ON u.tenant_id = op.tenant_id AND u.id = op.user_id
+JOIN objectives o ON o.tenant_id = op.tenant_id AND o.id = op.objective_id
+LEFT JOIN division_members dm ON dm.tenant_id = op.tenant_id AND dm.division_id = o.division_id AND dm.user_id = op.user_id
 WHERE op.tenant_id = $1 AND op.objective_id = ANY($2::uuid[])
 ORDER BY op.objective_id, op.role, u.display_name, u.id
 LIMIT 20000
@@ -276,11 +278,12 @@ type ListObjectivePeopleParams struct {
 }
 
 type ListObjectivePeopleRow struct {
-	ObjectiveID uuid.UUID
-	PeopleRole  string
-	UserID      uuid.UUID
-	DisplayName string
-	UserRole    string
+	ObjectiveID      uuid.UUID
+	PeopleRole       string
+	UserID           uuid.UUID
+	DisplayName      string
+	UserTenantRole   pgtype.Text
+	UserDivisionRole pgtype.Text
 }
 
 func (q *Queries) ListObjectivePeople(ctx context.Context, arg ListObjectivePeopleParams) ([]ListObjectivePeopleRow, error) {
@@ -297,7 +300,8 @@ func (q *Queries) ListObjectivePeople(ctx context.Context, arg ListObjectivePeop
 			&i.PeopleRole,
 			&i.UserID,
 			&i.DisplayName,
-			&i.UserRole,
+			&i.UserTenantRole,
+			&i.UserDivisionRole,
 		); err != nil {
 			return nil, err
 		}
@@ -323,7 +327,7 @@ FROM (
                         WHEN r.ach > $2::float8 THEN $2::float8 ELSE r.ach END AS ach
             FROM kpis k
             CROSS JOIN LATERAL (
-                SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+                SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
                 FROM tasks t
                 WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
                   AND k.actual_source <> 'manual'
@@ -343,26 +347,23 @@ FROM (
         ) m
     ) a ON true
     WHERE o.tenant_id = $3
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $3 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
       AND o.deleted_at IS NULL
-      AND NOT ($5::boolean AND o.division_id <> ALL($6::uuid[]))
-      AND o.year = coalesce($7::smallint, o.year)
-      AND o.mission_id = coalesce($8::uuid, o.mission_id)
-      AND o.year <= $9::smallint
-      AND (-o.year, o.name, o.id) > (0 - $9::smallint, $10::text, $11::uuid)
+      AND o.division_id = $4
+      AND o.year = coalesce($5::smallint, o.year)
+      AND o.mission_id = coalesce($6::uuid, o.mission_id)
+      AND o.year <= $7::smallint
+      AND (-o.year, o.name, o.id) > (0 - $7::smallint, $8::text, $9::uuid)
 ) x
-WHERE x.risk = coalesce($12::text, x.risk)
+WHERE x.risk = coalesce($10::text, x.risk)
 ORDER BY x.year DESC, x.name, x.id
-LIMIT $13
+LIMIT $11
 `
 
 type ListObjectivesParams struct {
 	Today          pgtype.Date
 	AchievementCap float64
 	TenantID       uuid.UUID
-	HideArchived   bool
-	Restricted     bool
-	DivisionIds    []uuid.UUID
+	DivisionID     uuid.UUID
 	Year           pgtype.Int2
 	MissionID      *uuid.UUID
 	AfterYear      int16
@@ -390,9 +391,7 @@ func (q *Queries) ListObjectives(ctx context.Context, arg ListObjectivesParams) 
 		arg.Today,
 		arg.AchievementCap,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.MissionID,
 		arg.AfterYear,
@@ -444,7 +443,7 @@ FROM (
                         WHEN r.ach > $2::float8 THEN $2::float8 ELSE r.ach END AS ach
             FROM kpis k
             CROSS JOIN LATERAL (
-                SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+                SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
                 FROM tasks t
                 WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
                   AND k.actual_source <> 'manual'
@@ -464,26 +463,23 @@ FROM (
         ) m
     ) a ON true
     WHERE o.tenant_id = $3
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $3 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
       AND o.deleted_at IS NULL
-      AND NOT ($5::boolean AND o.division_id <> ALL($6::uuid[]))
-      AND o.year = coalesce($7::smallint, o.year)
-      AND o.mission_id = coalesce($8::uuid, o.mission_id)
-      AND o.year >= $9::smallint
-      AND (-o.year, o.name, o.id) < (0 - $9::smallint, $10::text, $11::uuid)
+      AND o.division_id = $4
+      AND o.year = coalesce($5::smallint, o.year)
+      AND o.mission_id = coalesce($6::uuid, o.mission_id)
+      AND o.year >= $7::smallint
+      AND (-o.year, o.name, o.id) < (0 - $7::smallint, $8::text, $9::uuid)
 ) x
-WHERE x.risk = coalesce($12::text, x.risk)
+WHERE x.risk = coalesce($10::text, x.risk)
 ORDER BY x.year, x.name DESC, x.id DESC
-LIMIT $13
+LIMIT $11
 `
 
 type ListObjectivesBeforeParams struct {
 	Today          pgtype.Date
 	AchievementCap float64
 	TenantID       uuid.UUID
-	HideArchived   bool
-	Restricted     bool
-	DivisionIds    []uuid.UUID
+	DivisionID     uuid.UUID
 	Year           pgtype.Int2
 	MissionID      *uuid.UUID
 	BeforeYear     int16
@@ -511,9 +507,7 @@ func (q *Queries) ListObjectivesBefore(ctx context.Context, arg ListObjectivesBe
 		arg.Today,
 		arg.AchievementCap,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.MissionID,
 		arg.BeforeYear,
@@ -555,28 +549,25 @@ const listObjectivesPage = `-- name: ListObjectivesPage :many
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
 WHERE o.tenant_id = $1
-  AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $2::boolean))
   AND o.deleted_at IS NULL
-  AND NOT ($3::boolean AND o.division_id <> ALL($4::uuid[]))
-  AND o.year = coalesce($5::smallint, o.year)
-      AND o.mission_id = coalesce($6::uuid, o.mission_id)
-  AND o.year <= $7::smallint
-  AND (-o.year, o.name, o.id) > (0 - $7::smallint, $8::text, $9::uuid)
+  AND o.division_id = $2
+  AND o.year = coalesce($3::smallint, o.year)
+      AND o.mission_id = coalesce($4::uuid, o.mission_id)
+  AND o.year <= $5::smallint
+  AND (-o.year, o.name, o.id) > (0 - $5::smallint, $6::text, $7::uuid)
 ORDER BY o.year DESC, o.name, o.id
-LIMIT $10
+LIMIT $8
 `
 
 type ListObjectivesPageParams struct {
-	TenantID     uuid.UUID
-	HideArchived bool
-	Restricted   bool
-	DivisionIds  []uuid.UUID
-	Year         pgtype.Int2
-	MissionID    *uuid.UUID
-	AfterYear    int16
-	AfterName    string
-	AfterID      uuid.UUID
-	RowLimit     int32
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Year       pgtype.Int2
+	MissionID  *uuid.UUID
+	AfterYear  int16
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
 type ListObjectivesPageRow struct {
@@ -595,9 +586,7 @@ type ListObjectivesPageRow struct {
 func (q *Queries) ListObjectivesPage(ctx context.Context, arg ListObjectivesPageParams) ([]ListObjectivesPageRow, error) {
 	rows, err := q.db.Query(ctx, listObjectivesPage,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.MissionID,
 		arg.AfterYear,
@@ -638,28 +627,25 @@ const listObjectivesPageBefore = `-- name: ListObjectivesPageBefore :many
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
 WHERE o.tenant_id = $1
-  AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $2::boolean))
   AND o.deleted_at IS NULL
-  AND NOT ($3::boolean AND o.division_id <> ALL($4::uuid[]))
-  AND o.year = coalesce($5::smallint, o.year)
-      AND o.mission_id = coalesce($6::uuid, o.mission_id)
-  AND o.year >= $7::smallint
-  AND (-o.year, o.name, o.id) < (0 - $7::smallint, $8::text, $9::uuid)
+  AND o.division_id = $2
+  AND o.year = coalesce($3::smallint, o.year)
+      AND o.mission_id = coalesce($4::uuid, o.mission_id)
+  AND o.year >= $5::smallint
+  AND (-o.year, o.name, o.id) < (0 - $5::smallint, $6::text, $7::uuid)
 ORDER BY o.year, o.name DESC, o.id DESC
-LIMIT $10
+LIMIT $8
 `
 
 type ListObjectivesPageBeforeParams struct {
-	TenantID     uuid.UUID
-	HideArchived bool
-	Restricted   bool
-	DivisionIds  []uuid.UUID
-	Year         pgtype.Int2
-	MissionID    *uuid.UUID
-	BeforeYear   int16
-	BeforeName   string
-	BeforeID     uuid.UUID
-	RowLimit     int32
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Year       pgtype.Int2
+	MissionID  *uuid.UUID
+	BeforeYear int16
+	BeforeName string
+	BeforeID   uuid.UUID
+	RowLimit   int32
 }
 
 type ListObjectivesPageBeforeRow struct {
@@ -678,9 +664,7 @@ type ListObjectivesPageBeforeRow struct {
 func (q *Queries) ListObjectivesPageBefore(ctx context.Context, arg ListObjectivesPageBeforeParams) ([]ListObjectivesPageBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listObjectivesPageBefore,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.Restricted,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.Year,
 		arg.MissionID,
 		arg.BeforeYear,

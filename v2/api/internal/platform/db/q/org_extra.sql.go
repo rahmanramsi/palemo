@@ -16,7 +16,7 @@ const bumpDivisionVersion = `-- name: BumpDivisionVersion :one
 UPDATE divisions
 SET version = version + 1
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 `
 
 type BumpDivisionVersionParams struct {
@@ -33,6 +33,7 @@ type BumpDivisionVersionRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) BumpDivisionVersion(ctx context.Context, arg BumpDivisionVersionParams) (BumpDivisionVersionRow, error) {
@@ -47,6 +48,7 @@ func (q *Queries) BumpDivisionVersion(ctx context.Context, arg BumpDivisionVersi
 		&i.UpdatedAt,
 		&i.Version,
 		&i.ArchivedAt,
+		&i.TaskPrefix,
 	)
 	return i, err
 }
@@ -119,20 +121,11 @@ func (q *Queries) BumpTeamVersions(ctx context.Context, arg BumpTeamVersionsPara
 }
 
 const countDivisionMembers = `-- name: CountDivisionMembers :many
-SELECT m.division_id, count(DISTINCT m.user_id)::int AS member_count
-FROM (
-    SELECT t.division_id, tm.user_id
-    FROM teams t
-    JOIN team_members tm ON tm.tenant_id = t.tenant_id AND tm.team_id = t.id
-    WHERE t.tenant_id = $1 AND t.division_id = ANY($2::uuid[]) AND t.deleted_at IS NULL
-    UNION
-    SELECT ds.division_id, ds.user_id
-    FROM division_supervisors ds
-    WHERE ds.tenant_id = $1 AND ds.division_id = ANY($2::uuid[])
-) m
-JOIN users u ON u.tenant_id = $1 AND u.id = m.user_id AND u.deactivated_at IS NULL
-WHERE u.tenant_id = $1
-GROUP BY m.division_id
+SELECT dm.division_id, count(*)::int AS member_count
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.division_id = ANY($2::uuid[])
+GROUP BY dm.division_id
 `
 
 type CountDivisionMembersParams struct {
@@ -240,37 +233,6 @@ func (q *Queries) CountDivisionTeams(ctx context.Context, arg CountDivisionTeams
 	return items, nil
 }
 
-const deleteUserSupervisorAssignments = `-- name: DeleteUserSupervisorAssignments :many
-DELETE FROM division_supervisors
-WHERE tenant_id = $1 AND user_id = $2
-RETURNING division_id
-`
-
-type DeleteUserSupervisorAssignmentsParams struct {
-	TenantID uuid.UUID
-	UserID   uuid.UUID
-}
-
-func (q *Queries) DeleteUserSupervisorAssignments(ctx context.Context, arg DeleteUserSupervisorAssignmentsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, deleteUserSupervisorAssignments, arg.TenantID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var division_id uuid.UUID
-		if err := rows.Scan(&division_id); err != nil {
-			return nil, err
-		}
-		items = append(items, division_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteUserTeamMemberships = `-- name: DeleteUserTeamMemberships :many
 DELETE FROM team_members
 WHERE tenant_id = $1 AND user_id = $2
@@ -302,39 +264,48 @@ func (q *Queries) DeleteUserTeamMemberships(ctx context.Context, arg DeleteUserT
 	return items, nil
 }
 
-const insertUserSupervisedDivisions = `-- name: InsertUserSupervisedDivisions :many
-INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by)
-SELECT d.tenant_id, d.id, $1::uuid, $2::uuid
-FROM divisions d
-WHERE d.tenant_id = $3 AND d.id = ANY($4::uuid[]) AND d.deleted_at IS NULL
-RETURNING division_id
+const insertUserMemberships = `-- name: InsertUserMemberships :many
+INSERT INTO division_members (tenant_id, division_id, user_id, role, created_by)
+SELECT d.tenant_id, d.id, $1::uuid, m.role, $2::uuid
+FROM unnest($3::uuid[]) WITH ORDINALITY AS i(division_id, n)
+JOIN unnest($4::text[]) WITH ORDINALITY AS m(role, n) ON m.n = i.n
+JOIN divisions d ON d.id = i.division_id
+WHERE d.tenant_id = $5 AND d.deleted_at IS NULL
+RETURNING division_id, role
 `
 
-type InsertUserSupervisedDivisionsParams struct {
+type InsertUserMembershipsParams struct {
 	UserID      uuid.UUID
 	CreatedBy   uuid.UUID
-	TenantID    uuid.UUID
 	DivisionIds []uuid.UUID
+	Roles       []string
+	TenantID    uuid.UUID
 }
 
-func (q *Queries) InsertUserSupervisedDivisions(ctx context.Context, arg InsertUserSupervisedDivisionsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, insertUserSupervisedDivisions,
+type InsertUserMembershipsRow struct {
+	DivisionID uuid.UUID
+	Role       string
+}
+
+func (q *Queries) InsertUserMemberships(ctx context.Context, arg InsertUserMembershipsParams) ([]InsertUserMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, insertUserMemberships,
 		arg.UserID,
 		arg.CreatedBy,
-		arg.TenantID,
 		arg.DivisionIds,
+		arg.Roles,
+		arg.TenantID,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []InsertUserMembershipsRow{}
 	for rows.Next() {
-		var division_id uuid.UUID
-		if err := rows.Scan(&division_id); err != nil {
+		var i InsertUserMembershipsRow
+		if err := rows.Scan(&i.DivisionID, &i.Role); err != nil {
 			return nil, err
 		}
-		items = append(items, division_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -343,10 +314,11 @@ func (q *Queries) InsertUserSupervisedDivisions(ctx context.Context, arg InsertU
 }
 
 const insertUserTeamMemberships = `-- name: InsertUserTeamMemberships :many
-INSERT INTO team_members (tenant_id, team_id, user_id)
-SELECT t.tenant_id, t.id, $1::uuid
+INSERT INTO team_members (tenant_id, team_id, user_id, division_id)
+SELECT t.tenant_id, t.id, dm.user_id, t.division_id
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+JOIN division_members dm ON dm.tenant_id = t.tenant_id AND dm.division_id = t.division_id AND dm.user_id = $1::uuid
 WHERE t.tenant_id = $2 AND t.id = ANY($3::uuid[]) AND t.deleted_at IS NULL
 RETURNING team_id
 `

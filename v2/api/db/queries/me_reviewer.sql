@@ -26,7 +26,7 @@ SELECT EXISTS (
     FROM task_reviewers tr
     JOIN tasks t ON t.tenant_id = tr.tenant_id AND t.id = tr.task_id
     WHERE tr.tenant_id = @tenant_id AND tr.user_id = @user_id
-      AND t.deleted_at IS NULL AND t.status NOT IN ('done', 'rejected', 'cancelled')
+      AND t.deleted_at IS NULL AND task_is_open(t.status)
     UNION ALL
     SELECT 1
     FROM task_reviewers tr

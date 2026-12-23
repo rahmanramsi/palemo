@@ -76,7 +76,7 @@ func TestEcopaPlatformAdminOnlyAndWriteOnlyToken(t *testing.T) {
 	other := f.db.SeedTenant(t, "Other")
 	div := uuid.NewV7()
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name) VALUES ($1, $2, 'Secret')`, div, other)
+		_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name, task_prefix) VALUES ($1, $2, 'Secret', 'SEC')`, div, other)
 		return err
 	})
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/divisions/"+div.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)

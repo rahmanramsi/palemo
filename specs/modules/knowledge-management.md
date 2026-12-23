@@ -86,6 +86,9 @@ GET              /api/v1/search?q=&type=wiki|meeting|decision|lesson
 3. Decision Log dan Lessons Learned bisa di-link ke Project tertentu dan muncul di tab
    "Knowledge" pada halaman detail project tersebut.
 
+   > **Palemo v2:** tautan knowledge ke pekerjaan dan bagian knowledge di halaman project dihapus pada
+   > 2026-12-23. Knowledge tetap ada, juga sebagai bukti realisasi KPI. Lihat [ADR 0058](../../v2/docs/decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge).
+
 - Knowledge items dapat menyimpan hingga 20 external resources sebagai JSON (url, google_docs) tanpa server-side fetching. URL divalidasi dan Google Docs publik dikenali sebagai tipe khusus.
 
 - Knowledge creation uses the rich-text/Markdown editor for primary content and supports external URLs as related resources in the metadata panel.

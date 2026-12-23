@@ -4,13 +4,14 @@ import { Link, type LinkOptions } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { homeFor, navigationFor } from "@/app/navigation";
 import { useSession } from "@/app/session";
+import { areasFor, homeFor } from "@/app/shell/shell-model";
 import { aliasAreasFor, useCurrentNavItem } from "@/app/shell/use-page-title";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PageTitleRow } from "@/shared/components/page-header-lead";
 import { detailHeadingClass } from "@/shared/detail/detail-page";
 import { isUnavailableError, noteSkeletonHeadingFocus } from "@/shared/detail/detail-nav";
 import { cn } from "@/shared/lib/utils";
@@ -63,9 +64,11 @@ export function DetailHeaderSkeleton({
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="grid min-w-0 flex-1 basis-48 grid-cols-1 gap-2 sm:basis-80">
-          <div aria-hidden="true" className={cn(detailHeadingClass, "w-full")}>
-            <SkeletonBlock className="h-[1lh] w-3/4 max-w-xl rounded-lg" />
-          </div>
+          <PageTitleRow>
+            <div aria-hidden="true" className={cn(detailHeadingClass, "w-full")}>
+              <SkeletonBlock className="h-[1lh] w-3/4 max-w-xl rounded-lg" />
+            </div>
+          </PageTitleRow>
           {meta ? (
             <div className="grid gap-y-2">
               <SkeletonText width="10rem" className="h-6 pointer-coarse:h-8" />
@@ -132,8 +135,8 @@ export function DetailSkeleton({
         aria-hidden="true"
         className={
           aside
-            ? "grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]"
-            : "grid grid-cols-1 gap-8"
+            ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]"
+            : "grid grid-cols-1 gap-6"
         }
       >
         <div className="grid content-start gap-6">
@@ -147,7 +150,7 @@ export function DetailSkeleton({
   );
 }
 
-export interface UnavailableCopy {
+interface UnavailableCopy {
   title: string;
   list: { label: string; link: LinkOptions };
 }
@@ -157,9 +160,11 @@ export function DetailUnavailable({ title, list }: UnavailableCopy) {
   const target = useReachableList(list);
   return (
     <div className="grid max-w-xl min-w-0 grid-cols-1 content-start gap-3 py-4">
-      <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
-        {title}
-      </h1>
+      <PageTitleRow>
+        <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
+          {title}
+        </h1>
+      </PageTitleRow>
       <p className="text-sm text-muted-foreground">
         {t`It doesn’t exist, was deleted, or you don’t have access to it.`}
       </p>
@@ -175,8 +180,7 @@ function useReachableList(list: UnavailableCopy["list"]): UnavailableCopy["list"
   const { i18n } = useLinguiRuntime();
   const { role, me } = useSession();
   if (!role) return list;
-  const nav = navigationFor(role, me?.permissions);
-  const items = [...nav.primary, ...nav.secondary, ...nav.installation];
+  const items = areasFor(role, me);
   const to = String(list.link.to ?? "");
   if (items.some((item) => to === item.to || to.startsWith(`${item.to}/`))) return list;
   const areaAliasesOfList = aliasAreasFor(to);
@@ -185,7 +189,7 @@ function useReachableList(list: UnavailableCopy["list"]): UnavailableCopy["list"
   const homeItem = items.find((item) => item.to === home.to);
   if (!homeItem) return list;
   const areaName = i18n._(homeItem.label);
-  return { label: t`Go to ${areaName}`, link: home as LinkOptions };
+  return { label: t`Go to ${areaName}`, link: home };
 }
 
 function AreaParentLink() {

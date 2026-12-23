@@ -135,6 +135,17 @@ export function EntityLink({
   }
 }
 
+export function auditLinkTarget(
+  event: Pick<AuditEvent, "entity_type" | "entity_id" | "before" | "after">,
+): { type: string; id: string } | null {
+  if (!event.entity_id) return null;
+  if (normalizeEntityType(event.entity_type) === "review") {
+    const taskId = event.after?.["task_id"] ?? event.before?.["task_id"];
+    if (typeof taskId === "string") return { type: "task", id: taskId };
+  }
+  return { type: event.entity_type, id: event.entity_id };
+}
+
 export function isDeleteAction(action: string): boolean {
   return action.endsWith(".delete");
 }
@@ -163,13 +174,10 @@ export function AuditEntity({ event }: { event: AuditEvent }) {
 export function AuditEntityLink({ event }: { event: AuditEvent }) {
   const { i18n } = useLinguiRuntime();
   const text = auditEntityText(i18n, event);
-  if (!event.entity_id) return <span>{text}</span>;
+  const target = auditLinkTarget(event);
+  if (!target) return <span>{text}</span>;
   return (
-    <EntityLink
-      type={event.entity_type}
-      id={event.entity_id}
-      deleted={isDeleteAction(event.action)}
-    >
+    <EntityLink type={target.type} id={target.id} deleted={isDeleteAction(event.action)}>
       <span className="[overflow-wrap:anywhere]">{text}</span>
     </EntityLink>
   );

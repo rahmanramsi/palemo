@@ -1,8 +1,9 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
+import { z } from "zod";
 
-import type { Role } from "@/api/generated/model/role";
+import type { DivisionMembership } from "@/api/generated/model/divisionMembership";
 import type { UserCreate } from "@/api/generated/model/userCreate";
 import { CreateUserBody } from "@/api/generated/zod/users/users.zod";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast-manager";
-import { roleDescriptions, roleLabels, roleOptions } from "@/features/users/labels";
+import {
+  roleDescriptions,
+  tenantRoleChoiceLabels,
+  tenantRoleChoices,
+  tenantRoleOf,
+  type TenantRoleChoice,
+} from "@/features/users/labels";
 import { DivisionIdsField, TeamIdsField } from "@/features/users/components/user-membership-fields";
 import { useCreateUser } from "@/features/users/mutations";
 import { ApiForm } from "@/shared/forms/api-form";
@@ -27,18 +34,43 @@ import { apiFormOptions, useApiFormErrors } from "@/shared/forms/use-api-form-er
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 
-const createUserSchema = CreateUserBody.omit({ locale: true }).required({
-  division_ids: true,
-  team_ids: true,
+const MEMBERSHIPS_MAX = 50;
+
+const createUserSchema = CreateUserBody.pick({ name: true, email: true }).extend({
+  tenant_role: z.enum(tenantRoleChoices),
+  supervisor_division_ids: z.array(z.uuid()).max(MEMBERSHIPS_MAX),
+  staff_division_ids: z.array(z.uuid()).max(MEMBERSHIPS_MAX),
+  team_ids: z.array(z.uuid()).max(MEMBERSHIPS_MAX),
 });
-type CreateUserValues = Required<Omit<UserCreate, "locale">>;
+type CreateUserValues = {
+  name: string;
+  email: string;
+  tenant_role: TenantRoleChoice;
+  supervisor_division_ids: string[];
+  staff_division_ids: string[];
+  team_ids: string[];
+};
 const defaultValues: CreateUserValues = {
   name: "",
   email: "",
-  role: "staff",
-  division_ids: [],
+  tenant_role: "none",
+  supervisor_division_ids: [],
+  staff_division_ids: [],
   team_ids: [],
 };
+
+function membershipsOf(values: CreateUserValues): DivisionMembership[] {
+  const supervised = new Set(values.supervisor_division_ids);
+  return [
+    ...values.supervisor_division_ids.map((id) => ({
+      division_id: id,
+      role: "supervisor" as const,
+    })),
+    ...values.staff_division_ids
+      .filter((id) => !supervised.has(id))
+      .map((id) => ({ division_id: id, role: "staff" as const })),
+  ];
+}
 
 export default function CreateUserDialog({
   open,
@@ -59,13 +91,13 @@ export default function CreateUserDialog({
     onSubmitInvalid: errors.focusFirstInvalid,
     onSubmit: async ({ value }) => {
       errors.clear();
+      const memberships = membershipsOf(value);
+      const tenantRole = tenantRoleOf(value.tenant_role);
       const payload: UserCreate = {
         name: value.name.trim(),
         email: value.email.trim(),
-        role: value.role,
-        ...(value.role === "supervisor" && value.division_ids.length > 0
-          ? { division_ids: value.division_ids }
-          : {}),
+        ...(tenantRole ? { tenant_role: tenantRole } : {}),
+        ...(memberships.length > 0 ? { memberships } : {}),
         ...(value.team_ids.length > 0 ? { team_ids: value.team_ids } : {}),
       };
       try {
@@ -80,7 +112,10 @@ export default function CreateUserDialog({
     },
   });
   const dirty = useStore(form.store, (s) => s.isDirty);
-  const roleItems = roleOptions.map((value) => ({ value, label: i18n._(roleLabels[value]) }));
+  const roleItems = tenantRoleChoices.map((value) => ({
+    value,
+    label: i18n._(tenantRoleChoiceLabels[value]),
+  }));
 
   return (
     <ResponsiveDialog open={open} onClose={onClose} title={t`Add user`} dirty={dirty}>
@@ -124,23 +159,18 @@ export default function CreateUserDialog({
               </FormField>
             )}
           </form.Field>
-          <form.Field
-            name="role"
-            listeners={{
-              onChange: ({ value }) => {
-                if (value !== "supervisor" && form.getFieldValue("division_ids").length > 0) {
-                  form.setFieldValue("division_ids", []);
-                }
-              },
-            }}
-          >
+          <form.Field name="tenant_role">
             {(field) => (
               <FormField
                 choice
                 field={field}
-                label={t`Role`}
+                label={t`Organization role`}
                 required
-                description={i18n._(roleDescriptions[field.state.value])}
+                description={
+                  field.state.value === "none"
+                    ? undefined
+                    : i18n._(roleDescriptions[field.state.value])
+                }
               >
                 {({ name, required, ...control }) => (
                   <Select
@@ -149,7 +179,7 @@ export default function CreateUserDialog({
                     value={field.state.value}
                     items={roleItems}
                     onValueChange={(value) => {
-                      if (value) field.handleChange(value as Role);
+                      if (value) field.handleChange(value as TenantRoleChoice);
                     }}
                   >
                     <SelectTrigger {...control} className="w-full" onBlur={field.handleBlur}>
@@ -167,15 +197,12 @@ export default function CreateUserDialog({
               </FormField>
             )}
           </form.Field>
-          <form.Subscribe selector={(state) => state.values.role}>
-            {(role) =>
-              role === "supervisor" ? (
-                <form.Field name="division_ids">
-                  {(field) => <DivisionIdsField field={field} />}
-                </form.Field>
-              ) : null
-            }
-          </form.Subscribe>
+          <form.Field name="supervisor_division_ids">
+            {(field) => <DivisionIdsField field={field} label={t`Supervisor in`} />}
+          </form.Field>
+          <form.Field name="staff_division_ids">
+            {(field) => <DivisionIdsField field={field} label={t`Staff in`} />}
+          </form.Field>
           <form.Field name="team_ids">{(field) => <TeamIdsField field={field} />}</form.Field>
         </OverlayBody>
         <OverlayFooter>

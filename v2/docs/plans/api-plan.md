@@ -34,9 +34,9 @@ Katalog journey yang berlaku ada di [User journey](../journeys/README.md).
 
 ## Staff — menyelesaikan pekerjaan tepat waktu dan lolos review pertama
 - J-S1 Melihat pekerjaan hari ini, dari KPI, Project, maupun task lepas: `GET /tasks?assignee_id=&due=today|overdue|week`; halaman Tugas memakai `GET /tasks?sort=board&status=…` ([0040](../decisions/0040-halaman-tugas-papan-tim.md)).
-- J-S2 Membuka task beserta checklist, standar/knowledge terkait, dan riwayat review: `GET /tasks/{id}`.
-- J-S3 Mencatat waktu: `POST /time-entries/start`, `POST /time-entries/stop`, `GET /me/time-entries/active`.
-- J-S4 Mencentang checklist: `PATCH /tasks/{id}/checklist/{item_id}`.
+- J-S2 Membuka task beserta sub-tugas dan riwayat review: `GET /tasks/{id}`. Knowledge terkait dihapus oleh [0058](../decisions/0058-dua-belas-pemangkasan-fitur.md).
+- J-S3 Mencatat waktu: `POST /time-entries/start`, `POST /time-entries/stop`, `GET /me/time-entries/active`. API tetap ada; di web timer [disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+- J-S4 Mengerjakan sub-tugas: `POST /tasks` dengan `parent_task_id`, `GET /tasks?parent_id=` ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)).
 - J-S5 Mengajukan review: `POST /tasks/{id}/submit` → status `review`, review `pending` untuk reviewer.
 - J-S6 Melihat alasan revisi: termasuk di `GET /tasks/{id}` (riwayat review tidak pernah ditimpa).
 
@@ -55,9 +55,9 @@ Katalog journey yang berlaku ada di [User journey](../journeys/README.md).
 ## Manager (global) — semua divisi berjalan sesuai rencana
 - J-M1 Ringkasan semua divisi: pencapaian objective/KPI, yang berisiko, project berisiko:
   `GET /dashboard/overview?year=`.
-- J-M2 Membuat project dari template dengan tanggal yang benar: `POST /projects` `{template_id, start_date, finish_date, ...}`; tanggal task digeser relatif terhadap `start_date`.
+- J-M2 Membuat project dengan tanggal yang benar: `POST /projects` `{start_date, finish_date, ...}`. Pembuatan dari template dihapus oleh [0058](../decisions/0058-dua-belas-pemangkasan-fitur.md).
 - J-M3 Mereview task milik supervisor lewat antrean bersama semua manager: `GET /me/reviews?status=pending`.
-- J-M4 Rata-rata durasi per tipe project: `GET /dashboard/durations?project_type=&from=&to=`.
+- J-M4 Rata-rata durasi per tipe project: dihapus oleh [0058](../decisions/0058-dua-belas-pemangkasan-fitur.md).
 
 ## Admin — struktur organisasi benar dan aman
 - J-A1 Divisi, tim, anggota, supervisor divisi: `GET/POST/PATCH /divisions`, `/teams`, `PUT /teams/{id}/members`, `PUT /divisions/{id}/supervisors`.
@@ -107,7 +107,7 @@ Input: JSON didecode dengan `encoding/json/v2` (`RejectUnknownMembers(true)`) di
 (`division_id`, `kpi_id` nullable, `project_id` nullable, paling banyak satu; `assignee_id` =
 PIC utama, `status`, `due_date`, `position`, `completed_at`, `deleted_at`), `task_assignees` dan
 `kpi_pics` (`is_primary`, `position`; satu PIC utama per record lewat unique partial index),
-`task_reviewers` (override reviewer per task), `checklist_items`,
+`task_reviewers` (override reviewer per task), `tasks.parent_task_id` (sub-task, menggantikan `checklist_items`, [0055](../decisions/0055-sub-task-menggantikan-checklist.md)),
 `reviews` (per task, append-only per pengajuan), `time_entries` (+ `auto_closed`; unique partial index
 satu entry aktif per user), `project_templates` (`structure_json` dengan offset hari),
 `knowledge_items` (satu tabel, `kind`, `tsvector`), `audit_events` (append-only),
@@ -117,6 +117,9 @@ Semua tabel domain: UUID v7 (`uuidv7()` Postgres 18 atau `uuid.NewV7()` stdlib),
 tenant ditolak di level DB, index untuk filter tenant + status/tanggal.
 
 ## Fase
+
+Template project (fase 2) sudah dihapus, dan timer (fase 4) disembunyikan di web; lihat
+[0058](../decisions/0058-dua-belas-pemangkasan-fitur.md).
 
 | Fase | Isi | Selesai bila |
 |---|---|---|

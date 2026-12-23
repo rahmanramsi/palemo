@@ -72,7 +72,7 @@ func TestAchievementCapInAggregates(t *testing.T) {
 	}
 
 	found := false
-	for _, id := range listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?risk="+d.RiskStatus+"&year="+strconv.Itoa(year), f.cookie, ""))) {
+	for _, id := range listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+div.String()+"&risk="+d.RiskStatus+"&year="+strconv.Itoa(year), f.cookie, ""))) {
 		found = found || id == obj.String()
 	}
 	if !found {

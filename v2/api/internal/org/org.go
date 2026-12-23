@@ -33,7 +33,7 @@ func (s *Service) currentYear(ctx context.Context, p authz.Principal) int16 {
 type Person struct {
 	ID          uuid.UUID
 	Name        string
-	Role        string
+	TenantRole  string
 	DivisionIDs []uuid.UUID
 	Teams       []TeamRef
 }
@@ -46,7 +46,6 @@ type TeamRef struct {
 type Tenant struct {
 	ID                 uuid.UUID
 	Name               string
-	Tone               string
 	TimeZone           string
 	AuditRetentionDays int32
 	Version            int32
@@ -55,6 +54,7 @@ type Tenant struct {
 type Division struct {
 	ID             uuid.UUID
 	Name           string
+	TaskPrefix     string
 	Vision         *string
 	Missions       []Mission
 	Supervisors    []Person

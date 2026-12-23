@@ -138,7 +138,7 @@ export function AuditPage() {
               },
             ]}
             renderCard={(e) => (
-              <div className="relative grid gap-1.5 rounded-xl border bg-card p-3 text-sm">
+              <div className="relative grid gap-2 rounded-xl border bg-card p-3 text-sm">
                 <div className="grid min-w-0 gap-0.5">
                   <OpenEventButton event={e} onOpen={open} className="after:rounded-xl" />
                   <AuditTime
@@ -152,7 +152,7 @@ export function AuditPage() {
                 </div>
               </div>
             )}
-            cardSkeletonClassName="h-[7.5rem]"
+            cardSkeletonClassName="h-[7.75rem]"
             empty={
               hasFilters ? (
                 <EmptyState

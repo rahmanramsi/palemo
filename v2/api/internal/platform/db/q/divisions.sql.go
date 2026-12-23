@@ -12,16 +12,40 @@ import (
 	"uuid"
 )
 
+const claimTaskNumbers = `-- name: ClaimTaskNumbers :one
+UPDATE divisions d
+SET task_counter = GREATEST(d.task_counter, m.max_number) + $1::bigint
+FROM (SELECT coalesce(max(t.number), 0)::bigint AS max_number
+      FROM tasks t
+      WHERE t.tenant_id = $2 AND t.division_id = $3) m
+WHERE d.tenant_id = $2 AND d.id = $3 AND d.deleted_at IS NULL
+RETURNING d.task_counter AS last_number
+`
+
+type ClaimTaskNumbersParams struct {
+	Amount   int64
+	TenantID uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) ClaimTaskNumbers(ctx context.Context, arg ClaimTaskNumbersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, claimTaskNumbers, arg.Amount, arg.TenantID, arg.ID)
+	var last_number int64
+	err := row.Scan(&last_number)
+	return last_number, err
+}
+
 const createDivision = `-- name: CreateDivision :one
-INSERT INTO divisions (tenant_id, name, vision)
-VALUES ($1, $2, $3::text)
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+INSERT INTO divisions (tenant_id, name, vision, task_prefix)
+VALUES ($1, $2, $3::text, $4)
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 `
 
 type CreateDivisionParams struct {
-	TenantID uuid.UUID
-	Name     string
-	Vision   pgtype.Text
+	TenantID   uuid.UUID
+	Name       string
+	Vision     pgtype.Text
+	TaskPrefix string
 }
 
 type CreateDivisionRow struct {
@@ -33,10 +57,16 @@ type CreateDivisionRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) CreateDivision(ctx context.Context, arg CreateDivisionParams) (CreateDivisionRow, error) {
-	row := q.db.QueryRow(ctx, createDivision, arg.TenantID, arg.Name, arg.Vision)
+	row := q.db.QueryRow(ctx, createDivision,
+		arg.TenantID,
+		arg.Name,
+		arg.Vision,
+		arg.TaskPrefix,
+	)
 	var i CreateDivisionRow
 	err := row.Scan(
 		&i.ID,
@@ -47,43 +77,37 @@ func (q *Queries) CreateDivision(ctx context.Context, arg CreateDivisionParams) 
 		&i.UpdatedAt,
 		&i.Version,
 		&i.ArchivedAt,
+		&i.TaskPrefix,
 	)
 	return i, err
 }
 
-const deleteDivisionSupervisors = `-- name: DeleteDivisionSupervisors :many
-DELETE FROM division_supervisors
-WHERE tenant_id = $1 AND division_id = $2
-RETURNING user_id
+const deleteDivisionMember = `-- name: DeleteDivisionMember :one
+DELETE FROM division_members
+WHERE tenant_id = $1 AND division_id = $2 AND user_id = $3
+RETURNING role, created_at
 `
 
-type DeleteDivisionSupervisorsParams struct {
+type DeleteDivisionMemberParams struct {
 	TenantID   uuid.UUID
 	DivisionID uuid.UUID
+	UserID     uuid.UUID
 }
 
-func (q *Queries) DeleteDivisionSupervisors(ctx context.Context, arg DeleteDivisionSupervisorsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, deleteDivisionSupervisors, arg.TenantID, arg.DivisionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var user_id uuid.UUID
-		if err := rows.Scan(&user_id); err != nil {
-			return nil, err
-		}
-		items = append(items, user_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type DeleteDivisionMemberRow struct {
+	Role      string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) DeleteDivisionMember(ctx context.Context, arg DeleteDivisionMemberParams) (DeleteDivisionMemberRow, error) {
+	row := q.db.QueryRow(ctx, deleteDivisionMember, arg.TenantID, arg.DivisionID, arg.UserID)
+	var i DeleteDivisionMemberRow
+	err := row.Scan(&i.Role, &i.CreatedAt)
+	return i, err
 }
 
 const getDivision = `-- name: GetDivision :one
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 FROM divisions
 WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -102,6 +126,7 @@ type GetDivisionRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) GetDivision(ctx context.Context, arg GetDivisionParams) (GetDivisionRow, error) {
@@ -116,6 +141,41 @@ func (q *Queries) GetDivision(ctx context.Context, arg GetDivisionParams) (GetDi
 		&i.UpdatedAt,
 		&i.Version,
 		&i.ArchivedAt,
+		&i.TaskPrefix,
+	)
+	return i, err
+}
+
+const getDivisionMember = `-- name: GetDivisionMember :one
+SELECT dm.user_id, u.display_name, u.tenant_role, dm.role, dm.created_at
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id
+WHERE dm.tenant_id = $1 AND dm.division_id = $2 AND dm.user_id = $3
+`
+
+type GetDivisionMemberParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+}
+
+type GetDivisionMemberRow struct {
+	UserID      uuid.UUID
+	DisplayName string
+	TenantRole  pgtype.Text
+	Role        string
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) GetDivisionMember(ctx context.Context, arg GetDivisionMemberParams) (GetDivisionMemberRow, error) {
+	row := q.db.QueryRow(ctx, getDivisionMember, arg.TenantID, arg.DivisionID, arg.UserID)
+	var i GetDivisionMemberRow
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.TenantRole,
+		&i.Role,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -166,43 +226,89 @@ func (q *Queries) GuardDivisions(ctx context.Context, arg GuardDivisionsParams) 
 	return items, nil
 }
 
-const insertDivisionSupervisors = `-- name: InsertDivisionSupervisors :many
-INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by)
-SELECT u.tenant_id, $1::uuid, u.id, $2::uuid
-FROM users u
-WHERE u.tenant_id = $3
-  AND u.id = ANY($4::uuid[])
-  AND u.role = 'supervisor'
-  AND u.deactivated_at IS NULL
-FOR SHARE OF u
-RETURNING user_id
+const insertDivisionMember = `-- name: InsertDivisionMember :one
+INSERT INTO division_members (tenant_id, division_id, user_id, role, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING role, created_at
 `
 
-type InsertDivisionSupervisorsParams struct {
-	DivisionID uuid.UUID
-	CreatedBy  uuid.UUID
+type InsertDivisionMemberParams struct {
 	TenantID   uuid.UUID
-	UserIds    []uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+	Role       string
+	CreatedBy  *uuid.UUID
 }
 
-func (q *Queries) InsertDivisionSupervisors(ctx context.Context, arg InsertDivisionSupervisorsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, insertDivisionSupervisors,
-		arg.DivisionID,
-		arg.CreatedBy,
+type InsertDivisionMemberRow struct {
+	Role      string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertDivisionMember(ctx context.Context, arg InsertDivisionMemberParams) (InsertDivisionMemberRow, error) {
+	row := q.db.QueryRow(ctx, insertDivisionMember,
 		arg.TenantID,
-		arg.UserIds,
+		arg.DivisionID,
+		arg.UserID,
+		arg.Role,
+		arg.CreatedBy,
+	)
+	var i InsertDivisionMemberRow
+	err := row.Scan(&i.Role, &i.CreatedAt)
+	return i, err
+}
+
+const listDivisionMembers = `-- name: ListDivisionMembers :many
+SELECT dm.user_id, u.display_name, u.tenant_role, dm.role, dm.created_at
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.division_id = $2
+  AND (u.display_name, u.id) > ($3::text, $4::uuid)
+ORDER BY u.display_name, u.id
+LIMIT $5
+`
+
+type ListDivisionMembersParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListDivisionMembersRow struct {
+	UserID      uuid.UUID
+	DisplayName string
+	TenantRole  pgtype.Text
+	Role        string
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ListDivisionMembers(ctx context.Context, arg ListDivisionMembersParams) ([]ListDivisionMembersRow, error) {
+	rows, err := q.db.Query(ctx, listDivisionMembers,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.AfterName,
+		arg.AfterID,
+		arg.RowLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []ListDivisionMembersRow{}
 	for rows.Next() {
-		var user_id uuid.UUID
-		if err := rows.Scan(&user_id); err != nil {
+		var i ListDivisionMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.TenantRole,
+			&i.Role,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, user_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -211,11 +317,12 @@ func (q *Queries) InsertDivisionSupervisors(ctx context.Context, arg InsertDivis
 }
 
 const listDivisionSupervisors = `-- name: ListDivisionSupervisors :many
-SELECT ds.division_id, u.id AS user_id, u.display_name, u.role
-FROM division_supervisors ds
-JOIN users u ON u.tenant_id = ds.tenant_id AND u.id = ds.user_id AND u.deactivated_at IS NULL
-WHERE ds.tenant_id = $1 AND ds.division_id = ANY($2::uuid[])
-ORDER BY ds.division_id, u.display_name, u.id
+SELECT dm.division_id, u.id AS user_id, u.display_name, u.tenant_role
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.division_id = ANY($2::uuid[]) AND dm.role = 'supervisor'
+ORDER BY dm.division_id, u.display_name, u.id
+LIMIT 5000
 `
 
 type ListDivisionSupervisorsParams struct {
@@ -227,7 +334,7 @@ type ListDivisionSupervisorsRow struct {
 	DivisionID  uuid.UUID
 	UserID      uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListDivisionSupervisors(ctx context.Context, arg ListDivisionSupervisorsParams) ([]ListDivisionSupervisorsRow, error) {
@@ -243,7 +350,7 @@ func (q *Queries) ListDivisionSupervisors(ctx context.Context, arg ListDivisionS
 			&i.DivisionID,
 			&i.UserID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
 		); err != nil {
 			return nil, err
 		}
@@ -256,24 +363,27 @@ func (q *Queries) ListDivisionSupervisors(ctx context.Context, arg ListDivisionS
 }
 
 const listDivisions = `-- name: ListDivisions :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 FROM divisions
-WHERE tenant_id = $1
+WHERE divisions.tenant_id = $1
   AND deleted_at IS NULL
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND strpos(lower(name), $3::text) > 0
-  AND (name, id) > ($4::text, $5::uuid)
+  AND NOT ($3::boolean AND id NOT IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $4::uuid))
+  AND strpos(lower(name), $5::text) > 0
+  AND (name, id) > ($6::text, $7::uuid)
 ORDER BY name, id
-LIMIT $6
+LIMIT $8
 `
 
 type ListDivisionsParams struct {
-	TenantID  uuid.UUID
-	Archived  bool
-	Q         string
-	AfterName string
-	AfterID   uuid.UUID
-	RowLimit  int32
+	TenantID    uuid.UUID
+	Archived    bool
+	MembersOnly bool
+	ViewerID    uuid.UUID
+	Q           string
+	AfterName   string
+	AfterID     uuid.UUID
+	RowLimit    int32
 }
 
 type ListDivisionsRow struct {
@@ -285,12 +395,15 @@ type ListDivisionsRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([]ListDivisionsRow, error) {
 	rows, err := q.db.Query(ctx, listDivisions,
 		arg.TenantID,
 		arg.Archived,
+		arg.MembersOnly,
+		arg.ViewerID,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -312,6 +425,7 @@ func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([
 			&i.UpdatedAt,
 			&i.Version,
 			&i.ArchivedAt,
+			&i.TaskPrefix,
 		); err != nil {
 			return nil, err
 		}
@@ -324,24 +438,27 @@ func (q *Queries) ListDivisions(ctx context.Context, arg ListDivisionsParams) ([
 }
 
 const listDivisionsBefore = `-- name: ListDivisionsBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 FROM divisions
-WHERE tenant_id = $1
+WHERE divisions.tenant_id = $1
   AND deleted_at IS NULL
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND strpos(lower(name), $3::text) > 0
-  AND (name, id) < ($4::text, $5::uuid)
+  AND NOT ($3::boolean AND id NOT IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $4::uuid))
+  AND strpos(lower(name), $5::text) > 0
+  AND (name, id) < ($6::text, $7::uuid)
 ORDER BY name DESC, id DESC
-LIMIT $6
+LIMIT $8
 `
 
 type ListDivisionsBeforeParams struct {
-	TenantID   uuid.UUID
-	Archived   bool
-	Q          string
-	BeforeName string
-	BeforeID   uuid.UUID
-	RowLimit   int32
+	TenantID    uuid.UUID
+	Archived    bool
+	MembersOnly bool
+	ViewerID    uuid.UUID
+	Q           string
+	BeforeName  string
+	BeforeID    uuid.UUID
+	RowLimit    int32
 }
 
 type ListDivisionsBeforeRow struct {
@@ -353,12 +470,15 @@ type ListDivisionsBeforeRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) ListDivisionsBefore(ctx context.Context, arg ListDivisionsBeforeParams) ([]ListDivisionsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsBefore,
 		arg.TenantID,
 		arg.Archived,
+		arg.MembersOnly,
+		arg.ViewerID,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -380,6 +500,7 @@ func (q *Queries) ListDivisionsBefore(ctx context.Context, arg ListDivisionsBefo
 			&i.UpdatedAt,
 			&i.Version,
 			&i.ArchivedAt,
+			&i.TaskPrefix,
 		); err != nil {
 			return nil, err
 		}
@@ -392,24 +513,27 @@ func (q *Queries) ListDivisionsBefore(ctx context.Context, arg ListDivisionsBefo
 }
 
 const listDivisionsByCreated = `-- name: ListDivisionsByCreated :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 FROM divisions
-WHERE tenant_id = $1
+WHERE divisions.tenant_id = $1
   AND deleted_at IS NULL
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND strpos(lower(name), $3::text) > 0
-  AND (created_at, id) > ($4::timestamptz, $5::uuid)
+  AND NOT ($3::boolean AND id NOT IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $4::uuid))
+  AND strpos(lower(name), $5::text) > 0
+  AND (created_at, id) > ($6::timestamptz, $7::uuid)
 ORDER BY created_at, id
-LIMIT $6
+LIMIT $8
 `
 
 type ListDivisionsByCreatedParams struct {
-	TenantID uuid.UUID
-	Archived bool
-	Q        string
-	AfterAt  pgtype.Timestamptz
-	AfterID  uuid.UUID
-	RowLimit int32
+	TenantID    uuid.UUID
+	Archived    bool
+	MembersOnly bool
+	ViewerID    uuid.UUID
+	Q           string
+	AfterAt     pgtype.Timestamptz
+	AfterID     uuid.UUID
+	RowLimit    int32
 }
 
 type ListDivisionsByCreatedRow struct {
@@ -421,12 +545,15 @@ type ListDivisionsByCreatedRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) ListDivisionsByCreated(ctx context.Context, arg ListDivisionsByCreatedParams) ([]ListDivisionsByCreatedRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsByCreated,
 		arg.TenantID,
 		arg.Archived,
+		arg.MembersOnly,
+		arg.ViewerID,
 		arg.Q,
 		arg.AfterAt,
 		arg.AfterID,
@@ -448,6 +575,7 @@ func (q *Queries) ListDivisionsByCreated(ctx context.Context, arg ListDivisionsB
 			&i.UpdatedAt,
 			&i.Version,
 			&i.ArchivedAt,
+			&i.TaskPrefix,
 		); err != nil {
 			return nil, err
 		}
@@ -460,24 +588,27 @@ func (q *Queries) ListDivisionsByCreated(ctx context.Context, arg ListDivisionsB
 }
 
 const listDivisionsByCreatedBefore = `-- name: ListDivisionsByCreatedBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 FROM divisions
-WHERE tenant_id = $1
+WHERE divisions.tenant_id = $1
   AND deleted_at IS NULL
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND strpos(lower(name), $3::text) > 0
-  AND (created_at, id) < ($4::timestamptz, $5::uuid)
+  AND NOT ($3::boolean AND id NOT IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $4::uuid))
+  AND strpos(lower(name), $5::text) > 0
+  AND (created_at, id) < ($6::timestamptz, $7::uuid)
 ORDER BY created_at DESC, id DESC
-LIMIT $6
+LIMIT $8
 `
 
 type ListDivisionsByCreatedBeforeParams struct {
-	TenantID uuid.UUID
-	Archived bool
-	Q        string
-	BeforeAt pgtype.Timestamptz
-	BeforeID uuid.UUID
-	RowLimit int32
+	TenantID    uuid.UUID
+	Archived    bool
+	MembersOnly bool
+	ViewerID    uuid.UUID
+	Q           string
+	BeforeAt    pgtype.Timestamptz
+	BeforeID    uuid.UUID
+	RowLimit    int32
 }
 
 type ListDivisionsByCreatedBeforeRow struct {
@@ -489,12 +620,15 @@ type ListDivisionsByCreatedBeforeRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) ListDivisionsByCreatedBefore(ctx context.Context, arg ListDivisionsByCreatedBeforeParams) ([]ListDivisionsByCreatedBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsByCreatedBefore,
 		arg.TenantID,
 		arg.Archived,
+		arg.MembersOnly,
+		arg.ViewerID,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -516,6 +650,7 @@ func (q *Queries) ListDivisionsByCreatedBefore(ctx context.Context, arg ListDivi
 			&i.UpdatedAt,
 			&i.Version,
 			&i.ArchivedAt,
+			&i.TaskPrefix,
 		); err != nil {
 			return nil, err
 		}
@@ -528,21 +663,24 @@ func (q *Queries) ListDivisionsByCreatedBefore(ctx context.Context, arg ListDivi
 }
 
 const listDivisionsLast = `-- name: ListDivisionsLast :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 FROM divisions
-WHERE tenant_id = $1
+WHERE divisions.tenant_id = $1
   AND deleted_at IS NULL
   AND (archived_at IS NOT NULL) = $2::boolean
-  AND strpos(lower(name), $3::text) > 0
+  AND NOT ($3::boolean AND id NOT IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $4::uuid))
+  AND strpos(lower(name), $5::text) > 0
 ORDER BY name DESC, id DESC
-LIMIT $4
+LIMIT $6
 `
 
 type ListDivisionsLastParams struct {
-	TenantID uuid.UUID
-	Archived bool
-	Q        string
-	RowLimit int32
+	TenantID    uuid.UUID
+	Archived    bool
+	MembersOnly bool
+	ViewerID    uuid.UUID
+	Q           string
+	RowLimit    int32
 }
 
 type ListDivisionsLastRow struct {
@@ -554,12 +692,15 @@ type ListDivisionsLastRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) ListDivisionsLast(ctx context.Context, arg ListDivisionsLastParams) ([]ListDivisionsLastRow, error) {
 	rows, err := q.db.Query(ctx, listDivisionsLast,
 		arg.TenantID,
 		arg.Archived,
+		arg.MembersOnly,
+		arg.ViewerID,
 		arg.Q,
 		arg.RowLimit,
 	)
@@ -579,6 +720,7 @@ func (q *Queries) ListDivisionsLast(ctx context.Context, arg ListDivisionsLastPa
 			&i.UpdatedAt,
 			&i.Version,
 			&i.ArchivedAt,
+			&i.TaskPrefix,
 		); err != nil {
 			return nil, err
 		}
@@ -590,354 +732,29 @@ func (q *Queries) ListDivisionsLast(ctx context.Context, arg ListDivisionsLastPa
 	return items, nil
 }
 
-const listVisibleDivisions = `-- name: ListVisibleDivisions :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
-FROM divisions
-WHERE tenant_id = $1
-  AND deleted_at IS NULL
-  AND id = ANY($2::uuid[])
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND strpos(lower(name), $4::text) > 0
-  AND (name, id) > ($5::text, $6::uuid)
-ORDER BY name, id
-LIMIT $7
+const lockActiveUser = `-- name: LockActiveUser :one
+SELECT id, display_name, tenant_role
+FROM users
+WHERE tenant_id = $1 AND id = $2 AND deactivated_at IS NULL
+FOR SHARE
 `
 
-type ListVisibleDivisionsParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Archived    bool
-	Q           string
-	AfterName   string
-	AfterID     uuid.UUID
-	RowLimit    int32
+type LockActiveUserParams struct {
+	TenantID uuid.UUID
+	ID       uuid.UUID
 }
 
-type ListVisibleDivisionsRow struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	Name       string
-	Vision     pgtype.Text
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	Version    int32
-	ArchivedAt pgtype.Timestamptz
+type LockActiveUserRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	TenantRole  pgtype.Text
 }
 
-func (q *Queries) ListVisibleDivisions(ctx context.Context, arg ListVisibleDivisionsParams) ([]ListVisibleDivisionsRow, error) {
-	rows, err := q.db.Query(ctx, listVisibleDivisions,
-		arg.TenantID,
-		arg.DivisionIds,
-		arg.Archived,
-		arg.Q,
-		arg.AfterName,
-		arg.AfterID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListVisibleDivisionsRow{}
-	for rows.Next() {
-		var i ListVisibleDivisionsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.Name,
-			&i.Vision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Version,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listVisibleDivisionsBefore = `-- name: ListVisibleDivisionsBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
-FROM divisions
-WHERE tenant_id = $1
-  AND deleted_at IS NULL
-  AND id = ANY($2::uuid[])
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND strpos(lower(name), $4::text) > 0
-  AND (name, id) < ($5::text, $6::uuid)
-ORDER BY name DESC, id DESC
-LIMIT $7
-`
-
-type ListVisibleDivisionsBeforeParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Archived    bool
-	Q           string
-	BeforeName  string
-	BeforeID    uuid.UUID
-	RowLimit    int32
-}
-
-type ListVisibleDivisionsBeforeRow struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	Name       string
-	Vision     pgtype.Text
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	Version    int32
-	ArchivedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ListVisibleDivisionsBefore(ctx context.Context, arg ListVisibleDivisionsBeforeParams) ([]ListVisibleDivisionsBeforeRow, error) {
-	rows, err := q.db.Query(ctx, listVisibleDivisionsBefore,
-		arg.TenantID,
-		arg.DivisionIds,
-		arg.Archived,
-		arg.Q,
-		arg.BeforeName,
-		arg.BeforeID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListVisibleDivisionsBeforeRow{}
-	for rows.Next() {
-		var i ListVisibleDivisionsBeforeRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.Name,
-			&i.Vision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Version,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listVisibleDivisionsByCreated = `-- name: ListVisibleDivisionsByCreated :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
-FROM divisions
-WHERE tenant_id = $1
-  AND deleted_at IS NULL
-  AND id = ANY($2::uuid[])
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND strpos(lower(name), $4::text) > 0
-  AND (created_at, id) > ($5::timestamptz, $6::uuid)
-ORDER BY created_at, id
-LIMIT $7
-`
-
-type ListVisibleDivisionsByCreatedParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Archived    bool
-	Q           string
-	AfterAt     pgtype.Timestamptz
-	AfterID     uuid.UUID
-	RowLimit    int32
-}
-
-type ListVisibleDivisionsByCreatedRow struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	Name       string
-	Vision     pgtype.Text
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	Version    int32
-	ArchivedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ListVisibleDivisionsByCreated(ctx context.Context, arg ListVisibleDivisionsByCreatedParams) ([]ListVisibleDivisionsByCreatedRow, error) {
-	rows, err := q.db.Query(ctx, listVisibleDivisionsByCreated,
-		arg.TenantID,
-		arg.DivisionIds,
-		arg.Archived,
-		arg.Q,
-		arg.AfterAt,
-		arg.AfterID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListVisibleDivisionsByCreatedRow{}
-	for rows.Next() {
-		var i ListVisibleDivisionsByCreatedRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.Name,
-			&i.Vision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Version,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listVisibleDivisionsByCreatedBefore = `-- name: ListVisibleDivisionsByCreatedBefore :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
-FROM divisions
-WHERE tenant_id = $1
-  AND deleted_at IS NULL
-  AND id = ANY($2::uuid[])
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND strpos(lower(name), $4::text) > 0
-  AND (created_at, id) < ($5::timestamptz, $6::uuid)
-ORDER BY created_at DESC, id DESC
-LIMIT $7
-`
-
-type ListVisibleDivisionsByCreatedBeforeParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Archived    bool
-	Q           string
-	BeforeAt    pgtype.Timestamptz
-	BeforeID    uuid.UUID
-	RowLimit    int32
-}
-
-type ListVisibleDivisionsByCreatedBeforeRow struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	Name       string
-	Vision     pgtype.Text
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	Version    int32
-	ArchivedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ListVisibleDivisionsByCreatedBefore(ctx context.Context, arg ListVisibleDivisionsByCreatedBeforeParams) ([]ListVisibleDivisionsByCreatedBeforeRow, error) {
-	rows, err := q.db.Query(ctx, listVisibleDivisionsByCreatedBefore,
-		arg.TenantID,
-		arg.DivisionIds,
-		arg.Archived,
-		arg.Q,
-		arg.BeforeAt,
-		arg.BeforeID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListVisibleDivisionsByCreatedBeforeRow{}
-	for rows.Next() {
-		var i ListVisibleDivisionsByCreatedBeforeRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.Name,
-			&i.Vision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Version,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listVisibleDivisionsLast = `-- name: ListVisibleDivisionsLast :many
-SELECT id, tenant_id, name, vision, created_at, updated_at, version, archived_at
-FROM divisions
-WHERE tenant_id = $1
-  AND deleted_at IS NULL
-  AND id = ANY($2::uuid[])
-  AND (archived_at IS NOT NULL) = $3::boolean
-  AND strpos(lower(name), $4::text) > 0
-ORDER BY name DESC, id DESC
-LIMIT $5
-`
-
-type ListVisibleDivisionsLastParams struct {
-	TenantID    uuid.UUID
-	DivisionIds []uuid.UUID
-	Archived    bool
-	Q           string
-	RowLimit    int32
-}
-
-type ListVisibleDivisionsLastRow struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	Name       string
-	Vision     pgtype.Text
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	Version    int32
-	ArchivedAt pgtype.Timestamptz
-}
-
-func (q *Queries) ListVisibleDivisionsLast(ctx context.Context, arg ListVisibleDivisionsLastParams) ([]ListVisibleDivisionsLastRow, error) {
-	rows, err := q.db.Query(ctx, listVisibleDivisionsLast,
-		arg.TenantID,
-		arg.DivisionIds,
-		arg.Archived,
-		arg.Q,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListVisibleDivisionsLastRow{}
-	for rows.Next() {
-		var i ListVisibleDivisionsLastRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.Name,
-			&i.Vision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.Version,
-			&i.ArchivedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) LockActiveUser(ctx context.Context, arg LockActiveUserParams) (LockActiveUserRow, error) {
+	row := q.db.QueryRow(ctx, lockActiveUser, arg.TenantID, arg.ID)
+	var i LockActiveUserRow
+	err := row.Scan(&i.ID, &i.DisplayName, &i.TenantRole)
+	return i, err
 }
 
 const lockDivision = `-- name: LockDivision :one
@@ -965,13 +782,71 @@ func (q *Queries) LockDivision(ctx context.Context, arg LockDivisionParams) (Loc
 	return i, err
 }
 
+const lockDivisionMember = `-- name: LockDivisionMember :one
+SELECT role, created_at
+FROM division_members
+WHERE tenant_id = $1 AND division_id = $2 AND user_id = $3
+FOR UPDATE
+`
+
+type LockDivisionMemberParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+}
+
+type LockDivisionMemberRow struct {
+	Role      string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) LockDivisionMember(ctx context.Context, arg LockDivisionMemberParams) (LockDivisionMemberRow, error) {
+	row := q.db.QueryRow(ctx, lockDivisionMember, arg.TenantID, arg.DivisionID, arg.UserID)
+	var i LockDivisionMemberRow
+	err := row.Scan(&i.Role, &i.CreatedAt)
+	return i, err
+}
+
+const lockDivisionTaskPrefixes = `-- name: LockDivisionTaskPrefixes :exec
+SELECT pg_advisory_xact_lock(hashtextextended('division_prefix:' || id::text, 0))
+FROM tenants
+WHERE id = $1
+`
+
+func (q *Queries) LockDivisionTaskPrefixes(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockDivisionTaskPrefixes, tenantID)
+	return err
+}
+
+const nextDivisionTaskPrefix = `-- name: NextDivisionTaskPrefix :one
+SELECT c.prefix::text AS prefix
+FROM (SELECT task_prefix_base($1::text) AS base) b
+CROSS JOIN LATERAL generate_series(1, (SELECT count(*)::integer + 1 FROM divisions n WHERE n.tenant_id = $2)) g
+CROSS JOIN LATERAL (SELECT CASE WHEN g = 1 THEN b.base ELSE b.base || g END AS prefix) c
+WHERE NOT EXISTS (SELECT 1 FROM divisions d WHERE d.tenant_id = $2 AND d.task_prefix = c.prefix)
+ORDER BY g
+LIMIT 1
+`
+
+type NextDivisionTaskPrefixParams struct {
+	Name     string
+	TenantID uuid.UUID
+}
+
+func (q *Queries) NextDivisionTaskPrefix(ctx context.Context, arg NextDivisionTaskPrefixParams) (string, error) {
+	row := q.db.QueryRow(ctx, nextDivisionTaskPrefix, arg.Name, arg.TenantID)
+	var prefix string
+	err := row.Scan(&prefix)
+	return prefix, err
+}
+
 const setDivisionArchived = `-- name: SetDivisionArchived :one
 UPDATE divisions
 SET archived_at = CASE WHEN $1::boolean THEN now() END,
     version = version + 1
 WHERE tenant_id = $2 AND id = $3 AND deleted_at IS NULL
   AND (archived_at IS NULL) = $1::boolean
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 `
 
 type SetDivisionArchivedParams struct {
@@ -989,6 +864,7 @@ type SetDivisionArchivedRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) SetDivisionArchived(ctx context.Context, arg SetDivisionArchivedParams) (SetDivisionArchivedRow, error) {
@@ -1003,6 +879,7 @@ func (q *Queries) SetDivisionArchived(ctx context.Context, arg SetDivisionArchiv
 		&i.UpdatedAt,
 		&i.Version,
 		&i.ArchivedAt,
+		&i.TaskPrefix,
 	)
 	return i, err
 }
@@ -1011,18 +888,20 @@ const updateDivision = `-- name: UpdateDivision :one
 UPDATE divisions
 SET name = coalesce($1::text, name),
     vision = CASE WHEN $2::boolean THEN $3::text ELSE vision END,
+    task_prefix = coalesce($4::text, task_prefix),
     version = version + 1
-WHERE tenant_id = $4 AND id = $5 AND version = $6 AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at
+WHERE tenant_id = $5 AND id = $6 AND version = $7 AND deleted_at IS NULL
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix
 `
 
 type UpdateDivisionParams struct {
-	Name      pgtype.Text
-	SetVision bool
-	Vision    pgtype.Text
-	TenantID  uuid.UUID
-	ID        uuid.UUID
-	Version   int32
+	Name       pgtype.Text
+	SetVision  bool
+	Vision     pgtype.Text
+	TaskPrefix pgtype.Text
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	Version    int32
 }
 
 type UpdateDivisionRow struct {
@@ -1034,6 +913,7 @@ type UpdateDivisionRow struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
 	ArchivedAt pgtype.Timestamptz
+	TaskPrefix string
 }
 
 func (q *Queries) UpdateDivision(ctx context.Context, arg UpdateDivisionParams) (UpdateDivisionRow, error) {
@@ -1041,6 +921,7 @@ func (q *Queries) UpdateDivision(ctx context.Context, arg UpdateDivisionParams) 
 		arg.Name,
 		arg.SetVision,
 		arg.Vision,
+		arg.TaskPrefix,
 		arg.TenantID,
 		arg.ID,
 		arg.Version,
@@ -1055,6 +936,38 @@ func (q *Queries) UpdateDivision(ctx context.Context, arg UpdateDivisionParams) 
 		&i.UpdatedAt,
 		&i.Version,
 		&i.ArchivedAt,
+		&i.TaskPrefix,
 	)
+	return i, err
+}
+
+const updateDivisionMemberRole = `-- name: UpdateDivisionMemberRole :one
+UPDATE division_members
+SET role = $1
+WHERE tenant_id = $2 AND division_id = $3 AND user_id = $4
+RETURNING role, created_at
+`
+
+type UpdateDivisionMemberRoleParams struct {
+	Role       string
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+}
+
+type UpdateDivisionMemberRoleRow struct {
+	Role      string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpdateDivisionMemberRole(ctx context.Context, arg UpdateDivisionMemberRoleParams) (UpdateDivisionMemberRoleRow, error) {
+	row := q.db.QueryRow(ctx, updateDivisionMemberRole,
+		arg.Role,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.UserID,
+	)
+	var i UpdateDivisionMemberRoleRow
+	err := row.Scan(&i.Role, &i.CreatedAt)
 	return i, err
 }

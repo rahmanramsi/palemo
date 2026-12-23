@@ -5,7 +5,7 @@ import { isApiError, isPreconditionRequiredError, type ApiFieldError } from "@/a
 import { reportError as reportClientBug } from "@/app/error-reporter";
 import type { ServerFieldError } from "@/shared/forms/field-errors";
 
-export function focusFirstInvalidField(root: HTMLElement | null): void {
+function focusFirstInvalidField(root: HTMLElement | null): void {
   requestAnimationFrame(() => {
     const el = root?.querySelector<HTMLElement>('[aria-invalid="true"]');
     el?.focus();
@@ -55,7 +55,7 @@ export function clearServerFieldError(fieldApi: {
   setServerError(fieldApi.form, fieldApi.name, undefined);
 }
 
-export type ApiFormErrors = {
+type ApiFormErrors = {
   formRef: React.RefObject<HTMLFormElement | null>;
   error: unknown;
   unmappedFieldErrors: readonly ApiFieldError[];

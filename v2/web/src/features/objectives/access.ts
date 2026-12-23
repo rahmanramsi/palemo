@@ -25,6 +25,6 @@ export function useObjectiveAccess(): ObjectiveAccess {
       ? null
       : me.permissions.view_all_divisions
         ? null
-        : [...new Set([...me.supervised_division_ids, ...me.member_division_ids])],
+        : me.memberships.map((m) => m.division_id),
   };
 }

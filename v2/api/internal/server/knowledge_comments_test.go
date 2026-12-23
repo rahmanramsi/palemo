@@ -57,11 +57,12 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 	manager := f.addUser(t, f.tenant, "manager@example.test", "manager")
 	f.seedTeam(t, f.tenant, divA, "A Team", author, peer)
 	ac, pc, mc := f.login(t, author), f.login(t, peer), f.login(t, manager)
+	listA := "/api/v1/knowledge?division_id=" + divA.String()
 	other := f.db.SeedTenant(t, "Other")
 	foreign := f.addUser(t, other, "x@other.test", "admin")
 	fc := f.loginIn(t, other, foreign)
 
-	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"status":"draft","kind":"sop"}`), "c-create"))
+	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"sop"}`), "c-create"))
 	created := decodeAs[draftDetail](t, w, http.StatusCreated)
 	item := w.Header().Get("Location")
 	comments := item + "/comments"
@@ -117,14 +118,18 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 
 	for name, c := range map[string]string{"division peer": pc, "manager": mc, "other tenant": fc} {
 		problemOf(t, do(h, req(http.MethodGet, comments, c, "")), http.StatusNotFound, httpx.CodeNotFound)
-		if slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?has_open_comments=true", c, ""))), created.ID) {
+		if c == fc {
+			problemOf(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, "")), http.StatusNotFound, httpx.CodeNotFound)
+			continue
+		}
+		if slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, ""))), created.ID) {
 			t.Errorf("%s: filter lists another user's draft", name)
 		}
 	}
-	if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?has_open_comments=true", ac, ""))), created.ID) {
+	if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", ac, ""))), created.ID) {
 		t.Fatal("author: has_open_comments misses the draft")
 	}
-	if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?status=draft&has_open_comments=true", ac, ""))), created.ID) {
+	if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&status=draft&has_open_comments=true", ac, ""))), created.ID) {
 		t.Fatal("author: status=draft&has_open_comments misses the draft")
 	}
 
@@ -137,7 +142,7 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 		if p := decodeOK[commentPage](t, do(h, req(http.MethodGet, comments, c, ""))); len(p.Items) != 3 {
 			t.Fatalf("published comments = %+v", p)
 		}
-		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?has_open_comments=true", c, ""))), created.ID) {
+		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, ""))), created.ID) {
 			t.Error("filter misses the published item")
 		}
 		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+divA.String()+"&has_open_comments=true", c, ""))), created.ID) {
@@ -164,7 +169,7 @@ func TestKnowledgeCommentsExtractedVisibleAndFiltered(t *testing.T) {
 		t.Fatalf("working copy without comments still lists = %+v", p)
 	}
 	for _, c := range []string{ac, pc} {
-		if slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?has_open_comments=true", c, ""))), created.ID) {
+		if slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&has_open_comments=true", c, ""))), created.ID) {
 			t.Error("filter lists an item without open comments")
 		}
 	}

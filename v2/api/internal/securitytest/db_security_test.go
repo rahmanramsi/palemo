@@ -102,6 +102,9 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	if len(rels) < 10 {
 		t.Fatalf("found only %d tenant tables; catalog query is wrong or migrations missing", len(rels))
 	}
+	if !slices.ContainsFunc(rels, func(r rel) bool { return r.name == "division_members" }) {
+		t.Errorf("division_members not found among tenant tables")
+	}
 	for _, r := range rels {
 		if _, ok := rlsExemptTablesRequiringSecurityReview[r.name]; ok {
 			continue
@@ -233,10 +236,10 @@ func newFixture(t *testing.T) fixture {
 		user, division = uuid.NewV7(), uuid.NewV7()
 		d.Seed(t, tenant, func(tx pgx.Tx) error {
 			ctx := context.Background()
-			if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, role) VALUES ($1, $2, $3, 'User', 'admin')`, user, tenant, email); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, tenant_role) VALUES ($1, $2, $3, 'User', 'admin')`, user, tenant, email); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name) VALUES ($1, $2, 'Operations')`, division, tenant)
+			_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name, task_prefix) VALUES ($1, $2, 'Operations', 'OPE')`, division, tenant)
 			return err
 		})
 		return user, division
@@ -298,12 +301,12 @@ func TestRLSIsolatesTenantsEvenWhenQueryOmitsOrMisstatesTenantFilter(t *testing.
 	}
 
 	f.d.Seed(t, f.tenantB, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by) VALUES ($1, $2, $3, $3)`,
+		_, err := tx.Exec(context.Background(), `INSERT INTO division_members (tenant_id, division_id, user_id, role, created_by) VALUES ($1, $2, $3, 'supervisor', $3)`,
 			f.tenantB, f.divisionB, f.userB)
 		return err
 	})
 	err = db.InTenantTx(ctx, f.d.App, f.tenantA, func(tx pgx.Tx) error {
-		if tag := mustExec(ctx, t, tx, `DELETE FROM division_supervisors`); tag.RowsAffected() != 0 {
+		if tag := mustExec(ctx, t, tx, `DELETE FROM division_members`); tag.RowsAffected() != 0 {
 			t.Errorf("unfiltered DELETE under tenant A removed %d of tenant B's rows", tag.RowsAffected())
 		}
 		return nil
@@ -313,7 +316,7 @@ func TestRLSIsolatesTenantsEvenWhenQueryOmitsOrMisstatesTenantFilter(t *testing.
 	}
 
 	err = db.InTenantTx(ctx, f.d.App, f.tenantA, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO divisions (tenant_id, name) VALUES ($1, 'Smuggled')`, f.tenantB)
+		_, err := tx.Exec(ctx, `INSERT INTO divisions (tenant_id, name, task_prefix) VALUES ($1, 'Smuggled', 'SMU')`, f.tenantB)
 		return err
 	})
 	wantSQLState(t, err, sqlStateInsufficientPrivilege)
@@ -321,11 +324,11 @@ func TestRLSIsolatesTenantsEvenWhenQueryOmitsOrMisstatesTenantFilter(t *testing.
 	err = db.InTenantTx(ctx, f.d.App, f.tenantB, func(tx pgx.Tx) error {
 		var name string
 		var sup int
-		if err := tx.QueryRow(ctx, `SELECT name, (SELECT count(*) FROM division_supervisors) FROM divisions WHERE id = $1`, f.divisionB).Scan(&name, &sup); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT name, (SELECT count(*) FROM division_members) FROM divisions WHERE id = $1`, f.divisionB).Scan(&name, &sup); err != nil {
 			return err
 		}
 		if name != "Operations" || sup != 1 {
-			t.Errorf("tenant B data changed: division name %q, supervisors %d", name, sup)
+			t.Errorf("tenant B data changed: division name %q, members %d", name, sup)
 		}
 		return nil
 	})
@@ -343,11 +346,11 @@ func TestCompositeFKRejectsCrossTenantParentBecauseFKChecksBypassRLS(t *testing.
 		name, sql string
 		args      []any
 	}{
-		{"task in A -> division of B", `INSERT INTO tasks (tenant_id, division_id, title, created_by) VALUES ($1, $2, 'T', $3)`,
+		{"task in A -> division of B", `INSERT INTO tasks (tenant_id, division_id, title, created_by, number) VALUES ($1, $2, 'T', $3, 1)`,
 			[]any{f.tenantA, f.divisionB, f.userA}},
-		{"task in A -> assignee of B", `INSERT INTO tasks (tenant_id, division_id, title, created_by, assignee_id) VALUES ($1, $2, 'T', $3, $4)`,
+		{"task in A -> assignee of B", `INSERT INTO tasks (tenant_id, division_id, title, created_by, assignee_id, number) VALUES ($1, $2, 'T', $3, $4, 1)`,
 			[]any{f.tenantA, f.divisionA, f.userA, f.userB}},
-		{"supervisor in A -> user of B", `INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by) VALUES ($1, $2, $3, $4)`,
+		{"member in A -> user of B", `INSERT INTO division_members (tenant_id, division_id, user_id, role, created_by) VALUES ($1, $2, $3, 'staff', $4)`,
 			[]any{f.tenantA, f.divisionA, f.userB, f.userA}},
 	}
 	for _, tc := range cases {
@@ -368,7 +371,7 @@ func TestTaskSingleParentCheck(t *testing.T) {
 
 	insert := func(kpi, project *uuid.UUID) error {
 		return db.InTenantTx(ctx, f.d.App, f.tenantA, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO tasks (tenant_id, division_id, title, created_by, kpi_id, project_id) VALUES ($1, $2, 'T', $3, $4, $5)`,
+			_, err := tx.Exec(ctx, `INSERT INTO tasks (tenant_id, division_id, title, created_by, kpi_id, project_id, number) VALUES ($1, $2, 'T', $3, $4, $5, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`,
 				f.tenantA, f.divisionA, f.userA, kpi, project)
 			return err
 		})

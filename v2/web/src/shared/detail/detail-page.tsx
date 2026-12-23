@@ -6,15 +6,10 @@ import { useState, type ReactNode } from "react";
 import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PageTitleRow } from "@/shared/components/page-header-lead";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
 import { DetailInfo, type DetailInfoProps } from "@/shared/detail/detail-info";
-import { useCopyRecordIdAction } from "@/shared/detail/detail-id";
-import {
-  useDetailBarHeight,
-  useDetailDocumentTitle,
-  useKeepFocusAboveBar,
-  useTakeOverHeadingFocus,
-} from "@/shared/detail/detail-nav";
+import { useDetailDocumentTitle, useTakeOverHeadingFocus } from "@/shared/detail/detail-nav";
 import { useOriginCrumbs, type OriginDivision } from "@/shared/detail/origin-crumbs";
 import { cn } from "@/shared/lib/utils";
 
@@ -31,7 +26,7 @@ export interface DetailFact {
 export type DetailFactEntry = DetailFact | false | null | undefined;
 
 export const detailHeadingClass =
-  "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] scroll-mt-(--shell-header-h)";
+  "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere]";
 
 export function DetailBreadcrumb({ crumbs, current }: { crumbs: DetailCrumb[]; current: string }) {
   const { t } = useLingui();
@@ -57,14 +52,15 @@ export function DetailBreadcrumb({ crumbs, current }: { crumbs: DetailCrumb[]; c
               >
                 {crumb.label}
               </Link>
-              <ChevronRightIcon aria-hidden="true" className="size-3.5 shrink-0 rtl:-scale-x-100" />
+              {i < crumbs.length - 1 ? (
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 rtl:-scale-x-100"
+                />
+              ) : null}
             </li>
           ))}
-          <li
-            className="max-w-[32ch] min-w-0 truncate text-foreground"
-            aria-current="page"
-            title={current}
-          >
+          <li className="sr-only" aria-current="page">
             {current}
           </li>
         </ol>
@@ -85,8 +81,7 @@ export function DetailBreadcrumb({ crumbs, current }: { crumbs: DetailCrumb[]; c
   );
 }
 
-const maxKeyFacts = 5;
-const keyFactsShownOnPhone = 3;
+const factLimits = { shown: 5, onPhone: 3 };
 
 export function DetailFacts({
   facts,
@@ -97,9 +92,9 @@ export function DetailFacts({
 }) {
   const { t } = useLingui();
   const [expanded, setExpanded] = useState(false);
-  const shown = facts.filter((f): f is DetailFact => Boolean(f)).slice(0, maxKeyFacts);
+  const shown = facts.filter((f): f is DetailFact => Boolean(f)).slice(0, factLimits.shown);
   if (shown.length === 0) return null;
-  const folded = shown.length > keyFactsShownOnPhone;
+  const folded = shown.length > factLimits.onPhone;
   return (
     <div className={cn("grid min-w-0 grid-cols-1 gap-2", className)}>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
@@ -108,7 +103,7 @@ export function DetailFacts({
             key={fact.label}
             className={cn(
               "grid min-w-0 content-start gap-0.5",
-              i >= keyFactsShownOnPhone && !expanded && "max-md:hidden",
+              i >= factLimits.onPhone && !expanded && "max-md:hidden",
             )}
           >
             <dt className="text-xs font-medium text-muted-foreground">{fact.label}</dt>
@@ -140,9 +135,7 @@ export interface DetailPageProps {
   originDivision?: OriginDivision | undefined;
   status?: ReactNode;
   meta?: ReactNode;
-  recordId?: string | undefined;
   primaryAction?: ReactNode;
-  stickyPrimaryOnPhone?: boolean;
   metaLinesOnPhone?: 1 | 2;
   overflowActions?: readonly DetailAction[];
   banner?: ReactNode;
@@ -153,14 +146,10 @@ export interface DetailPageProps {
   main: ReactNode;
   childList?: ReactNode;
   aside?: ReactNode;
-  asideTop?: ReactNode;
   info?: DetailInfoProps | undefined;
   activity?: ReactNode;
-  decisionBar?: ReactNode;
   children?: ReactNode;
 }
-
-const stickyBar = "z-30 rounded-xl border bg-background p-2 shadow-lg sm:p-3";
 
 export function DetailPage({
   title,
@@ -170,9 +159,7 @@ export function DetailPage({
   originDivision,
   status,
   meta,
-  recordId,
   primaryAction,
-  stickyPrimaryOnPhone = false,
   metaLinesOnPhone = 1,
   overflowActions = [],
   banner,
@@ -183,36 +170,31 @@ export function DetailPage({
   main,
   childList,
   aside,
-  asideTop,
   info,
   activity,
-  decisionBar,
   children,
 }: DetailPageProps) {
   useDetailDocumentTitle(title, module);
   useSetOwnedNavArea(navArea);
   const shownCrumbs = useOriginCrumbs(crumbs, originDivision);
   useTakeOverHeadingFocus(PAGE_HEADING_ID);
-  const copyId = useCopyRecordIdAction(recordId);
-  const menuActions = copyId ? [...overflowActions, copyId] : overflowActions;
-  const hasActions = Boolean(activity) || Boolean(primaryAction) || menuActions.length > 0;
-  const phoneBar = stickyPrimaryOnPhone && Boolean(primaryAction);
-  useKeepFocusAboveBar(phoneBar || Boolean(decisionBar));
-  useDetailBarHeight(phoneBar || Boolean(decisionBar));
+  const hasActions = Boolean(activity) || Boolean(primaryAction) || overflowActions.length > 0;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6 md:gap-8">
       <header className="grid min-w-0 grid-cols-1 gap-3">
         <DetailBreadcrumb crumbs={shownCrumbs} current={title} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="grid min-w-0 flex-1 basis-48 grid-cols-1 gap-2 sm:basis-80">
-            <h1
-              id={PAGE_HEADING_ID}
-              tabIndex={-1}
-              title={title}
-              className={cn(detailHeadingClass, "line-clamp-3")}
-            >
-              {title}
-            </h1>
+            <PageTitleRow>
+              <h1
+                id={PAGE_HEADING_ID}
+                tabIndex={-1}
+                title={title}
+                className={cn(detailHeadingClass, "line-clamp-3")}
+              >
+                {title}
+              </h1>
+            </PageTitleRow>
             {status || meta ? (
               <div
                 className={cn(
@@ -230,23 +212,11 @@ export function DetailPage({
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {activity}
               {primaryAction ? (
-                <div
-                  className={cn(
-                    phoneBar &&
-                      cn(
-                        stickyBar,
-                        "max-md:fixed max-md:inset-x-0 max-md:bottom-(--shell-bottom-h) max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-none",
-                        "md:contents",
-                      ),
-                    !phoneBar && "contents",
-                  )}
-                  data-slot="detail-primary-action"
-                  data-detail-bar={phoneBar ? "phone" : undefined}
-                >
+                <div className="contents" data-slot="detail-primary-action">
                   {primaryAction}
                 </div>
               ) : null}
-              <DetailOverflowMenu actions={menuActions} />
+              <DetailOverflowMenu actions={overflowActions} />
             </div>
           ) : null}
         </div>
@@ -259,25 +229,8 @@ export function DetailPage({
         main={main}
         childList={childList}
         aside={aside}
-        asideTop={asideTop}
         info={info ? <DetailInfo {...info} /> : null}
       />
-      {decisionBar ? (
-        <div
-          className={cn(
-            stickyBar,
-            "sticky bottom-[calc(var(--shell-bottom-h)+0.75rem)]",
-            "max-md:-mx-4 max-md:bottom-(--shell-bottom-h) max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-none",
-          )}
-          data-slot="detail-decision-bar"
-          data-detail-bar="decision"
-        >
-          {decisionBar}
-        </div>
-      ) : null}
-      {phoneBar ? (
-        <div aria-hidden="true" className="h-[calc(var(--detail-bar-h,4.5rem)-1.5rem)] md:hidden" />
-      ) : null}
       {children}
     </div>
   );
@@ -287,46 +240,36 @@ export function DetailBody({
   main,
   childList,
   aside,
-  asideTop,
   info,
 }: {
   main: ReactNode;
   childList?: ReactNode;
   aside?: ReactNode;
-  asideTop?: ReactNode;
   info?: ReactNode;
 }) {
   const { t } = useLingui();
-  const twoColumns = Boolean(aside) || Boolean(asideTop) || Boolean(info);
+  const twoColumns = Boolean(aside) || Boolean(info);
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-1 gap-8",
+        "grid min-w-0 grid-cols-1 gap-6",
         twoColumns &&
           "lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start",
       )}
     >
       <div
         className={cn(
-          "grid min-w-0 grid-cols-1 content-start gap-8",
+          "grid min-w-0 grid-cols-1 content-start gap-6",
           twoColumns && "lg:col-start-1 lg:row-span-2 lg:row-start-1",
         )}
       >
         {childList}
         {main}
       </div>
-      {asideTop ? (
-        <div className="grid min-w-0 grid-cols-1 content-start gap-6 lg:col-start-2 lg:row-start-1">
-          {asideTop}
-        </div>
-      ) : null}
       {aside || info ? (
         <aside
           aria-label={t`Side panel`}
-          className={cn(
-            "grid min-w-0 grid-cols-1 content-start gap-6 lg:col-start-2",
-            asideTop ? "lg:row-span-2 lg:row-start-2 lg:-mt-2" : "lg:row-span-3 lg:row-start-1",
-          )}
+          className="grid min-w-0 grid-cols-1 content-start gap-6 lg:col-start-2 lg:row-span-3 lg:row-start-1"
         >
           {aside}
           {info}

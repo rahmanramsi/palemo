@@ -1,6 +1,6 @@
-import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
-import { boardCard, expectNotOpen, expectTasksPage, laneCard, openTaskPage, searchTasks, showAssignedToMe, showRejected, taskSearch } from "../lib/tasks";
+import { decidedRows, decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, showDecided } from "../lib/supervisor-reviews";
+import { boardCard, expectNotOpen, expectTasksPage, laneCard, openTaskDetail, searchTasks, showAssignedToMe, showRejected, taskSearch } from "../lib/tasks";
 
 const STAFF_EMAIL = "w2staff-coordsmoke-1796962515@palemo.test";
 const STAFF_LABEL = "Staff (W2 Smoke Staff)";
@@ -37,33 +37,26 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
 
   await j.login("supervisor", { as: "Reviewer (Supervisor)" });
 
-  await j.step(3, "Review queue: buka review task itu, baca catatan pengajuan", async () => {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    const link = queueLink(page, title);
-    await clickNextThroughQueueUntilVisible(page, link);
-    await link.click();
+  await j.step(3, "Review queue: buka task itu, baca catatan pengajuan", async () => {
+    await openReviewQueue(j);
+    await (await findInQueue(page, title)).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByRole("region", { name: "Submitted work" }).getByText(submitNote)).toBeVisible();
+    await expect(decisionSection(page).getByText(submitNote)).toBeVisible();
   });
 
   await j.step(4, "Isi alasan, \"Reject task\", konfirmasi", async () => {
-    await main.getByRole("region", { name: "Decision" }).getByRole("textbox", { name: "Notes for the PIC" }).fill(reason);
+    await decisionSection(page).getByRole("textbox", { name: "Notes for the PIC" }).fill(reason);
     await main.getByRole("button", { name: "Reject task" }).click();
     await page.getByRole("alertdialog", { name: `Reject task “${title}”?` }).getByRole("button", { name: "Reject task" }).click();
-    await expect(page.getByRole("status").filter({ hasText: title }).first()).toBeVisible();
+    await expect(decisionAnnouncement(page, `Rejected “${title}”`)).toBeVisible();
   });
 
-  await j.step(5, "Antrean: review hilang; Show › Decided menampilkan \"Rejected\"", async () => {
-    await j.nav("Review queue");
-    const link = queueLink(page, title);
-    await clickNextThroughQueueUntilVisible(page, link);
-    await expect(link).toHaveCount(0);
-    await page.getByRole("combobox", { name: "Show" }).click();
-    await page.getByRole("option", { name: "Decided" }).click();
-    const decided = page.getByRole("table", { name: "Decided reviews" }).getByRole("row")
-      .or(page.getByRole("list", { name: "Decided reviews" }).getByRole("listitem"));
-    await expect(decided.filter({ hasText: title }).first()).toContainText("Rejected");
+  await j.step(5, "Antrean: review hilang; Decided menampilkan \"Rejected\"", async () => {
+    await openReviewQueue(j);
+    await expectNotInQueue(page, title);
+    await openReviewQueue(j);
+    await showDecided(page);
+    await expect(decidedRows(page).filter({ hasText: title }).first()).toContainText("Rejected");
   });
 
   await j.step(6, "Supervisor keluar", async () => {
@@ -82,12 +75,12 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
     await expect(laneCard(page, "Done", title)).toHaveCount(0);
   });
 
-  await j.step(8, "Tampilkan Rejected: kartu tepat sekali di kolom Rejected; buka task, status Rejected, banner, dan alasan", async () => {
+  await j.step(8, "More › Show Rejected: kartu tepat sekali di kolom Rejected; buka task, status Rejected, banner, dan alasan", async () => {
     await showRejected(page);
     await expect(taskSearch(page)).toHaveValue(title);
     await expect(boardCard(page, title)).toHaveCount(1);
     await expect(laneCard(page, "Rejected", title)).toHaveCount(1);
-    await openTaskPage(page, title);
+    await openTaskDetail(page, title);
     await expect(main.getByText("Rejected", { exact: true }).first()).toBeVisible();
     await expect(main.getByText(new RegExp(`^Rejected ${today}.* by Dev Supervisor$`))).toBeVisible();
     const history = main.getByRole("region", { name: "Review history" });
@@ -102,26 +95,3 @@ test("J-V7 Menolak task dengan alasan dan staff melihat akibatnya", { tag: "@mob
     await expect(main.getByRole("region", { name: "Review history" }).getByText(reason)).toBeVisible();
   });
 });
-
-function queueLink(page: Page, title: string) {
-  return page.getByRole("main")
-    .getByRole("table", { name: "Waiting reviews" })
-    .or(page.getByRole("main").getByRole("list", { name: "Waiting reviews" }))
-    .getByRole("link", { name: title, exact: true });
-}
-
-async function clickNextThroughQueueUntilVisible(page: Page, target: Locator) {
-  const next = page.getByRole("navigation", { name: "Review pages" }).getByRole("button", { name: "Next" });
-  await expect(
-    page.getByRole("table", { name: "Waiting reviews" })
-      .or(page.getByRole("list", { name: "Waiting reviews" }))
-      .or(page.getByText(/No .*reviews/))
-      .first(),
-  ).toBeVisible();
-  for (let i = 0; i < 20; i++) {
-    if (await target.isVisible()) return;
-    if (!(await next.isVisible()) || (await next.isDisabled())) return;
-    await next.click();
-    await page.waitForTimeout(800);
-  }
-}

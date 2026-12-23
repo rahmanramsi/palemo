@@ -1,6 +1,13 @@
 # 0037. Review opsional dan urutan kartu di papan task
 
-Status: Diterima, diganti sebagian oleh [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md)
+Status: Diterima, diganti sebagian oleh [0048](0048-papan-task-bebas-dan-review-tidak-menahan.md),
+[0058](0058-dua-belas-pemangkasan-fitur.md), [0059](0059-anggota-divisi-boleh-mengubah-task.md), dan
+[0062](0062-perlu-review-hanya-di-task.md)
+
+Bagian yang diganti 0058: papan di Divisi › Task, dan task yang disalin dari template project.
+Bagian yang diganti 0059: siapa yang boleh mengubah dan memindahkan task terbuka, serta nama izin untuk
+mematikan tanda review.
+Bagian yang diganti 0062: tanda review di project dan objective, dan pengaruhnya ke task.
 
 Keputusan ini mengganti sebagian [0022](0022-supervisor-per-divisi-manager-global-review-per-task.md)
 (setiap task wajib direview dan menjadi `done` hanya lewat review yang disetujui) dan sebagian
@@ -31,10 +38,10 @@ idempotency untuk aksi yang bisa diulang.
   disalin dari template project mendapat nilai project.
 - Selama induk mewajibkan review, tanda task tidak bisa dimatikan oleh siapa pun
   (`422 review_required_by_parent`).
-- Menyalakan tanda boleh dilakukan oleh siapa pun yang boleh mengubah task (`ActionTaskUpdate`:
-  admin, manager, supervisor divisi, pembuat, dan PIC).
-- Mematikan tanda boleh dilakukan oleh orang yang boleh mengatur reviewer (`ActionTaskSetReviewers`:
-  admin, manager, supervisor divisi, dan pembuat, tetapi tidak pernah PIC task itu), atau oleh orang
+- Menyalakan tanda boleh dilakukan oleh siapa pun yang boleh mengubah task (`ActionTaskUpdate`: sejak
+  0059 setiap anggota divisi, manager, dan admin).
+- Mematikan tanda boleh dilakukan oleh admin, manager, supervisor divisi, dan pembuat, tetapi tidak
+  pernah PIC task itu (`ActionTaskTurnOffReview`; sebelum 0059 `ActionTaskSetReviewers`), atau oleh orang
   yang menyalakannya (`tasks.review_required_by`). PIC tidak bisa mematikan review yang diwajibkan
   induk atau orang lain, tetapi bisa membatalkan tanda yang ia nyalakan sendiri.
 - Tanda project diubah oleh pemegang `ActionProjectSetPeople` (admin, manager, supervisor). Pembuat
@@ -64,6 +71,9 @@ Pindah ke atau dari `done` untuk task di bawah KPI objective tahun yang sudah le
 (`403 objective_year_closed`), sama dengan persetujuan review.
 
 ### Siapa yang boleh memindahkan
+
+Sejak 0059 aturan ini hanya berlaku untuk task Selesai atau Ditolak. Task terbuka boleh dipindahkan
+setiap anggota divisi.
 
 `ActionTaskMove` berlaku untuk status dan urutan: admin, manager, supervisor divisi, pembuat, setiap
 PIC, dan anggota tim task.

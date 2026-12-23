@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { chooseFiles, pdfFile } from "../lib/files";
+import { cameraPhotoFile, chooseFiles, pdfFile } from "../lib/files";
 
 test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j, page }) => {
   await j.login("staff", { as: "PIC KPI (Staff)" });
@@ -10,6 +10,7 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
   const evidence = dialog.locator('section[data-slot="checkin-evidence"]');
   const link = `https://example.test/${j.uid("laporan-k10").toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
   const file = "Berita acara inspeksi.pdf";
+  const photoName = "Foto inspeksi lapangan.jpg";
   let period = "";
 
   await j.step(1, `Dari beranda buka My KPIs › Record actual untuk "${kpi}"`, async () => {
@@ -37,28 +38,36 @@ test("J-K10 PIC melampirkan bukti hasil saat mengisi realisasi KPI", async ({ j,
     await expect(evidence.getByText(file)).toBeVisible();
   });
 
-  await j.step(4, "Save actual", async () => {
+  await j.step(4, "Evidence › Add file: foto kamera 4032×3024 sekitar 5 MB", async () => {
+    const photo = cameraPhotoFile(photoName);
+    expect(photo.buffer.length).toBeGreaterThan(4_500_000);
+    await chooseFiles(page, evidence.getByRole("button", { name: "Add file" }), [photo]);
+    await expect(evidence.getByText(photoName)).toBeVisible({ timeout: 60_000 });
+  });
+
+  await j.step(5, "Save actual", async () => {
     await dialog.getByRole("button", { name: "Save actual" }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expect(page.getByRole("region", { name: "Notifications" }).getByText(new RegExp(`Actual for ${period} saved`)).first()).toBeVisible();
   });
 
-  await j.step(5, "Buka KPI › riwayat periode › 2 evidence items: tautan dan berkas", async () => {
+  await j.step(6, "Buka KPI › riwayat periode › 3 evidence items: tautan, berkas, dan foto", async () => {
     await myKpis.getByRole("link", { name: kpi, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    const toggle = main.getByRole("button", { name: "2 evidence items" }).filter({ visible: true }).first();
+    const toggle = main.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const list = main.locator('ul[data-slot="period-evidence-list"]').filter({ visible: true }).first();
-    await expect(list.getByRole("listitem")).toHaveCount(2);
+    await expect(list.getByRole("listitem")).toHaveCount(3);
     await expect(list.getByRole("link", { name: /Laporan inspeksi/ })).toHaveAttribute("href", link);
     await expect(list.getByRole("link", { name: `Download ${file}` })).toBeVisible();
+    await expect(list.getByRole("link", { name: `Download ${photoName}` })).toBeVisible();
   });
 
-  await j.step(6, "Muat ulang: bukti tetap ada", async () => {
+  await j.step(7, "Muat ulang: bukti tetap ada", async () => {
     await j.reload();
-    const toggle = main.getByRole("button", { name: "2 evidence items" }).filter({ visible: true }).first();
+    const toggle = main.getByRole("button", { name: "3 evidence items" }).filter({ visible: true }).first();
     await expect(toggle).toBeVisible();
   });
 });

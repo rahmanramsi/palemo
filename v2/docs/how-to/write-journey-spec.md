@@ -14,9 +14,9 @@ import { expect, test } from "../lib/journey";
 
 // Judul wajib diawali id journey; sisanya menjadi slug video dan judul di galeri.
 // Tambahkan { tag: "@mobile" } bila katalog journey menulis "Ponsel (360×780): ya".
-test("J-S4 Mengerjakan checklist", { tag: "@mobile" }, async ({ j, page }) => {
+test("J-S4 Mengerjakan sub-tugas", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff"); // "/" → "Sign in as…" → Staff (direkam sebagai langkah "masuk")
-  const name = j.uid("checklist"); // "JRN checklist 1214-1530xx", unik per run
+  const name = j.uid("subtugas"); // "JRN subtugas 1214-1530xx", unik per run
 
   await j.step(1, "Buat task lepas JRN", async () => {
     await page.getByRole("button", { name: "Create task" }).click();
@@ -38,8 +38,8 @@ Objek `j` disediakan oleh `lib/journey.ts`:
 |---|---|
 | `j.login(role, { as?, email? })` | Masuk sebagai `"staff"`, `"supervisor"`, `"manager"`, `"admin"`, atau `"platform"` (Platform owner). Membuka `/` (dilewati bila sudah di halaman masuk), memilih **Sign in as… › Palemo Dev › role**, lalu menunggu `<h1>` beranda. Dengan `email`, formulir dev **Other email** dipakai untuk masuk sebagai user aktif mana pun, mis. user yang dibuat journey; `role` lalu hanya menentukan kelompok akun di laporan. `as` mengganti label role di caption, mis. `"PIC KPI (Staff)"`. Panggil lagi setelah `j.account("Sign out")` untuk journey lintas role. |
 | `j.step(n, text, fn)` | Menampilkan caption `ID · role — langkah n: text`, menjalankan `fn`, menyimpan screenshot `NN-slug.png`, dan mencatat waktu mulai dan selesai. Caption tampil minimal `STEP_MIN_MS`. Letakkan assertion keberhasilan di dalam langkah agar kegagalan menunjuk langkah yang tepat. |
-| `j.nav(label)` | Membuka item navigasi utama berdasarkan label: sidebar di desktop, bottom nav atau sheet **More** di ponsel. String dicocokkan sebagai awalan (`"Review queue"` cocok dengan "Review queue 4 waiting…"). |
-| `j.account(item)` | Membuka item menu akun: menu akun di sidebar (desktop) atau **More › Account** (ponsel). Contoh: `"My settings"`, `"Sign out"`; untuk admin: `"Pengaturan saya"`, `"Keluar"`. |
+| `j.nav(label)` | Membuka item navigasi shell berdasarkan label: tautan di rail (nav **Main**), panel **Work** (Inbox, Tasks, Projects), atau panel ruang **Organization**/**Organisasi** di desktop; di ponsel tautan yang sama di laci **Navigation**, dibuka lewat tombol **Open navigation** di bar halaman. Bila label hanya ada di panel **Work** atau panel ruang **Organization**, `j.nav` lebih dulu membuka hub **Tasks** atau **Organization** di rail. String dicocokkan sebagai frasa utuh di dalam nama tautan (`"Review queue"` cocok dengan "Review queue, 4 waiting"); RegExp dipakai apa adanya. |
+| `j.account(item)` | Membuka item menu akun di rail (tombol "…, account menu for ‹nama›"); di ponsel menu akun ada di rail dalam laci **Navigation**. Contoh: `"My settings"`, `"Sign out"`; untuk admin: `"Pengaturan saya"`, `"Keluar"`. |
 | `j.reload()` | `page.reload()` lalu menunggu aplikasi tenang; overlay tetap ada. |
 | `j.settle(ms?)` | Menunggu jaringan idle (maks 8 detik) ditambah jeda singkat. Pakai setelah aksi yang memuat menu atau dialog secara lazy. |
 | `j.uid(label?)` | Membuat nama record `"JRN LABEL MMDD-HHmmss"`. |
@@ -91,8 +91,6 @@ label `en` dan `id`.
   berbahasa Inggris.
 - `admin@palemo.test` menyimpan preferensi Bahasa Indonesia. Karena itu, spec admin memakai label
   Indonesia (Organisasi, User, Log audit, Lainnya, Menu akun).
-- Tab **Open pages** disimpan per user di database dan bertambah dari run ke run. Jangan memeriksa
-  daftar tab persis kecuali spec itu yang membuat tab tersebut.
 
 ## Tulis uji regresi komponen
 
@@ -106,7 +104,6 @@ mis. daftar yang dimuat ulang saat menu baris terbuka. Perbedaannya dengan spec 
 | Uji | Isi |
 |---|---|
 | `regression/D-27-user-row-menu.spec.ts` | Menu baris User tetap terbuka saat daftar difilter ulang (respons ditunda) dan saat daftar dimuat ulang di latar; item **Aktivitas** membuka Log audit terfilter ke user itu. |
-| `regression/theme-account-menu.spec.ts` | Pilihan **Tema** di menu akun (desktop, `menuitemradio`) dan di region **Akun** sheet **Lainnya** (ponsel, radio) mengganti tema, menandai pilihan aktif, dan sinkron dengan **Pengaturan saya**; tema dikembalikan ke **Sistem**. |
 
 ## Periksa spec
 

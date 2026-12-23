@@ -407,39 +407,3 @@ func (q *Queries) RefTeams(ctx context.Context, arg RefTeamsParams) ([]RefTeamsR
 	}
 	return items, nil
 }
-
-const refTemplates = `-- name: RefTemplates :many
-SELECT id, name
-FROM project_templates
-WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
-`
-
-type RefTemplatesParams struct {
-	TenantID uuid.UUID
-	Ids      []uuid.UUID
-}
-
-type RefTemplatesRow struct {
-	ID   uuid.UUID
-	Name string
-}
-
-func (q *Queries) RefTemplates(ctx context.Context, arg RefTemplatesParams) ([]RefTemplatesRow, error) {
-	rows, err := q.db.Query(ctx, refTemplates, arg.TenantID, arg.Ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []RefTemplatesRow{}
-	for rows.Next() {
-		var i RefTemplatesRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}

@@ -1,6 +1,7 @@
 import { expect, test } from "../lib/journey";
 import {
   closeEditor,
+  documentMore,
   closeSheet,
   documentMode,
   documentText,
@@ -17,7 +18,7 @@ import {
 } from "../lib/knowledge";
 
 test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagikannya ke divisi", { tag: "@mobile" }, async ({ j, page }) => {
-  const title = `${j.uid("draf")} ${j.project}`;
+  const title = `${j.uid("draf W9")} ${j.project}`;
   const body = "JRN catatan serah terima shift";
   const main = page.getByRole("main");
   const results = main.getByRole("table", { name: "Knowledge" }).or(main.getByRole("list", { name: "Knowledge" })).first();
@@ -51,7 +52,7 @@ test("J-W9 Staff membuat dokumen baru, menyimpannya sebagai draf, lalu membagika
     await newDocument(j, page, "Blank document");
     await expect(page.getByRole("navigation", { name: /^(Main|Utama)$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+    await expect(documentMore(page)).toBeVisible();
     await typeInDocument(j, page, body, { click: false });
     await expectSaved(page);
     await renameDocument(page, title);

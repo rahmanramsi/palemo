@@ -17,14 +17,13 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { KnowledgeLinkItem } from './knowledgeLinkItem.ts';
 import type { PersonAssignment } from './personAssignment.ts';
 import type { ProjectPermissions } from './projectPermissions.ts';
 import type { ProjectStatus } from './projectStatus.ts';
@@ -46,31 +45,26 @@ export interface ProjectDetail {
      * @nullable
      */
   description: string | null;
-  /**
-     * Free label used for duration statistics (J-M4).
-     * @maxLength 64
-     * @nullable
-     */
-  project_type: string | null;
   status: ProjectStatus;
   /** @maxLength 10 */
   start_date: string;
   /** @maxLength 10 */
   finish_date: string;
-  /** @nullable */
-  template_id: string | null;
   /**
+     * Tasks of the project counted for progress: every live task except `rejected` and except sub-tasks.
      * @minimum 0
      * @maximum 100000
      */
   tasks_total: number;
+  /** True while any live task references the project, whatever its status (including `rejected`, archived tasks and sub-tasks). The same check as the 409 `project_has_tasks` guard of `deleteProject`. */
+  has_tasks: boolean;
   /**
      * @minimum 0
      * @maximum 100000
      */
   tasks_done: number;
   /**
-     * tasks_done ÷ tasks_total × 100 (0 when there are no tasks).
+     * tasks_done ÷ tasks_total × 100, `rejected` tasks left out of both (0 when there are no such tasks).
      * @minimum 0
      * @maximum 100
      */
@@ -111,11 +105,4 @@ export interface ProjectDetail {
      * @nullable
      */
   status_reason: string | null;
-  /**
-     * Direct knowledge links on this project, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /projects/{id}/knowledge-links`.
-     * @maxItems 10
-     */
-  knowledge_links: KnowledgeLinkItem[];
-  /** Every task added to this project requires a review (the default of `Task.review_required`). Changing it does not change existing tasks. */
-  review_required: boolean;
 }

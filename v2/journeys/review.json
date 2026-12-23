@@ -108,10 +108,10 @@
       "id": "D-26",
       "severity": "low",
       "journeys": [
-        "J-W1"
+        "J-V5"
       ],
       "status": "fixed",
-      "status_note": "Diperbaiki. Reset sesi (keluar, keluar di tab lain, sesi habis) menutup semua toast. J-W1 memeriksa toast task supervisor hilang setelah keluar; lulus juga dalam mode cepat.",
+      "status_note": "Diperbaiki. Reset sesi (keluar, keluar di tab lain, sesi habis) menutup semua toast. J-W1 memeriksa toast task supervisor hilang setelah keluar; lulus juga dalam mode cepat. Sejak J-W1 dihapus (2026-12-23), J-V5 langkah 5 yang memeriksanya.",
       "title": "Toast akun sebelumnya tetap tampil setelah ganti akun",
       "desc": "Supervisor membuat task, keluar, lalu staff masuk di tab yang sama: toast \"Task … created\" milik supervisor masih tampil di sesi staff. Sign out mengosongkan cache query tetapi tidak menutup toast (web/src/app/sign-out.ts:22-37). Di perangkat bersama, judul record user sebelumnya terlihat oleh user berikutnya.",
       "evidence": [
@@ -214,7 +214,6 @@
         "J-R1",
         "J-M1",
         "J-S2",
-        "J-W1",
         "J-V2",
         "J-K4"
       ],
@@ -368,8 +367,6 @@
       "severity": "low",
       "journeys": [
         "J-M2",
-        "J-M4",
-        "J-M5",
         "J-K2"
       ],
       "title": "Format tanggal dan istilah tidak konsisten",
@@ -413,11 +410,6 @@
       "decision": "Ditolak sebagai cacat: caption langkah salah menulis \"Total\"; spec memang memilih Average (default untuk satuan %). Caption diperbaiki dan spec kini memeriksa \"Actual to date calculation: Average\" dan Monthly di Detail KPI setelah muat ulang → lulus."
     },
     {
-      "journey": "J-W1",
-      "claim": "Tidak ada task dengan SOP yang sudah tertaut",
-      "decision": "Celah data, bukan cacat aplikasi: dump seed tidak punya task staff dengan SOP tertaut/warisan selain sisa uji lama (E2EB/E2EC/JR2). Spec menautkan SOP sendiri; status lulus dipertahankan dengan catatan. \"Linked to › Task\" berupa teks: ditolak, spec mengklik tautan itu di langkah 3."
-    },
-    {
       "journey": "J-A3",
       "claim": "Detail event audit tidak pernah tampil",
       "decision": "Celah rekaman: spec memastikan dialog \"Event audit\" dengan pelaku, waktu, Sebelum/Sesudah terlihat; screenshot diambil setelah dialog ditutup."
@@ -434,7 +426,7 @@
     },
     "J-S3": {
       "goal": "ya",
-      "note": "Timer di shell; entri bertahan setelah reload. Ponsel: toast tidak lagi menutupi bar Submit (N-1 diperbaiki)."
+      "note": "Dijeda sejak 2026-12-23: timer disembunyikan (ADR 0058). Hasil terakhir: timer di shell; entri bertahan setelah reload. Ponsel: toast tidak lagi menutupi bar Submit (N-1 diperbaiki)."
     },
     "J-S4": {
       "goal": "ya",
@@ -452,14 +444,9 @@
       "goal": "ya",
       "note": "Realisasi tersimpan; setelah muat ulang My work tetap aktif dan breadcrumb My work (D-2 diperbaiki)."
     },
-    "J-W1": {
-      "goal": "sebagian",
-      "verdict": "uji lulus dipertahankan",
-      "note": "Menautkan dua SOP berhasil dan bertahan; SOP yang sudah tertaut ke pekerjaan tidak ada di data seed (celah data)."
-    },
     "J-W2": {
       "goal": "ya",
-      "note": "Buat, baca, edit, reload berhasil; dokumen kini punya \"Add link\" dan tautan KPI (D-7), spec masih lewat Detail KPI."
+      "note": "Versi lama, SOP tertaut KPI: buat, baca, edit, reload berhasil; dokumen kini punya \"Add link\" dan tautan KPI (D-7), spec masih lewat Detail KPI."
     },
     "J-W5": {
       "goal": "ya",
@@ -519,19 +506,11 @@
     },
     "J-M2": {
       "goal": "ya",
-      "note": "Tanggal \"Jan 4, 2027\" → \"Jan 13, 2027\" dan tenggat task benar setelah reload (D-18 diperbaiki)."
-    },
-    "J-M5": {
-      "goal": "ya",
-      "note": "Template dengan Day 0/Day 5 dan satu checklist tersimpan; Day 0 tidak dijelaskan di form (D-18)."
+      "note": "Versi lama, project dari template: tanggal \"Jan 4, 2027\" → \"Jan 13, 2027\" dan tenggat task benar setelah reload (D-18 diperbaiki)."
     },
     "J-M3": {
       "goal": "ya",
       "note": "Badge berkurang, task Done oleh Dev Manager; bar keputusan tidak tertutup toast (D-3 diperbaiki)."
-    },
-    "J-M4": {
-      "goal": "ya",
-      "note": "Tabel durasi, filter tipe, empty state dan Clear filters berfungsi."
     },
     "J-W4": {
       "goal": "ya",

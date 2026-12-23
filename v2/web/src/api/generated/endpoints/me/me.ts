@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -44,20 +44,56 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ArchiveMyNotificationsParams
+} from '../../model/archiveMyNotificationsParams.ts';
+
+import type {
   BadRequestResponse
 } from '../../model/badRequestResponse.ts';
+
+import type {
+  BulkMyNotificationsHeaders
+} from '../../model/bulkMyNotificationsHeaders.ts';
+
+import type {
+  BulkMyNotificationsParams
+} from '../../model/bulkMyNotificationsParams.ts';
 
 import type {
   ConflictResponse
 } from '../../model/conflictResponse.ts';
 
 import type {
+  CreateMyPinHeaders
+} from '../../model/createMyPinHeaders.ts';
+
+import type {
+  CreateMyPinParams
+} from '../../model/createMyPinParams.ts';
+
+import type {
+  DeleteMyPinParams
+} from '../../model/deleteMyPinParams.ts';
+
+import type {
+  DeleteMySnoozeParams
+} from '../../model/deleteMySnoozeParams.ts';
+
+import type {
   ForbiddenResponse
 } from '../../model/forbiddenResponse.ts';
 
 import type {
+  GetMySnoozeParams
+} from '../../model/getMySnoozeParams.ts';
+
+import type {
   GetMyUnreadNotificationCountHeaders
 } from '../../model/getMyUnreadNotificationCountHeaders.ts';
+
+import type {
+  GetMyUnreadNotificationCountParams
+} from '../../model/getMyUnreadNotificationCountParams.ts';
 
 import type {
   InternalErrorResponse
@@ -72,8 +108,20 @@ import type {
 } from '../../model/listMyNotificationsParams.ts';
 
 import type {
+  ListMyPinsParams
+} from '../../model/listMyPinsParams.ts';
+
+import type {
   ListMyReviewsParams
 } from '../../model/listMyReviewsParams.ts';
+
+import type {
+  ListMySnoozesParams
+} from '../../model/listMySnoozesParams.ts';
+
+import type {
+  MarkMyNotificationsUnreadParams
+} from '../../model/markMyNotificationsUnreadParams.ts';
 
 import type {
   Me
@@ -84,8 +132,24 @@ import type {
 } from '../../model/meUpdate.ts';
 
 import type {
+  MoveMyPinParams
+} from '../../model/moveMyPinParams.ts';
+
+import type {
   NoContentResponse
 } from '../../model/noContentResponse.ts';
+
+import type {
+  NotFoundResponse
+} from '../../model/notFoundResponse.ts';
+
+import type {
+  NotificationBulkInput
+} from '../../model/notificationBulkInput.ts';
+
+import type {
+  NotificationBulkResult
+} from '../../model/notificationBulkResult.ts';
 
 import type {
   NotificationGroupList
@@ -94,6 +158,14 @@ import type {
 import type {
   NotificationReadInput
 } from '../../model/notificationReadInput.ts';
+
+import type {
+  NotificationSubjectsInput
+} from '../../model/notificationSubjectsInput.ts';
+
+import type {
+  NotificationUndoInput
+} from '../../model/notificationUndoInput.ts';
 
 import type {
   NotificationUnreadCount
@@ -108,20 +180,56 @@ import type {
 } from '../../model/payloadTooLargeResponse.ts';
 
 import type {
-  PreconditionFailedResponse
-} from '../../model/preconditionFailedResponse.ts';
+  Pin
+} from '../../model/pin.ts';
 
 import type {
-  PreconditionRequiredResponse
-} from '../../model/preconditionRequiredResponse.ts';
+  PinCreate
+} from '../../model/pinCreate.ts';
 
 import type {
-  ReplaceWorkspaceTabsHeaders
-} from '../../model/replaceWorkspaceTabsHeaders.ts';
+  PinList
+} from '../../model/pinList.ts';
+
+import type {
+  PinMove
+} from '../../model/pinMove.ts';
+
+import type {
+  ReturnMySnoozeHeaders
+} from '../../model/returnMySnoozeHeaders.ts';
+
+import type {
+  ReturnMySnoozeParams
+} from '../../model/returnMySnoozeParams.ts';
 
 import type {
   ReviewQueueList
 } from '../../model/reviewQueueList.ts';
+
+import type {
+  SnoozeInput
+} from '../../model/snoozeInput.ts';
+
+import type {
+  SnoozeList
+} from '../../model/snoozeList.ts';
+
+import type {
+  SnoozeMyTaskHeaders
+} from '../../model/snoozeMyTaskHeaders.ts';
+
+import type {
+  SnoozeMyTaskParams
+} from '../../model/snoozeMyTaskParams.ts';
+
+import type {
+  SnoozeResult
+} from '../../model/snoozeResult.ts';
+
+import type {
+  TaskSnoozeState
+} from '../../model/taskSnoozeState.ts';
 
 import type {
   TimeoutResponse
@@ -132,8 +240,32 @@ import type {
 } from '../../model/tooManyRequestsResponse.ts';
 
 import type {
+  UnarchiveMyNotificationsParams
+} from '../../model/unarchiveMyNotificationsParams.ts';
+
+import type {
   UnauthorizedResponse
 } from '../../model/unauthorizedResponse.ts';
+
+import type {
+  UndoMyNotificationsParams
+} from '../../model/undoMyNotificationsParams.ts';
+
+import type {
+  UnfollowArchiveInput
+} from '../../model/unfollowArchiveInput.ts';
+
+import type {
+  UnfollowArchiveMyNotificationsHeaders
+} from '../../model/unfollowArchiveMyNotificationsHeaders.ts';
+
+import type {
+  UnfollowArchiveMyNotificationsParams
+} from '../../model/unfollowArchiveMyNotificationsParams.ts';
+
+import type {
+  UnfollowArchiveResult
+} from '../../model/unfollowArchiveResult.ts';
 
 import type {
   UnprocessableEntityResponse
@@ -142,14 +274,6 @@ import type {
 import type {
   UnsupportedMediaTypeResponse
 } from '../../model/unsupportedMediaTypeResponse.ts';
-
-import type {
-  WorkspaceTabs
-} from '../../model/workspaceTabs.ts';
-
-import type {
-  WorkspaceTabsUpdate
-} from '../../model/workspaceTabsUpdate.ts';
 
 import { apiFetch } from '../../../client.ts';
 import type { ErrorType , BodyType } from '../../../client.ts';
@@ -600,8 +724,8 @@ export const getGetMeUrl = () => {
 }
 
 /**
- * Returns the signed-in user, their organization, role, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request).
- * @summary Current user, tenant, role, preferences and display-only permission flags
+ * Returns the signed-in user, their organization, tenant role, division memberships, active division, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request). Never writes: the default active division is computed, not stored. A user without a tenant role and without any membership is a valid user (no division yet).
+ * @summary Current user, tenant, roles, division memberships, preferences and display-only permission flags
  */
 export const getMe = async ( options?: Parameters<typeof apiFetch>[1]): Promise<Me> => {
 
@@ -648,8 +772,8 @@ export type GetMeQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse
 
 
 /**
- * Returns the signed-in user, their organization, role, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request).
- * @summary Current user, tenant, role, preferences and display-only permission flags
+ * Returns the signed-in user, their organization, tenant role, division memberships, active division, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request). Never writes: the default active division is computed, not stored. A user without a tenant role and without any membership is a valid user (no division yet).
+ * @summary Current user, tenant, roles, division memberships, preferences and display-only permission flags
  */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>> & Pick<
@@ -662,8 +786,8 @@ export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = Err
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the signed-in user, their organization, role, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request).
- * @summary Current user, tenant, role, preferences and display-only permission flags
+ * Returns the signed-in user, their organization, tenant role, division memberships, active division, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request). Never writes: the default active division is computed, not stored. A user without a tenant role and without any membership is a valid user (no division yet).
+ * @summary Current user, tenant, roles, division memberships, preferences and display-only permission flags
  */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>> & Pick<
@@ -676,16 +800,16 @@ export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = Err
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the signed-in user, their organization, role, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request).
- * @summary Current user, tenant, role, preferences and display-only permission flags
+ * Returns the signed-in user, their organization, tenant role, division memberships, active division, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request). Never writes: the default active division is computed, not stored. A user without a tenant role and without any membership is a valid user (no division yet).
+ * @summary Current user, tenant, roles, division memberships, preferences and display-only permission flags
  */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the signed-in user, their organization, role, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request).
- * @summary Current user, tenant, role, preferences and display-only permission flags
+ * Returns the signed-in user, their organization, tenant role, division memberships, active division, preferences and display-only `permissions` flags (UI hints only; the server re-checks every request). Never writes: the default active division is computed, not stored. A user without a tenant role and without any membership is a valid user (no division yet).
+ * @summary Current user, tenant, roles, division memberships, preferences and display-only permission flags
  */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -713,8 +837,8 @@ export const getUpdateMeUrl = () => {
 }
 
 /**
- * Changes the caller's own preferences only. `/me` is not versioned, so no `If-Match` is needed.
- * @summary Update own preferences (locale, theme, workspace tabs)
+ * Changes the caller's own preferences only. Locale and theme changes are audited as `user.preferences_updated`; `active_division_id` changes are not audited. `/me` is not versioned, so no `If-Match` is needed. `active_division_id` must be a division the caller can read that is neither archived nor deleted (else 422 field `active_division_id` code `not_found`).
+ * @summary Update own preferences (locale, theme, active division)
  */
 export const updateMe = async (meUpdate: MeUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<Me> => {
 
@@ -766,8 +890,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateMeMutationVariables = {data: BodyType<MeUpdate>}
 
     /**
- * Changes the caller's own preferences only. `/me` is not versioned, so no `If-Match` is needed.
- * @summary Update own preferences (locale, theme, workspace tabs)
+ * Changes the caller's own preferences only. Locale and theme changes are audited as `user.preferences_updated`; `active_division_id` changes are not audited. `/me` is not versioned, so no `If-Match` is needed. `active_division_id` must be a division the caller can read that is neither archived nor deleted (else 422 field `active_division_id` code `not_found`).
+ * @summary Update own preferences (locale, theme, active division)
  */
 export const useUpdateMe = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMe>>, TError,UpdateMeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -779,7 +903,7 @@ export const useUpdateMe = <TError = ErrorType<BadRequestResponse | Unauthorized
       > => {
       return useMutation(getUpdateMeMutationOptions(options), queryClient);
     }
-    export const getListMyReviewsUrl = (params?: ListMyReviewsParams,) => {
+    export const getListMyReviewsUrl = (params: ListMyReviewsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -795,10 +919,10 @@ export const useUpdateMe = <TError = ErrorType<BadRequestResponse | Unauthorized
 }
 
 /**
- * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided).
+ * Reviews of tasks of the required `division_id` only (see the parameter for 404/400). `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of that division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first.
  * @summary My review queue (including shared supervisor/manager queues)
  */
-export const listMyReviews = async (params?: ListMyReviewsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewQueueList> => {
+export const listMyReviews = async (params: ListMyReviewsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ReviewQueueList> => {
 
   return apiFetch<ReviewQueueList>(getListMyReviewsUrl(params),
   {
@@ -820,7 +944,7 @@ export const getListMyReviewsQueryKey = (params?: ListMyReviewsParams,) => {
     }
 
 
-export const getListMyReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListMyReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -839,15 +963,15 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListMyReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyReviews>>>
-export type ListMyReviewsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+export type ListMyReviewsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
 
 
 /**
- * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided).
+ * Reviews of tasks of the required `division_id` only (see the parameter for 404/400). `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of that division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first.
  * @summary My review queue (including shared supervisor/manager queues)
  */
-export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListMyReviewsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>> & Pick<
+export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyReviewsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listMyReviews>>,
           TError,
@@ -857,11 +981,11 @@ export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided).
+ * Reviews of tasks of the required `division_id` only (see the parameter for 404/400). `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of that division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first.
  * @summary My review queue (including shared supervisor/manager queues)
  */
-export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>> & Pick<
+export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listMyReviews>>,
           TError,
@@ -871,19 +995,19 @@ export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided).
+ * Reviews of tasks of the required `division_id` only (see the parameter for 404/400). `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of that division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first.
  * @summary My review queue (including shared supervisor/manager queues)
  */
-export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of the task's division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first. Reviews of tasks of archived divisions are left out (pending and decided).
+ * Reviews of tasks of the required `division_id` only (see the parameter for 404/400). `pending`: reviews the caller is currently eligible to decide (designated reviewer, supervisor of that division, manager, admin per `reviewer_scope`), never the caller's own work, oldest submission first, with task context and `waiting_seconds`. `decided`: reviews the caller decided, newest decision first.
  * @summary My review queue (including shared supervisor/manager queues)
  */
-export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -899,292 +1023,7 @@ export function useListMyReviews<TData = Awaited<ReturnType<typeof listMyReviews
 
 
 
-export const getGetWorkspaceTabsUrl = () => {
-
-
-
-
-  return `/api/v1/me/workspace-tabs`
-}
-
-/**
- * Returns the caller's workspace tabs. Always 200: before the first `PUT` the state is empty (`tabs: []`, `active_tab_id: null`, `version: 0`, `ETag: "0"`). The scope is the session's tenant and user; there is no way to read another user's tabs. Stored entries whose route or search key is no longer allowed are dropped from the response. The server does not check access to the entities a tab points to when storing them; the client loads each page through its own endpoint (404/403 as usual). `titles` gives each tab's display name for the caller (null when the record is unreadable or deleted), so labels need no extra request after a reload.
- * @summary Own open pages (workspace tabs)
- */
-export const getWorkspaceTabs = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WorkspaceTabs> => {
-
-  return apiFetch<WorkspaceTabs>(getGetWorkspaceTabsUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetWorkspaceTabsQueryKey = () => {
-    return [
-    `/api/v1/me/workspace-tabs`
-    ] as const;
-    }
-
-
-export const getGetWorkspaceTabsQueryOptions = <TData = Awaited<ReturnType<typeof getWorkspaceTabs>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceTabs>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetWorkspaceTabsQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWorkspaceTabs>>> = ({ signal }) => getWorkspaceTabs({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceTabs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetWorkspaceTabsQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkspaceTabs>>>
-export type GetWorkspaceTabsQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
-
-/**
- * Returns the caller's workspace tabs. Always 200: before the first `PUT` the state is empty (`tabs: []`, `active_tab_id: null`, `version: 0`, `ETag: "0"`). The scope is the session's tenant and user; there is no way to read another user's tabs. Stored entries whose route or search key is no longer allowed are dropped from the response. The server does not check access to the entities a tab points to when storing them; the client loads each page through its own endpoint (404/403 as usual). `titles` gives each tab's display name for the caller (null when the record is unreadable or deleted), so labels need no extra request after a reload.
- * @summary Own open pages (workspace tabs)
- */
-export function useGetWorkspaceTabs<TData = Awaited<ReturnType<typeof getWorkspaceTabs>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceTabs>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getWorkspaceTabs>>,
-          TError,
-          Awaited<ReturnType<typeof getWorkspaceTabs>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns the caller's workspace tabs. Always 200: before the first `PUT` the state is empty (`tabs: []`, `active_tab_id: null`, `version: 0`, `ETag: "0"`). The scope is the session's tenant and user; there is no way to read another user's tabs. Stored entries whose route or search key is no longer allowed are dropped from the response. The server does not check access to the entities a tab points to when storing them; the client loads each page through its own endpoint (404/403 as usual). `titles` gives each tab's display name for the caller (null when the record is unreadable or deleted), so labels need no extra request after a reload.
- * @summary Own open pages (workspace tabs)
- */
-export function useGetWorkspaceTabs<TData = Awaited<ReturnType<typeof getWorkspaceTabs>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceTabs>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getWorkspaceTabs>>,
-          TError,
-          Awaited<ReturnType<typeof getWorkspaceTabs>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns the caller's workspace tabs. Always 200: before the first `PUT` the state is empty (`tabs: []`, `active_tab_id: null`, `version: 0`, `ETag: "0"`). The scope is the session's tenant and user; there is no way to read another user's tabs. Stored entries whose route or search key is no longer allowed are dropped from the response. The server does not check access to the entities a tab points to when storing them; the client loads each page through its own endpoint (404/403 as usual). `titles` gives each tab's display name for the caller (null when the record is unreadable or deleted), so labels need no extra request after a reload.
- * @summary Own open pages (workspace tabs)
- */
-export function useGetWorkspaceTabs<TData = Awaited<ReturnType<typeof getWorkspaceTabs>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceTabs>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns the caller's workspace tabs. Always 200: before the first `PUT` the state is empty (`tabs: []`, `active_tab_id: null`, `version: 0`, `ETag: "0"`). The scope is the session's tenant and user; there is no way to read another user's tabs. Stored entries whose route or search key is no longer allowed are dropped from the response. The server does not check access to the entities a tab points to when storing them; the client loads each page through its own endpoint (404/403 as usual). `titles` gives each tab's display name for the caller (null when the record is unreadable or deleted), so labels need no extra request after a reload.
- * @summary Own open pages (workspace tabs)
- */
-export function useGetWorkspaceTabs<TData = Awaited<ReturnType<typeof getWorkspaceTabs>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkspaceTabs>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetWorkspaceTabsQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-export const getReplaceWorkspaceTabsUrl = () => {
-
-
-
-
-  return `/api/v1/me/workspace-tabs`
-}
-
-/**
- * Replaces the caller's workspace tabs. `If-Match` is required: send the ETag of the last read (`"0"` before the first write); stale → 412 `version_mismatch` (GET again and reapply local changes by tab `id`), missing → 428. No `Idempotency-Key` (PUT is idempotent) and not audited (UI state). Body ≤ 64 KiB.
- *
- * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
- *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `pic` = `uuid` or `none`; `origin` = the list area a record page or a filtered list was opened from, one of `tasks`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
- *
- * | `route_id` | `params` | `search` |
- * |---|---|---|
- * | `/_app/` | — | — |
- * | `/_app/tasks/` | — | `due` (overdue, today, week, none), `pic` pic, `label` uuid, `project` uuid, `division` uuid, `new` (task), `division_id` uuid |
- * | `/_app/workload` | — | `division_id` uuid, `week` week |
- * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
- * | `/_app/overview/` † | — | `year` year, `division` uuid |
- * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
- * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
- * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool, `from` (origin) |
- * | `/_app/division/import` | — | `division` uuid, `year` year |
- * | `/_app/overview/overdue-tasks` † | — | `division` uuid |
- * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (origin), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
- * | `/_app/objectives/$objectiveId/kpis/new` | `objectiveId` | — |
- * | `/_app/objectives/$objectiveId/kpis/$kpiId/edit` | `objectiveId`, `kpiId` | — |
- * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new), `from` (origin) |
- * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid, `from` (origin) |
- * | `/_app/projects/new` | — | `template` uuid |
- * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all), `from` (origin) |
- * | `/_app/projects/$projectId_/edit` | `projectId` | — |
- * | `/_app/projects/templates/` † | — | `template` uuid (legacy redirect-only key, still accepted for stored tabs; clients must not send it) |
- * | `/_app/projects/templates/new` | — | — |
- * | `/_app/projects/templates/$templateId/` | `templateId` | `tasks` (all) |
- * | `/_app/projects/templates/$templateId/edit` | `templateId` | — |
- * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning), `from` (origin) |
- * | `/_app/reviews/` † | — | `status` (pending, decided) |
- * | `/_app/reviews/$reviewId` | `reviewId` | `from` (origin) |
- * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid, `from` (origin) |
- * | `/_app/knowledge/new` | — | — |
- * | `/_app/knowledge/$id/` | `id` | `from` (origin) |
- * | `/_app/knowledge/$id/edit` | `id` | — |
- * | `/_app/org/` † | — | `new` (division) |
- * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division), `from` (origin) |
- * | `/_app/org/divisions/$divisionId/edit` | `divisionId` | — |
- * | `/_app/org/settings` | — | — |
- * | `/_app/settings` | — | — |
- * | `/_app/users` † | — | `role` (admin, manager, supervisor, staff), `status` (active, disabled), `division_id` uuid, `ecopa_linked` bool, `new` (user) |
- * | `/_app/audit` † | — | `entity_type` (`AuditEntityType`), `entity_id` uuid, `actor_id` uuid, `from` date, `to` date, `event` uuid |
- * | `/_app/platform/ecopa` † | — | — (legacy id: the route is now `/_app/platform/ecopa/`; still accepted for stored tabs) |
- * | `/_app/platform/ecopa/` | — | — |
- * | `/_app/platform/ecopa/sync` † | — | — |
- *
- * Never tabs (not in the allowlist): `/login`, `/onboarding/workspace`, the catch-all `/_app/$` and any route outside `/_app`.
- * @summary Replace own open pages (workspace tabs)
- */
-export const replaceWorkspaceTabs = async (workspaceTabsUpdate: WorkspaceTabsUpdate,
-    headers: ReplaceWorkspaceTabsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<WorkspaceTabs> => {
-
-  return apiFetch<WorkspaceTabs>(getReplaceWorkspaceTabsUrl(),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(workspaceTabsUpdate)
-  }
-);}
-
-
-
-
-
-export const getReplaceWorkspaceTabsMutationKey = () => ['replaceWorkspaceTabs'] as const;
-
-export const getReplaceWorkspaceTabsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceWorkspaceTabs>>, TError,ReplaceWorkspaceTabsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof replaceWorkspaceTabs>>, TError,ReplaceWorkspaceTabsMutationVariables, TContext> => {
-
-const mutationKey = getReplaceWorkspaceTabsMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceWorkspaceTabs>>, ReplaceWorkspaceTabsMutationVariables> = (props) => {
-          const {data,headers} = props ?? {};
-
-          return  replaceWorkspaceTabs(data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ReplaceWorkspaceTabsMutationResult = NonNullable<Awaited<ReturnType<typeof replaceWorkspaceTabs>>>
-    export type ReplaceWorkspaceTabsMutationBody = BodyType<WorkspaceTabsUpdate>
-    export type ReplaceWorkspaceTabsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type ReplaceWorkspaceTabsMutationVariables = {data: BodyType<WorkspaceTabsUpdate>;headers: ReplaceWorkspaceTabsHeaders}
-
-    /**
- * Replaces the caller's workspace tabs. `If-Match` is required: send the ETag of the last read (`"0"` before the first write); stale → 412 `version_mismatch` (GET again and reapply local changes by tab `id`), missing → 428. No `Idempotency-Key` (PUT is idempotent) and not audited (UI state). Body ≤ 64 KiB.
- *
- * Validation (422, nothing is truncated): at most `limit` (8) tabs; unique `id`s; `active_tab_id` is null or one of the tab `id`s; `route_id` from the allowlist below; `params` has exactly the route's path parameters, each a UUID; `search` has only the route's allowed keys with the listed value forms. Free-text search values (`q`, `project_type`) are never stored.
- *
- * Value forms: `uuid`; `date` = `YYYY-MM-DD`; `week` = `YYYY-Www`; `year` = integer 2000–2100; `limit` = integer 1–100; `cursor` = opaque list cursor (`[A-Za-z0-9_-]`, ≤ 512); `bool` = true/false; `pic` = `uuid` or `none`; `origin` = the list area a record page or a filtered list was opened from, one of `tasks`, `division`, `reviews`, `workload`, `overview`, `overdue-tasks`, `projects`, `project-durations`, `org`, `users`, `audit`, `knowledge` (any other value is rejected like any other disallowed value; the client keeps one tab per record whatever its `from`); otherwise the listed enum. Every list route (marked †) also accepts `limit` and `cursor`. `cursor` is legacy: still accepted and returned so stored tabs stay valid, but clients should not send it (a list cursor is bound to the list's filters, including free text that is never stored, and fails with `invalid_cursor` without them).
- *
- * | `route_id` | `params` | `search` |
- * |---|---|---|
- * | `/_app/` | — | — |
- * | `/_app/tasks/` | — | `due` (overdue, today, week, none), `pic` pic, `label` uuid, `project` uuid, `division` uuid, `new` (task), `division_id` uuid |
- * | `/_app/workload` | — | `division_id` uuid, `week` week |
- * | `/_app/project-durations` | — | `division_id` uuid, `from` date, `to` date |
- * | `/_app/overview/` † | — | `year` year, `division` uuid |
- * | `/_app/division/` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `mission` uuid, `new` (objective), `edit` uuid, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
- * | `/_app/division/members` † | — | `division` uuid, `year` year, `about` (edit, mission), `rename` (division), `supervisors` (edit), `from` (origin) |
- * | `/_app/division/kpis` † | — | `division` uuid, `year` year, `risk` (on_track, at_risk, late, not_measured), `about` (edit, mission), `rename` (division), `supervisors` (edit), `view` (periods), `needs_checkin` bool, `from` (origin) |
- * | `/_app/division/import` | — | `division` uuid, `year` year |
- * | `/_app/overview/overdue-tasks` † | — | `division` uuid |
- * | `/_app/objectives/$objectiveId/` | `objectiveId` | `from` (origin), `edit` (objective), `people` (edit), `actual` uuid, `task` uuid, `kpis` (all), `kpi` uuid, `checkin` (new) |
- * | `/_app/objectives/$objectiveId/kpis/new` | `objectiveId` | — |
- * | `/_app/objectives/$objectiveId/kpis/$kpiId/edit` | `objectiveId`, `kpiId` | — |
- * | `/_app/kpis/$kpiId` | `kpiId` | `checkin` (new, edit), `period` date, `task` (new), `from` (origin) |
- * | `/_app/projects/` † | — | `status` (active, completed, cancelled), `risk` (on_track, at_risk, late), `division_id` uuid, `from` (origin) |
- * | `/_app/projects/new` | — | `template` uuid |
- * | `/_app/projects/$projectId` † | `projectId` | `edit` (project; legacy, the edit form is now `/_app/projects/$projectId_/edit`), `people` (edit), `new` (task), `tasks` (all), `from` (origin) |
- * | `/_app/projects/$projectId_/edit` | `projectId` | — |
- * | `/_app/projects/templates/` † | — | `template` uuid (legacy redirect-only key, still accepted for stored tabs; clients must not send it) |
- * | `/_app/projects/templates/new` | — | — |
- * | `/_app/projects/templates/$templateId/` | `templateId` | `tasks` (all) |
- * | `/_app/projects/templates/$templateId/edit` | `templateId` | — |
- * | `/_app/tasks/$taskId` | `taskId` | `edit` (details, planning), `from` (origin) |
- * | `/_app/reviews/` † | — | `status` (pending, decided) |
- * | `/_app/reviews/$reviewId` | `reviewId` | `from` (origin) |
- * | `/_app/knowledge/` † | — | `kind` (sop, guide, reference, note), `division_id` uuid, `from` (origin) |
- * | `/_app/knowledge/new` | — | — |
- * | `/_app/knowledge/$id/` | `id` | `from` (origin) |
- * | `/_app/knowledge/$id/edit` | `id` | — |
- * | `/_app/org/` † | — | `new` (division) |
- * | `/_app/org/divisions/$divisionId/` † | `divisionId` | `new` (team), `team` uuid, `supervisors` (edit), `about` (edit, mission), `rename` (division), `from` (origin) |
- * | `/_app/org/divisions/$divisionId/edit` | `divisionId` | — |
- * | `/_app/org/settings` | — | — |
- * | `/_app/settings` | — | — |
- * | `/_app/users` † | — | `role` (admin, manager, supervisor, staff), `status` (active, disabled), `division_id` uuid, `ecopa_linked` bool, `new` (user) |
- * | `/_app/audit` † | — | `entity_type` (`AuditEntityType`), `entity_id` uuid, `actor_id` uuid, `from` date, `to` date, `event` uuid |
- * | `/_app/platform/ecopa` † | — | — (legacy id: the route is now `/_app/platform/ecopa/`; still accepted for stored tabs) |
- * | `/_app/platform/ecopa/` | — | — |
- * | `/_app/platform/ecopa/sync` † | — | — |
- *
- * Never tabs (not in the allowlist): `/login`, `/onboarding/workspace`, the catch-all `/_app/$` and any route outside `/_app`.
- * @summary Replace own open pages (workspace tabs)
- */
-export const useReplaceWorkspaceTabs = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceWorkspaceTabs>>, TError,ReplaceWorkspaceTabsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof replaceWorkspaceTabs>>,
-        TError,
-        ReplaceWorkspaceTabsMutationVariables,
-        TContext
-      > => {
-      return useMutation(getReplaceWorkspaceTabsMutationOptions(options), queryClient);
-    }
-    export const getListMyNotificationsUrl = (params?: ListMyNotificationsParams,) => {
+export const getListMyNotificationsUrl = (params: ListMyNotificationsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -1200,10 +1039,10 @@ export const useReplaceWorkspaceTabs = <TError = ErrorType<BadRequestResponse | 
 }
 
 /**
- * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
- * @summary Notification inbox, one row per subject
+ * Notifications of the caller in the required `division_id` (see the parameter for 404/400), grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50; the Work panel asks for 5). A group belongs to the division when its subject is a task or KPI of that division or the digest of that division (`notifications.division_id`); the organization digest of a manager appears in every division. Notifications of other users never appear. `filter=unread` keeps groups with at least one unread notification. `state` picks the tab (see the parameter): `active` is ordered by `received_at`, newest first; `archived` by `archived_at` (the latest archive time of the group), newest first. Snoozed subjects are in neither state; they are listed by `listMySnoozes`. Titles and names are read with the read rule of the subject at request time: a group whose task or KPI the caller can no longer read (deleted, or out of the caller's scope) is left out of every state, so the unread count and the unread rows agree; a digest of a division the caller no longer supervises appears with `division` null and `latest.digest` null. Rows never contain comment or feedback text. `division_id`, `state` and `filter` are part of the cursor binding.
+ * @summary Notification inbox of the active division, one row per subject
  */
-export const listMyNotifications = async (params?: ListMyNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationGroupList> => {
+export const listMyNotifications = async (params: ListMyNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationGroupList> => {
 
   return apiFetch<NotificationGroupList>(getListMyNotificationsUrl(params),
   {
@@ -1225,7 +1064,7 @@ export const getListMyNotificationsQueryKey = (params?: ListMyNotificationsParam
     }
 
 
-export const getListMyNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListMyNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -1244,15 +1083,15 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListMyNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyNotifications>>>
-export type ListMyNotificationsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+export type ListMyNotificationsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
 
 
 /**
- * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
- * @summary Notification inbox, one row per subject
+ * Notifications of the caller in the required `division_id` (see the parameter for 404/400), grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50; the Work panel asks for 5). A group belongs to the division when its subject is a task or KPI of that division or the digest of that division (`notifications.division_id`); the organization digest of a manager appears in every division. Notifications of other users never appear. `filter=unread` keeps groups with at least one unread notification. `state` picks the tab (see the parameter): `active` is ordered by `received_at`, newest first; `archived` by `archived_at` (the latest archive time of the group), newest first. Snoozed subjects are in neither state; they are listed by `listMySnoozes`. Titles and names are read with the read rule of the subject at request time: a group whose task or KPI the caller can no longer read (deleted, or out of the caller's scope) is left out of every state, so the unread count and the unread rows agree; a digest of a division the caller no longer supervises appears with `division` null and `latest.digest` null. Rows never contain comment or feedback text. `division_id`, `state` and `filter` are part of the cursor binding.
+ * @summary Notification inbox of the active division, one row per subject
  */
-export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListMyNotificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>> & Pick<
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyNotificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listMyNotifications>>,
           TError,
@@ -1262,11 +1101,11 @@ export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyN
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
- * @summary Notification inbox, one row per subject
+ * Notifications of the caller in the required `division_id` (see the parameter for 404/400), grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50; the Work panel asks for 5). A group belongs to the division when its subject is a task or KPI of that division or the digest of that division (`notifications.division_id`); the organization digest of a manager appears in every division. Notifications of other users never appear. `filter=unread` keeps groups with at least one unread notification. `state` picks the tab (see the parameter): `active` is ordered by `received_at`, newest first; `archived` by `archived_at` (the latest archive time of the group), newest first. Snoozed subjects are in neither state; they are listed by `listMySnoozes`. Titles and names are read with the read rule of the subject at request time: a group whose task or KPI the caller can no longer read (deleted, or out of the caller's scope) is left out of every state, so the unread count and the unread rows agree; a digest of a division the caller no longer supervises appears with `division` null and `latest.digest` null. Rows never contain comment or feedback text. `division_id`, `state` and `filter` are part of the cursor binding.
+ * @summary Notification inbox of the active division, one row per subject
  */
-export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>> & Pick<
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listMyNotifications>>,
           TError,
@@ -1276,19 +1115,19 @@ export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyN
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
- * @summary Notification inbox, one row per subject
+ * Notifications of the caller in the required `division_id` (see the parameter for 404/400), grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50; the Work panel asks for 5). A group belongs to the division when its subject is a task or KPI of that division or the digest of that division (`notifications.division_id`); the organization digest of a manager appears in every division. Notifications of other users never appear. `filter=unread` keeps groups with at least one unread notification. `state` picks the tab (see the parameter): `active` is ordered by `received_at`, newest first; `archived` by `archived_at` (the latest archive time of the group), newest first. Snoozed subjects are in neither state; they are listed by `listMySnoozes`. Titles and names are read with the read rule of the subject at request time: a group whose task or KPI the caller can no longer read (deleted, or out of the caller's scope) is left out of every state, so the unread count and the unread rows agree; a digest of a division the caller no longer supervises appears with `division` null and `latest.digest` null. Rows never contain comment or feedback text. `division_id`, `state` and `filter` are part of the cursor binding.
+ * @summary Notification inbox of the active division, one row per subject
  */
-export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Notifications of the caller grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50). `filter=unread` keeps groups with at least one unread notification. Titles and names are read with the read rule of the subject at request time: a task or KPI the caller can no longer read appears with `task`/`kpi` null, a digest of a division the caller no longer supervises with `division` null and `latest.digest` null. Rows never contain comment or feedback text.
- * @summary Notification inbox, one row per subject
+ * Notifications of the caller in the required `division_id` (see the parameter for 404/400), grouped by subject (a task, a KPI, a division digest or the organization digest), newest group first, cursor-paged (`limit` 1–100, default 50; the Work panel asks for 5). A group belongs to the division when its subject is a task or KPI of that division or the digest of that division (`notifications.division_id`); the organization digest of a manager appears in every division. Notifications of other users never appear. `filter=unread` keeps groups with at least one unread notification. `state` picks the tab (see the parameter): `active` is ordered by `received_at`, newest first; `archived` by `archived_at` (the latest archive time of the group), newest first. Snoozed subjects are in neither state; they are listed by `listMySnoozes`. Titles and names are read with the read rule of the subject at request time: a group whose task or KPI the caller can no longer read (deleted, or out of the caller's scope) is left out of every state, so the unread count and the unread rows agree; a digest of a division the caller no longer supervises appears with `division` null and `latest.digest` null. Rows never contain comment or feedback text. `division_id`, `state` and `filter` are part of the cursor binding.
+ * @summary Notification inbox of the active division, one row per subject
  */
-export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyNotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1304,21 +1143,29 @@ export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyN
 
 
 
-export const getGetMyUnreadNotificationCountUrl = () => {
+export const getGetMyUnreadNotificationCountUrl = (params: GetMyUnreadNotificationCountParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/me/notifications/unread-count`
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/unread-count?${stringifiedParams}` : `/api/v1/me/notifications/unread-count`
 }
 
 /**
- * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
- * @summary Number of unread notifications
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * @summary Number of unread subjects in the active division
  */
-export const getMyUnreadNotificationCount = async (headers?: GetMyUnreadNotificationCountHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationUnreadCount> => {
+export const getMyUnreadNotificationCount = async (params: GetMyUnreadNotificationCountParams,
+    headers?: GetMyUnreadNotificationCountHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationUnreadCount> => {
 
-  return apiFetch<NotificationUnreadCount>(getGetMyUnreadNotificationCountUrl(),
+  return apiFetch<NotificationUnreadCount>(getGetMyUnreadNotificationCountUrl(params),
   {
     ...options,
     method: 'GET',
@@ -1331,23 +1178,24 @@ export const getMyUnreadNotificationCount = async (headers?: GetMyUnreadNotifica
 
 
 
-export const getGetMyUnreadNotificationCountQueryKey = () => {
+export const getGetMyUnreadNotificationCountQueryKey = (params?: GetMyUnreadNotificationCountParams,) => {
     return [
-    `/api/v1/me/notifications/unread-count`
+    `/api/v1/me/notifications/unread-count`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetMyUnreadNotificationCountQueryOptions = <TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetMyUnreadNotificationCountQueryOptions = <TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: GetMyUnreadNotificationCountParams,
+    headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetMyUnreadNotificationCountQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetMyUnreadNotificationCountQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>> = ({ signal }) => getMyUnreadNotificationCount(headers, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>> = ({ signal }) => getMyUnreadNotificationCount(params,headers, { signal, ...requestOptions });
 
 
 
@@ -1357,15 +1205,16 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetMyUnreadNotificationCountQueryResult = NonNullable<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>>
-export type GetMyUnreadNotificationCountQueryError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+export type GetMyUnreadNotificationCountQueryError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
 
 
 /**
- * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
- * @summary Number of unread notifications
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * @summary Number of unread subjects in the active division
  */
-export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- headers: undefined |  GetMyUnreadNotificationCountHeaders, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>> & Pick<
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyUnreadNotificationCountParams,
+    headers: undefined |  GetMyUnreadNotificationCountHeaders, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMyUnreadNotificationCount>>,
           TError,
@@ -1375,11 +1224,12 @@ export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeo
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
- * @summary Number of unread notifications
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * @summary Number of unread subjects in the active division
  */
-export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>> & Pick<
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyUnreadNotificationCountParams,
+    headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getMyUnreadNotificationCount>>,
           TError,
@@ -1389,23 +1239,25 @@ export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeo
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
- * @summary Number of unread notifications
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * @summary Number of unread subjects in the active division
  */
-export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyUnreadNotificationCountParams,
+    headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Counts unread notifications on subjects the caller can still read, capped at 100 (`capped: true`). Answers 304 when `If-None-Match` matches the current `ETag`.
- * @summary Number of unread notifications
+ * Counts the active subjects (groups of `listMyNotifications` with the same `division_id` and `state=active`) that have at least one unread notification that is neither archived nor snoozed and that the caller can still read, capped at 100 (`capped: true`). Archived and snoozed notifications are never counted; a task that returned from a snooze counts while its latest notification is unread. The same number as the groups of `listMyNotifications?division_id=&state=active&filter=unread`. Answers 304 when `If-None-Match` matches the current `ETag`; the `ETag` is per division.
+ * @summary Number of unread subjects in the active division
  */
-export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | UnauthorizedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useGetMyUnreadNotificationCount<TData = Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError = ErrorType<void | InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: GetMyUnreadNotificationCountParams,
+    headers?: GetMyUnreadNotificationCountHeaders, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMyUnreadNotificationCount>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetMyUnreadNotificationCountQueryOptions(headers,options)
+  const queryOptions = getGetMyUnreadNotificationCountQueryOptions(params,headers,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -1426,7 +1278,7 @@ export const getMarkMyNotificationsReadUrl = () => {
 }
 
 /**
- * Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read. Naturally idempotent; ids of other users' notifications or unknown subjects change nothing.
+ * Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read, snoozed ones included, and clears the returned-from-snooze marker (`returned_from_snooze_at`). Naturally idempotent; ids of other users' notifications or unknown subjects change nothing.
  * @summary Mark notification groups as read
  */
 export const markMyNotificationsRead = async (notificationReadInput: NotificationReadInput, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
@@ -1479,7 +1331,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type MarkMyNotificationsReadMutationVariables = {data: BodyType<NotificationReadInput>}
 
     /**
- * Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read. Naturally idempotent; ids of other users' notifications or unknown subjects change nothing.
+ * Marks every notification of the caller on the given subjects (`NotificationGroup.subject_id`) as read, snoozed ones included, and clears the returned-from-snooze marker (`returned_from_snooze_at`). Naturally idempotent; ids of other users' notifications or unknown subjects change nothing.
  * @summary Mark notification groups as read
  */
 export const useMarkMyNotificationsRead = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1492,26 +1344,34 @@ export const useMarkMyNotificationsRead = <TError = ErrorType<BadRequestResponse
       > => {
       return useMutation(getMarkMyNotificationsReadMutationOptions(options), queryClient);
     }
-    export const getMarkAllMyNotificationsReadUrl = () => {
+    export const getMarkMyNotificationsUnreadUrl = (params: MarkMyNotificationsUnreadParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/me/notifications/read-all`
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/unread?${stringifiedParams}` : `/api/v1/me/notifications/unread`
 }
 
 /**
- * Naturally idempotent.
- * @summary Mark all notifications as read
+ * Marks only the latest notification of the caller on each given subject (`NotificationGroup.subject_id`) in the required `division_id` (see the parameter for 404/400) as unread; older notifications keep their read state. Works in both states (`active`, `archived`) and does not change the state. Naturally idempotent; subjects without a notification of the caller in that division change nothing. Private state: not audited.
+ * @summary Mark the latest notification of subjects as unread
  */
-export const markAllMyNotificationsRead = async ( options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+export const markMyNotificationsUnread = async (notificationSubjectsInput: NotificationSubjectsInput,
+    params: MarkMyNotificationsUnreadParams, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
 
-  return apiFetch<NoContentResponse>(getMarkAllMyNotificationsReadUrl(),
+  return apiFetch<NoContentResponse>(getMarkMyNotificationsUnreadUrl(params),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(notificationSubjectsInput)
   }
 );}
 
@@ -1519,13 +1379,13 @@ export const markAllMyNotificationsRead = async ( options?: Parameters<typeof ap
 
 
 
-export const getMarkAllMyNotificationsReadMutationKey = () => ['markAllMyNotificationsRead'] as const;
+export const getMarkMyNotificationsUnreadMutationKey = () => ['markMyNotificationsUnread'] as const;
 
-export const getMarkAllMyNotificationsReadMutationOptions = <TError = ErrorType<UnauthorizedResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext> => {
+export const getMarkMyNotificationsUnreadMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsUnread>>, TError,MarkMyNotificationsUnreadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsUnread>>, TError,MarkMyNotificationsUnreadMutationVariables, TContext> => {
 
-const mutationKey = getMarkAllMyNotificationsReadMutationKey();
+const mutationKey = getMarkMyNotificationsUnreadMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -1535,10 +1395,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markMyNotificationsUnread>>, MarkMyNotificationsUnreadMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
 
-
-          return  markAllMyNotificationsRead(requestOptions)
+          return  markMyNotificationsUnread(data,params,requestOptions)
         }
 
 
@@ -1548,24 +1408,1315 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type MarkAllMyNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllMyNotificationsRead>>>
-
-    export type MarkAllMyNotificationsReadMutationError = ErrorType<UnauthorizedResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
+    export type MarkMyNotificationsUnreadMutationResult = NonNullable<Awaited<ReturnType<typeof markMyNotificationsUnread>>>
+    export type MarkMyNotificationsUnreadMutationBody = BodyType<NotificationSubjectsInput>
+    export type MarkMyNotificationsUnreadMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type MarkMyNotificationsUnreadMutationVariables = {data: BodyType<NotificationSubjectsInput>;params: MarkMyNotificationsUnreadParams}
 
     /**
- * Naturally idempotent.
- * @summary Mark all notifications as read
+ * Marks only the latest notification of the caller on each given subject (`NotificationGroup.subject_id`) in the required `division_id` (see the parameter for 404/400) as unread; older notifications keep their read state. Works in both states (`active`, `archived`) and does not change the state. Naturally idempotent; subjects without a notification of the caller in that division change nothing. Private state: not audited.
+ * @summary Mark the latest notification of subjects as unread
  */
-export const useMarkAllMyNotificationsRead = <TError = ErrorType<UnauthorizedResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+export const useMarkMyNotificationsUnread = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markMyNotificationsUnread>>, TError,MarkMyNotificationsUnreadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markAllMyNotificationsRead>>,
+        Awaited<ReturnType<typeof markMyNotificationsUnread>>,
         TError,
-        void,
+        MarkMyNotificationsUnreadMutationVariables,
         TContext
       > => {
-      return useMutation(getMarkAllMyNotificationsReadMutationOptions(options), queryClient);
+      return useMutation(getMarkMyNotificationsUnreadMutationOptions(options), queryClient);
+    }
+    export const getArchiveMyNotificationsUrl = (params: ArchiveMyNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/archive?${stringifiedParams}` : `/api/v1/me/notifications/archive`
+}
+
+/**
+ * Archives every notification of the caller on the given subjects (`NotificationGroup.subject_id`) in the required `division_id` (see the parameter for 404/400) that is not archived yet (`archived_at` set), snoozed ones included. Archiving ends a snooze of the caller on that task (a standalone reminder is removed) and clears the returned-from-snooze marker. The read state is kept and the task is not changed. A new notification on an archived subject arrives active, so the row comes back to `state=active`. Naturally idempotent; subjects without a notification of the caller in that division change nothing. The 10-second undo of the web calls `unarchiveMyNotifications` with the same subjects. Private state: not audited.
+ * @summary Archive notification groups
+ */
+export const archiveMyNotifications = async (notificationSubjectsInput: NotificationSubjectsInput,
+    params: ArchiveMyNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getArchiveMyNotificationsUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(notificationSubjectsInput)
+  }
+);}
+
+
+
+
+
+export const getArchiveMyNotificationsMutationKey = () => ['archiveMyNotifications'] as const;
+
+export const getArchiveMyNotificationsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveMyNotifications>>, TError,ArchiveMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveMyNotifications>>, TError,ArchiveMyNotificationsMutationVariables, TContext> => {
+
+const mutationKey = getArchiveMyNotificationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveMyNotifications>>, ArchiveMyNotificationsMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  archiveMyNotifications(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveMyNotificationsMutationResult = NonNullable<Awaited<ReturnType<typeof archiveMyNotifications>>>
+    export type ArchiveMyNotificationsMutationBody = BodyType<NotificationSubjectsInput>
+    export type ArchiveMyNotificationsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type ArchiveMyNotificationsMutationVariables = {data: BodyType<NotificationSubjectsInput>;params: ArchiveMyNotificationsParams}
+
+    /**
+ * Archives every notification of the caller on the given subjects (`NotificationGroup.subject_id`) in the required `division_id` (see the parameter for 404/400) that is not archived yet (`archived_at` set), snoozed ones included. Archiving ends a snooze of the caller on that task (a standalone reminder is removed) and clears the returned-from-snooze marker. The read state is kept and the task is not changed. A new notification on an archived subject arrives active, so the row comes back to `state=active`. Naturally idempotent; subjects without a notification of the caller in that division change nothing. The 10-second undo of the web calls `unarchiveMyNotifications` with the same subjects. Private state: not audited.
+ * @summary Archive notification groups
+ */
+export const useArchiveMyNotifications = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveMyNotifications>>, TError,ArchiveMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof archiveMyNotifications>>,
+        TError,
+        ArchiveMyNotificationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getArchiveMyNotificationsMutationOptions(options), queryClient);
+    }
+    export const getUnarchiveMyNotificationsUrl = (params: UnarchiveMyNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/unarchive?${stringifiedParams}` : `/api/v1/me/notifications/unarchive`
+}
+
+/**
+ * Restores every archived notification of the caller on the given subjects (`NotificationGroup.subject_id`) in the required `division_id` (see the parameter for 404/400) exactly as before, including the read state; `returned_at` is set to now, so the row is ordered as received now (`NotificationGroup.received_at`). Naturally idempotent; subjects without an archived notification of the caller in that division change nothing. Private state: not audited.
+ * @summary Restore archived notification groups
+ */
+export const unarchiveMyNotifications = async (notificationSubjectsInput: NotificationSubjectsInput,
+    params: UnarchiveMyNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getUnarchiveMyNotificationsUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(notificationSubjectsInput)
+  }
+);}
+
+
+
+
+
+export const getUnarchiveMyNotificationsMutationKey = () => ['unarchiveMyNotifications'] as const;
+
+export const getUnarchiveMyNotificationsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveMyNotifications>>, TError,UnarchiveMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unarchiveMyNotifications>>, TError,UnarchiveMyNotificationsMutationVariables, TContext> => {
+
+const mutationKey = getUnarchiveMyNotificationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unarchiveMyNotifications>>, UnarchiveMyNotificationsMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  unarchiveMyNotifications(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnarchiveMyNotificationsMutationResult = NonNullable<Awaited<ReturnType<typeof unarchiveMyNotifications>>>
+    export type UnarchiveMyNotificationsMutationBody = BodyType<NotificationSubjectsInput>
+    export type UnarchiveMyNotificationsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UnarchiveMyNotificationsMutationVariables = {data: BodyType<NotificationSubjectsInput>;params: UnarchiveMyNotificationsParams}
+
+    /**
+ * Restores every archived notification of the caller on the given subjects (`NotificationGroup.subject_id`) in the required `division_id` (see the parameter for 404/400) exactly as before, including the read state; `returned_at` is set to now, so the row is ordered as received now (`NotificationGroup.received_at`). Naturally idempotent; subjects without an archived notification of the caller in that division change nothing. Private state: not audited.
+ * @summary Restore archived notification groups
+ */
+export const useUnarchiveMyNotifications = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unarchiveMyNotifications>>, TError,UnarchiveMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unarchiveMyNotifications>>,
+        TError,
+        UnarchiveMyNotificationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnarchiveMyNotificationsMutationOptions(options), queryClient);
+    }
+    export const getBulkMyNotificationsUrl = (params: BulkMyNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/bulk?${stringifiedParams}` : `/api/v1/me/notifications/bulk`
+}
+
+/**
+ * Requires `Idempotency-Key`. Runs `action` (see `NotificationBulkAction`) over the active notification groups of the caller in the required `division_id` (see the parameter for 404/400), including the organization digest. Snoozed subjects are skipped. `archive_all` returns an `undo_token` for `undoMyNotifications` (also when queued). Work that fits in one batch is done inline and answers 200 `{status: done}`; more is done in batches by a background job and answers 202 `{status: queued, job_id}`; the inbox is refreshed through the `inbox.changed` signal when the job finishes. Private state: not audited.
+ * @summary Run an inbox action over all notification groups of the active division
+ */
+export const bulkMyNotifications = async (notificationBulkInput: NotificationBulkInput,
+    params: BulkMyNotificationsParams,
+    headers: BulkMyNotificationsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NotificationBulkResult> => {
+
+  return apiFetch<NotificationBulkResult>(getBulkMyNotificationsUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(notificationBulkInput)
+  }
+);}
+
+
+
+
+
+export const getBulkMyNotificationsMutationKey = () => ['bulkMyNotifications'] as const;
+
+export const getBulkMyNotificationsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkMyNotifications>>, TError,BulkMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof bulkMyNotifications>>, TError,BulkMyNotificationsMutationVariables, TContext> => {
+
+const mutationKey = getBulkMyNotificationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bulkMyNotifications>>, BulkMyNotificationsMutationVariables> = (props) => {
+          const {data,params,headers} = props ?? {};
+
+          return  bulkMyNotifications(data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BulkMyNotificationsMutationResult = NonNullable<Awaited<ReturnType<typeof bulkMyNotifications>>>
+    export type BulkMyNotificationsMutationBody = BodyType<NotificationBulkInput>
+    export type BulkMyNotificationsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type BulkMyNotificationsMutationVariables = {data: BodyType<NotificationBulkInput>;params: BulkMyNotificationsParams;headers: BulkMyNotificationsHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Runs `action` (see `NotificationBulkAction`) over the active notification groups of the caller in the required `division_id` (see the parameter for 404/400), including the organization digest. Snoozed subjects are skipped. `archive_all` returns an `undo_token` for `undoMyNotifications` (also when queued). Work that fits in one batch is done inline and answers 200 `{status: done}`; more is done in batches by a background job and answers 202 `{status: queued, job_id}`; the inbox is refreshed through the `inbox.changed` signal when the job finishes. Private state: not audited.
+ * @summary Run an inbox action over all notification groups of the active division
+ */
+export const useBulkMyNotifications = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkMyNotifications>>, TError,BulkMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bulkMyNotifications>>,
+        TError,
+        BulkMyNotificationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBulkMyNotificationsMutationOptions(options), queryClient);
+    }
+    export const getUnfollowArchiveMyNotificationsUrl = (params: UnfollowArchiveMyNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/unfollow-archive?${stringifiedParams}` : `/api/v1/me/notifications/unfollow-archive`
+}
+
+/**
+ * Requires `Idempotency-Key`. For a task subject of the Inbox (`NotificationGroup.subject_id` of a `task` group): stops following the task the same way as `unfollowTask` (the follow is kept with `muted_at` set, so ordinary updates stop and mentions, assignments and review notifications still arrive; a later comment or mention follows again), then archives every notification of the caller on it like `archiveMyNotifications` (which also ends a snooze of the task). The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`; a task without notifications of the caller is still unfollowed. A PIC of the task → 422 `unfollow_pic_not_allowed`. `include_subtasks: true` does the same for every live direct sub-task of the task that is not archived (`Task.archived_at` null; archived sub-tasks are skipped) (the parent's PIC rule only; sub-tasks are unfollowed whoever their PICs are) and cannot be undone (`undo_token` null). With `include_subtasks: false` the answer carries an `undo_token` for `undoMyNotifications`, which restores the follow exactly as before (no follow, or the previous reason and `muted_at`) and the archived notifications. Private state: not audited.
+ * @summary Stop following a task and archive its row
+ */
+export const unfollowArchiveMyNotifications = async (unfollowArchiveInput: UnfollowArchiveInput,
+    params: UnfollowArchiveMyNotificationsParams,
+    headers: UnfollowArchiveMyNotificationsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<UnfollowArchiveResult> => {
+
+  return apiFetch<UnfollowArchiveResult>(getUnfollowArchiveMyNotificationsUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(unfollowArchiveInput)
+  }
+);}
+
+
+
+
+
+export const getUnfollowArchiveMyNotificationsMutationKey = () => ['unfollowArchiveMyNotifications'] as const;
+
+export const getUnfollowArchiveMyNotificationsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unfollowArchiveMyNotifications>>, TError,UnfollowArchiveMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unfollowArchiveMyNotifications>>, TError,UnfollowArchiveMyNotificationsMutationVariables, TContext> => {
+
+const mutationKey = getUnfollowArchiveMyNotificationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unfollowArchiveMyNotifications>>, UnfollowArchiveMyNotificationsMutationVariables> = (props) => {
+          const {data,params,headers} = props ?? {};
+
+          return  unfollowArchiveMyNotifications(data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnfollowArchiveMyNotificationsMutationResult = NonNullable<Awaited<ReturnType<typeof unfollowArchiveMyNotifications>>>
+    export type UnfollowArchiveMyNotificationsMutationBody = BodyType<UnfollowArchiveInput>
+    export type UnfollowArchiveMyNotificationsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UnfollowArchiveMyNotificationsMutationVariables = {data: BodyType<UnfollowArchiveInput>;params: UnfollowArchiveMyNotificationsParams;headers: UnfollowArchiveMyNotificationsHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. For a task subject of the Inbox (`NotificationGroup.subject_id` of a `task` group): stops following the task the same way as `unfollowTask` (the follow is kept with `muted_at` set, so ordinary updates stop and mentions, assignments and review notifications still arrive; a later comment or mention follows again), then archives every notification of the caller on it like `archiveMyNotifications` (which also ends a snooze of the task). The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`; a task without notifications of the caller is still unfollowed. A PIC of the task → 422 `unfollow_pic_not_allowed`. `include_subtasks: true` does the same for every live direct sub-task of the task that is not archived (`Task.archived_at` null; archived sub-tasks are skipped) (the parent's PIC rule only; sub-tasks are unfollowed whoever their PICs are) and cannot be undone (`undo_token` null). With `include_subtasks: false` the answer carries an `undo_token` for `undoMyNotifications`, which restores the follow exactly as before (no follow, or the previous reason and `muted_at`) and the archived notifications. Private state: not audited.
+ * @summary Stop following a task and archive its row
+ */
+export const useUnfollowArchiveMyNotifications = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unfollowArchiveMyNotifications>>, TError,UnfollowArchiveMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unfollowArchiveMyNotifications>>,
+        TError,
+        UnfollowArchiveMyNotificationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnfollowArchiveMyNotificationsMutationOptions(options), queryClient);
+    }
+    export const getUndoMyNotificationsUrl = (params: UndoMyNotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/notifications/undo?${stringifiedParams}` : `/api/v1/me/notifications/undo`
+}
+
+/**
+ * Undoes the action that issued `undo_token` (`bulkMyNotifications` with `archive_all`, or `unfollowArchiveMyNotifications` without sub-tasks) in the required `division_id` (see the parameter for 404/400). Restores exactly the notifications that action archived, as they were before (read state and order kept; `returned_at` unchanged), and for unfollow-archive the follow as it was before (no follow, or the previous reason and `muted_at`). Notifications archived by other actions are not touched. For `unfollowArchiveMyNotifications`, a snooze ended by the action is not restored: its notifications come back to the Inbox. For a bulk action that runs in the background (`status: queued`), the undo stops the remaining batches and restores every batch the action archived, including one that commits while the undo runs. The token is 43 random URL-safe characters issued and stored by the server (only its SHA-256 hash is kept), bound to the caller, the division and the action. It is accepted for 60 seconds after the action (the web offers undo for 10 seconds); later → 422 `undo_expired`. A malformed token, or a token the server did not issue to the caller for this division (forged, altered, another user's or another division's) → 422 field `undo_token` code `invalid_format`. A token is used once: using it again → 422 `undo_expired` and nothing changes. Private state: not audited.
+ * @summary Undo an inbox archive action
+ */
+export const undoMyNotifications = async (notificationUndoInput: NotificationUndoInput,
+    params: UndoMyNotificationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getUndoMyNotificationsUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(notificationUndoInput)
+  }
+);}
+
+
+
+
+
+export const getUndoMyNotificationsMutationKey = () => ['undoMyNotifications'] as const;
+
+export const getUndoMyNotificationsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoMyNotifications>>, TError,UndoMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoMyNotifications>>, TError,UndoMyNotificationsMutationVariables, TContext> => {
+
+const mutationKey = getUndoMyNotificationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoMyNotifications>>, UndoMyNotificationsMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  undoMyNotifications(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoMyNotificationsMutationResult = NonNullable<Awaited<ReturnType<typeof undoMyNotifications>>>
+    export type UndoMyNotificationsMutationBody = BodyType<NotificationUndoInput>
+    export type UndoMyNotificationsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type UndoMyNotificationsMutationVariables = {data: BodyType<NotificationUndoInput>;params: UndoMyNotificationsParams}
+
+    /**
+ * Undoes the action that issued `undo_token` (`bulkMyNotifications` with `archive_all`, or `unfollowArchiveMyNotifications` without sub-tasks) in the required `division_id` (see the parameter for 404/400). Restores exactly the notifications that action archived, as they were before (read state and order kept; `returned_at` unchanged), and for unfollow-archive the follow as it was before (no follow, or the previous reason and `muted_at`). Notifications archived by other actions are not touched. For `unfollowArchiveMyNotifications`, a snooze ended by the action is not restored: its notifications come back to the Inbox. For a bulk action that runs in the background (`status: queued`), the undo stops the remaining batches and restores every batch the action archived, including one that commits while the undo runs. The token is 43 random URL-safe characters issued and stored by the server (only its SHA-256 hash is kept), bound to the caller, the division and the action. It is accepted for 60 seconds after the action (the web offers undo for 10 seconds); later → 422 `undo_expired`. A malformed token, or a token the server did not issue to the caller for this division (forged, altered, another user's or another division's) → 422 field `undo_token` code `invalid_format`. A token is used once: using it again → 422 `undo_expired` and nothing changes. Private state: not audited.
+ * @summary Undo an inbox archive action
+ */
+export const useUndoMyNotifications = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoMyNotifications>>, TError,UndoMyNotificationsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof undoMyNotifications>>,
+        TError,
+        UndoMyNotificationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUndoMyNotificationsMutationOptions(options), queryClient);
+    }
+    export const getListMyPinsUrl = (params: ListMyPinsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/pins?${stringifiedParams}` : `/api/v1/me/pins`
+}
+
+/**
+ * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
+ * @summary Pinned tasks and projects of the active division
+ */
+export const listMyPins = async (params: ListMyPinsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PinList> => {
+
+  return apiFetch<PinList>(getListMyPinsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMyPinsQueryKey = (params?: ListMyPinsParams,) => {
+    return [
+    `/api/v1/me/pins`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMyPinsQueryOptions = <TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyPinsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyPins>>> = ({ signal }) => listMyPins(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMyPinsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyPins>>>
+export type ListMyPinsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
+ * @summary Pinned tasks and projects of the active division
+ */
+export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyPinsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyPins>>,
+          TError,
+          Awaited<ReturnType<typeof listMyPins>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
+ * @summary Pinned tasks and projects of the active division
+ */
+export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyPins>>,
+          TError,
+          Awaited<ReturnType<typeof listMyPins>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
+ * @summary Pinned tasks and projects of the active division
+ */
+export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Pins of the caller in the required `division_id` (see the parameter for 404/400), ordered by `position`, then id; at most 100 (the per-division limit, see `createMyPin`), so there is no cursor. Display fields are read from the item at request time in one join: pins of deleted items or of items the caller can no longer read are left out (and may be cleaned up). Private state: not audited.
+ * @summary Pinned tasks and projects of the active division
+ */
+export function useListMyPins<TData = Awaited<ReturnType<typeof listMyPins>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMyPinsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyPins>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMyPinsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getCreateMyPinUrl = (params: CreateMyPinParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/pins?${stringifiedParams}` : `/api/v1/me/pins`
+}
+
+/**
+ * Requires `Idempotency-Key`. Pins a task or project of the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live, readable by the caller and in that division, otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
+ * @summary Pin a task or project
+ */
+export const createMyPin = async (pinCreate: PinCreate,
+    params: CreateMyPinParams,
+    headers: CreateMyPinHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<Pin> => {
+
+  return apiFetch<Pin>(getCreateMyPinUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(pinCreate)
+  }
+);}
+
+
+
+
+
+export const getCreateMyPinMutationKey = () => ['createMyPin'] as const;
+
+export const getCreateMyPinMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMyPin>>, TError,CreateMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMyPin>>, TError,CreateMyPinMutationVariables, TContext> => {
+
+const mutationKey = getCreateMyPinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMyPin>>, CreateMyPinMutationVariables> = (props) => {
+          const {data,params,headers} = props ?? {};
+
+          return  createMyPin(data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMyPinMutationResult = NonNullable<Awaited<ReturnType<typeof createMyPin>>>
+    export type CreateMyPinMutationBody = BodyType<PinCreate>
+    export type CreateMyPinMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type CreateMyPinMutationVariables = {data: BodyType<PinCreate>;params: CreateMyPinParams;headers: CreateMyPinHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Pins a task or project of the required `division_id` (see the parameter for 404/400) for the caller; the new pin goes to the bottom. The item must be live, readable by the caller and in that division, otherwise 404 `not_found` (one indistinguishable answer). A sub-task → 422 `pin_subtask_not_allowed`. Pinning an item that is already pinned creates no duplicate and answers 200 with the existing pin. 409 `pin_limit_reached` when the caller already has 100 pins in the division. Private state: not audited.
+ * @summary Pin a task or project
+ */
+export const useCreateMyPin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMyPin>>, TError,CreateMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createMyPin>>,
+        TError,
+        CreateMyPinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMyPinMutationOptions(options), queryClient);
+    }
+    export const getMoveMyPinUrl = (params: MoveMyPinParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/pins/order?${stringifiedParams}` : `/api/v1/me/pins/order`
+}
+
+/**
+ * Moves one pin of the caller in the required `division_id` (see the parameter for 404/400) between its neighbours (see `PinMove`). Fractional positions: only the moved pin changes (the server may renumber the caller's pins of that division when there is no room left). A pin of another user or another division → 404 `not_found`. Naturally idempotent. Private state: not audited.
+ * @summary Move one pin
+ */
+export const moveMyPin = async (pinMove: PinMove,
+    params: MoveMyPinParams, options?: Parameters<typeof apiFetch>[1]): Promise<Pin> => {
+
+  return apiFetch<Pin>(getMoveMyPinUrl(params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(pinMove)
+  }
+);}
+
+
+
+
+
+export const getMoveMyPinMutationKey = () => ['moveMyPin'] as const;
+
+export const getMoveMyPinMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveMyPin>>, TError,MoveMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof moveMyPin>>, TError,MoveMyPinMutationVariables, TContext> => {
+
+const mutationKey = getMoveMyPinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof moveMyPin>>, MoveMyPinMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  moveMyPin(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MoveMyPinMutationResult = NonNullable<Awaited<ReturnType<typeof moveMyPin>>>
+    export type MoveMyPinMutationBody = BodyType<PinMove>
+    export type MoveMyPinMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type MoveMyPinMutationVariables = {data: BodyType<PinMove>;params: MoveMyPinParams}
+
+    /**
+ * Moves one pin of the caller in the required `division_id` (see the parameter for 404/400) between its neighbours (see `PinMove`). Fractional positions: only the moved pin changes (the server may renumber the caller's pins of that division when there is no room left). A pin of another user or another division → 404 `not_found`. Naturally idempotent. Private state: not audited.
+ * @summary Move one pin
+ */
+export const useMoveMyPin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveMyPin>>, TError,MoveMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof moveMyPin>>,
+        TError,
+        MoveMyPinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMoveMyPinMutationOptions(options), queryClient);
+    }
+    export const getDeleteMyPinUrl = (pinId: string,
+    params: DeleteMyPinParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/pins/${pinId}?${stringifiedParams}` : `/api/v1/me/pins/${pinId}`
+}
+
+/**
+ * Removes a pin of the caller in the required `division_id` (see the parameter for 404/400). A pin of another user, of another division or an unknown id → 404 `not_found`. Private state: not audited.
+ * @summary Unpin
+ */
+export const deleteMyPin = async (pinId: string,
+    params: DeleteMyPinParams, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getDeleteMyPinUrl(pinId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMyPinMutationKey = () => ['deleteMyPin'] as const;
+
+export const getDeleteMyPinMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMyPin>>, TError,DeleteMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMyPin>>, TError,DeleteMyPinMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMyPinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMyPin>>, DeleteMyPinMutationVariables> = (props) => {
+          const {pinId,params} = props ?? {};
+
+          return  deleteMyPin(pinId,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMyPinMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMyPin>>>
+
+    export type DeleteMyPinMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteMyPinMutationVariables = {pinId: string;params: DeleteMyPinParams}
+
+    /**
+ * Removes a pin of the caller in the required `division_id` (see the parameter for 404/400). A pin of another user, of another division or an unknown id → 404 `not_found`. Private state: not audited.
+ * @summary Unpin
+ */
+export const useDeleteMyPin = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMyPin>>, TError,DeleteMyPinMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMyPin>>,
+        TError,
+        DeleteMyPinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMyPinMutationOptions(options), queryClient);
+    }
+    export const getListMySnoozesUrl = (params: ListMySnoozesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/snoozes?${stringifiedParams}` : `/api/v1/me/snoozes`
+}
+
+/**
+ * Active snoozes of the caller (`until` in the future) on tasks of the required `division_id` (see the parameter for 404/400), soonest return first (`until` ascending, then task id), cursor-paged (`limit` 1–100, default 50). Snoozes of tasks the caller can no longer read (deleted, or out of the caller's scope) are left out. Each item carries the latest snoozed notification for the second line, or none for a standalone reminder (`reminder: true`). Snoozes of other users never appear. `division_id` is part of the cursor binding. Private state: not audited.
+ * @summary Snoozed tasks of the active division (the Snoozed tab)
+ */
+export const listMySnoozes = async (params: ListMySnoozesParams, options?: Parameters<typeof apiFetch>[1]): Promise<SnoozeList> => {
+
+  return apiFetch<SnoozeList>(getListMySnoozesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMySnoozesQueryKey = (params?: ListMySnoozesParams,) => {
+    return [
+    `/api/v1/me/snoozes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListMySnoozesQueryOptions = <TData = Awaited<ReturnType<typeof listMySnoozes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListMySnoozesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMySnoozes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMySnoozesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMySnoozes>>> = ({ signal }) => listMySnoozes(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMySnoozes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMySnoozesQueryResult = NonNullable<Awaited<ReturnType<typeof listMySnoozes>>>
+export type ListMySnoozesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Active snoozes of the caller (`until` in the future) on tasks of the required `division_id` (see the parameter for 404/400), soonest return first (`until` ascending, then task id), cursor-paged (`limit` 1–100, default 50). Snoozes of tasks the caller can no longer read (deleted, or out of the caller's scope) are left out. Each item carries the latest snoozed notification for the second line, or none for a standalone reminder (`reminder: true`). Snoozes of other users never appear. `division_id` is part of the cursor binding. Private state: not audited.
+ * @summary Snoozed tasks of the active division (the Snoozed tab)
+ */
+export function useListMySnoozes<TData = Awaited<ReturnType<typeof listMySnoozes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMySnoozesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMySnoozes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMySnoozes>>,
+          TError,
+          Awaited<ReturnType<typeof listMySnoozes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active snoozes of the caller (`until` in the future) on tasks of the required `division_id` (see the parameter for 404/400), soonest return first (`until` ascending, then task id), cursor-paged (`limit` 1–100, default 50). Snoozes of tasks the caller can no longer read (deleted, or out of the caller's scope) are left out. Each item carries the latest snoozed notification for the second line, or none for a standalone reminder (`reminder: true`). Snoozes of other users never appear. `division_id` is part of the cursor binding. Private state: not audited.
+ * @summary Snoozed tasks of the active division (the Snoozed tab)
+ */
+export function useListMySnoozes<TData = Awaited<ReturnType<typeof listMySnoozes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMySnoozesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMySnoozes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMySnoozes>>,
+          TError,
+          Awaited<ReturnType<typeof listMySnoozes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active snoozes of the caller (`until` in the future) on tasks of the required `division_id` (see the parameter for 404/400), soonest return first (`until` ascending, then task id), cursor-paged (`limit` 1–100, default 50). Snoozes of tasks the caller can no longer read (deleted, or out of the caller's scope) are left out. Each item carries the latest snoozed notification for the second line, or none for a standalone reminder (`reminder: true`). Snoozes of other users never appear. `division_id` is part of the cursor binding. Private state: not audited.
+ * @summary Snoozed tasks of the active division (the Snoozed tab)
+ */
+export function useListMySnoozes<TData = Awaited<ReturnType<typeof listMySnoozes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMySnoozesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMySnoozes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Active snoozes of the caller (`until` in the future) on tasks of the required `division_id` (see the parameter for 404/400), soonest return first (`until` ascending, then task id), cursor-paged (`limit` 1–100, default 50). Snoozes of tasks the caller can no longer read (deleted, or out of the caller's scope) are left out. Each item carries the latest snoozed notification for the second line, or none for a standalone reminder (`reminder: true`). Snoozes of other users never appear. `division_id` is part of the cursor binding. Private state: not audited.
+ * @summary Snoozed tasks of the active division (the Snoozed tab)
+ */
+export function useListMySnoozes<TData = Awaited<ReturnType<typeof listMySnoozes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListMySnoozesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMySnoozes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMySnoozesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getGetMySnoozeUrl = (taskId: string,
+    params: GetMySnoozeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/snoozes/${taskId}?${stringifiedParams}` : `/api/v1/me/snoozes/${taskId}`
+}
+
+/**
+ * The active snooze of the caller on this task (the snooze marker of the task detail), or `snooze: null` when the task is not snoozed. The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. Private state: not audited.
+ * @summary Snooze of the caller on one task
+ */
+export const getMySnooze = async (taskId: string,
+    params: GetMySnoozeParams, options?: Parameters<typeof apiFetch>[1]): Promise<TaskSnoozeState> => {
+
+  return apiFetch<TaskSnoozeState>(getGetMySnoozeUrl(taskId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMySnoozeQueryKey = (taskId: string,
+    params?: GetMySnoozeParams,) => {
+    return [
+    `/api/v1/me/snoozes/${taskId}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMySnoozeQueryOptions = <TData = Awaited<ReturnType<typeof getMySnooze>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(taskId: string,
+    params: GetMySnoozeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMySnooze>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMySnoozeQueryKey(taskId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMySnooze>>> = ({ signal }) => getMySnooze(taskId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: taskId !== null && taskId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMySnooze>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMySnoozeQueryResult = NonNullable<Awaited<ReturnType<typeof getMySnooze>>>
+export type GetMySnoozeQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * The active snooze of the caller on this task (the snooze marker of the task detail), or `snooze: null` when the task is not snoozed. The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. Private state: not audited.
+ * @summary Snooze of the caller on one task
+ */
+export function useGetMySnooze<TData = Awaited<ReturnType<typeof getMySnooze>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: GetMySnoozeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMySnooze>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMySnooze>>,
+          TError,
+          Awaited<ReturnType<typeof getMySnooze>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The active snooze of the caller on this task (the snooze marker of the task detail), or `snooze: null` when the task is not snoozed. The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. Private state: not audited.
+ * @summary Snooze of the caller on one task
+ */
+export function useGetMySnooze<TData = Awaited<ReturnType<typeof getMySnooze>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: GetMySnoozeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMySnooze>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMySnooze>>,
+          TError,
+          Awaited<ReturnType<typeof getMySnooze>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The active snooze of the caller on this task (the snooze marker of the task detail), or `snooze: null` when the task is not snoozed. The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. Private state: not audited.
+ * @summary Snooze of the caller on one task
+ */
+export function useGetMySnooze<TData = Awaited<ReturnType<typeof getMySnooze>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: GetMySnoozeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMySnooze>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The active snooze of the caller on this task (the snooze marker of the task detail), or `snooze: null` when the task is not snoozed. The task must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. Private state: not audited.
+ * @summary Snooze of the caller on one task
+ */
+export function useGetMySnooze<TData = Awaited<ReturnType<typeof getMySnooze>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ taskId: string,
+    params: GetMySnoozeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMySnooze>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMySnoozeQueryOptions(taskId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getSnoozeMyTaskUrl = (taskId: string,
+    params: SnoozeMyTaskParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/snoozes/${taskId}?${stringifiedParams}` : `/api/v1/me/snoozes/${taskId}`
+}
+
+/**
+ * Requires `Idempotency-Key`. Snoozes the task for the caller until a preset or an explicit time (see `SnoozeInput`; the server computes `until` in the organization time zone, `Tenant.timezone`). The task (a sub-task too) must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. A new snooze answers 201: the caller's notifications on the task that are neither archived nor snoozed are snoozed (`Notification.snoozed_until`) with their read state remembered; without such notifications a standalone reminder is created (`Snooze.reminder`). A task that is already snoozed answers 200 and only `until` changes (re-snooze). `previous_until` is the replaced time (null for a new snooze). While snoozed, new notifications on the task arrive snoozed (no unread count, no new-notification signal) and are counted in `NotificationGroup.snoozed_updates` at the return; a `mentioned` notification that names the caller directly or a `task_assigned` notification for the caller ends the snooze at once (review notifications do not). At `until` (or `returnMySnooze`) the task returns to the top of the Inbox, unread (`NotificationGroup.returned_from_snooze_at`); a standalone reminder returns as a `snooze_reminder` notification. Opening the task does not end the snooze; archiving its notifications does. Undo in the web: a new snooze → `deleteMySnooze` with `undo=true`; a changed time → this operation again with `until` = `previous_until`. Private state: not audited.
+ * @summary Snooze a task, or change the time of its snooze
+ */
+export const snoozeMyTask = async (taskId: string,
+    snoozeInput: SnoozeInput,
+    params: SnoozeMyTaskParams,
+    headers: SnoozeMyTaskHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<SnoozeResult> => {
+
+  return apiFetch<SnoozeResult>(getSnoozeMyTaskUrl(taskId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(snoozeInput)
+  }
+);}
+
+
+
+
+
+export const getSnoozeMyTaskMutationKey = () => ['snoozeMyTask'] as const;
+
+export const getSnoozeMyTaskMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof snoozeMyTask>>, TError,SnoozeMyTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof snoozeMyTask>>, TError,SnoozeMyTaskMutationVariables, TContext> => {
+
+const mutationKey = getSnoozeMyTaskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof snoozeMyTask>>, SnoozeMyTaskMutationVariables> = (props) => {
+          const {taskId,data,params,headers} = props ?? {};
+
+          return  snoozeMyTask(taskId,data,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SnoozeMyTaskMutationResult = NonNullable<Awaited<ReturnType<typeof snoozeMyTask>>>
+    export type SnoozeMyTaskMutationBody = BodyType<SnoozeInput>
+    export type SnoozeMyTaskMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type SnoozeMyTaskMutationVariables = {taskId: string;data: BodyType<SnoozeInput>;params: SnoozeMyTaskParams;headers: SnoozeMyTaskHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Snoozes the task for the caller until a preset or an explicit time (see `SnoozeInput`; the server computes `until` in the organization time zone, `Tenant.timezone`). The task (a sub-task too) must be live, readable by the caller and in the required `division_id` (see the parameter for 404/400), otherwise 404 `not_found`. A new snooze answers 201: the caller's notifications on the task that are neither archived nor snoozed are snoozed (`Notification.snoozed_until`) with their read state remembered; without such notifications a standalone reminder is created (`Snooze.reminder`). A task that is already snoozed answers 200 and only `until` changes (re-snooze). `previous_until` is the replaced time (null for a new snooze). While snoozed, new notifications on the task arrive snoozed (no unread count, no new-notification signal) and are counted in `NotificationGroup.snoozed_updates` at the return; a `mentioned` notification that names the caller directly or a `task_assigned` notification for the caller ends the snooze at once (review notifications do not). At `until` (or `returnMySnooze`) the task returns to the top of the Inbox, unread (`NotificationGroup.returned_from_snooze_at`); a standalone reminder returns as a `snooze_reminder` notification. Opening the task does not end the snooze; archiving its notifications does. Undo in the web: a new snooze → `deleteMySnooze` with `undo=true`; a changed time → this operation again with `until` = `previous_until`. Private state: not audited.
+ * @summary Snooze a task, or change the time of its snooze
+ */
+export const useSnoozeMyTask = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof snoozeMyTask>>, TError,SnoozeMyTaskMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof snoozeMyTask>>,
+        TError,
+        SnoozeMyTaskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSnoozeMyTaskMutationOptions(options), queryClient);
+    }
+    export const getDeleteMySnoozeUrl = (taskId: string,
+    params: DeleteMySnoozeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/snoozes/${taskId}?${stringifiedParams}` : `/api/v1/me/snoozes/${taskId}`
+}
+
+/**
+ * Ends the active snooze of the caller on this task in the required `division_id` (see the parameter for 404/400); 404 `not_found` when there is none (or the task is not readable). Cancel (default): a standalone reminder is removed without entering the Inbox; snoozed notifications return to the Inbox (`returned_at` = now) with their read state, without the returned-from-snooze marker. `undo=true` (the 10-second undo of a new snooze): the snooze is removed as if it was never made: snoozed notifications become active with their previous `returned_at`, the notifications that existed before the snooze get the read state they had then, and notifications that arrived during the snooze keep theirs. Private state: not audited.
+ * @summary Cancel a snooze
+ */
+export const deleteMySnooze = async (taskId: string,
+    params: DeleteMySnoozeParams, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getDeleteMySnoozeUrl(taskId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMySnoozeMutationKey = () => ['deleteMySnooze'] as const;
+
+export const getDeleteMySnoozeMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMySnooze>>, TError,DeleteMySnoozeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMySnooze>>, TError,DeleteMySnoozeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMySnoozeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMySnooze>>, DeleteMySnoozeMutationVariables> = (props) => {
+          const {taskId,params} = props ?? {};
+
+          return  deleteMySnooze(taskId,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMySnoozeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMySnooze>>>
+
+    export type DeleteMySnoozeMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteMySnoozeMutationVariables = {taskId: string;params: DeleteMySnoozeParams}
+
+    /**
+ * Ends the active snooze of the caller on this task in the required `division_id` (see the parameter for 404/400); 404 `not_found` when there is none (or the task is not readable). Cancel (default): a standalone reminder is removed without entering the Inbox; snoozed notifications return to the Inbox (`returned_at` = now) with their read state, without the returned-from-snooze marker. `undo=true` (the 10-second undo of a new snooze): the snooze is removed as if it was never made: snoozed notifications become active with their previous `returned_at`, the notifications that existed before the snooze get the read state they had then, and notifications that arrived during the snooze keep theirs. Private state: not audited.
+ * @summary Cancel a snooze
+ */
+export const useDeleteMySnooze = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMySnooze>>, TError,DeleteMySnoozeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMySnooze>>,
+        TError,
+        DeleteMySnoozeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMySnoozeMutationOptions(options), queryClient);
+    }
+    export const getReturnMySnoozeUrl = (taskId: string,
+    params: ReturnMySnoozeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/snoozes/${taskId}/return?${stringifiedParams}` : `/api/v1/me/snoozes/${taskId}/return`
+}
+
+/**
+ * Requires `Idempotency-Key`. Ends the active snooze of the caller on this task in the required `division_id` (see the parameter for 404/400) as if `until` were now: the task returns to the top of the Inbox, unread, with `returned_from_snooze_at` = now and `snoozed_updates`; a standalone reminder returns as a `snooze_reminder` notification. 404 `not_found` when there is no active snooze (or the task is not readable). Private state: not audited.
+ * @summary Return a snoozed task now
+ */
+export const returnMySnooze = async (taskId: string,
+    params: ReturnMySnoozeParams,
+    headers: ReturnMySnoozeHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getReturnMySnoozeUrl(taskId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(headers, options?.headers)
+
+  }
+);}
+
+
+
+
+
+export const getReturnMySnoozeMutationKey = () => ['returnMySnooze'] as const;
+
+export const getReturnMySnoozeMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof returnMySnooze>>, TError,ReturnMySnoozeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof returnMySnooze>>, TError,ReturnMySnoozeMutationVariables, TContext> => {
+
+const mutationKey = getReturnMySnoozeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof returnMySnooze>>, ReturnMySnoozeMutationVariables> = (props) => {
+          const {taskId,params,headers} = props ?? {};
+
+          return  returnMySnooze(taskId,params,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReturnMySnoozeMutationResult = NonNullable<Awaited<ReturnType<typeof returnMySnooze>>>
+
+    export type ReturnMySnoozeMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type ReturnMySnoozeMutationVariables = {taskId: string;params: ReturnMySnoozeParams;headers: ReturnMySnoozeHeaders}
+
+    /**
+ * Requires `Idempotency-Key`. Ends the active snooze of the caller on this task in the required `division_id` (see the parameter for 404/400) as if `until` were now: the task returns to the top of the Inbox, unread, with `returned_from_snooze_at` = now and `snoozed_updates`; a standalone reminder returns as a `snooze_reminder` notification. 404 `not_found` when there is no active snooze (or the task is not readable). Private state: not audited.
+ * @summary Return a snoozed task now
+ */
+export const useReturnMySnooze = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof returnMySnooze>>, TError,ReturnMySnoozeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof returnMySnooze>>,
+        TError,
+        ReturnMySnoozeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReturnMySnoozeMutationOptions(options), queryClient);
     }
     export const getOpenEventStreamUrl = () => {
 

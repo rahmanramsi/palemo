@@ -36,29 +36,10 @@ import { nextCursorParam } from "@/shared/data-table/load-more";
 import type { PageSize } from "@/shared/lib/search";
 
 export const KPI_PAGE = 50;
+export const KPI_LIMIT = 50;
 
 export function useDivisionDetail(divisionId: string | undefined) {
   return useGetDivision(divisionId ?? "", { query: { enabled: Boolean(divisionId) } });
-}
-
-export function useObjectivesList(params: {
-  divisionId?: string | undefined;
-  year: number;
-  risk?: RiskStatus | undefined;
-  cursor?: string | undefined;
-  limit: PageSize;
-  enabled?: boolean;
-}) {
-  return useListObjectives(
-    {
-      year: params.year,
-      limit: params.limit,
-      ...(params.divisionId ? { division_id: params.divisionId } : {}),
-      ...(params.risk ? { risk: params.risk } : {}),
-      ...(params.cursor ? { cursor: params.cursor } : {}),
-    },
-    { query: { enabled: params.enabled ?? true, placeholderData: keepPreviousData } },
-  );
 }
 
 export const GROUPED_OBJECTIVES_PAGE = 100;
@@ -104,15 +85,15 @@ export function useKpi(kpiId: string) {
 
 export const KPI_TASKS_PAGE_SIZE = 10;
 
-export function useKpiTasks(kpiId: string, enabled: boolean) {
-  const params = { kpi_id: kpiId, limit: KPI_TASKS_PAGE_SIZE };
+export function useKpiTasks(divisionId: string, kpiId: string, enabled: boolean) {
+  const params = { division_id: divisionId, kpi_id: kpiId, limit: KPI_TASKS_PAGE_SIZE };
   return useInfiniteQuery({
     queryKey: [...getListTasksQueryKey(params), "infinite"],
     queryFn: ({ pageParam, signal }) =>
       listTasks({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
-    enabled,
+    enabled: enabled && Boolean(divisionId),
   });
 }
 

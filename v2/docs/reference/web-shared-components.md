@@ -17,11 +17,11 @@ tampilan nilai, Markdown, izin, dan zona waktu. Pola daftar, form, overlay, dan 
 | `lib/format.ts` | `useFormat()` → `number`, `percent`, `date`, `dateTime`, `time`, `timestampDate`, `timestampDay`, `weekday`, `dayLabel`, `relative` |
 | `data-table/` | `DataTable`, `ListSearchBox` (`hint` untuk sintaks query), `CursorPagination`, `SortableHeader`, `useListSearch`, `useInvalidCursorReset`, `LoadMoreButton` + `nextCursorParam`/`flattenPages` |
 | `forms/` | `FormField`, `FieldErrorMessage`, `namedFieldErrorText`, `Textarea size="sm"\|"md"`, `RequiredMark`, `RequiredNote`, `ApiForm`, `SubmitButton`, `FormActions` + `CancelLink`, `FormErrorAlert`, `useApiFormErrors`, `apiFormOptions`, `useIdempotentAction`, `useIdempotencyKey`, `useReportControlError`, `NumberInput` + `parseDecimal`/`decimalToText`, `SelectField`, `SelectControl` / `SearchableSelectControl` |
-| `pickers/` | `DateField`, `PeoplePicker`, `LazyPeoplePicker`, `DivisionSelectControl`/`DivisionSelectField` (pencarian server, flag `permission` opsional), `RemoteSelectControl` + `useRemoteSearch`, `ComboboxDrawer`, `OptionLabel`, `ChipsDrawer`, `OptionMultiPicker`, `sameIds` |
+| `pickers/` | `DateField`, `PeoplePicker`, `LazyPeoplePicker`, `DivisionSelectControl`/`DivisionSelectField` (pencarian server, flag `permission` opsional), `RemoteSelectControl` + `useRemoteSearch`, `ComboboxDrawer`, `OptionLabel`, `ChipsDrawer`, `OptionMultiPicker`, `sameIds`. Daftar pilihan langsung tersimpan: `ListPopup`/`ListPopupStatus` (`list-popup`), `PeopleListPopup` (`people-list-popup`), `DateFieldPopup` (`date-field-popup`) |
 | `lookups/` | `useDivisionLookup` (+ `divisionNames`, `divisionsWhere`), `DivisionLookupError`, `useTeamLookup`: masing-masing satu request di cache untuk LABEL. `useDivisionSearch`/`useTeamSearch`: pencarian picker (`q` + `limit`) |
-| `display/` | `StatusBadge` (tone + ikon + teks), `RiskBadge`/`riskLabels`, `ProgressBar` (bar + % yang terlihat) |
-| `overlays/` | Ringan: `useOverlayParam`, `useMountAfterFirstOpen`, `useOpening`, `useMediaQuery`/`MD_QUERY`, `useIsMobile`. Dimuat lazy: `ResponsiveDialog`, `SideSheet`, `ConfirmDialog`, `DiscardChangesGuard`, `OverlayBody`/`OverlayFooter` |
-| `tasks/` | Satu dialog "New task" (`create-task-dialog`, dimuat lazy) untuk induk mandiri, Project, dan KPI (tipe `TaskParent` ringan), skemanya, dan `useCreateTask` |
+| `display/` | `StatusBadge` (tone + ikon + teks), `RiskBadge`/`riskLabels`, `ProgressBar` (bar + % yang terlihat), `TaskParent` (`task-parent`: ikon + nama KPI atau project; tidak merender apa pun tanpa induk) |
+| `overlays/` | Ringan: `useOverlayParam`, `useMountAfterFirstOpen`, `useOpening`, `useMediaQuery`/`MD_QUERY`, `useIsMobile`. Dimuat lazy: `ResponsiveDialog`, `SideSheet`, `ConfirmDialog`, `DiscardChangesGuard`, `UnsavedTextGuard` (satu konfirmasi untuk semua teks yang belum disimpan di satu halaman), `OverlayBody`/`OverlayFooter` |
+| `tasks/` | Satu dialog "New task" (`create-task-dialog`, dimuat lazy) untuk induk mandiri, Project, dan KPI (tipe `TaskParent` ringan), skemanya, dan `useCreateTask`; `task-parent-popup` memilih **Bagian dari** (tanpa induk, project, atau KPI) |
 | `async/` | `EmptyState`, `ErrorState`, `RequestIdCopy`, `SkeletonText`/`SkeletonBlock`/`SkeletonCards`, `LoadingStatus`, `useActionErrorToast` (`action-error-toast`) |
 | `detail/` | `DetailPage` (+ `DetailBody`), `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailRecordId` (+ `shortRecordId`), `DetailOwner`, `DetailFallback`/`DetailSkeleton`/`DetailHeaderSkeleton`/`DetailUnavailable`, `DetailSummary`, `DetailOverflowMenu`, `isRecordId`, `isUnavailableError` |
 
@@ -100,7 +100,7 @@ request untuk LABEL baris dan chip. Mutasi Organisasi meng-invalidate
 
 ### Picker yang mencari di server
 
-Picker tidak pernah menampilkan halaman lookup itu. Picker divisi, tim, dan template mencari di
+Picker tidak pernah menampilkan halaman lookup itu. Picker divisi dan tim mencari di
 server seperti `PeoplePicker`:
 
 - `filter={null}`, `q` di-debounce 300 ms, dan `limit` 20.
@@ -121,14 +121,14 @@ Pedoman: [Combobox mencari di server](../design/fields-and-pickers.md#combobox-m
 </FormField>
 // Any other server list: own the query, pass its result.
 const search = useRemoteSearch(value, knownLabel);
-const result = useTemplateSearch(search.q, search.open, REMOTE_LIMIT);
+const result = useKnowledgeSearch({ … });
 <RemoteSelectControl search={search} value={value} options={…} isFetching={result.isFetching}
-  error={result.error} noneText={t`No templates yet.`} triggerLabel={t`Show templates`}
-  fallbackTitle={t`Template`} onValueChange={…} />
+  error={result.error} noneText={t`No knowledge found`} triggerLabel={t`Show knowledge`}
+  fallbackTitle={t`Add knowledge`} onValueChange={…} />
 ```
 
 `RemoteSelectControl` + `useRemoteSearch` melayani pilihan tunggal apa pun yang dicari di server
-(tim, template). Label pilihan berasal dari lookup di cache atau satu `GET` per id, tidak pernah
+(tim, knowledge). Label pilihan berasal dari lookup di cache atau satu `GET` per id, tidak pernah
 dari preload.
 
 ## Input
@@ -294,22 +294,23 @@ kalender di URL lalu mengonversinya: `from: dayStartInZone(search.from, tz)`,
 
 ## Slot fitur di shell dan detail Task
 
+Kedua slot time-tracking disembunyikan selama `timeTrackingShown` di
+`features/time-tracking/visibility.ts` bernilai `false` ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)).
+
 | Tempat | Komponen | Fitur |
 |---|---|---|
-| Top bar (md+), `data-slot="timer"`, tetap `w-44` | `ShellTimer` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
-| Strip ponsel di atas bottom nav, utilitas `shell-timer-bar` (`pointer-events-none`; konten memasang `pointer-events-auto`) | `TimerBar` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
-| Aside detail Task | `TaskTimerControl({task})` dari `@/features/time-tracking` | time-tracking |
-| Header detail Task (aksi utama) | `TaskReviewAction({task})` (kirim untuk review) dari `@/features/reviews` | reviews |
+| Bagian bawah rail, di atas menu akun (di ponsel: di laci) | `SidebarTimer` (lazy) dari `@/features/time-tracking/shell` | time-tracking |
+| Bagian **Waktu** di kolom isi Detail task | `TaskTimerControl({task})` dari `@/features/time-tracking` | time-tracking |
+| Bar atas Detail task (aksi utama) | `TaskReviewAction({task})` (kirim untuk review) dari `@/features/reviews` | reviews |
 | Kolom utama Task / slot banner | `TaskReviewPanel({task})` (tersembunyi tanpa review), `TaskRevisionNotice({task})` dari `@/features/reviews` | reviews |
+| Kolom isi Task paling atas, dan bar bawah di halaman penuh | `TaskDecisionSection` dan `TaskDecisionBar` di dalam `TaskDecisionProvider` (`features/reviews/components/task-decision.tsx`) | reviews |
 
 ## Route review, Knowledge, dan audit
 
 | Route | Parameter dan perilaku |
 |---|---|
 | `/reviews` | `status`=pending\|decided, cursor, limit |
-| `/reviews/$reviewId` | Halaman, bukan overlay: bisa ditautkan, Back mempertahankan filter antrean |
+| `/reviews/$reviewId` | Mengalihkan (replace) ke `/tasks/$taskId` dengan `from` yang sama |
 | `/knowledge` | q, kind, division_id, status=draft, cursor, limit |
-| `/knowledge/new` | Template; membuat draft lalu mengganti dirinya dengan editor |
-| `/knowledge/$id` | Detail |
-| `/knowledge/$id/edit` | Layout `_editor` layar penuh, tanpa AppShell |
+| `/knowledge/$id` | Dokumen dan editor; layout `_editor` layar penuh, tanpa AppShell |
 | `/audit` | entity_type, entity_id, actor_id, from, to sebagai "YYYY-MM-DD", cursor, limit |

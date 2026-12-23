@@ -1,4 +1,6 @@
+import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
+import { expectActiveNav } from "../lib/shell";
 
 test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff", { as: "PIC KPI (Staff)" });
@@ -35,7 +37,7 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
 
   await j.step(4, "Lihat tabel periode, Last actual, dan Activity", async () => {
     await expectSaved();
-    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^My KPIs$/, visible: true }).first()).toBeVisible();
+    await expectActiveNav(j, "My KPIs");
     await expectBackToMyKpis();
     const activity = await openActivity(page);
     await expect(activity, "KPI detail should show an Activity history").toBeVisible();
@@ -47,7 +49,7 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
     await expectSaved();
-    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^My KPIs$/, visible: true }).first()).toBeVisible();
+    await expectActiveNav(j, "My KPIs");
     await expectBackToMyKpis();
   });
 
@@ -62,10 +64,11 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
   async function expectSaved() {
     const periods = main.getByRole("region", { name: "Periods" });
     if (!j.isMobile) {
-      const row = periods.getByRole("table", { name: "Periods" }).getByRole("row").filter({
+      const table = periods.getByRole("table", { name: "Periods" });
+      const row = table.getByRole("row").filter({
         has: page.getByRole("rowheader", { name: new RegExp(`^${period}\\b`) }),
       });
-      await expect(row.getByRole("cell").nth(1)).toContainText(`${valueDifferentEachRun}%`);
+      await expect(await cellUnder(table, row, "Actual")).toContainText(`${valueDifferentEachRun}%`);
     } else {
       const item = periods.getByRole("list", { name: "Periods" }).getByRole("listitem").filter({ hasText: new RegExp(`^${period}`) });
       const checkIn = item.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]");

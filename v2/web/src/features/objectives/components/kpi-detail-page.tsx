@@ -1,6 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, useLocation, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import {
   CalendarCheckIcon,
   ClipboardCheckIcon,
@@ -9,7 +9,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 
 import { useGetObjective } from "@/api/generated/endpoints/objectives/objectives";
 import type { Kpi } from "@/api/generated/model/kpi";
@@ -19,7 +19,6 @@ import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
-import { KnowledgeLinksSection } from "@/features/knowledge/links/knowledge-links-section";
 import { useCheckinOverlay } from "@/features/objectives/checkins";
 import {
   KpiAchievement,
@@ -33,7 +32,7 @@ import {
   KpiWeight,
 } from "@/features/objectives/components/kpi-cells";
 import { KpiPeriodsTable } from "@/features/objectives/components/kpi-periods-table";
-import { TaskList } from "@/features/objectives/components/kpi-tasks";
+import { kpiHasTasks, TaskList } from "@/features/objectives/components/kpi-tasks";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import {
@@ -43,7 +42,7 @@ import {
   frequencyLabels,
 } from "@/features/objectives/labels";
 import { useDeleteKpi } from "@/features/objectives/mutations";
-import { useKpi, useKpiTasks } from "@/features/objectives/queries";
+import { useKpi } from "@/features/objectives/queries";
 import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
@@ -63,37 +62,17 @@ const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/component
 
 const routeApi = getRouteApi("/_app/kpis/$kpiId");
 
-const LINK_KNOWLEDGE_HASH = "link-knowledge";
-const KNOWLEDGE_HEADING_ID = "kpi-knowledge-heading";
+const KPI_CHART_RESERVED_HEIGHT = "h-60";
 
-function useLinkKnowledgeHash(kpiId: string) {
-  const requested = useLocation({ select: (l) => l.hash === LINK_KNOWLEDGE_HASH });
-  const navigate = useNavigate();
-  const tasks = useKpiTasks(kpiId, requested);
-  const [timedOut, setTimedOut] = useState(false);
-  useEffect(() => {
-    if (!requested) return;
-    const timer = window.setTimeout(() => setTimedOut(true), 3000);
-    return () => window.clearTimeout(timer);
-  }, [requested]);
-  const onAutoOpened = useCallback(() => {
-    void navigate({
-      to: "/kpis/$kpiId",
-      params: { kpiId },
-      search: true,
-      hash: "",
-      replace: true,
-      resetScroll: false,
-    });
-  }, [kpiId, navigate]);
+export function kpiActualFacts(kpi: Kpi): { achievement: boolean; actual: boolean } {
+  const measured = kpi.actual !== null;
+  const missingActualShownElsewhere =
+    kpi.actual_source_v2 === "checkins" || (!kpi.monitoring && kpi.risk_status === "not_measured");
   return {
-    requested,
-    autoOpen: requested && (!tasks.isPending || timedOut),
-    onAutoOpened,
+    achievement: measured && !kpi.monitoring,
+    actual: measured || !missingActualShownElsewhere,
   };
 }
-
-const KPI_CHART_RESERVED_HEIGHT = "h-60";
 
 function useKpiCrumbs(objective: ObjectiveDetail | undefined): DetailCrumb[] {
   const { i18n } = useLinguiRuntime();
@@ -125,14 +104,13 @@ function KpiView({
   const { i18n } = useLinguiRuntime();
   const navigate = useNavigate();
   const crumbs = useKpiCrumbs(objective);
-  const linkKnowledge = useLinkKnowledgeHash(kpi.id);
   const perms = kpi.permissions;
   const checkins = kpi.actual_source_v2 === "checkins";
   const canCheckin = perms?.can_checkin === true;
   const canActual = perms?.can_update_actual === true && kpi.actual_source_v2 === "manual";
   const canEdit = perms?.can_edit === true;
   const canDelete = perms?.can_delete === true;
-  const canAddTask = objective?.permissions?.can_manage_kpis === true;
+  const canAddTask = perms?.can_create_tasks === true;
   const pastYear = objective ? objective.year < currentYear() : false;
 
   const checkin = useCheckinOverlay();
@@ -183,7 +161,10 @@ function KpiView({
             label: t`Delete KPI`,
             icon: Trash2Icon,
             destructive: true,
-            disabledReason: kpi.tasks_total > 0 ? t`Delete or move its tasks first.` : undefined,
+            disabledReason:
+              (kpi.has_tasks ?? kpi.tasks_total > 0)
+                ? t`Delete or move its tasks first.`
+                : undefined,
             onSelect: () => setDeleteOpen(true),
           } satisfies DetailAction,
         ]
@@ -208,9 +189,8 @@ function KpiView({
       </Button>
     ) : null;
 
-  const lastCheckin = <KpiLastCheckinTrend kpi={kpi} empty={t`None`} showEntered />;
+  const shownFacts = kpiActualFacts(kpi);
   const hasCheckins = (kpi.periods ?? []).some((p) => p.checkin !== null);
-  const knowledgeLinks = kpi.knowledge_links ?? [];
   const details: { label: string; value: ReactNode }[] = [
     { label: t`Starting value`, value: <KpiBaselineValue kpi={kpi} /> },
     { label: t`Direction`, value: i18n._(directionLabels[kpi.direction]) },
@@ -252,9 +232,12 @@ function KpiView({
           />
         </span>
       }
-      meta={objective ? <span className="font-numeric tabular-nums">{objective.year}</span> : null}
+      meta={
+        objective && objective.year !== currentYear() ? (
+          <span className="font-numeric tabular-nums">{objective.year}</span>
+        ) : null
+      }
       info={{
-        recordId: kpi.id,
         createdAt: kpi.created_at,
         updatedAt: kpi.updated_at,
         facts: [
@@ -270,22 +253,21 @@ function KpiView({
         ) : null
       }
       facts={[
-        {
+        shownFacts.achievement && {
           label: t`Achievement`,
-          value: kpi.monitoring ? (
-            <span className="text-muted-foreground">{t`Not scored`}</span>
-          ) : (
-            <KpiAchievement kpi={kpi} />
-          ),
+          value: <KpiAchievement kpi={kpi} />,
         },
-        {
+        shownFacts.actual && {
           label: checkins ? t`Actual to date` : t`Actual`,
           value: <KpiValue kpi={kpi} value={kpi.actual} />,
         },
         { label: t`Target`, value: <KpiTargetValue kpi={kpi} /> },
         { label: t`Person in charge`, value: <KpiPic kpi={kpi} /> },
         checkins
-          ? { label: t`Last actual`, value: lastCheckin }
+          ? kpi.last_checkin_period !== null && {
+              label: t`Last actual`,
+              value: <KpiLastCheckinTrend kpi={kpi} empty={t`None`} />,
+            }
           : !kpi.monitoring && { label: t`Weight`, value: <KpiWeight kpi={kpi} /> },
       ]}
       main={
@@ -305,9 +287,7 @@ function KpiView({
                     <KpiChart kpi={kpi} />
                   </Suspense>
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">{t`No actuals yet`}</p>
-              )}
+              ) : null}
               <KpiPeriodsTable
                 kpi={kpi}
                 canCheckin={canCheckin}
@@ -315,44 +295,31 @@ function KpiView({
               />
             </DetailSection>
           ) : null}
-          <DetailSection
-            id="kpi-tasks-heading"
-            title={t`Tasks`}
-            action={
-              canAddTask ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="pointer-coarse:h-11"
-                  onClick={() => taskOverlay.open("new")}
-                >
-                  <PlusIcon aria-hidden="true" data-icon="inline-start" />
-                  {t`Create task`}
-                </Button>
-              ) : null
-            }
-          >
-            <TaskList kpi={kpi} />
-          </DetailSection>
+          {canAddTask || kpiHasTasks(kpi) ? (
+            <DetailSection
+              id="kpi-tasks-heading"
+              title={t`Tasks`}
+              action={
+                canAddTask ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="pointer-coarse:h-11"
+                    onClick={() => taskOverlay.open("new")}
+                  >
+                    <PlusIcon aria-hidden="true" data-icon="inline-start" />
+                    {t`Create task`}
+                  </Button>
+                ) : null
+              }
+            >
+              <TaskList kpi={kpi} />
+            </DetailSection>
+          ) : null}
         </>
       }
       activity={
         <RecordActivityButton type="kpi" id={kpi.id} version={kpi.version} recordName={kpi.name} />
-      }
-      aside={
-        knowledgeLinks.length > 0 || perms?.can_link_knowledge === true ? (
-          <KnowledgeLinksSection
-            targetType="kpi"
-            targetId={kpi.id}
-            links={knowledgeLinks}
-            canLink={perms?.can_link_knowledge === true}
-            divisionId={kpi.division_id}
-            card={knowledgeLinks.length > 0}
-            headingId={KNOWLEDGE_HEADING_ID}
-            autoOpen={linkKnowledge.autoOpen}
-            onAutoOpened={linkKnowledge.onAutoOpened}
-          />
-        ) : null
       }
     >
       {checkinMounted ? (
@@ -379,7 +346,6 @@ function KpiView({
               id: kpi.id,
               name: kpi.name,
               divisionId: kpi.division_id,
-              reviewRequired: objective?.review_required,
             }}
             open={taskOpen}
             onClose={taskOverlay.close}
@@ -400,7 +366,7 @@ function KpiView({
               void navigate({
                 to: "/objectives/$objectiveId",
                 params: { objectiveId: kpi.objective_id },
-              });
+              }).then(() => del.forget(kpi.id));
             }}
           />
         </Suspense>

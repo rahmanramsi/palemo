@@ -24,6 +24,7 @@ export type ConfirmDialogProps = {
   onConfirm: () => void;
   destructive?: boolean;
   pending?: boolean;
+  secondaryAction?: ReactNode;
   children?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
   finalFocus?: AlertDialogContentProps["finalFocus"];
@@ -39,6 +40,7 @@ export function ConfirmDialog({
   onConfirm,
   destructive = false,
   pending = false,
+  secondaryAction,
   children,
   initialFocus,
   finalFocus,
@@ -69,7 +71,7 @@ export function ConfirmDialog({
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
         {children}
-        <AlertDialogFooter>
+        <AlertDialogFooter className="flex-wrap">
           <Button
             ref={cancelRef}
             type="button"
@@ -78,6 +80,7 @@ export function ConfirmDialog({
           >
             {cancelLabel ?? <Trans>Cancel</Trans>}
           </Button>
+          {secondaryAction}
           <Button
             type="button"
             variant={destructive ? "destructive" : "default"}

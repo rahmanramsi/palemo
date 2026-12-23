@@ -19,12 +19,30 @@ import (
 const (
 	CodeReviewerIsPIC      = "reviewer_is_pic"
 	CodeReviewerNotAllowed = "reviewer_not_allowed"
+	CodeReviewerIsSelf     = "reviewer_is_self"
 	CodeAssigneeConflict   = "assignee_conflict"
 )
 
 type Assignee struct {
 	org.Person
+	Roles   Roles
 	Primary bool
+}
+
+func AssigneesFor(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, taskIDs []uuid.UUID) (map[uuid.UUID][]Assignee, error) {
+	by := make(map[uuid.UUID][]Assignee, len(taskIDs))
+	if len(taskIDs) == 0 {
+		return by, nil
+	}
+	rows, err := qq.TaskAssigneesFor(ctx, q.TaskAssigneesForParams{TenantID: tenantID, TaskIds: taskIDs})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		by[r.TaskID] = append(by[r.TaskID], Assignee{Person: person(r.UserID, r.DisplayName, r.TenantRole),
+			Roles: Roles{Tenant: r.TenantRole.String, Division: r.DivisionRole.String}, Primary: r.IsPrimary})
+	}
+	return by, nil
 }
 
 func (s *Service) attachAssignees(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ts []Task) error {
@@ -35,13 +53,9 @@ func (s *Service) attachAssignees(ctx context.Context, qq *q.Queries, tenantID u
 	for _, t := range ts {
 		ids = append(ids, t.ID)
 	}
-	rows, err := qq.TaskAssigneesFor(ctx, q.TaskAssigneesForParams{TenantID: tenantID, TaskIds: ids})
+	by, err := AssigneesFor(ctx, qq, tenantID, ids)
 	if err != nil {
 		return err
-	}
-	by := make(map[uuid.UUID][]Assignee, len(ts))
-	for _, r := range rows {
-		by[r.TaskID] = append(by[r.TaskID], Assignee{Person: org.Person{ID: r.UserID, Name: r.DisplayName, Role: r.Role}, Primary: r.IsPrimary})
 	}
 	for i := range ts {
 		ts[i].Assignees = by[ts[i].ID]
@@ -52,7 +66,10 @@ func (s *Service) attachAssignees(ctx context.Context, qq *q.Queries, tenantID u
 	if err := attachLabels(ctx, qq, tenantID, ids, ts); err != nil {
 		return err
 	}
-	return attachCallerProjects(ctx, qq, tenantID, ts)
+	if err := attachCallerProjects(ctx, qq, tenantID, ts); err != nil {
+		return err
+	}
+	return attachSubtaskProgress(ctx, qq, tenantID, ts)
 }
 
 func attachCallerProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ts []Task) error {
@@ -110,7 +127,7 @@ func checkAssignees(ctx context.Context, qq *q.Queries, tenantID, divisionID uui
 	if len(ids) == 0 {
 		return nil
 	}
-	ok, err := qq.TaskUsersInDivision(ctx, q.TaskUsersInDivisionParams{TenantID: tenantID, DivisionID: divisionID, UserIds: ids})
+	ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: tenantID, DivisionID: divisionID, UserIds: ids})
 	if err != nil {
 		return err
 	}
@@ -118,15 +135,15 @@ func checkAssignees(ctx context.Context, qq *q.Queries, tenantID, divisionID uui
 		if !slices.Contains(ok, id) {
 			if field == "assignee_id" {
 				return ruleErr(apperr.ErrValidation, CodeAssigneeNotInDivision, field,
-					"The assignee must be an active member of the task's division.")
+					"The assignee must be an active member of the task's division, a manager or an admin.")
 			}
-			return indexedErr(CodeAssigneeNotInDivision, field, i, "Every PIC must be an active member of the task's division.")
+			return indexedErr(CodeAssigneeNotInDivision, field, i, "Every PIC must be an active member of the task's division, a manager or an admin.")
 		}
 	}
 	return nil
 }
 
-func checkReviewers(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, ids, pics []uuid.UUID) error {
+func checkReviewers(ctx context.Context, qq *q.Queries, p authz.Principal, divisionID uuid.UUID, ids, current, pics []uuid.UUID) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -135,14 +152,17 @@ func checkReviewers(ctx context.Context, qq *q.Queries, tenantID, divisionID uui
 			return indexedErr(CodeReviewerIsPIC, "reviewer_ids", i, "A PIC cannot review the task.")
 		}
 	}
-	ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: tenantID, DivisionID: divisionID, UserIds: ids})
+	if i := slices.Index(ids, p.UserID); i >= 0 && !slices.Contains(current, p.UserID) {
+		return indexedErr(CodeReviewerIsSelf, "reviewer_ids", i, "You cannot add yourself as a reviewer. Someone else has to choose you.")
+	}
+	ok, err := qq.ProjectAssignableUsers(ctx, q.ProjectAssignableUsersParams{TenantID: p.TenantID, DivisionID: divisionID, UserIds: ids})
 	if err != nil {
 		return err
 	}
 	for i, id := range ids {
 		if !slices.Contains(ok, id) {
 			return indexedErr(CodeReviewerNotAllowed, "reviewer_ids", i,
-				"The reviewer must be an active admin or manager, or a member or supervisor of the task's division.")
+				"The reviewer must be an active member of the task's division, a manager or an admin.")
 		}
 	}
 	return nil
@@ -183,12 +203,8 @@ func writeReviewers(ctx context.Context, qq *q.Queries, tenantID, taskID uuid.UU
 }
 
 func (s *Service) loadReviewers(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, t *Task) error {
-	role := ""
-	if t.Assignee != nil {
-		role = t.Assignee.Role
-	}
 	rt := reviewroute.Task{ID: t.ID, DivisionID: t.DivisionID, KpiID: t.KpiID, ProjectID: t.ProjectID,
-		AssigneeID: t.AssigneeID, AssigneeRole: role}
+		AssigneeID: t.AssigneeID, AssigneeTenantRole: t.AssigneeRoles.Tenant, AssigneeDivisionRole: t.AssigneeRoles.Division}
 	route, ok, err := reviewroute.Load(ctx, qq, tenantID, rt, uuid.Nil())
 	if err != nil {
 		return err
@@ -198,19 +214,18 @@ func (s *Service) loadReviewers(ctx context.Context, qq *q.Queries, tenantID uui
 		return nil
 	}
 	t.ReviewerSource = reviewroute.Source(route, rt)
-	rows, err := qq.PeopleByIDs(ctx, q.PeopleByIDsParams{TenantID: tenantID, Ids: route.Reviewers})
+	rows, err := qq.PeopleByIDs(ctx, q.PeopleByIDsParams{TenantID: tenantID, DivisionID: t.DivisionID, Ids: route.Reviewers})
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		t.Reviewers = append(t.Reviewers, org.Person{ID: r.ID, Name: r.DisplayName, Role: r.Role})
+		t.Reviewers = append(t.Reviewers, person(r.ID, r.DisplayName, r.TenantRole))
 	}
 	return nil
 }
 
-func requireSetReviewers(ctx context.Context, divisionID uuid.UUID, creator bool, pics []uuid.UUID, user uuid.UUID) error {
-	return authz.Require(ctx, authz.ActionTaskSetReviewers, authz.Resource{DivisionID: divisionID, IsCreator: creator,
-		IsAssignee: slices.Contains(pics, user)})
+func requireSetReviewers(ctx context.Context, divisionID uuid.UUID) error {
+	return authz.Require(ctx, authz.ActionTaskSetReviewers, authz.Resource{DivisionID: divisionID})
 }
 
 func idStrs(ids []uuid.UUID) []string {
@@ -223,7 +238,8 @@ func idStrs(ids []uuid.UUID) []string {
 
 func samePeople(a, b []uuid.UUID) bool { return slices.Equal(a, b) }
 
-func (s *Service) reroutePending(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID uuid.UUID, cur q.LockTaskRow, primary *uuid.UUID) error {
+func (s *Service) reroutePending(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID uuid.UUID, cur q.LockTaskRow, primary *uuid.UUID,
+	reviewersBefore, reviewersAfter []uuid.UUID) error {
 	pending, err := qq.PendingReviewForTask(ctx, q.PendingReviewForTaskParams{TenantID: tenantID, TaskID: cur.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -235,19 +251,26 @@ func (s *Service) reroutePending(ctx context.Context, tx pgx.Tx, qq *q.Queries, 
 	if primary != nil {
 		subject = *primary
 	}
-	role := ""
-	rows, err := qq.PeopleByIDs(ctx, q.PeopleByIDsParams{TenantID: tenantID, Ids: []uuid.UUID{subject}})
+	var roles Roles
+	rows, err := qq.PeopleByIDs(ctx, q.PeopleByIDsParams{TenantID: tenantID, DivisionID: cur.DivisionID, Ids: []uuid.UUID{subject}})
 	if err != nil {
 		return err
 	}
 	if len(rows) == 1 {
-		role = rows[0].Role
+		roles = Roles{Tenant: rows[0].TenantRole.String, Division: rows[0].DivisionRole.String}
 	}
 	changed, from, to, err := reviewroute.Reroute(ctx, qq, tenantID, reviewroute.Task{ID: cur.ID, DivisionID: cur.DivisionID,
-		KpiID: cur.KpiID, ProjectID: cur.ProjectID, AssigneeID: &subject, AssigneeRole: role})
-	if err != nil || !changed {
+		KpiID: cur.KpiID, ProjectID: cur.ProjectID, AssigneeID: &subject, AssigneeTenantRole: roles.Tenant, AssigneeDivisionRole: roles.Division})
+	if err != nil {
 		return err
 	}
+	if !changed {
+		from, to = reviewroute.Pool(pending.ReviewerPool), reviewroute.Pool(pending.ReviewerPool)
+	}
+	if !changed && samePeople(reviewersBefore, reviewersAfter) {
+		return nil
+	}
 	return audit.Record(ctx, tx, audit.Event{Action: "review.reroute", EntityType: audit.EntityReview, EntityID: pending.ID,
-		Before: audit.Fields{"reviewer_pool": string(from)}, After: audit.Fields{"reviewer_pool": string(to), "task_id": cur.ID.String()}})
+		Before: audit.Fields{"reviewer_pool": string(from), "reviewer_ids": idStrs(reviewersBefore)},
+		After:  audit.Fields{"reviewer_pool": string(to), "reviewer_ids": idStrs(reviewersAfter), "task_id": cur.ID.String()}})
 }

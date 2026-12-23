@@ -339,7 +339,7 @@ func TestSSOIdentityTenantAndRoleRules(t *testing.T) {
 
 	var bobB uuid.UUID
 	e.db.Seed(t, tB, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `INSERT INTO users (tenant_id, email, display_name, role, ecopa_sub)
+		return tx.QueryRow(ctx, `INSERT INTO users (tenant_id, email, display_name, tenant_role, ecopa_sub)
 			VALUES ($1, 'bob@b.example', 'Bob B', 'admin', 'bob') RETURNING id`, tB).Scan(&bobB)
 	})
 	bob := e.identityOf(e.loginAs(person("bob", "org-a"), "/"))
@@ -357,8 +357,8 @@ func TestSSOIdentityTenantAndRoleRules(t *testing.T) {
 
 	boss := person("boss", "org-a")
 	boss.AppRole, boss.Role = "admin", "admin"
-	if p := e.identityOf(e.loginAs(boss, "/")).Principal; p.Role != "staff" {
-		t.Fatalf("admin claims granted role %s", p.Role)
+	if p := e.identityOf(e.loginAs(boss, "/")).Principal; p.TenantRole != "" || len(p.Memberships) != 0 {
+		t.Fatalf("admin claims granted tenant role %q memberships %v", p.TenantRole, p.Memberships)
 	}
 	coarse := person("coarse", "org-new")
 	coarse.Role = "admin"
@@ -419,7 +419,10 @@ func TestSSOOnboardingMemberAndOwnerRace(t *testing.T) {
 			out, err := e.createWorkspace(cookies[i], fmt.Sprintf("k-owner-%04d", i), fmt.Sprintf("Workspace %d", i))
 			errs[i] = err
 			if ok, isOK := out.(handlers.EcopaWorkspaceCreated); isOK {
-				roles[i] = string(ok.Body.Role)
+				roles[i] = "staff"
+				if v, err := ok.Body.TenantRole.Get(); err == nil {
+					roles[i] = string(v)
+				}
 			}
 		})
 	}

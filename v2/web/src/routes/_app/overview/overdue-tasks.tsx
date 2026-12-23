@@ -2,16 +2,11 @@ import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { OverdueTasksPage } from "@/features/dashboard/components/overdue-tasks-page";
-import {
-  type InferSearch,
-  listSearchMiddlewares,
-  listSearchSchema,
-  uuid,
-} from "@/shared/lib/search";
+import { type InferSearch, listSearchMiddlewares, listSearchSchema } from "@/shared/lib/search";
 
 const title = msg`Overdue tasks`;
 
-const searchSchema = listSearchSchema({ division: uuid });
+const searchSchema = listSearchSchema({});
 
 export const Route = createFileRoute("/_app/overview/overdue-tasks")({
   validateSearch: searchSchema,

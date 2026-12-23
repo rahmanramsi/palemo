@@ -14,7 +14,6 @@ const (
 	ActionObjectiveList   Action = "objective.list"
 	ActionProjectList     Action = "project.list"
 	ActionTaskList        Action = "task.list"
-	ActionTemplateRead    Action = "template.read"
 	ActionTimeSelf        Action = "time.self"
 	ActionKnowledgeList   Action = "knowledge.list"
 	ActionShareTargetList Action = "share_target.list"
@@ -22,8 +21,7 @@ const (
 
 	ActionPublic Action = "public"
 
-	ActionDashboardView   Action = "dashboard.view"
-	ActionProjectTypeList Action = "project_type.list"
+	ActionDashboardOverview Action = "dashboard.overview"
 
 	ActionPlatformRead  Action = "platform.read"
 	ActionPlatformWrite Action = "platform.write"
@@ -35,60 +33,64 @@ const (
 	ActionUserUpdate         Action = "user.update"
 	ActionUserRevokeSessions Action = "user.revoke_sessions"
 	ActionDivisionCreate     Action = "division.create"
-	ActionTemplateWrite      Action = "template.write"
 	ActionUserRead           Action = "user.read"
 
-	ActionDivisionRead           Action = "division.read"
-	ActionDivisionRename         Action = "division.rename"
-	ActionDivisionUpdateProfile  Action = "division.update_profile"
-	ActionDivisionSetSupervisors Action = "division.set_supervisors"
-	ActionDivisionArchive        Action = "division.archive"
-	ActionTeamRead               Action = "team.read"
-	ActionTeamCreate             Action = "team.create"
-	ActionTeamUpdate             Action = "team.update"
-	ActionTeamSetMembers         Action = "team.set_members"
-	ActionObjectiveRead          Action = "objective.read"
-	ActionObjectiveWrite         Action = "objective.write"
-	ActionKpiRead                Action = "kpi.read"
-	ActionKpiWrite               Action = "kpi.write"
-	ActionKpiUpdateActual        Action = "kpi.update_actual"
-	ActionProjectRead            Action = "project.read"
-	ActionProjectCreate          Action = "project.create"
-	ActionProjectWrite           Action = "project.write"
-	ActionProjectSetPeople       Action = "project.set_people"
-	ActionProjectReopen          Action = "project.reopen"
-	ActionTaskRead               Action = "task.read"
-	ActionTaskCreate             Action = "task.create"
-	ActionTaskUpdate             Action = "task.update"
-	ActionTaskDelete             Action = "task.delete"
-	ActionTaskManage             Action = "task.manage"
-	ActionTaskSubmit             Action = "task.submit"
-	ActionTaskLinkKnowledge      Action = "task.link_knowledge"
-	ActionTaskSetReviewers       Action = "task.set_reviewers"
-	ActionTaskMove               Action = "task.move"
-	ActionTaskComment            Action = "task.comment"
-	ActionTaskAttach             Action = "task.attach"
-	ActionTaskFollowers          Action = "task.followers"
-	ActionKpiFeedback            Action = "kpi.feedback"
-	ActionLabelWrite             Action = "label.write"
-	ActionKpiLinkKnowledge       Action = "kpi.link_knowledge"
-	ActionReviewRead             Action = "review.read"
-	ActionReviewDecide           Action = "review.decide"
-	ActionTimeStart              Action = "time.start"
-	ActionKnowledgeRead          Action = "knowledge.read"
-	ActionKnowledgeCreate        Action = "knowledge.create"
-	ActionKnowledgeWrite         Action = "knowledge.write"
-	ActionDashboardDivision      Action = "dashboard.division"
+	ActionDivisionRead          Action = "division.read"
+	ActionDivisionRename        Action = "division.rename"
+	ActionDivisionUpdateProfile Action = "division.update_profile"
+	ActionDivisionMemberManage  Action = "division.member_manage"
+	ActionDivisionArchive       Action = "division.archive"
+	ActionDivisionSetTaskPrefix Action = "division.set_task_prefix"
+	ActionTeamRead              Action = "team.read"
+	ActionTeamCreate            Action = "team.create"
+	ActionTeamUpdate            Action = "team.update"
+	ActionTeamSetMembers        Action = "team.set_members"
+	ActionObjectiveRead         Action = "objective.read"
+	ActionObjectiveWrite        Action = "objective.write"
+	ActionKpiRead               Action = "kpi.read"
+	ActionKpiWrite              Action = "kpi.write"
+	ActionKpiUpdateActual       Action = "kpi.update_actual"
+	ActionProjectRead           Action = "project.read"
+	ActionProjectCreate         Action = "project.create"
+	ActionProjectWrite          Action = "project.write"
+	ActionProjectSetPeople      Action = "project.set_people"
+	ActionProjectReopen         Action = "project.reopen"
+	ActionTaskRead              Action = "task.read"
+	ActionTaskCreate            Action = "task.create"
+	ActionTaskUpdate            Action = "task.update"
+	ActionTaskDelete            Action = "task.delete"
+	ActionTaskManage            Action = "task.manage"
+	ActionTaskSubmit            Action = "task.submit"
+	ActionTaskSetReviewers      Action = "task.set_reviewers"
+	ActionTaskMove              Action = "task.move"
+	ActionTaskTurnOffReview     Action = "task.turn_off_review"
+	ActionTaskSetLabels         Action = "task.set_labels"
+	ActionTaskArchive           Action = "task.archive"
+	ActionTaskLinkKpi           Action = "task.link_kpi"
+	ActionSeriesSetReviewers    Action = "recurring_series.set_reviewers"
+	ActionTaskComment           Action = "task.comment"
+	ActionTaskAttach            Action = "task.attach"
+	ActionTaskFollowers         Action = "task.followers"
+	ActionKpiFeedback           Action = "kpi.feedback"
+	ActionLabelWrite            Action = "label.write"
+	ActionReviewRead            Action = "review.read"
+	ActionReviewDecide          Action = "review.decide"
+	ActionTimeStart             Action = "time.start"
+	ActionKnowledgeRead         Action = "knowledge.read"
+	ActionKnowledgeCreate       Action = "knowledge.create"
+	ActionKnowledgeWrite        Action = "knowledge.write"
+	ActionDashboardDivision     Action = "dashboard.division"
 )
 
 func divisionScoped(a Action) bool {
 	switch a {
 	case ActionDivisionRead, ActionDivisionRename, ActionDivisionUpdateProfile,
-		ActionDivisionSetSupervisors, ActionDivisionArchive, ActionTeamRead, ActionTeamCreate, ActionTeamUpdate,
+		ActionDivisionMemberManage, ActionDivisionArchive, ActionDivisionSetTaskPrefix, ActionTeamRead, ActionTeamCreate, ActionTeamUpdate,
 		ActionTeamSetMembers, ActionObjectiveRead, ActionObjectiveWrite, ActionKpiRead,
 		ActionKpiWrite, ActionKpiUpdateActual, ActionProjectRead, ActionProjectCreate,
 		ActionProjectWrite, ActionProjectSetPeople, ActionProjectReopen, ActionTaskRead, ActionTaskCreate, ActionTaskUpdate,
-		ActionTaskDelete, ActionTaskManage, ActionTaskSubmit, ActionTaskLinkKnowledge, ActionTaskSetReviewers, ActionTaskMove, ActionTaskComment, ActionTaskAttach, ActionTaskFollowers, ActionKpiFeedback, ActionLabelWrite, ActionKpiLinkKnowledge, ActionReviewRead, ActionReviewDecide,
+		ActionTaskDelete, ActionTaskManage, ActionTaskSubmit, ActionTaskSetReviewers, ActionTaskMove,
+		ActionTaskTurnOffReview, ActionTaskSetLabels, ActionTaskArchive, ActionTaskLinkKpi, ActionSeriesSetReviewers, ActionTaskComment, ActionTaskAttach, ActionTaskFollowers, ActionKpiFeedback, ActionLabelWrite, ActionReviewRead, ActionReviewDecide,
 		ActionTimeStart, ActionKnowledgeRead, ActionKnowledgeCreate, ActionKnowledgeWrite,
 		ActionDashboardDivision:
 		return true
@@ -104,4 +106,8 @@ func archiveGuardedWrite(a Action) bool {
 		return false
 	}
 	return divisionScoped(a)
+}
+
+func autoScoped(a Action) bool {
+	return a != ActionKnowledgeRead && divisionScoped(a)
 }

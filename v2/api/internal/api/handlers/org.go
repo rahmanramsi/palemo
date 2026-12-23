@@ -4,12 +4,15 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/oapi-codegen/nullable"
+
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 	"github.com/palemo/palemo/v2/api/internal/platform/tz"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 type OrgHandlers struct {
@@ -32,9 +35,8 @@ const (
 
 func personOut(p org.Person) gen.UserSummary {
 	s := gen.UserSummary{Id: p.ID, Name: p.Name}
-	if p.Role != "" {
-		r := gen.Role(p.Role)
-		s.Role = &r
+	if p.TenantRole != "" {
+		s.TenantRole = nullable.NewNullableWithValue(gen.TenantRole(p.TenantRole))
 	}
 	if p.DivisionIDs != nil {
 		d := p.DivisionIDs
@@ -62,7 +64,7 @@ func peopleOut(ps []org.Person, maxItems int) []gen.UserSummary {
 }
 
 func tenantOut(t org.Tenant) gen.Tenant {
-	return gen.Tenant{Id: t.ID, Name: t.Name, Tone: gen.Tone(t.Tone), Timezone: t.TimeZone,
+	return gen.Tenant{Id: t.ID, Name: t.Name, Timezone: t.TimeZone,
 		AuditRetentionDays: t.AuditRetentionDays, Version: t.Version}
 }
 
@@ -71,12 +73,12 @@ func divisionOut(ctx context.Context) func(org.Division) gen.Division {
 	return func(d org.Division) gen.Division {
 		f := authz.DivisionFlags(p.WithDivisionArchived(d.ID, d.ArchivedAt != nil), d.ID)
 		return gen.Division{
-			Id: d.ID, Name: d.Name, Vision: nullableStr(d.Vision), Mission: legacyMissionOut(d.Missions), Missions: missionsOut(d.Missions),
+			Id: d.ID, Name: d.Name, TaskPrefix: d.TaskPrefix, Vision: nullableStr(d.Vision), Mission: legacyMissionOut(d.Missions), Missions: missionsOut(d.Missions),
 			Supervisors: peopleOut(d.Supervisors, maxSupervisors), TeamCount: d.TeamCount, MemberCount: d.MemberCount, ObjectiveCount: d.ObjectiveCount, Version: d.Version,
 			Permissions: gen.DivisionPermissions{CanEdit: f.CanEdit, CanCreateObjective: f.CanCreateObjective,
-				CanManageSupervisors: f.CanManageSupervisors, CanCreateProject: f.CanCreateProject,
+				CanManageMembers: f.CanManageMembers, CanManageSupervisors: f.CanManageSupervisors, CanCreateProject: f.CanCreateProject,
 				CanCreateTask: f.CanCreateTask, CanCreateKnowledge: f.CanCreateKnowledge, CanViewDashboard: f.CanViewDashboard,
-				CanManageTeams: f.CanManageTeams, CanArchive: f.CanArchive},
+				CanManageTeams: f.CanManageTeams, CanArchive: f.CanArchive, CanChangeTaskPrefix: f.CanChangeTaskPrefix},
 			ArchivedAt: nullableTimeOut(d.ArchivedAt),
 			CreatedAt:  d.CreatedAt, UpdatedAt: d.UpdatedAt,
 		}
@@ -139,7 +141,7 @@ func (h *OrgHandlers) UpdateTenant(ctx context.Context, req gen.UpdateTenantRequ
 	if req.Body == nil {
 		return nil, errEmptyBody
 	}
-	if req.Body.Name == nil && req.Body.Tone == nil && req.Body.Timezone == nil && req.Body.AuditRetentionDays == nil {
+	if req.Body.Name == nil && req.Body.Timezone == nil && req.Body.AuditRetentionDays == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
@@ -147,13 +149,6 @@ func (h *OrgHandlers) UpdateTenant(ctx context.Context, req gen.UpdateTenantRequ
 	if req.Body.Name != nil {
 		n := requiredName(v, "name", *req.Body.Name, maxNameLen)
 		in.Name = &n
-	}
-	if req.Body.Tone != nil {
-		if !req.Body.Tone.Valid() {
-			v.Add("tone", "not_allowed", "Unknown tone.")
-		}
-		t := string(*req.Body.Tone)
-		in.Tone = &t
 	}
 	if req.Body.Timezone != nil {
 		z := *req.Body.Timezone
@@ -235,7 +230,7 @@ func (h *OrgHandlers) UpdateDivision(ctx context.Context, req gen.UpdateDivision
 		return nil, errEmptyBody
 	}
 	b := req.Body
-	if b.Name == nil && !b.Vision.IsSpecified() && !b.Mission.IsSpecified() && b.Missions == nil {
+	if b.Name == nil && b.TaskPrefix == nil && !b.Vision.IsSpecified() && !b.Mission.IsSpecified() && b.Missions == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
@@ -243,6 +238,12 @@ func (h *OrgHandlers) UpdateDivision(ctx context.Context, req gen.UpdateDivision
 	if b.Name != nil {
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n
+	}
+	if b.TaskPrefix != nil {
+		if !tasknum.ValidPrefix(*b.TaskPrefix) {
+			v.Add("task_prefix", "invalid_format", "Must be 1-10 characters A-Z or 0-9.")
+		}
+		in.TaskPrefix = b.TaskPrefix
 	}
 	in.Vision, in.SetVision = optionalText(v, "vision", b.Vision, maxVisionLen)
 	in.Missions, in.MatchText = missionsIn(v, b.Missions, b.Mission, true)
@@ -254,25 +255,6 @@ func (h *OrgHandlers) UpdateDivision(ctx context.Context, req gen.UpdateDivision
 		return nil, err
 	}
 	return gen.UpdateDivision200JSONResponse{Body: divisionOut(ctx)(d), Headers: gen.UpdateDivision200ResponseHeaders{
-		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *OrgHandlers) SetDivisionSupervisors(ctx context.Context, req gen.SetDivisionSupervisorsRequestObject) (gen.SetDivisionSupervisorsResponseObject, error) {
-	version, err := ParseIfMatch(req.Params.IfMatch)
-	if err != nil {
-		return nil, err
-	}
-	if req.Body == nil {
-		return nil, errEmptyBody
-	}
-	if err := uniqueIDs("user_ids", req.Body.UserIds, maxSupervisors); err != nil {
-		return nil, err
-	}
-	d, err := h.orgSvc().SetDivisionSupervisors(ctx, req.DivisionId, version, req.Body.UserIds)
-	if err != nil {
-		return nil, err
-	}
-	return gen.SetDivisionSupervisors200JSONResponse{Body: divisionOut(ctx)(d), Headers: gen.SetDivisionSupervisors200ResponseHeaders{
 		ETag: ETag(d.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
@@ -390,4 +372,50 @@ func (h *OrgHandlers) SetTeamMembers(ctx context.Context, req gen.SetTeamMembers
 	}
 	return gen.SetTeamMembers200JSONResponse{Body: teamDetailOut(t), Headers: gen.SetTeamMembers200ResponseHeaders{
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func memberOut(m org.DivisionMember) gen.DivisionMember {
+	ts := make([]gen.TeamSummary, 0, len(m.Teams))
+	for _, t := range m.Teams {
+		ts = append(ts, gen.TeamSummary{Id: t.ID, Name: t.Name})
+	}
+	return gen.DivisionMember{User: gen.UserSummary{Id: m.UserID, Name: m.Name}, Role: gen.DivisionRole(m.Role), CreatedAt: m.CreatedAt, Teams: ts}
+}
+
+func (h *OrgHandlers) ListDivisionMembers(ctx context.Context, req gen.ListDivisionMembersRequestObject) (gen.ListDivisionMembersResponseObject, error) {
+	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.orgSvc().ListDivisionMembers(ctx, req.DivisionId, lq.Cursor, lq.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListDivisionMembers200JSONResponse{Body: gen.DivisionMemberList{
+		Items: mapItems(page.Items, memberOut), NextCursor: nullableStr(page.NextCursor),
+	}, Headers: gen.ListDivisionMembers200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *OrgHandlers) PutDivisionMember(ctx context.Context, req gen.PutDivisionMemberRequestObject) (gen.PutDivisionMemberResponseObject, error) {
+	if req.Body == nil {
+		return nil, errEmptyBody
+	}
+	if !req.Body.Role.Valid() {
+		v := &apperr.ValidationError{}
+		v.Add("role", "not_allowed", "Unknown division role.")
+		return nil, v
+	}
+	m, err := h.orgSvc().PutDivisionMember(ctx, req.DivisionId, req.UserId, authz.DivisionRole(req.Body.Role))
+	if err != nil {
+		return nil, err
+	}
+	return gen.PutDivisionMember200JSONResponse{Body: memberOut(m),
+		Headers: gen.PutDivisionMember200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *OrgHandlers) DeleteDivisionMember(ctx context.Context, req gen.DeleteDivisionMemberRequestObject) (gen.DeleteDivisionMemberResponseObject, error) {
+	if err := h.orgSvc().DeleteDivisionMember(ctx, req.DivisionId, req.UserId); err != nil {
+		return nil, err
+	}
+	return gen.DeleteDivisionMember204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }

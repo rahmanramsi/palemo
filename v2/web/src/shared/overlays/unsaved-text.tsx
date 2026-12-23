@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useState } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useState } from "react";
 
 type Report = (id: string, unsaved: boolean) => void;
 
@@ -23,7 +23,7 @@ export function useUnsavedTextTracker(): [boolean, Report] {
 export function useReportUnsavedText(unsaved: boolean) {
   const report = useContext(UnsavedTextContext);
   const id = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!report) return;
     report(id, unsaved);
     return () => report(id, false);

@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -26,10 +26,13 @@
  */
 import type { TaskAssignee } from './taskAssignee.ts';
 import type { TaskContext } from './taskContext.ts';
+import type { TaskKey } from './taskKey.ts';
 import type { TaskLabel } from './taskLabel.ts';
+import type { TaskNumber } from './taskNumber.ts';
 import type { TaskPermissions } from './taskPermissions.ts';
 import type { TaskPriority } from './taskPriority.ts';
 import type { TaskStatus } from './taskStatus.ts';
+import type { TaskSubtaskProgress } from './taskSubtaskProgress.ts';
 import type { UserSummary } from './userSummary.ts';
 
 export interface Task {
@@ -49,6 +52,8 @@ export interface Task {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
+  number: TaskNumber;
+  key: TaskKey;
   /** @nullable */
   assignee_id: string | null;
   /** Deprecated. The primary PIC; use `assignees`. */
@@ -73,16 +78,6 @@ export interface Task {
      * @maximum 1000000
      */
   position: number;
-  /**
-     * @minimum 0
-     * @maximum 200
-     */
-  checklist_total: number;
-  /**
-     * @minimum 0
-     * @maximum 200
-     */
-  checklist_done: number;
   /**
      * Live attachments of the task (`listTaskAttachments`).
      * @minimum 0
@@ -111,7 +106,7 @@ export interface Task {
   review_required: boolean;
   /** A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history. */
   revision_requested: boolean;
-  /** Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it. */
+  /** Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it. */
   awaiting_approval: boolean;
   /** @maxItems 10 */
   labels: TaskLabel[];
@@ -122,9 +117,16 @@ export interface Task {
      */
   board_column_id: string | null;
   /**
-     * Set when the done or rejected card is archived from the board.
+     * Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.
      * @maxLength 35
      * @nullable
      */
   archived_at: string | null;
+  /**
+     * The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.
+     * @maxLength 36
+     * @nullable
+     */
+  parent_task_id: string | null;
+  subtask_progress: TaskSubtaskProgress;
 }

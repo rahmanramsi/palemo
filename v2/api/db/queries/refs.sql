@@ -14,11 +14,6 @@ SELECT id, division_id, name
 FROM projects
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
--- name: RefTemplates :many
-SELECT id, name
-FROM project_templates
-WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
-
 -- name: RefDivisions :many
 SELECT id, name
 FROM divisions

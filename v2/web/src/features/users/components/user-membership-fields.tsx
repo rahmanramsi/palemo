@@ -22,7 +22,7 @@ function useMultiSearch(): MultiPickerSearch & { q: string } {
   return { input, setInput, open, setOpen, q };
 }
 
-export function DivisionIdsField({ field }: { field: AnyFieldApi }) {
+export function DivisionIdsField({ field, label }: { field: AnyFieldApi; label: string }) {
   const { t } = useLingui();
   const value = useIds(field);
   const search = useMultiSearch();
@@ -30,11 +30,7 @@ export function DivisionIdsField({ field }: { field: AnyFieldApi }) {
   const lookup = useDivisionLookup();
   const labels = new Map(lookup.data?.options.map((d) => [d.id, d.name]));
   return (
-    <FormField
-      field={field}
-      label={t`Supervised divisions`}
-      description={t`Up to ${MAX_ITEMS} divisions`}
-    >
+    <FormField field={field} label={label} description={t`Up to ${MAX_ITEMS} divisions`}>
       {(control) => (
         <OptionMultiPicker
           control={control}

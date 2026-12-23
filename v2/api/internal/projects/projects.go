@@ -4,22 +4,17 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
-	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
-	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 	"github.com/palemo/palemo/v2/api/internal/progress"
 	"github.com/palemo/palemo/v2/api/internal/timetracking"
 )
@@ -50,11 +45,11 @@ type Service struct {
 }
 
 type Person struct {
-	UserID   uuid.UUID
-	Name     string
-	UserRole string
-	Role     string
-	IsPIC    bool
+	UserID         uuid.UUID
+	Name           string
+	UserTenantRole string
+	Role           string
+	IsPIC          bool
 }
 
 type Project struct {
@@ -62,11 +57,9 @@ type Project struct {
 	DivisionID          uuid.UUID
 	Name                string
 	Description         *string
-	ProjectType         *string
 	Status              string
 	StartDate           time.Time
 	FinishDate          time.Time
-	TemplateID          *uuid.UUID
 	TasksTotal          int32
 	TasksDone           int32
 	Progress            float64
@@ -83,9 +76,8 @@ type Project struct {
 	StatusChangedBy     *uuid.UUID
 	StatusChangedByName *string
 	StatusReason        *string
-	KnowledgeLinks      []knowledgelinks.Link
 	PICs                []Person
-	ReviewRequired      bool
+	HasTasks            bool
 }
 
 func decorateProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
@@ -105,7 +97,7 @@ func decorateProjects(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps
 	}
 	by := make(map[uuid.UUID][]Person, len(ps))
 	for _, r := range rows {
-		by[r.ProjectID] = append(by[r.ProjectID], Person{UserID: r.UserID, Name: r.DisplayName, UserRole: r.Role, Role: "member", IsPIC: true})
+		by[r.ProjectID] = append(by[r.ProjectID], Person{UserID: r.UserID, Name: r.DisplayName, UserTenantRole: r.TenantRole.String, Role: "member", IsPIC: true})
 	}
 	for i := range ps {
 		ps[i].PICs = by[ps[i].ID]
@@ -127,11 +119,6 @@ func notFoundIfNoRows(err error) error {
 		return apperr.ErrNotFound
 	}
 	return err
-}
-
-func isUniqueViolation(err error, constraint string) bool {
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
-	return ok && pgErr.Code == "23505" && (constraint == "" || pgErr.ConstraintName == constraint)
 }
 
 func textPtr(t pgtype.Text) *string {
@@ -214,8 +201,8 @@ func projectFrom(r projectRow, today time.Time) Project {
 	}
 	return Project{
 		ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, Description: textPtr(r.Description),
-		ProjectType: textPtr(r.Type), Status: r.Status, StartDate: start, FinishDate: finish,
-		TemplateID: r.TemplateID, TasksTotal: r.TasksTotal, TasksDone: r.TasksDone,
+		Status: r.Status, StartDate: start, FinishDate: finish,
+		TasksTotal: r.TasksTotal, TasksDone: r.TasksDone,
 		Progress: progress.ProjectProgress(int(r.TasksDone), int(r.TasksTotal)), Risk: risk,
 		CompletedAt: timePtr(r.CompletedAt), Version: r.Version, CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(),
@@ -229,7 +216,7 @@ func loadPeople(ctx context.Context, qq *q.Queries, tenantID, projectID uuid.UUI
 	}
 	out := make([]Person, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Person{UserID: r.UserID, Name: r.DisplayName, UserRole: r.UserRole, Role: r.Role, IsPIC: r.IsPic})
+		out = append(out, Person{UserID: r.UserID, Name: r.DisplayName, UserTenantRole: r.UserTenantRole.String, Role: r.Role, IsPIC: r.IsPic})
 	}
 	return out, nil
 }
@@ -250,21 +237,10 @@ func (s *Service) loadProject(ctx context.Context, qq *q.Queries, tenantID, id u
 	if err := loadStatusMeta(ctx, qq, tenantID, ps); err != nil {
 		return Project{}, err
 	}
-	if ps[0].KnowledgeLinks, err = linksOf(ctx, qq, id); err != nil {
-		return Project{}, err
-	}
-	if ps[0].ReviewRequired, err = qq.ProjectReviewRequired(ctx, q.ProjectReviewRequiredParams{TenantID: tenantID, ID: id}); err != nil {
+	if ps[0].HasTasks, err = qq.ProjectHasTasks(ctx, q.ProjectHasTasksParams{TenantID: tenantID, ProjectID: &id}); err != nil {
 		return Project{}, err
 	}
 	return ps[0], nil
-}
-
-func linksOf(ctx context.Context, qq *q.Queries, id uuid.UUID) ([]knowledgelinks.Link, error) {
-	p, ok := authz.PrincipalFrom(ctx)
-	if !ok {
-		return []knowledgelinks.Link{}, nil
-	}
-	return knowledgelinks.ListForTarget(ctx, qq, p, knowledgelinks.Target{Type: knowledgelinks.TargetProject, ID: id})
 }
 
 func loadStatusMeta(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ps []Project) error {
@@ -330,217 +306,11 @@ func loadCompletionBlockers(ctx context.Context, qq *q.Queries, tenantID uuid.UU
 	return nil
 }
 
-type ListFilter struct {
-	DivisionID *uuid.UUID
-	Status     *string
-	Risk       *string
-	Q          string
-	Sort       pagination.Sort
-	Cursor     *string
-	Limit      int
-}
-
-func (s *Service) ListProjects(ctx context.Context, f ListFilter) (pagination.Page[Project], error) {
-	p, err := authz.MustPrincipal(ctx)
-	if err != nil {
-		return pagination.Page[Project]{}, err
-	}
-	if err := authz.Require(ctx, authz.ActionProjectList, authz.Resource{}); err != nil {
-		return pagination.Page[Project]{}, err
-	}
-	if f.Sort.Key == "" {
-		f.Sort = pagination.Sort{Key: "finish_date"}
-	}
-	vis := authz.ReadableDivisions(p)
-	if f.DivisionID != nil {
-		vis, _ = vis.Intersect(*f.DivisionID)
-	}
-	empty := !vis.All && len(vis.IDs) == 0
-	var divs []uuid.UUID
-	if !vis.All {
-		divs = slices.Clone(vis.IDs)
-		slices.SortFunc(divs, uuid.UUID.Compare)
-	}
-	filters := pagination.Filters{"status": deref(f.Status), "risk": deref(f.Risk), "divisions": idList(divs), "q": f.Q}
-	if f.DivisionID != nil {
-		filters["division_id"] = f.DivisionID.String()
-	}
-	fh := pagination.FilterHash("projects:"+f.Sort.Tag(), filters)
-	today := s.today()
-	var out pagination.Page[Project]
-	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		if empty {
-			_, err := pagination.Decode(f.Cursor, fh)
-			out = pagination.Page[Project]{Items: []Project{}}
-			return err
-		}
-		qq := q.New(tx)
-		base := projListArgs{today: pgDate(today), tenant: p.TenantID, divs: divs, status: ptrText(f.Status), risk: ptrText(f.Risk), q: f.Q,
-			hide: f.DivisionID == nil}
-		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]projectListRow, error) {
-			shape := f.Sort.ShapeOf(after == nil, backward)
-			a := base
-			a.id, a.limit = id, limit
-			var err error
-			switch f.Sort.Key {
-			case "name":
-				a.name, err = pagination.NameBound(after)
-			case "created_at":
-				a.at, err = pagination.TimeBound(after, shape)
-			default:
-				a.date, err = pagination.DateBound(after, shape)
-			}
-			if err != nil {
-				return nil, err
-			}
-			if shape == pagination.Last && f.Sort.Key != "name" {
-				shape = pagination.Before
-			}
-			return listProjectRows(ctx, qq, f.Sort.Key, shape, f.Risk != nil, a)
-		}
-		key := func(r projectListRow) ([]string, uuid.UUID) { return projectSortValues(f.Sort.Key, r), r.ID }
-		resolveBoundaryWithListVisibility := func(id uuid.UUID) ([]string, error) {
-			r, err := qq.GetProject(ctx, q.GetProjectParams{TenantID: p.TenantID, ID: id})
-			if errors.Is(err, pgx.ErrNoRows) || err == nil && divs != nil && !slices.Contains(divs, r.DivisionID) {
-				return nil, pagination.ErrInvalidCursor
-			}
-			if err != nil {
-				return nil, err
-			}
-			return projectSortValues(f.Sort.Key, projectListRow{Name: r.Name, StartDate: r.StartDate, FinishDate: r.FinishDate, CreatedAt: r.CreatedAt}), nil
-		}
-		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, key, resolveBoundaryWithListVisibility, fetch)
-		if err != nil {
-			return err
-		}
-		out = pagination.MapPage(page, func(r projectListRow) Project {
-			return projectFrom(projectRow{
-				ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, Description: r.Description, Type: r.Type,
-				Status: r.Status, StartDate: r.StartDate, FinishDate: r.FinishDate, TemplateID: r.TemplateID,
-				CompletedAt: r.CompletedAt, Version: r.Version, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
-				UpdatedAt: r.UpdatedAt, TasksTotal: r.TasksTotal, TasksDone: r.TasksDone,
-			}, today)
-		})
-		if err := decorateProjects(ctx, qq, p.TenantID, out.Items); err != nil {
-			return err
-		}
-		return loadStatusMeta(ctx, qq, p.TenantID, out.Items)
-	})
-	return out, err
-}
-
-func projectSortValues(key string, r projectListRow) []string {
-	switch key {
-	case "name":
-		return []string{r.Name}
-	case "start_date":
-		return []string{dateStr(dateOf(r.StartDate))}
-	case "created_at":
-		return []string{pagination.TimeValue(r.CreatedAt)}
-	default:
-		return []string{dateStr(dateOf(r.FinishDate))}
-	}
-}
-
-type projListArgs struct {
-	today  pgtype.Date
-	tenant uuid.UUID
-	divs   []uuid.UUID
-	status pgtype.Text
-	risk   pgtype.Text
-	q      string
-	date   pgtype.Date
-	at     pgtype.Timestamptz
-	name   string
-	id     uuid.UUID
-	limit  int32
-	hide   bool
-}
-
-func listProjectRows(ctx context.Context, qq *q.Queries, key string, shape pagination.Shape, withRisk bool, a projListArgs) ([]projectListRow, error) {
-	type k struct {
-		key   string
-		shape pagination.Shape
-		risk  bool
-	}
-	switch (k{key, shape, withRisk}) {
-	case k{"finish_date", pagination.After, false}:
-		rs, err := qq.ListProjectsPage(ctx, q.ListProjectsPageParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageRow) projectListRow { return projectListRow(r) }), err
-	case k{"finish_date", pagination.After, true}:
-		rs, err := qq.ListProjects(ctx, q.ListProjectsParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsRow) projectListRow { return projectListRow(r) }), err
-	case k{"finish_date", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageBefore(ctx, q.ListProjectsPageBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"finish_date", pagination.Before, true}:
-		rs, err := qq.ListProjectsBefore(ctx, q.ListProjectsBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"start_date", pagination.After, false}:
-		rs, err := qq.ListProjectsPageByStart(ctx, q.ListProjectsPageByStartParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByStartRow) projectListRow { return projectListRow(r) }), err
-	case k{"start_date", pagination.After, true}:
-		rs, err := qq.ListProjectsByStart(ctx, q.ListProjectsByStartParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterDate: a.date, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByStartRow) projectListRow { return projectListRow(r) }), err
-	case k{"start_date", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageByStartBefore(ctx, q.ListProjectsPageByStartBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByStartBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"start_date", pagination.Before, true}:
-		rs, err := qq.ListProjectsByStartBefore(ctx, q.ListProjectsByStartBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeDate: a.date, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByStartBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"name", pagination.After, false}:
-		rs, err := qq.ListProjectsPageByName(ctx, q.ListProjectsPageByNameParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterName: a.name, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByNameRow) projectListRow { return projectListRow(r) }), err
-	case k{"name", pagination.After, true}:
-		rs, err := qq.ListProjectsByName(ctx, q.ListProjectsByNameParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterName: a.name, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByNameRow) projectListRow { return projectListRow(r) }), err
-	case k{"name", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageByNameBefore(ctx, q.ListProjectsPageByNameBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeName: a.name, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByNameBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"name", pagination.Before, true}:
-		rs, err := qq.ListProjectsByNameBefore(ctx, q.ListProjectsByNameBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeName: a.name, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByNameBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"name", pagination.Last, false}:
-		rs, err := qq.ListProjectsPageByNameLast(ctx, q.ListProjectsPageByNameLastParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByNameLastRow) projectListRow { return projectListRow(r) }), err
-	case k{"name", pagination.Last, true}:
-		rs, err := qq.ListProjectsByNameLast(ctx, q.ListProjectsByNameLastParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByNameLastRow) projectListRow { return projectListRow(r) }), err
-	case k{"created_at", pagination.After, false}:
-		rs, err := qq.ListProjectsPageByCreated(ctx, q.ListProjectsPageByCreatedParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, AfterAt: a.at, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByCreatedRow) projectListRow { return projectListRow(r) }), err
-	case k{"created_at", pagination.After, true}:
-		rs, err := qq.ListProjectsByCreated(ctx, q.ListProjectsByCreatedParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, AfterAt: a.at, AfterID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByCreatedRow) projectListRow { return projectListRow(r) }), err
-	case k{"created_at", pagination.Before, false}:
-		rs, err := qq.ListProjectsPageByCreatedBefore(ctx, q.ListProjectsPageByCreatedBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, BeforeAt: a.at, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsPageByCreatedBeforeRow) projectListRow { return projectListRow(r) }), err
-	case k{"created_at", pagination.Before, true}:
-		rs, err := qq.ListProjectsByCreatedBefore(ctx, q.ListProjectsByCreatedBeforeParams{Today: a.today, TenantID: a.tenant, DivisionIds: a.divs, HideArchived: a.hide, Status: a.status, Q: a.q, Risk: a.risk, BeforeAt: a.at, BeforeID: a.id, RowLimit: a.limit})
-		return convRows(rs, func(r q.ListProjectsByCreatedBeforeRow) projectListRow { return projectListRow(r) }), err
-	default:
-		return nil, pagination.ErrInvalidCursor
-	}
-}
-
-type projectListRow = q.ListProjectsRow
-
 func deref(s *string) string {
 	if s == nil {
 		return ""
 	}
 	return *s
-}
-
-func idList(ids []uuid.UUID) string {
-	if ids == nil {
-		return "*"
-	}
-	s := "[" + strconv.Itoa(len(ids)) + "]"
-	for _, id := range ids {
-		s += id.String() + ","
-	}
-	return s
 }
 
 func convRows[A, B any](in []A, f func(A) B) []B {
@@ -578,22 +348,18 @@ func (s *Service) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 			return err
 		}
 		out = ps[0]
-		out.KnowledgeLinks, err = knowledgelinks.ListForTarget(ctx, qq, p,
-			knowledgelinks.Target{Type: knowledgelinks.TargetProject, ID: id})
+		out.HasTasks, err = qq.ProjectHasTasks(ctx, q.ProjectHasTasksParams{TenantID: p.TenantID, ProjectID: &id})
 		return err
 	})
 	return out, err
 }
 
 type CreateInput struct {
-	DivisionID     uuid.UUID
-	Name           string
-	Description    *string
-	ProjectType    *string
-	StartDate      time.Time
-	FinishDate     time.Time
-	TemplateID     *uuid.UUID
-	ReviewRequired bool
+	DivisionID  uuid.UUID
+	Name        string
+	Description *string
+	StartDate   time.Time
+	FinishDate  time.Time
 }
 
 func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, error) {
@@ -602,11 +368,6 @@ func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, e
 		return Project{}, err
 	}
 	if err := authz.Require(ctx, authz.ActionProjectCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
-		if errors.Is(err, apperr.ErrNotFound) {
-			v := &apperr.ValidationError{}
-			v.Add("division_id", "not_found", "Division not found.")
-			return Project{}, v
-		}
 		return Project{}, err
 	}
 	if in.FinishDate.Before(in.StartDate) {
@@ -624,138 +385,39 @@ func (s *Service) CreateProject(ctx context.Context, in CreateInput) (Project, e
 			v.Add("division_id", "not_found", "Division not found.")
 			return v
 		}
-		var st Structure
-		source := "manual"
-		if in.TemplateID != nil {
-			t, err := qq.GetProjectTemplate(ctx, q.GetProjectTemplateParams{TenantID: p.TenantID, ID: *in.TemplateID})
-			if errors.Is(err, pgx.ErrNoRows) {
-				v := &apperr.ValidationError{}
-				v.Add("template_id", "not_found", "Template not found.")
-				return v
-			}
-			if err != nil {
-				return err
-			}
-			if st, err = decodeStructure(t.StructureJson); err != nil {
-				return err
-			}
-			source = "template"
-		}
 		id, err := qq.CreateProject(ctx, q.CreateProjectParams{
 			TenantID: p.TenantID, DivisionID: in.DivisionID, Name: in.Name, Description: ptrText(in.Description),
-			Type: ptrText(in.ProjectType), StartDate: pgDate(in.StartDate), FinishDate: pgDate(in.FinishDate),
-			TemplateID: in.TemplateID, Source: source, CreatedBy: p.UserID,
+			StartDate: pgDate(in.StartDate), FinishDate: pgDate(in.FinishDate),
+			CreatedBy: p.UserID,
 		})
 		if err != nil {
 			return err
-		}
-		items, taskIDs, err := insertTemplateTasks(ctx, qq, p.TenantID, in.DivisionID, id, p.UserID, in.StartDate, st)
-		if err != nil {
-			return err
-		}
-		if in.ReviewRequired {
-			if err := qq.SetProjectReviewRequired(ctx, q.SetProjectReviewRequiredParams{TenantID: p.TenantID, ID: id, ReviewRequired: true}); err != nil {
-				return err
-			}
-			if err := qq.RequireReviewForProjectTasks(ctx, q.RequireReviewForProjectTasksParams{TenantID: p.TenantID, ProjectID: &id}); err != nil {
-				return err
-			}
-		}
-		if in.TemplateID != nil {
-			if err := knowledgelinks.CopyTemplateLinks(ctx, qq, p, *in.TemplateID, taskIDs); err != nil {
-				return err
-			}
 		}
 		if out, err = s.loadProject(ctx, qq, p.TenantID, id); err != nil {
 			return err
 		}
 		after := audit.Fields{
 			"division_id": in.DivisionID.String(), "name": in.Name, "description": strOrNil(in.Description),
-			"project_type": strOrNil(in.ProjectType), "status": out.Status,
-			"start_date": dateStr(in.StartDate), "finish_date": dateStr(in.FinishDate), "source": source,
-			"review_required": in.ReviewRequired,
-		}
-		if in.TemplateID != nil {
-			after["template_id"] = in.TemplateID.String()
-			after["task_count"] = len(st.Tasks)
-			after["checklist_item_count"] = items
+			"status":     out.Status,
+			"start_date": dateStr(in.StartDate), "finish_date": dateStr(in.FinishDate), "source": "manual",
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "project.create", EntityType: audit.EntityProject, EntityID: id, After: after})
 	})
 	return out, err
 }
 
-func insertTemplateTasks(ctx context.Context, qq *q.Queries, tenantID, divisionID, projectID, actor uuid.UUID, start time.Time, st Structure) (items int, ordered []uuid.UUID, err error) {
-	if len(st.Tasks) == 0 {
-		return 0, nil, nil
-	}
-	n := len(st.Tasks)
-	titles, descs := make([]string, 0, n), make([]string, 0, n)
-	starts, dues := make([]pgtype.Date, 0, n), make([]pgtype.Date, 0, n)
-	positions := make([]int32, 0, n)
-	for i, t := range st.Tasks {
-		titles = append(titles, t.Title)
-		descs = append(descs, deref(t.Description))
-		starts = append(starts, pgDate(start.AddDate(0, 0, int(t.OffsetStartDays))))
-		dues = append(dues, pgDate(start.AddDate(0, 0, int(t.OffsetDueDays))))
-		positions = append(positions, intconv.SaturateInt32(i))
-	}
-	pid := projectID
-	rows, err := qq.InsertProjectTasks(ctx, q.InsertProjectTasksParams{
-		TenantID: tenantID, DivisionID: divisionID, ProjectID: &pid, Titles: titles, Descriptions: descs,
-		StartDates: starts, DueDates: dues, Positions: positions, CreatedBy: actor,
-	})
-	if err != nil {
-		return 0, nil, err
-	}
-	if len(rows) != n {
-		return 0, nil, errors.New("projects: template task insert count mismatch")
-	}
-	byPos := make(map[int32]uuid.UUID, n)
-	for _, r := range rows {
-		byPos[r.Position] = r.ID
-	}
-	ordered = make([]uuid.UUID, n)
-	for i := range ordered {
-		ordered[i] = byPos[intconv.SaturateInt32(i)]
-	}
-	var taskIDs []uuid.UUID
-	var itemTitles []string
-	var itemPos []int32
-	for i, t := range st.Tasks {
-		for j, c := range t.Checklist {
-			taskIDs = append(taskIDs, byPos[intconv.SaturateInt32(i)])
-			itemTitles = append(itemTitles, c)
-			itemPos = append(itemPos, intconv.SaturateInt32(j))
-		}
-	}
-	if len(taskIDs) == 0 {
-		return 0, ordered, nil
-	}
-	if _, err := qq.InsertProjectChecklistItems(ctx, q.InsertProjectChecklistItemsParams{
-		TenantID: tenantID, TaskIds: taskIDs, Titles: itemTitles, Positions: itemPos,
-	}); err != nil {
-		return 0, nil, err
-	}
-	return len(taskIDs), ordered, nil
-}
-
 type Patch struct {
 	Name           *string
 	SetDescription bool
 	Description    *string
-	SetType        bool
-	ProjectType    *string
 	StartDate      *time.Time
 	FinishDate     *time.Time
 	Status         *string
 	StatusReason   *string
-	ReviewRequired *bool
 }
 
 func (in Patch) touchesFields() bool {
-	return in.Name != nil || in.SetDescription || in.SetType || in.StartDate != nil || in.FinishDate != nil ||
-		in.ReviewRequired != nil
+	return in.Name != nil || in.SetDescription || in.StartDate != nil || in.FinishDate != nil
 }
 
 func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32, in Patch) (Project, error) {
@@ -777,16 +439,6 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		}
 		if version != cur.Version {
 			return errVersionMismatch
-		}
-		curReview, err := qq.ProjectReviewRequired(ctx, q.ProjectReviewRequiredParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
-		reviewChanged := in.ReviewRequired != nil && *in.ReviewRequired != curReview
-		if reviewChanged {
-			if err := authz.Require(ctx, authz.ActionProjectSetPeople, authz.Resource{DivisionID: cur.DivisionID}); err != nil {
-				return err
-			}
 		}
 		if cur.Status == StatusCompleted && in.Status != nil && *in.Status != StatusCompleted {
 			if err := authz.Require(ctx, authz.ActionProjectReopen, authz.Resource{DivisionID: cur.DivisionID}); err != nil {
@@ -846,7 +498,7 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 		}
 		if _, err := qq.UpdateProject(ctx, q.UpdateProjectParams{
 			Name: ptrText(in.Name), SetDescription: in.SetDescription, Description: ptrText(in.Description),
-			SetType: in.SetType, Type: ptrText(in.ProjectType), StartDate: ptrDate(in.StartDate),
+			StartDate:  ptrDate(in.StartDate),
 			FinishDate: ptrDate(in.FinishDate), Status: ptrText(in.Status),
 			StatusChanged: statusChanged, StatusChangedBy: changedBy, SetStatusReason: setReason, StatusReason: ptrText(reason),
 			TenantID: p.TenantID, ID: id, Version: version,
@@ -855,11 +507,6 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 				return errVersionMismatch
 			}
 			return err
-		}
-		if reviewChanged {
-			if err := qq.SetProjectReviewRequired(ctx, q.SetProjectReviewRequiredParams{TenantID: p.TenantID, ID: id, ReviewRequired: *in.ReviewRequired}); err != nil {
-				return err
-			}
 		}
 		if closing {
 			if _, err := timetracking.StopProjectTimers(ctx, tx, qq, p.TenantID, id, timetracking.ReasonProjectClosed); err != nil {
@@ -870,13 +517,13 @@ func (s *Service) UpdateProject(ctx context.Context, id uuid.UUID, version int32
 			return err
 		}
 		before := audit.Fields{"name": cur.Name, "description": strOrNil(textPtr(cur.Description)),
-			"project_type": strOrNil(textPtr(cur.Type)), "status": cur.Status, "completed_at": timeOrNil(timePtr(cur.CompletedAt)),
+			"status": cur.Status, "completed_at": timeOrNil(timePtr(cur.CompletedAt)),
 			"start_date": dateStr(dateOf(cur.StartDate)), "finish_date": dateStr(dateOf(cur.FinishDate)), "version": cur.Version,
-			"status_reason": strOrNil(textPtr(cur.StatusReason)), "review_required": curReview}
+			"status_reason": strOrNil(textPtr(cur.StatusReason))}
 		after := audit.Fields{"name": out.Name, "description": strOrNil(out.Description),
-			"project_type": strOrNil(out.ProjectType), "status": out.Status, "completed_at": timeOrNil(out.CompletedAt),
+			"status": out.Status, "completed_at": timeOrNil(out.CompletedAt),
 			"start_date": dateStr(out.StartDate), "finish_date": dateStr(out.FinishDate), "version": out.Version,
-			"status_reason": strOrNil(out.StatusReason), "review_required": out.ReviewRequired}
+			"status_reason": strOrNil(out.StatusReason)}
 		if statusChanged {
 			before["status_changed_by"] = idOrNil(cur.StatusChangedBy)
 			after["status_changed_by"] = idOrNil(out.StatusChangedBy)
@@ -972,7 +619,7 @@ func (s *Service) SetProjectPeople(ctx context.Context, id uuid.UUID, version in
 			for i, uid := range ids {
 				if !slices.Contains(ok, uid) {
 					v.Add(apperr.Index("people", i)+".user_id", "not_allowed",
-						"Must be an active member or supervisor of the project's division, a manager or an admin.")
+						"Must be an active member of the project's division, a manager or an admin.")
 				}
 			}
 			if err := v.OrNil(); err != nil {

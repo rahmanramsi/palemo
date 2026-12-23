@@ -16,12 +16,9 @@ const title = msg`Members`;
 
 const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
-  division: uuid,
   year: yearParam,
-  about: optionalEnum(["edit", "mission", "vision"]),
+  about: optionalEnum(["mission", "vision"]),
   editMission: uuid,
-  rename: optionalEnum(["division"]),
-  supervisors: optionalEnum(["edit"]),
   from: originSearchParam,
 });
 

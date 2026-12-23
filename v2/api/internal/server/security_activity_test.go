@@ -84,7 +84,7 @@ func TestProjectStatusReason(t *testing.T) {
 	}
 	list := decodeJSON[struct {
 		Items []projectStatusBody `json:"items"`
-	}](t, do(h, req(http.MethodGet, "/api/v1/projects", f.cookie, "")), http.StatusOK)
+	}](t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+div.String(), f.cookie, "")), http.StatusOK)
 	if len(list.Items) != 1 || list.Items[0].StatusChangedBy == nil || list.Items[0].CreatedByUser == nil {
 		t.Fatalf("list items = %+v", list.Items)
 	}
@@ -122,19 +122,20 @@ func TestRecordActivityReadRule(t *testing.T) {
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	team := f.seedTeam(t, f.tenant, div, "Ops Team", staff)
 	f.seedTeam(t, f.tenant, divB, "B Team", staffB)
-	f.seedSupervisor(t, f.tenant, div, sup, f.admin)
+	f.addMember(t, f.tenant, div, sup, "supervisor")
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 	sB := f.seedTaskWork(t, f.tenant, divB, f.admin, nil)
-	deletedItem := uuid.NewV7()
+	legacyItem := uuid.NewV7()
 
 	ev := func(action, typ string, id uuid.UUID, before, after audit.Fields) {
 		f.recordAudit(t, f.tenant, f.admin, audit.Event{Action: action, EntityType: typ, EntityID: id, Before: before, After: after})
 	}
 	ev("task.update", audit.EntityTask, s.task, audit.Fields{"title": "Old secret title", "status": "todo", "version": 1},
 		audit.Fields{"title": "New secret title", "status": "in_progress", "version": 2})
-	ev("checklist_item.update", audit.EntityChecklistItem, s.item, audit.Fields{"done": false}, audit.Fields{"done": true})
-	ev("checklist_item.create", audit.EntityChecklistItem, deletedItem, nil, audit.Fields{"task_id": s.task.String(), "title": "Gone", "done": false})
-	ev("checklist_item.delete", audit.EntityChecklistItem, deletedItem, audit.Fields{"task_id": s.task.String(), "title": "Gone", "done": false}, nil)
+	f.exec(t, f.tenant, `INSERT INTO audit_events (tenant_id, actor_type, actor_id, action, entity_type, entity_id, before, after)
+		VALUES ($1, 'user', $2, 'checklist_item.update', 'checklist_item', $3, '{"done":false}', jsonb_build_object('task_id', $4::text, 'done', true))`,
+		f.tenant, f.admin, legacyItem, s.task.String())
+	ev("task.parent", audit.EntityTask, s.task, audit.Fields{"parent_task_id": nil, "version": 2}, audit.Fields{"parent_task_id": sB.task.String(), "version": 3})
 	ev("kpi.update", audit.EntityKPI, s.kpi, audit.Fields{"actual": 1.0, "name": "K"}, audit.Fields{"actual": 5.0, "name": "K2"})
 	ev("project.update", audit.EntityProject, s.project, audit.Fields{"status": "active", "description": "Secret desc"},
 		audit.Fields{"status": "cancelled", "description": "Secret desc 2", "status_reason": "Cancellation reason"})
@@ -198,11 +199,21 @@ func TestRecordActivityReadRule(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"checklist_item.delete:" + deletedItem.String(), "checklist_item.create:" + deletedItem.String(),
-		"checklist_item.update:" + s.item.String(), "task.update:" + s.task.String()}
+	want := []string{"task.parent:" + s.task.String(), "task.update:" + s.task.String()}
 	if !slices.Equal(actions, want) {
 		t.Errorf("task activity = %v, want %v", actions, want)
 	}
+	auditLog := decodeJSON[struct {
+		Items []map[string]any `json:"items"`
+	}](t, do(h, req(http.MethodGet, "/api/v1/audit?actor_id="+f.admin.String(), f.cookie, "")), http.StatusOK)
+	legacyRead := false
+	for _, it := range auditLog.Items {
+		legacyRead = legacyRead || it["entity_id"] == legacyItem.String() && it["entity_type"] == "checklist_item" && it["action"] == "checklist_item.update"
+	}
+	if !legacyRead {
+		t.Errorf("legacy checklist audit event missing from the audit log: %+v", auditLog.Items)
+	}
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/audit?entity_type=checklist_item", f.cookie, "")), http.StatusBadRequest, httpx.CodeInvalidParameter)
 	p1 := decodeJSON[activityPage](t, do(h, req(http.MethodGet, paths["task"]+"?limit=1", f.cookie, "")), http.StatusOK)
 	if len(p1.Items) != 1 || p1.NextCursor == nil || p1.PrevCursor != nil {
 		t.Fatalf("first page = %+v", p1)
@@ -254,12 +265,14 @@ func TestRecordActivityAssigneeAndReviews(t *testing.T) {
 	div, divB := f.seedDivision(t, f.tenant, "Ops"), f.seedDivision(t, f.tenant, "Other")
 	asg := f.addUser(t, f.tenant, "asg@example.test", "staff")
 	f.seedTeam(t, f.tenant, divB, "B Team", asg)
+	outsider := f.addUser(t, f.tenant, "out@example.test", "staff")
+	f.addMember(t, f.tenant, divB, outsider, "staff")
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, &asg)
 	review := uuid.NewV7()
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO reviews (id, tenant_id, task_id, division_id, submission_no, assignee_id,
 			submitted_by, reviewer_pool, submit_notes, status, notes, decided_by, decided_at)
-			VALUES ($1, $2, $3, $4, 1, $5, $5, 'division_supervisors', 'Secret submit note', 'revision_requested',
+			VALUES ($1, $2, $3, $4, 1, $5, $5, 'supervisors', 'Secret submit note', 'revision_requested',
 			'Secret review note', $6, now())`, review, f.tenant, s.task, div, asg, f.admin)
 		return err
 	})
@@ -275,6 +288,8 @@ func TestRecordActivityAssigneeAndReviews(t *testing.T) {
 
 	c := f.login(t, asg)
 	taskPath := "/api/v1/tasks/" + s.task.String() + "/activity"
+	problemOf(t, do(h, req(http.MethodGet, taskPath, c, "")), http.StatusNotFound, httpx.CodeNotFound)
+	f.addMember(t, f.tenant, div, asg, "staff")
 	w := do(h, req(http.MethodGet, taskPath, c, ""))
 	page := decodeJSON[activityPage](t, w, http.StatusOK)
 	for _, leak := range []string{"Secret submit note", "Secret review note"} {
@@ -317,6 +332,9 @@ func TestRecordActivityAssigneeAndReviews(t *testing.T) {
 		"/api/v1/objectives/" + s.objective.String() + "/activity",
 		"/api/v1/divisions/" + div.String() + "/activity",
 	} {
-		problemOf(t, do(h, req(http.MethodGet, p, c, "")), http.StatusNotFound, httpx.CodeNotFound)
+		if w := do(h, req(http.MethodGet, p, c, "")); w.Code != http.StatusOK {
+			t.Errorf("division member reads %s = %d %s", p, w.Code, w.Body)
+		}
+		problemOf(t, do(h, req(http.MethodGet, p, f.login(t, outsider), "")), http.StatusNotFound, httpx.CodeNotFound)
 	}
 }

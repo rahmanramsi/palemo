@@ -31,9 +31,11 @@ function MemberCount({ count }: { count: number }) {
 export function TeamsSection({
   divisionId,
   canManage,
+  reserveActions = false,
 }: {
   divisionId: string;
   canManage: boolean;
+  reserveActions?: boolean;
 }) {
   const { t } = useLingui();
   const search = routeApi.useSearch();
@@ -70,12 +72,14 @@ export function TeamsSection({
 
   return (
     <section aria-labelledby="division-teams-heading" className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="division-teams-heading" className="font-heading text-lg font-semibold">
-          {t`Teams`}
-        </h2>
-        {addButton}
-      </div>
+      <h2 id="division-teams-heading" className="sr-only">
+        {t`Teams`}
+      </h2>
+      {addButton || reserveActions ? (
+        <div className="flex min-h-9 items-center justify-end pointer-coarse:min-h-11">
+          {addButton}
+        </div>
+      ) : null}
       <div role="search" aria-label={t`Search teams`} className="max-w-sm">
         <ListSearchBox q={search.q} placeholder={t`Team name`} />
       </div>
@@ -91,12 +95,12 @@ export function TeamsSection({
             id: "members",
             header: t`Members`,
             align: "end",
-            skeletonWidth: "4rem",
-            cell: (team) => <MemberCount count={team.member_count} />,
+            skeletonWidth: "2rem",
+            cell: (team) => team.member_count,
           },
         ]}
         renderCard={(team) => (
-          <div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
             {teamButton(team)}
             <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
               <UsersIcon aria-hidden="true" className="size-4" />
@@ -104,7 +108,7 @@ export function TeamsSection({
             </span>
           </div>
         )}
-        cardSkeletonClassName="h-16"
+        cardSkeletonClassName="h-14"
         empty={
           search.q ? (
             <EmptyState kind="no-results" onClearFilters={() => list.clearFilters(["q"])} />

@@ -52,17 +52,23 @@ export function useLabelName(divisionIds: readonly string[], labelId: string | u
   return results.some((r) => r.isPending) ? "…" : undefined;
 }
 
-function useFilterProjects(enabled: boolean) {
+function useFilterProjects(divisionId: string, enabled: boolean) {
   return useListProjects(
-    { sort: "name", limit: FILTER_PROJECTS_LIMIT },
-    { query: { enabled, staleTime: 60_000 } },
+    { division_id: divisionId, sort: "name", limit: FILTER_PROJECTS_LIMIT },
+    { query: { enabled: enabled && Boolean(divisionId), staleTime: 60_000 } },
   );
 }
 
-export function ProjectFilterField({ value }: { value: string | undefined }) {
+export function ProjectFilterField({
+  value,
+  divisionId,
+}: {
+  value: string | undefined;
+  divisionId: string;
+}) {
   const { t } = useLingui();
   const list = useListSearch();
-  const projects = useFilterProjects(true);
+  const projects = useFilterProjects(divisionId, true);
   return (
     <SelectField<string>
       label={t`Project`}
@@ -76,8 +82,8 @@ export function ProjectFilterField({ value }: { value: string | undefined }) {
   );
 }
 
-export function useProjectName(projectId: string | undefined) {
-  const projects = useFilterProjects(Boolean(projectId));
+export function useProjectName(projectId: string | undefined, divisionId: string) {
+  const projects = useFilterProjects(divisionId, Boolean(projectId));
   if (!projectId) return undefined;
   return (
     projects.data?.items.find((p) => p.id === projectId)?.name ??
@@ -139,27 +145,6 @@ export function StatusFilterField({
       allLabel={t`All statuses`}
       options={statuses.map((s) => ({ value: s, label: i18n._(taskStatusLabels[s]) }))}
       onChange={(status) => list.setFilters({ status }, { replace: true })}
-    />
-  );
-}
-
-export function DivisionFilterField({
-  value,
-  options,
-}: {
-  value: string | undefined;
-  options: readonly { id: string; name: string }[];
-}) {
-  const { t } = useLingui();
-  const list = useListSearch();
-  return (
-    <SelectField<string>
-      label={t`Division`}
-      value={value}
-      allLabel={t`All divisions`}
-      searchable={options.length > 6}
-      options={options.map((d) => ({ value: d.id, label: d.name }))}
-      onChange={(division) => list.setFilters({ division, label: undefined }, { replace: true })}
     />
   );
 }

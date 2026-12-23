@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
-import { expect, test, openActivity, closeActivity } from "../lib/journey";
+import { taskActivity } from "../lib/detail";
+import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { choosePic } from "../lib/task-fields";
+import { shellRoot } from "../lib/shell";
 import { expectTasksPage, findMyTask, laneCard, openTasks } from "../lib/tasks";
 
 const RECIPIENT = "W2 Smoke Staff";
@@ -49,6 +52,7 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
   });
 
   const openWorkloadNextWeek = async () => {
+    await expect((await shellRoot(j)).getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Workload", exact: true })).toHaveCount(1);
     await j.nav("Workload");
     await expect(page.getByRole("heading", { level: 1, name: "Workload" })).toBeVisible();
     const division = main.getByRole("combobox", { name: "Division" }).first();
@@ -79,14 +83,14 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
   });
 
-  await j.step(2, "More › Workload › Operations, minggu depan: catat angka Dev Staff, penerima, dan total", async () => {
+  await j.step(2, "Rail › Workload › Operations, minggu depan: catat angka Dev Staff, penerima, dan total", async () => {
     await openWorkloadNextWeek();
     before = await readCounts();
     expect(before.staff).toBeGreaterThanOrEqual(1);
     expect(Number.isNaN(before.total)).toBe(false);
   });
 
-  await j.step(3, `Workload: baris Dev Staff › Open tasks › buka task, ubah penerima ke ${RECIPIENT}`, async () => {
+  await j.step(3, `Workload: baris Dev Staff › Open tasks › buka task, klik PIC dan pilih ${RECIPIENT}`, async () => {
     await main.getByRole("button", { name: /^Dev Staff\b/ }).first().click();
     const sheet = page.getByRole("dialog", { name: /^Open tasks · Dev Staff/ });
     await expect(sheet).toBeVisible();
@@ -102,26 +106,18 @@ test("J-V3 Memindahkan task dari anggota yang padat ke anggota lain lewat Worklo
     await expect(sheet.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) })).toContainText(`Due ${due.shown}`);
     await taskLink.click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await main.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: /^Edit PIC(, reviewer)? and dates$/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit PIC and dates" });
-    await expect(dialog.getByRole("button", { name: "Remove Dev Staff", exact: true })).toBeVisible();
-    await pickPeople(j, dialog, "PIC", [RECIPIENT]);
-    await dropPeople(dialog, ["Dev Staff"]);
-    await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(1);
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toBeHidden();
+    await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
+    await choosePic(main, RECIPIENT);
     await expect(picSummary(main)).toHaveText(new RegExp(`^PIC: ${RECIPIENT}[^,]*$`));
   });
 
   await j.step(4, "Activity task mencatat perubahan penerima oleh Dev Supervisor", async () => {
     await j.reload();
-    const activity = await openActivity(page);
+    const activity = taskActivity(main);
     const entry = activity.getByRole("listitem").filter({ hasText: "Dev Supervisor" }).filter({ hasText: RECIPIENT }).first();
     await expect(entry).toBeVisible();
     await expect(entry).toContainText("PIC");
     await expect(entry).toContainText("Dev Staff");
-    await closeActivity(page);
   });
 
   await j.step(5, "Workload minggu depan, muat ulang: Dev Staff −1, penerima +1, total tetap", async () => {

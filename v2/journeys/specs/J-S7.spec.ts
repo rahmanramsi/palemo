@@ -1,6 +1,7 @@
+import { taskStatusControl } from "../lib/detail";
 import { expect, test } from "../lib/journey";
 import { picSummary } from "../lib/people";
-import { chooseDue, expectTasksPage, findMyTask, laneCard, openTaskPage } from "../lib/tasks";
+import { chooseDue, expectTasksPage, findMyTask, laneCard, openTaskDetail } from "../lib/tasks";
 
 test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
   await j.login("staff");
@@ -42,17 +43,21 @@ test("J-S7 Membuat task lepas untuk diri sendiri", async ({ j, page }) => {
   await j.step(4, "Buka task dari toast \"Open task\" atau dari kartunya", async () => {
     const openTask = page.getByRole("dialog", { name: `Task “${title}” created` }).getByRole("button", { name: "Open task" });
     if (await openTask.isVisible().catch(() => false)) await openTask.click();
-    else await openTaskPage(page, title);
+    else await openTaskDetail(page, title);
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(main.getByText("Dev Staff").first()).toBeVisible();
-    await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();
+    await expect(main.getByText(/^[A-Z][A-Z0-9]*-\d+$/).first()).toBeVisible();
+    await expect(taskStatusControl(main)).toHaveAccessibleName("Status: To do");
+    await expect(main.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
+    await expect(main.getByRole("definition").locator(`time[datetime="${dueIso}"]`).first()).not.toContainText("Today");
     await expect(main.getByRole("definition").locator(`time[datetime="${dueIso}"]`).first()).toBeVisible();
   });
 
   await j.step(5, "Muat ulang: task tetap ada", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByRole("button", { name: /Move to In progress|Submit for review/ }).first()).toBeVisible();
+    await expect(taskStatusControl(main)).toHaveAccessibleName("Status: To do");
+    await expect(main.getByRole("button", { name: "Submit for review", exact: true })).toBeVisible();
     await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
   });
 });

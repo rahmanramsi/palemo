@@ -127,8 +127,8 @@ src/
                         time-tracking, users
   routes/               definisi route TanStack Router (routeTree.gen.ts dibuat otomatis)
   locales/{en,id}/      katalog Lingui
-  styles/               token, tema, preset tone terang/gelap, gaya dasar
-public/theme-init.js    script pertama di <head>: memasang tema, tone, dan bahasa sebelum render
+  styles/               token warna terang/gelap, tema, gaya dasar
+public/theme-init.js    script pertama di <head>: memasang tema dan bahasa sebelum render
 scripts/                skrip pemeriksaan (check-problem-codes.ts)
 ```
 

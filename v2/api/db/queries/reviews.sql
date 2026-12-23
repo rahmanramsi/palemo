@@ -1,8 +1,9 @@
 -- name: ReviewLockTask :one
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.status, t.assignee_id, t.version, t.created_by,
-       t.completed_at, u.role AS assignee_role
+       t.completed_at, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role
 FROM tasks t
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 WHERE t.tenant_id = @tenant_id AND t.id = @id AND t.deleted_at IS NULL
 FOR UPDATE OF t;
 
@@ -26,17 +27,17 @@ ORDER BY x.user_id
 LIMIT 50;
 
 -- name: ReviewDivisionSupervisors :many
-SELECT ds.user_id
-FROM division_supervisors ds
-JOIN users u ON u.tenant_id = ds.tenant_id AND u.id = ds.user_id AND u.deactivated_at IS NULL AND u.role = 'supervisor'
-WHERE ds.tenant_id = @tenant_id AND ds.division_id = @division_id
-ORDER BY ds.user_id
+SELECT dm.user_id
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE dm.tenant_id = @tenant_id AND dm.division_id = @division_id AND dm.role = 'supervisor'
+ORDER BY dm.user_id
 LIMIT 3;
 
 -- name: ReviewUsersWithRole :many
 SELECT id
 FROM users
-WHERE tenant_id = @tenant_id AND role = @role AND deactivated_at IS NULL
+WHERE tenant_id = @tenant_id AND tenant_role = @tenant_role::text AND deactivated_at IS NULL
 ORDER BY id
 LIMIT 3;
 
@@ -116,9 +117,9 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
        ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
        o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
@@ -129,6 +130,7 @@ LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
 WHERE r.tenant_id = @tenant_id AND r.id = @id;
@@ -184,7 +186,7 @@ WITH drive AS MATERIALIZED (
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = @division_id
            AND (r.submitted_at, r.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
@@ -199,7 +201,7 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND (r.submitted_at, r.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = @user_id::uuid
@@ -208,16 +210,16 @@ WITH drive AS MATERIALIZED (
      LIMIT @row_limit)
     UNION ALL
     (SELECT dv.id
-     FROM unnest(@division_ids::uuid[]) AS sd(division_id)
+     FROM (SELECT @division_id::uuid AS division_id WHERE @supervises::boolean) AS sd
      CROSS JOIN LATERAL (
          SELECT r.id, r.submitted_at
          FROM reviews r
-         WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'division_supervisors'
+         WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'supervisors'
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = @division_id
            AND (r.submitted_at, r.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
          ORDER BY r.submitted_at, r.id
          LIMIT @row_limit) dv
@@ -231,7 +233,7 @@ WITH drive AS MATERIALIZED (
        AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
        AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND (r.submitted_at, r.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
      ORDER BY r.submitted_at, r.id
      LIMIT @row_limit)
@@ -242,7 +244,7 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND (r.submitted_at, r.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
      ORDER BY r.submitted_at, r.id
      LIMIT @row_limit)
@@ -266,9 +268,9 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
        ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
        o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
@@ -280,6 +282,7 @@ LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
 WHERE r.tenant_id = @tenant_id
@@ -306,7 +309,7 @@ WITH drive AS MATERIALIZED (
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = @division_id
            AND (r.submitted_at, r.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
@@ -321,7 +324,7 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND (r.submitted_at, r.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = @user_id::uuid
@@ -330,16 +333,16 @@ WITH drive AS MATERIALIZED (
      LIMIT @row_limit)
     UNION ALL
     (SELECT dv.id
-     FROM unnest(@division_ids::uuid[]) AS sd(division_id)
+     FROM (SELECT @division_id::uuid AS division_id WHERE @supervises::boolean) AS sd
      CROSS JOIN LATERAL (
          SELECT r.id, r.submitted_at
          FROM reviews r
-         WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'division_supervisors'
+         WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'supervisors'
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = @division_id
            AND (r.submitted_at, r.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
          ORDER BY r.submitted_at DESC, r.id DESC
          LIMIT @row_limit) dv
@@ -353,7 +356,7 @@ WITH drive AS MATERIALIZED (
        AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
        AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND (r.submitted_at, r.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
      ORDER BY r.submitted_at DESC, r.id DESC
      LIMIT @row_limit)
@@ -364,7 +367,7 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND (r.submitted_at, r.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
      ORDER BY r.submitted_at DESC, r.id DESC
      LIMIT @row_limit)
@@ -388,9 +391,9 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
        ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
        o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
@@ -402,6 +405,7 @@ LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
 WHERE r.tenant_id = @tenant_id
@@ -428,7 +432,7 @@ WITH drive AS MATERIALIZED (
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = @division_id
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
        AND rr.tenant_id = @tenant_id AND rr.user_id = @user_id::uuid
@@ -441,23 +445,23 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = @user_id::uuid
                    OFFSET 0)
      LIMIT @row_limit)
     UNION ALL
     (SELECT dv.id
-     FROM unnest(@division_ids::uuid[]) AS sd(division_id)
+     FROM (SELECT @division_id::uuid AS division_id WHERE @supervises::boolean) AS sd
      CROSS JOIN LATERAL (
          SELECT r.id
          FROM reviews r
-         WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'division_supervisors'
+         WHERE r.tenant_id = @tenant_id AND r.reviewer_pool = 'supervisors'
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = @division_id
          LIMIT @row_limit) dv
      LIMIT @row_limit)
     UNION ALL
@@ -468,7 +472,7 @@ WITH drive AS MATERIALIZED (
        AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
        AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
      LIMIT @row_limit)
     UNION ALL
     (SELECT r.id
@@ -477,7 +481,7 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> @user_id::uuid AND r.submitted_by <> @user_id::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = @user_id::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = @division_id
      LIMIT @row_limit)
 )
 SELECT count(*)::int AS n
@@ -489,6 +493,22 @@ FROM (SELECT 1
       LIMIT @row_limit) c;
 
 -- name: ListDecidedReviews :many
+WITH r AS MATERIALIZED (
+    SELECT x.tenant_id, x.id, x.task_id, x.division_id, x.submission_no, x.assignee_id, x.submitted_by, x.submitted_at,
+           x.reviewer_pool, x.status, x.notes, x.submit_notes, x.decided_by, x.decided_at,
+           t.title, t.due_date, t.description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+           t.division_id AS task_division_id
+    FROM reviews x
+    JOIN LATERAL (SELECT xt.title, xt.due_date, xt.description, xt.kpi_id, xt.project_id, xt.assignee_id, xt.division_id
+                  FROM tasks xt
+                  WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL
+                  LIMIT 1) t ON true
+    WHERE x.tenant_id = @tenant_id AND x.decided_by = @user_id::uuid
+      AND x.division_id = @division_id
+      AND (x.decided_at, x.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
+    ORDER BY x.decided_at DESC, x.id DESC
+    LIMIT @row_limit
+)
 SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitted_by, r.submitted_at,
        r.reviewer_pool, r.status, r.notes, r.submit_notes, r.decided_by, r.decided_at,
        su.display_name AS submitter_name, du.display_name AS decider_name,
@@ -497,46 +517,56 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::uuid[] AS reviewer_ids,
        ARRAY(SELECT ru.display_name FROM (SELECT x.tenant_id, x.user_id FROM review_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.review_id = r.id AND r.reviewer_pool <> 'task_reviewers'
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
-       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
-       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
-       o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
-FROM (SELECT x.id
-      FROM reviews x
-      WHERE x.tenant_id = @tenant_id AND x.decided_by = @user_id::uuid
-        AND x.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-        AND (x.decided_at, x.id) < (@boundary_at::timestamptz, @boundary_id::uuid)
-        AND EXISTS (SELECT 1 FROM tasks xt
-                    WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL)
-      ORDER BY x.decided_at DESC, x.id DESC
-      LIMIT @row_limit) ids
-JOIN reviews r ON r.tenant_id = @tenant_id AND r.id = ids.id
-JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+       r.title AS task_title, r.due_date AS task_due_date, (r.description IS NOT NULL AND btrim(r.description) <> '')::boolean AS task_has_description, r.kpi_id, r.project_id, r.task_assignee_id,
+       d.name AS division_name, ko.kpi_name, ko.objective_id, ko.objective_name, p.name AS project_name, p.status AS project_status,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = r.tenant_id AND ta.task_id = r.task_id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
+       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = r.tenant_id AND tr.task_id = r.task_id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
+       ko.objective_year AS kpi_objective_year, (ko.kpi_deleted_at IS NULL AND ko.objective_deleted_at IS NULL) AS kpi_objective_live
+FROM r
+JOIN divisions d ON d.tenant_id = r.tenant_id AND d.id = r.task_division_id
+CROSS JOIN LATERAL (SELECT k.name AS kpi_name, k.objective_id, k.deleted_at AS kpi_deleted_at,
+                           o.name AS objective_name, o.year AS objective_year, o.deleted_at AS objective_deleted_at
+                    FROM (SELECT 1) one
+                    LEFT JOIN kpis k ON k.tenant_id = r.tenant_id AND k.id = r.kpi_id
+                    LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+                    LIMIT 1) ko
+LEFT JOIN projects p ON p.tenant_id = r.tenant_id AND p.id = r.project_id
+LEFT JOIN users au ON au.tenant_id = r.tenant_id AND au.id = r.task_assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = r.tenant_id AND adm.division_id = r.task_division_id AND adm.user_id = r.task_assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
-WHERE r.tenant_id = @tenant_id
 ORDER BY r.decided_at DESC, r.id DESC
 LIMIT @row_limit;
 
 -- name: ListDecidedReviewsBefore :many
+WITH r AS MATERIALIZED (
+    SELECT x.tenant_id, x.id, x.task_id, x.division_id, x.submission_no, x.assignee_id, x.submitted_by, x.submitted_at,
+           x.reviewer_pool, x.status, x.notes, x.submit_notes, x.decided_by, x.decided_at,
+           t.title, t.due_date, t.description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+           t.division_id AS task_division_id
+    FROM reviews x
+    JOIN LATERAL (SELECT xt.title, xt.due_date, xt.description, xt.kpi_id, xt.project_id, xt.assignee_id, xt.division_id
+                  FROM tasks xt
+                  WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL
+                  LIMIT 1) t ON true
+    WHERE x.tenant_id = @tenant_id AND x.decided_by = @user_id::uuid
+      AND x.division_id = @division_id
+      AND (x.decided_at, x.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
+    ORDER BY x.decided_at, x.id
+    LIMIT @row_limit
+)
 SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitted_by, r.submitted_at,
        r.reviewer_pool, r.status, r.notes, r.submit_notes, r.decided_by, r.decided_at,
        su.display_name AS submitter_name, du.display_name AS decider_name,
@@ -545,42 +575,36 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::uuid[] AS reviewer_ids,
        ARRAY(SELECT ru.display_name FROM (SELECT x.tenant_id, x.user_id FROM review_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.review_id = r.id AND r.reviewer_pool <> 'task_reviewers'
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
-       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
-       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
-       o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
-FROM (SELECT x.id
-      FROM reviews x
-      WHERE x.tenant_id = @tenant_id AND x.decided_by = @user_id::uuid
-        AND x.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-        AND (x.decided_at, x.id) > (@boundary_at::timestamptz, @boundary_id::uuid)
-        AND EXISTS (SELECT 1 FROM tasks xt
-                    WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL)
-      ORDER BY x.decided_at, x.id
-      LIMIT @row_limit) ids
-JOIN reviews r ON r.tenant_id = @tenant_id AND r.id = ids.id
-JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+       r.title AS task_title, r.due_date AS task_due_date, (r.description IS NOT NULL AND btrim(r.description) <> '')::boolean AS task_has_description, r.kpi_id, r.project_id, r.task_assignee_id,
+       d.name AS division_name, ko.kpi_name, ko.objective_id, ko.objective_name, p.name AS project_name, p.status AS project_status,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = r.tenant_id AND ta.task_id = r.task_id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
+       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = r.tenant_id AND tr.task_id = r.task_id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
+       ko.objective_year AS kpi_objective_year, (ko.kpi_deleted_at IS NULL AND ko.objective_deleted_at IS NULL) AS kpi_objective_live
+FROM r
+JOIN divisions d ON d.tenant_id = r.tenant_id AND d.id = r.task_division_id
+CROSS JOIN LATERAL (SELECT k.name AS kpi_name, k.objective_id, k.deleted_at AS kpi_deleted_at,
+                           o.name AS objective_name, o.year AS objective_year, o.deleted_at AS objective_deleted_at
+                    FROM (SELECT 1) one
+                    LEFT JOIN kpis k ON k.tenant_id = r.tenant_id AND k.id = r.kpi_id
+                    LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+                    LIMIT 1) ko
+LEFT JOIN projects p ON p.tenant_id = r.tenant_id AND p.id = r.project_id
+LEFT JOIN users au ON au.tenant_id = r.tenant_id AND au.id = r.task_assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = r.tenant_id AND adm.division_id = r.task_division_id AND adm.user_id = r.task_assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
-WHERE r.tenant_id = @tenant_id
 ORDER BY r.decided_at, r.id
 LIMIT @row_limit;
 
@@ -596,3 +620,39 @@ FROM reviews
 WHERE tenant_id = @tenant_id AND task_id = @task_id
 ORDER BY submission_no DESC
 LIMIT 1;
+
+-- name: ApprovedWorkChanged :one
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT r.decided_at
+        FROM reviews r
+        WHERE r.tenant_id = @tenant_id AND r.task_id = @task_id
+        ORDER BY r.submission_no DESC
+        LIMIT 1
+    ) approved
+    CROSS JOIN unnest(ARRAY['title', 'description_sha256', 'assignee_ids', 'project_id', 'kpi_id']) AS field(name)
+    CROSS JOIN LATERAL (
+        SELECT a.before -> field.name AS value
+        FROM audit_events a
+        WHERE a.tenant_id = @tenant_id AND a.entity_type = 'task' AND a.entity_id = @task_id AND a.action = 'task.update'
+          AND a.created_at > approved.decided_at AND jsonb_exists(a.after, field.name)
+        ORDER BY a.created_at, a.id
+        LIMIT 1
+    ) was
+    CROSS JOIN LATERAL (
+        SELECT a.after -> field.name AS value
+        FROM audit_events a
+        WHERE a.tenant_id = @tenant_id AND a.entity_type = 'task' AND a.entity_id = @task_id AND a.action = 'task.update'
+          AND a.created_at > approved.decided_at AND jsonb_exists(a.after, field.name)
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT 1
+    ) is_now
+    WHERE was.value IS DISTINCT FROM is_now.value
+)::boolean;
+
+-- name: ReviewBoardNeighbors :many
+SELECT id, board_rank
+FROM tasks
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL
+LIMIT 2;

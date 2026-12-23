@@ -47,22 +47,6 @@ func (q *Queries) ProjectReviewRequired(ctx context.Context, arg ProjectReviewRe
 	return review_required, err
 }
 
-const requireReviewForProjectTasks = `-- name: RequireReviewForProjectTasks :exec
-UPDATE tasks
-SET review_required = true
-WHERE tenant_id = $1 AND project_id = $2 AND deleted_at IS NULL AND NOT review_required
-`
-
-type RequireReviewForProjectTasksParams struct {
-	TenantID  uuid.UUID
-	ProjectID *uuid.UUID
-}
-
-func (q *Queries) RequireReviewForProjectTasks(ctx context.Context, arg RequireReviewForProjectTasksParams) error {
-	_, err := q.db.Exec(ctx, requireReviewForProjectTasks, arg.TenantID, arg.ProjectID)
-	return err
-}
-
 const setObjectiveReviewRequired = `-- name: SetObjectiveReviewRequired :exec
 UPDATE objectives
 SET review_required = $1

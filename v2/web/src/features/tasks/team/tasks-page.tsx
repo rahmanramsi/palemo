@@ -1,20 +1,20 @@
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Loader2Icon, PlusIcon, UserCheckIcon } from "lucide-react";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
+import { Loader2Icon, PlusIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { useListPeople } from "@/api/generated/endpoints/users/users";
 import { NotFound } from "@/app/access-pages";
+import { useActiveDivisionId } from "@/app/active-division";
 import { useSession } from "@/app/session";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
-import { orderKpisToUpdate } from "@/features/my-kpis/components/kpis-to-update";
 import { useKpisToUpdate } from "@/features/objectives/kpi-list-queries";
+import type { BoardBarDialog } from "@/features/tasks/board/board-model";
 import { TaskBoardView } from "@/features/tasks/board/board-view";
-import { RecurringSeriesButton } from "@/features/tasks/recurring/recurring-series-button";
+import { useDivisionLabels } from "@/features/tasks/labels/queries";
+import { RecurringSeriesDialogs } from "@/features/tasks/recurring/recurring-series-dialogs";
 import {
-  DivisionFilterField,
   LabelFilterField,
   PicFilterField,
   ProjectFilterField,
@@ -24,16 +24,17 @@ import {
 } from "@/features/tasks/filters/filter-fields";
 import {
   DueFilterField,
-  TaskFilterBar,
-  type FilterChip,
+  TaskFilterButton,
+  taskDueLabels,
 } from "@/features/tasks/filters/task-filter-bar";
-import { KPI_REMINDER_MIN_H, KpiReminder } from "@/features/tasks/team/kpi-reminder";
-import { SkeletonBlock } from "@/shared/async/skeletons";
-import { PageHeader } from "@/shared/components/page";
+import { KpiButton, TaskBoardMenu, TaskViewPicker } from "@/features/tasks/team/tasks-bar";
+import { lockedFilterKeys, workViewFilters, workViewOf } from "@/features/tasks/work-views/model";
+import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PageHeaderLead } from "@/shared/components/page-header-lead";
+import { FilterChips, type FilterChip } from "@/shared/data-table/filter-chips";
+import { ListSearchBox } from "@/shared/data-table/list-search-box";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
-import { cn } from "@/shared/lib/utils";
-import { useDivisionLookup } from "@/shared/lookups/divisions";
 import {
   skipNextDiscardGuard,
   useMountAfterFirstOpen,
@@ -44,7 +45,6 @@ const CreateTaskDialog = lazyWithRetry(() => import("@/shared/tasks/create-task-
 const preloadCreateTask = () => void CreateTaskDialog.preload();
 
 const PEOPLE_LIMIT = 100;
-const title = msg`Tasks`;
 
 function ReportMountedNextFrameSoFirstOpenRunsEnterTransition({
   setMounted,
@@ -82,78 +82,52 @@ function useCloseCreate() {
     }
     void navigate({
       to: ".",
-      search: (prev) => ({ ...prev, new: undefined, division_id: undefined }),
+      search: (prev) => ({ ...prev, new: undefined }),
       replace: true,
       resetScroll: false,
     });
   };
 }
 
-function AssignedToMeToggle({ meId, pressed }: { meId: string; pressed: boolean }) {
-  const { t } = useLingui();
-  return (
-    <Link
-      to="."
-      search={(prev: Record<string, unknown>) => ({ ...prev, pic: pressed ? undefined : meId })}
-      resetScroll={false}
-      replace
-      aria-pressed={pressed}
-      className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium pointer-coarse:h-11",
-        pressed
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:text-foreground",
-      )}
-      data-task-mine=""
-    >
-      <UserCheckIcon aria-hidden="true" className="size-4" />
-      {t`Assigned to me`}
-    </Link>
-  );
-}
-
 export function TasksPage() {
   const inNav = useRoleHasArea("/tasks");
-  if (!inNav) return <NotFound embedded />;
-  return <TasksContent />;
+  const activeDivisionId = useActiveDivisionId();
+  const viewerId = useSession().me?.user.id;
+  if (!inNav || !activeDivisionId || !viewerId) return <NotFound embedded />;
+  return <TasksContent viewerId={viewerId} />;
 }
 
-function TasksContent() {
-  const { t } = useLingui();
+function TasksContent({ viewerId }: { viewerId: string }) {
+  const { t, i18n } = useLingui();
   const search = routeApi.useSearch();
   useRememberListSearch();
-  const { me } = useSession();
-  const ownDivisionIds = me
-    ? [...new Set([...me.member_division_ids, ...me.supervised_division_ids])]
-    : [];
-  const divisions = useDivisionLookup();
-  const divisionOptions = divisions.data?.options ?? [];
-  const labelDivisionIds = search.division ? [search.division] : ownDivisionIds;
-  const peopleDivision =
-    search.division ?? (ownDivisionIds.length === 1 ? ownDivisionIds[0] : undefined);
-  const people = useListPeople({
-    limit: PEOPLE_LIMIT,
-    ...(peopleDivision ? { division_id: peopleDivision } : {}),
-  });
+  const divisionId = useActiveDivisionId() ?? "";
+  const labelDivisionIds = divisionId ? [divisionId] : [];
+  const people = useListPeople(
+    { limit: PEOPLE_LIMIT, division_id: divisionId },
+    { query: { enabled: Boolean(divisionId) } },
+  );
   const peopleList = people.data?.items ?? [];
   const picName = usePicName(search.pic, peopleList);
   const labelName = useLabelName(labelDivisionIds, search.label);
-  const projectName = useProjectName(search.project);
-  const divisionName = search.division
-    ? divisions.data?.byId.get(search.division)?.name
-    : undefined;
+  const projectName = useProjectName(search.project, divisionId);
+  const view = workViewOf(search.view);
+  const picLocked = lockedFilterKeys(view).includes("pic");
   const chips: FilterChip[] = [
-    ...(search.pic ? [{ key: "pic", name: t`PIC`, value: picName ?? t`Unknown` }] : []),
+    ...(search.due ? [{ key: "due", name: t`Due`, value: i18n._(taskDueLabels[search.due]) }] : []),
+    ...(search.pic && !picLocked
+      ? [{ key: "pic", name: t`PIC`, value: picName ?? t`Unknown` }]
+      : []),
     ...(search.label ? [{ key: "label", name: t`Label`, value: labelName ?? t`Unknown` }] : []),
     ...(search.project
       ? [{ key: "project", name: t`Project`, value: projectName ?? t`Unknown` }]
       : []),
-    ...(search.division
-      ? [{ key: "division", name: t`Division`, value: divisionName ?? t`Unknown` }]
-      : []),
   ];
   const kpisQuery = useKpisToUpdate();
-  const kpiRows = orderKpisToUpdate(kpisQuery.data?.items ?? []);
+  const labels = useDivisionLabels(divisionId || undefined);
+  const [boardDialog, setBoardDialog] = useState<BoardBarDialog | null>(null);
+  const [recurringOpen, setRecurringOpen] = useState(false);
+  const [recurringMounted, setRecurringMounted] = useState(false);
   const overlay = useOverlayParam("new");
   const closeCreate = useCloseCreate();
   const createOpen = overlay.value === "task";
@@ -198,68 +172,84 @@ function TasksContent() {
 
   return (
     <>
-      <PageHeader
-        title={title}
-        actions={
-          <>
-            <RecurringSeriesButton
-              params={{
-                ...(search.division ? { division_id: search.division } : {}),
-                ...(search.project ? { project_id: search.project } : {}),
-              }}
-            />
-            {newTaskButton}
-          </>
-        }
-      />
+      <h1 id={PAGE_HEADING_ID} tabIndex={-1} className="sr-only">
+        {t`Tasks`}
+      </h1>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {kpisQuery.isPending ? (
-          <SkeletonBlock className={cn("w-full rounded-xl", KPI_REMINDER_MIN_H)} />
-        ) : (
-          <KpiReminder items={kpiRows} />
-        )}
-        <TaskFilterBar
-          label={t`Filter tasks`}
-          q={search.q}
-          leading={
-            <>
-              {me ? (
-                <AssignedToMeToggle meId={me.user.id} pressed={search.pic === me.user.id} />
-              ) : null}
-              <div className="grid w-[min(11rem,100%)]">
-                <DueFilterField value={search.due} />
-              </div>
-            </>
-          }
-          panel={
-            <>
-              <PicFilterField value={search.pic} people={peopleList} />
-              {labelDivisionIds.length > 0 ? (
-                <LabelFilterField divisionIds={labelDivisionIds} value={search.label} />
-              ) : null}
-              <ProjectFilterField value={search.project} />
-              {divisionOptions.length > 1 ? (
-                <DivisionFilterField value={search.division} options={divisionOptions} />
-              ) : null}
-            </>
-          }
-          chips={chips}
-        />
+        <div role="search" aria-label={t`Filter tasks`} className="grid gap-2" data-task-filters="">
+          <div className="flex flex-wrap items-end gap-2" data-board-toolbar="">
+            <PageHeaderLead />
+            <TaskViewPicker view={view} />
+            <TaskFilterButton
+              count={chips.length}
+              panel={
+                <>
+                  <DueFilterField value={search.due} />
+                  {picLocked ? null : <PicFilterField value={search.pic} people={peopleList} />}
+                  {labelDivisionIds.length > 0 ? (
+                    <LabelFilterField divisionIds={labelDivisionIds} value={search.label} />
+                  ) : null}
+                  <ProjectFilterField value={search.project} divisionId={divisionId} />
+                </>
+              }
+            />
+            <ListSearchBox
+              q={search.q}
+              maxLength={200}
+              placeholder={t`Title or number`}
+              className="grid min-w-0 flex-1 basis-48 gap-1.5 sm:max-w-xs"
+            />
+            <div className="ms-auto flex shrink-0 items-center gap-2">
+              <KpiButton
+                count={kpisQuery.data?.items.length ?? 0}
+                more={Boolean(kpisQuery.data?.next_cursor)}
+              />
+              <TaskBoardMenu
+                showRejected={search.rejected === "show"}
+                canManageLabels={labels.data?.can_manage === true}
+                onDialog={setBoardDialog}
+                onRecurring={() => {
+                  setRecurringMounted(true);
+                  setRecurringOpen(true);
+                }}
+              />
+              {newTaskButton}
+            </div>
+          </div>
+          <FilterChips chips={chips} />
+        </div>
         <section aria-label={t`Tasks`}>
           <TaskBoardView
-            scope={search.division ? { division_id: search.division } : {}}
+            key={divisionId}
+            scope={{ division_id: divisionId }}
             label={t`Tasks`}
             showRejected={search.rejected === "show"}
-            filters={{
-              q: search.q,
-              due: search.due,
-              pic: search.pic,
-              label: search.label,
-              project: search.project,
-            }}
+            highlight
+            bar={{ dialog: boardDialog, onClose: () => setBoardDialog(null) }}
+            filters={workViewFilters(
+              view,
+              {
+                q: search.q,
+                due: search.due,
+                pic: search.pic,
+                label: search.label,
+                project: search.project,
+              },
+              viewerId,
+            )}
           />
         </section>
       </div>
+      {recurringMounted ? (
+        <RecurringSeriesDialogs
+          open={recurringOpen}
+          onOpenChange={setRecurringOpen}
+          params={{
+            division_id: divisionId,
+            ...(search.project ? { project_id: search.project } : {}),
+          }}
+        />
+      ) : null}
       {createMounted ? (
         <Suspense fallback={null}>
           <ReportMountedNextFrameSoFirstOpenRunsEnterTransition setMounted={setDialogMounted} />
@@ -267,7 +257,7 @@ function TasksContent() {
             open={createOpen && dialogMounted}
             onClose={closeCreate}
             finalFocus={createButtonRef}
-            parent={{ kind: "standalone", divisionId: search.division_id ?? search.division }}
+            parent={{ kind: "standalone", divisionId: divisionId || undefined }}
           />
         </Suspense>
       ) : null}

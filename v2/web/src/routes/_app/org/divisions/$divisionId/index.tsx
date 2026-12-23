@@ -19,10 +19,8 @@ const searchSchema = listSearchSchema({
   q: optionalText(100),
   new: optionalEnum(["team"]),
   team: uuid,
-  supervisors: optionalEnum(["edit"]),
-  about: optionalEnum(["edit", "mission", "vision"]),
+  about: optionalEnum(["mission", "vision"]),
   editMission: uuid,
-  rename: optionalEnum(["division"]),
   from: originSearchParam,
 });
 

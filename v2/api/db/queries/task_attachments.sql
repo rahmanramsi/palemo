@@ -39,12 +39,6 @@ FROM task_attachments a
 JOIN stored_files f ON f.tenant_id = a.tenant_id AND f.id = a.id
 WHERE a.tenant_id = @tenant_id AND a.task_id = @task_id AND a.id = @id AND a.deleted_at IS NULL AND f.deleted_at IS NULL;
 
--- name: TaskAttachmentLive :one
-SELECT EXISTS (SELECT 1 FROM task_attachments a
-               JOIN stored_files f ON f.tenant_id = a.tenant_id AND f.id = a.id
-               WHERE a.tenant_id = @tenant_id AND a.task_id = @task_id AND a.id = @id
-                 AND a.deleted_at IS NULL AND f.deleted_at IS NULL)::boolean;
-
 -- name: BlockTaskAttachment :one
 UPDATE task_attachments SET deleted_at = now(), deleted_by = created_by
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL

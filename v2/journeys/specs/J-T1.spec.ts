@@ -1,7 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
-import { expectTasksPage, findMyTask, laneCard, openTaskPage, openTasks } from "../lib/tasks";
+import { decidedReviews, decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue, showDecided } from "../lib/supervisor-reviews";
+import { expectTasksPage, findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 
 const SECOND_PIC = "W2 Smoke Staff";
 const SECOND_PIC_EMAIL = "w2staff-coordsmoke-1796962515@palemo.test";
@@ -64,7 +65,7 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
 
   await j.step(6, `${SECOND_PIC}: task ada di Tasks › Assigned to me; Submit for review menampilkan reviewer ${REVIEWER}`, async () => {
     await findCard(page, title);
-    await openTaskPage(page, title);
+    await openTaskDetail(page, title);
     await main.getByRole("button", { name: "Submit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Submit “${title}” for review?` });
     await expect(confirm.getByText(/^Reviewer/).first().locator("xpath=..")).toHaveText(new RegExp(`^Reviewer ${REVIEWER}[^,]* · Set on this task$`));
@@ -82,30 +83,21 @@ test("J-T1 Menugaskan task ke dua PIC dengan reviewer khusus sampai disetujui", 
   await j.login("supervisor", { as: `Reviewer task (${REVIEWER})`, email: REVIEWER_EMAIL });
 
   await j.step(8, `${REVIEWER}: Review queue berisi task itu; Approve task`, async () => {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    const link = queueLink(page, title);
-    await clickNextThroughQueueUntilVisible(page, link);
-    await expect(link).toBeVisible();
-    await link.click();
+    await openReviewQueue(j);
+    await (await findInQueue(page, title)).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(main.getByRole("region", { name: "Submitted work" }).getByText(submitNote)).toBeVisible();
+    await expect(decisionSection(page).getByText(submitNote)).toBeVisible();
     await main.getByRole("button", { name: "Approve task" }).click();
     await page.getByRole("alertdialog", { name: `Approve task “${title}”?` }).getByRole("button", { name: "Approve task" }).click();
-    await expect(page.getByRole("status").filter({ hasText: `Approved “${title}”` }).first()).toBeVisible();
+    await expect(decisionAnnouncement(page, `Approved “${title}”`)).toBeVisible({ timeout: 30_000 });
   });
 
   await j.step(9, "Review queue: task tidak lagi menunggu; Show › Decided › buka task: Done", async () => {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    const link = queueLink(page, title);
-    await clickNextThroughQueueUntilVisible(page, link);
-    await expect(link).toHaveCount(0);
-    await main.getByRole("combobox", { name: "Show" }).click();
-    await page.getByRole("option", { name: "Decided" }).click();
-    await main.getByRole("link", { name: title, exact: true }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await main.getByRole("link", { name: "Task page" }).click();
+    await openReviewQueue(j);
+    await expectNotInQueue(page, title);
+    await openReviewQueue(j);
+    await showDecided(page);
+    await decidedReviews(page).getByRole("link", { name: title, exact: true }).first().click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
@@ -122,27 +114,4 @@ async function findCard(page: Page, title: string): Promise<void> {
   await expectTasksPage(page);
   await findMyTask(page, title);
   await expect(laneCard(page, "To do", title)).toHaveCount(1);
-}
-
-function queueLink(page: Page, title: string) {
-  return page.getByRole("main")
-    .getByRole("table", { name: "Waiting reviews" })
-    .or(page.getByRole("main").getByRole("list", { name: "Waiting reviews" }))
-    .getByRole("link", { name: title, exact: true });
-}
-
-async function clickNextThroughQueueUntilVisible(page: Page, target: Locator) {
-  const next = page.getByRole("navigation", { name: "Review pages" }).getByRole("button", { name: "Next" });
-  await expect(
-    page.getByRole("table", { name: "Waiting reviews" })
-      .or(page.getByRole("list", { name: "Waiting reviews" }))
-      .or(page.getByText(/^Nothing to review$/))
-      .first(),
-  ).toBeVisible();
-  for (let i = 0; i < 20; i++) {
-    if (await target.isVisible()) return;
-    if (!(await next.isVisible()) || (await next.isDisabled())) return;
-    await next.click();
-    await page.waitForTimeout(800);
-  }
 }

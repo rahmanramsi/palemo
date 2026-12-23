@@ -13,25 +13,23 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/shared/display/status-badge";
-import { OverdueMark } from "@/shared/display/due-date";
+import { DueDate } from "@/shared/display/due-date";
 import { TaskStatusMark, taskStatusLabels } from "@/shared/display/task-status";
 import {
   isProjectTasksPreview,
   PROJECT_TASKS_PREVIEW,
   useProjectTasks,
 } from "@/features/projects/queries";
-import { SkeletonBlock } from "@/shared/async/skeletons";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
+import type { FilterChip } from "@/shared/data-table/filter-chips";
 import { useListSearch } from "@/shared/data-table/use-list-search";
-import { useFormat } from "@/shared/lib/format";
 import type { PageSize } from "@/shared/lib/search";
 import { cn } from "@/shared/lib/utils";
-import { useIsMobile } from "@/shared/overlays/use-media-query";
 import { ViewAllLabel, viewAllLinkClass } from "@/shared/detail/view-all-link";
 import { PicAvatars } from "@/shared/display/pic-avatars";
 import { TaskBoardView, TaskViewSwitch } from "@/features/tasks/board/board-view";
-import type { TaskStatus } from "@/api/generated/model/taskStatus";
+import { TaskStatus } from "@/api/generated/model/taskStatus";
 import type { UserSummary } from "@/api/generated/model/userSummary";
 import {
   LabelFilterField,
@@ -50,7 +48,6 @@ import {
   SortField,
   TaskFilterBar,
   taskDueLabels,
-  type FilterChip,
 } from "@/features/tasks/filters/task-filter-bar";
 
 const AssigneeEditor = lazyWithRetry(
@@ -60,13 +57,7 @@ const preloadAssigneeEditor = () => void AssigneeEditor.preload();
 
 const CLOSED: readonly string[] = ["done", "rejected"];
 const noPeople: readonly UserSummary[] = [];
-const allTaskStatuses: readonly TaskStatus[] = [
-  "todo",
-  "in_progress",
-  "review",
-  "done",
-  "rejected",
-];
+const allTaskStatuses: readonly TaskStatus[] = Object.values(TaskStatus);
 
 function TaskLink({ task, stretched = false }: { task: Task; stretched?: boolean }) {
   return (
@@ -82,23 +73,6 @@ function TaskLink({ task, stretched = false }: { task: Task; stretched?: boolean
     >
       {task.title}
     </Link>
-  );
-}
-
-function DueDate({ task, label = false }: { task: Task; label?: boolean }) {
-  const { t } = useLingui();
-  const format = useFormat();
-  if (!task.due_date) {
-    return <span className="text-muted-foreground">{label ? t`No due date` : t`None`}</span>;
-  }
-  const date = format.date(task.due_date);
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-      <time dateTime={task.due_date} className="font-numeric tabular-nums whitespace-nowrap">
-        {label ? t`Due ${date}` : date}
-      </time>
-      <OverdueMark dueDate={task.due_date} closed={CLOSED.includes(task.status)} />
-    </span>
   );
 }
 
@@ -118,17 +92,12 @@ function AssigneeCell({ task, assignable }: { task: Task; assignable: boolean })
   const [editing, setEditing] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const name = task.title;
-  const mobile = useIsMobile();
   if (!assignable || !canAssign(task)) return <Assignee task={task} />;
   const editor = editing ? (
-    <Suspense
-      fallback={
-        mobile ? <SkeletonBlock className="h-9 w-full rounded-lg pointer-coarse:h-11" /> : null
-      }
-    >
+    <Suspense fallback={null}>
       <AssigneeEditor
         task={task}
-        anchor={mobile ? undefined : buttonRef}
+        anchor={buttonRef}
         onDone={() => {
           setEditing(false);
           requestAnimationFrame(() => buttonRef.current?.focus());
@@ -136,7 +105,6 @@ function AssigneeCell({ task, assignable }: { task: Task; assignable: boolean })
       />
     </Suspense>
   ) : null;
-  if (editing && mobile) return editor;
   return (
     <div className="flex min-w-0 items-center gap-1">
       {editor}
@@ -179,7 +147,7 @@ export function ProjectTasksSection({
   people = noPeople,
 }: {
   projectId: string;
-  divisionId?: string | undefined;
+  divisionId: string;
   total: number;
   assignable: boolean;
   people?: readonly UserSummary[] | undefined;
@@ -196,7 +164,7 @@ export function ProjectTasksSection({
 }) {
   const { t, i18n } = useLingui();
   const board = search.view === "board";
-  const labelDivisions = divisionId ? [divisionId] : [];
+  const labelDivisions = [divisionId];
   const picName = usePicName(search.pic, people);
   const labelName = useLabelName(labelDivisions, search.label);
   const unknown = t`Unknown`;
@@ -214,7 +182,7 @@ export function ProjectTasksSection({
     pic: search.pic,
     label: search.label,
   };
-  const query = useProjectTasks(projectId, search, !board);
+  const query = useProjectTasks(divisionId, projectId, search, !board);
   const list = useListSearch();
   const preview = isProjectTasksPreview(search);
   const tableQuery = preview
@@ -239,114 +207,112 @@ export function ProjectTasksSection({
         </div>
         {addButton}
       </div>
-      <TaskFilterBar
-        label={t`Filter tasks`}
-        q={search.q}
-        leading={<TaskViewSwitch view={board ? "board" : "list"} />}
-        panel={
-          <>
-            <PicFilterField value={search.pic} people={people} />
-            <DueFilterField value={search.due} />
-            {divisionId ? (
+      <div className="grid gap-4">
+        <TaskFilterBar
+          label={t`Filter tasks`}
+          q={search.q}
+          leading={<TaskViewSwitch view={board ? "board" : "list"} />}
+          panel={
+            <>
+              <PicFilterField value={search.pic} people={people} />
+              <DueFilterField value={search.due} />
               <LabelFilterField divisionIds={labelDivisions} value={search.label} />
-            ) : null}
-            {board ? null : (
-              <>
-                <StatusFilterField value={search.status} statuses={allTaskStatuses} />
-                <SortField value={search.sort} defaultLabel={t`Project order`} />
-              </>
-            )}
-          </>
-        }
-        chips={chips}
-      />
-      {board ? (
-        <TaskBoardView
-          scope={{ project_id: projectId }}
-          label={t`Tasks of this project`}
-          showRejected={search.rejected === "show"}
-          filters={filters}
-        />
-      ) : null}
-      {board ? null : (
-        <DataTable<Task>
-          cardsBelow="container"
-          caption={t`Tasks of this project`}
-          errorTitle={t`Tasks couldn’t be loaded`}
-          query={tableQuery}
-          getRowKey={(task) => task.id}
-          paginationLabel={t`Task pages`}
-          columns={[
-            {
-              id: "title",
-              header: t`Task`,
-              width: "20rem",
-              rowHeader: true,
-              cell: (task) => <TaskLink task={task} />,
-            },
-            {
-              id: "status",
-              header: t`Status`,
-              width: "10rem",
-              skeletonWidth: "5rem",
-              cell: (task) => <TaskStatusMark status={task.status} />,
-            },
-            {
-              id: "assignee",
-              header: t`PIC`,
-              width: "10rem",
-              skeletonWidth: "6rem",
-              cell: (task) => <AssigneeCell task={task} assignable={assignable} />,
-            },
-            {
-              id: "due",
-              header: t`Due`,
-              width: "7.5rem",
-              skeletonWidth: "6rem",
-              cell: (task) => <DueDate task={task} />,
-            },
-            {
-              id: "checklist",
-              header: t`Checklist`,
-              width: "6rem",
-              align: "end",
-              skeletonWidth: "3rem",
-              cell: (task) =>
-                task.checklist_total > 0 ? (
-                  <span className="font-numeric tabular-nums">
-                    {task.checklist_done}/{task.checklist_total}
-                  </span>
-                ) : null,
-            },
-          ]}
-          renderCard={(task) => (
-            <div className="relative grid grid-cols-1 gap-1.5 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <TaskLink task={task} stretched />
-                </div>
-                <TaskStatusMark status={task.status} className="shrink-0" />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
-                <AssigneeCell task={task} assignable={assignable} />
-                <DueDate task={task} label />
-              </div>
-            </div>
-          )}
-          cardSkeletonClassName="h-[5.25rem]"
-          empty={
-            hasTaskFilters(filters) || search.status ? (
-              <EmptyState
-                kind="no-results"
-                title={search.q ? t`No tasks match “${search.q}”` : t`No tasks match these filters`}
-                onClearFilters={() => list.clearFilters(["q", "pic", "due", "label", "status"])}
-              />
-            ) : (
-              <EmptyState kind="no-data" compact title={t`No tasks yet`} />
-            )
+              {board ? null : (
+                <>
+                  <StatusFilterField value={search.status} statuses={allTaskStatuses} />
+                  <SortField value={search.sort} defaultLabel={t`Project order`} />
+                </>
+              )}
+            </>
           }
+          chips={chips}
         />
-      )}
+        {board ? (
+          <TaskBoardView
+            scope={{ division_id: divisionId, project_id: projectId }}
+            label={t`Tasks of this project`}
+            showRejected={search.rejected === "show"}
+            filters={filters}
+          />
+        ) : null}
+        {board ? null : (
+          <DataTable<Task>
+            cardsBelow="container"
+            caption={t`Tasks of this project`}
+            errorTitle={t`Tasks couldn’t be loaded`}
+            query={tableQuery}
+            getRowKey={(task) => task.id}
+            paginationLabel={t`Task pages`}
+            columns={[
+              {
+                id: "title",
+                header: t`Task`,
+                width: "20rem",
+                rowHeader: true,
+                cell: (task) => <TaskLink task={task} />,
+              },
+              {
+                id: "status",
+                header: t`Status`,
+                width: "10rem",
+                skeletonWidth: "5rem",
+                cell: (task) => <TaskStatusMark status={task.status} showTodo />,
+              },
+              {
+                id: "assignee",
+                header: t`PIC`,
+                width: "10rem",
+                skeletonWidth: "6rem",
+                cell: (task) => <AssigneeCell task={task} assignable={assignable} />,
+              },
+              {
+                id: "due",
+                header: t`Due`,
+                width: "7.5rem",
+                skeletonWidth: "6rem",
+                cell: (task) => (
+                  <DueDate
+                    dueDate={task.due_date}
+                    closed={CLOSED.includes(task.status)}
+                    label={false}
+                    className={task.due_date ? "" : "sr-only"}
+                  />
+                ),
+              },
+            ]}
+            renderCard={(task) => (
+              <div className="relative grid grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <TaskLink task={task} stretched />
+                  </div>
+                  <TaskStatusMark status={task.status} showTodo className="shrink-0" />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-muted-foreground">
+                  <AssigneeCell task={task} assignable={assignable} />
+                  {task.due_date ? (
+                    <DueDate dueDate={task.due_date} closed={CLOSED.includes(task.status)} />
+                  ) : null}
+                </div>
+              </div>
+            )}
+            cardSkeletonClassName="h-[5.375rem]"
+            empty={
+              hasTaskFilters(filters) || search.status ? (
+                <EmptyState
+                  kind="no-results"
+                  title={
+                    search.q ? t`No tasks match “${search.q}”` : t`No tasks match these filters`
+                  }
+                  onClearFilters={() => list.clearFilters(["q", "pic", "due", "label", "status"])}
+                />
+              ) : (
+                <EmptyState kind="no-data" compact title={t`No tasks yet`} />
+              )
+            }
+          />
+        )}
+      </div>
       {!board && preview && total > PROJECT_TASKS_PREVIEW ? (
         <Link
           from="/projects/$projectId"

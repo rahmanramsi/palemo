@@ -1,7 +1,9 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
-import { expectTasksPage, findMyTask, openTaskPage } from "../lib/tasks";
+import { decisionSection, expectNotInQueue, findInQueue, openReviewQueue } from "../lib/supervisor-reviews";
+import { expectTasksPage, findMyTask, openTaskDetail } from "../lib/tasks";
 
 const REVIEWER = "W2 Smoke Sup";
 const REVIEWER_EMAIL = "w2sup-coordsmoke-1796962515@palemo.test";
@@ -73,9 +75,10 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
     await expect(main.getByRole("link", { name: task })).toBeVisible();
   });
 
-  await j.step(5, "Supervisor keluar", async () => {
+  await j.step(5, "Supervisor keluar: toast task miliknya tidak tersisa", async () => {
     await j.account("Sign out");
     await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Notifications" }).getByText(task)).toHaveCount(0);
   });
 
   await j.login("staff", { as: "Anggota project (Staff)" });
@@ -84,7 +87,7 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
     await expectTasksPage(page);
     const card = await findMyTask(page, task);
     await expect(card).toContainText(project);
-    await openTaskPage(page, task);
+    await openTaskDetail(page, task);
     await main.getByRole("button", { name: "Submit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: `Submit “${task}” for review?` });
     await confirm.getByRole("textbox", { name: "Note for the reviewer" }).fill(submitNote);
@@ -100,18 +103,14 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
   await j.login("supervisor", { as: `Reviewer project (${REVIEWER})`, email: REVIEWER_EMAIL });
 
   await j.step(8, "Reviewer yang ditunjuk: Review queue berisi task itu dengan \"Part of\" project", async () => {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    const link = queueLink(page, task);
-    await clickNextThroughQueueUntilVisible(page, link);
-    await expect(link).toBeVisible();
+    await openReviewQueue(j);
+    const link = await findInQueue(page, task);
     const row = page.getByRole("table", { name: "Waiting reviews" }).getByRole("row").filter({ has: page.getByRole("link", { name: task, exact: true }) });
     await expect(row.getByRole("cell").first()).toContainText(project);
     await link.click();
     await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
-    await expect(main.getByText(/^Part of/).first()).toBeVisible();
-    await expect(main.getByRole("link", { name: project }).first()).toBeVisible();
-    await expect(main.getByRole("region", { name: "Submitted work" }).getByText(submitNote)).toBeVisible();
+    await expect(definitionOf(main, "Part of").getByRole("link", { name: project, exact: true })).toBeVisible();
+    await expect(decisionSection(page).getByText(submitNote)).toBeVisible();
     await expect(main.getByRole("button", { name: "Approve task" })).toBeVisible();
   });
 
@@ -123,11 +122,8 @@ test("J-V5 Menetapkan anggota dan reviewer project lalu review masuk ke reviewer
   await j.login("supervisor", { as: "Reviewer bawaan divisi (Supervisor)" });
 
   await j.step(10, "Dev Supervisor: task tidak ada di Review queue-nya", async () => {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    const link = queueLink(page, task);
-    await clickNextThroughQueueUntilVisible(page, link);
-    await expect(link).toHaveCount(0);
+    await openReviewQueue(j);
+    await expectNotInQueue(page, task);
   });
 });
 
@@ -135,27 +131,4 @@ async function closePicker(page: Page, name: string) {
   const open = page.getByRole("combobox", { name, expanded: true });
   if (await open.count()) await open.last().press("Escape");
   await expect(page.getByRole("combobox", { name, expanded: true })).toHaveCount(0);
-}
-
-function queueLink(page: Page, title: string) {
-  return page.getByRole("main")
-    .getByRole("table", { name: "Waiting reviews" })
-    .or(page.getByRole("main").getByRole("list", { name: "Waiting reviews" }))
-    .getByRole("link", { name: title, exact: true });
-}
-
-async function clickNextThroughQueueUntilVisible(page: Page, target: Locator) {
-  const next = page.getByRole("navigation", { name: "Review pages" }).getByRole("button", { name: "Next" });
-  await expect(
-    page.getByRole("table", { name: "Waiting reviews" })
-      .or(page.getByRole("list", { name: "Waiting reviews" }))
-      .or(page.getByText(/^Nothing to review$/))
-      .first(),
-  ).toBeVisible();
-  for (let i = 0; i < 20; i++) {
-    if (await target.isVisible()) return;
-    if (!(await next.isVisible()) || (await next.isDisabled())) return;
-    await next.click();
-    await page.waitForTimeout(800);
-  }
 }

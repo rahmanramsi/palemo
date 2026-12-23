@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -31,11 +31,15 @@
 export interface DivisionPermissions {
   /** `PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin. */
   can_edit: boolean;
+  /** `PATCH /divisions/{id}` with `task_prefix` (admin). */
+  can_change_task_prefix: boolean;
   /** `POST /objectives` in this division (division supervisor, manager, admin). */
   can_create_objective: boolean;
-  /** `PUT /divisions/{id}/supervisors` (admin). */
+  /** `PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division). */
+  can_manage_members: boolean;
+  /** Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin). */
   can_manage_supervisors: boolean;
-  /** `POST /projects` in this division (division member or supervisor, manager). Always false for admins. */
+  /** `POST /projects` in this division (manager, or a member of this division with any division role, admins included). */
   can_create_project: boolean;
   /** `POST /tasks` in this division (division member or supervisor, manager, admin). */
   can_create_task: boolean;

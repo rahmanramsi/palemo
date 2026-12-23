@@ -2,7 +2,7 @@ import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { LockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -10,8 +10,11 @@ import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { toast } from "@/components/ui/toast-manager";
 import type { KpiCreate } from "@/api/generated/model/kpiCreate";
 import { KpiForm } from "@/features/objectives/components/kpi-form";
+import { goalMapYearFrom } from "@/features/objectives/goal-map/kpi-return";
 import { useCreateKpi, useUpdateKpi } from "@/features/objectives/mutations";
 import { fetchLatestKpi, useKpi, useObjective } from "@/features/objectives/queries";
+import { currentYear } from "@/features/objectives/year";
+import { useActiveDivisionId } from "@/app/active-division";
 import { HelpPopover, LabelValue } from "@/shared/display/help-popover";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
@@ -96,6 +99,8 @@ export function KpiCreatePage() {
   const { t } = useLingui();
   const { objectiveId } = newRoute.useParams();
   const navigate = useNavigate();
+  const router = useRouter();
+  const activeDivisionId = useActiveDivisionId();
   const objective = useObjective(objectiveId);
   const create = useCreateKpi(objectiveId);
 
@@ -132,6 +137,16 @@ export function KpiCreatePage() {
               const name = kpi.name;
               toast.add({ type: "success", title: t`KPI ${name} added` });
               skipNextDiscardGuard();
+              const mapYear = goalMapYearFrom(router.state.location.state);
+              if (mapYear !== null && o.division_id === activeDivisionId) {
+                void navigate({
+                  to: "/division",
+                  search: { view: "map", year: mapYear === currentYear() ? undefined : mapYear },
+                  state: { goalMapAddedKpi: { objectiveId, kpiId: kpi.id } },
+                  replace: true,
+                });
+                return;
+              }
               void navigate({ to: "/objectives/$objectiveId", params: { objectiveId } });
             }}
           />

@@ -20,7 +20,6 @@ const (
 	EventReviewersAdded   EventKind = "reviewers_added"
 	EventReviewRequested  EventKind = "review_requested"
 	EventReviewDecided    EventKind = "review_decided"
-	EventAttachmentAdded  EventKind = "attachment_added"
 	EventStatusChanged    EventKind = "status_changed"
 	EventKpiFeedback      EventKind = "kpi_feedback"
 	DecisionApproved                = "approved"
@@ -37,7 +36,6 @@ const (
 	KindReviewApproved          = "review_approved"
 	KindReviewRevisionRequested = "review_revision_requested"
 	KindReviewRejected          = "review_rejected"
-	KindAttachmentAdded         = "attachment_added"
 	KindTaskStatusChanged       = "task_status_changed"
 	KindKpiFeedback             = "kpi_feedback"
 	KindTeamDigest              = "team_digest"
@@ -142,6 +140,9 @@ func FanOut(ctx context.Context, tx pgx.Tx, ev Event) error {
 		if err != nil || len(readers) == 0 {
 			return err
 		}
+		if err := holdSnoozes(ctx, qq, ev.TenantID, ev.TaskID, readers, wakesSnooze(kind)); err != nil {
+			return err
+		}
 		return qq.InsertNotifications(ctx, q.InsertNotificationsParams{TenantID: ev.TenantID, RecipientIds: readers,
 			Kind: kind, TaskID: ev.TaskID, SourceID: ev.SourceID, ActorID: ev.ActorID})
 	}
@@ -154,23 +155,21 @@ func FanOut(ctx context.Context, tx pgx.Tx, ev Event) error {
 		if c.DeletedAt.Valid {
 			return nil
 		}
-		if err := notify(KindMentioned, ev.UserIDs); err != nil {
-			return err
-		}
 		if ev.Kind == EventCommentEdited {
-			return nil
+			return notify(KindMentioned, ev.UserIDs)
 		}
 		followers, err := qq.ActiveTaskFollowerIDs(ctx, q.ActiveTaskFollowerIDsParams{TenantID: ev.TenantID, TaskID: ev.TaskID})
 		if err != nil {
 			return err
 		}
-		return notify(KindCommentAdded, without(followers, ev.UserIDs...))
-	case EventAttachmentAdded:
-		live, err := qq.TaskAttachmentLive(ctx, q.TaskAttachmentLiveParams{TenantID: ev.TenantID, TaskID: ev.TaskID, ID: ev.SourceID})
-		if err != nil || !live {
+		everyone := without(append(slices.Clone(ev.UserIDs), followers...), actor...)
+		if err := lockSnoozes(ctx, qq, ev.TenantID, everyone, []uuid.UUID{ev.TaskID}); err != nil {
 			return err
 		}
-		return notify(KindAttachmentAdded, ev.UserIDs)
+		if err := notify(KindMentioned, ev.UserIDs); err != nil {
+			return err
+		}
+		return notify(KindCommentAdded, without(followers, ev.UserIDs...))
 	case EventStatusChanged:
 		followers, err := qq.ExplicitTaskFollowerIDs(ctx, q.ExplicitTaskFollowerIDsParams{TenantID: ev.TenantID, TaskID: ev.TaskID})
 		if err != nil {
@@ -178,6 +177,9 @@ func FanOut(ctx context.Context, tx pgx.Tx, ev Event) error {
 		}
 		readers, err := readersAmong(ctx, qq, ev.TenantID, t, without(followers, actor...))
 		if err != nil || len(readers) == 0 {
+			return err
+		}
+		if err := holdSnoozes(ctx, qq, ev.TenantID, ev.TaskID, readers, false); err != nil {
 			return err
 		}
 		return qq.InsertTaskStatusNotifications(ctx, q.InsertTaskStatusNotificationsParams{TenantID: ev.TenantID,

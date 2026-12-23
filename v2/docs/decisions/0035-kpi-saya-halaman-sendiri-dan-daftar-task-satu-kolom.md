@@ -1,6 +1,8 @@
 # 0035. KPI saya sebagai halaman sendiri dan daftar task satu kolom
 
-Status: Diterima, diganti sebagian oleh [0040](0040-halaman-tugas-papan-tim.md)
+Status: Diterima, diganti sebagian oleh [0040](0040-halaman-tugas-papan-tim.md), [0050](0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md), [0055](0055-sub-task-menggantikan-checklist.md), dan [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti 0058: catatan tentang tab **Halaman terbuka** dan `/me/workspace-tabs`.
 
 ## Konteks
 

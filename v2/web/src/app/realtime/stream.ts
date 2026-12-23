@@ -11,8 +11,6 @@ import {
   type Signal,
 } from "@/app/realtime/signals";
 
-export type RealtimeStatus = "off" | "connecting" | "live" | "fallback";
-
 const STREAM_URL = "/api/v1/stream";
 const FLUSH_MS = 250;
 const FAILURES_BEFORE_FALLBACK = 3;
@@ -22,29 +20,13 @@ const FALLBACK_RETRY_MS = 120_000;
 let client: QueryClient | null = null;
 let users = 0;
 let source: EventSource | null = null;
-let status: RealtimeStatus = "off";
+let inFallback = false;
 let failures = 0;
 let holds = 0;
 let pending = emptyBatch();
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
-const listeners = new Set<() => void>();
-
-function setStatus(next: RealtimeStatus) {
-  if (status === next) return;
-  status = next;
-  for (const listener of listeners) listener();
-}
-
-export function getRealtimeStatus(): RealtimeStatus {
-  return status;
-}
-
-export function subscribeRealtimeStatus(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
 
 function flush() {
   flushTimer = undefined;
@@ -79,14 +61,15 @@ function onVisible() {
 }
 
 function startFallback() {
-  if (status === "fallback") return;
-  setStatus("fallback");
+  if (inFallback) return;
+  inFallback = true;
   pollTimer = setInterval(poll, FALLBACK_POLL_MS);
   window.addEventListener("focus", poll);
   document.addEventListener("visibilitychange", onVisible);
 }
 
 function stopFallback() {
+  inFallback = false;
   clearInterval(pollTimer);
   pollTimer = undefined;
   clearTimeout(retryTimer);
@@ -117,24 +100,20 @@ function open() {
     startFallback();
     return;
   }
-  const recovering = status === "fallback";
-  if (!recovering) setStatus("connecting");
   const stream = new EventSource(STREAM_URL, { withCredentials: true });
   source = stream;
   stream.onopen = () => {
     failures = 0;
-    if (status === "fallback") {
+    if (inFallback) {
       stopFallback();
       receive({ kind: "resync" });
     }
-    setStatus("live");
   };
   stream.onerror = () => {
     const closed = stream.readyState === EventSource.CLOSED;
     if (closed) void client?.refetchQueries({ queryKey: meQueryKey(), exact: true });
     failures = closed ? FAILURES_BEFORE_FALLBACK : failures + 1;
-    if (status === "fallback" || failures >= FAILURES_BEFORE_FALLBACK) giveUp();
-    else setStatus("connecting");
+    if (inFallback || failures >= FAILURES_BEFORE_FALLBACK) giveUp();
   };
   for (const name of streamEvents) {
     stream.addEventListener(name, (event) => {
@@ -151,7 +130,6 @@ function stop() {
   pending = emptyBatch();
   failures = 0;
   client = null;
-  setStatus("off");
 }
 
 export function connectRealtime(queryClient: QueryClient): () => void {

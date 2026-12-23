@@ -1,7 +1,5 @@
-import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
-
-const BOARD = "Tasks of this project";
+import { dragCardToLane, projectBoard, projectCard, projectLaneHeading } from "../lib/supervisor-board";
 
 test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolom itu", async ({ j, page }) => {
   const project = j.uid("project T3");
@@ -40,8 +38,8 @@ test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolo
     await dialog.getByRole("button", { name: "Create task" }).click();
     await expect(dialog).toBeHidden();
     await main.getByRole("group", { name: "View" }).getByRole("link", { name: "Board" }).click();
-    await expect(page.getByRole("list", { name: BOARD })).toBeVisible();
-    await expect(card(page, "To do", title)).toBeVisible();
+    await expect(projectBoard(page)).toBeVisible();
+    await expect(projectCard(page, "To do", title)).toBeVisible();
   });
 
   await j.step(3, "Edit columns › Add column JRN Uji (In progress) › Save", async () => {
@@ -53,36 +51,21 @@ test("J-T3 Menambah kolom kustom di Board project lalu memindahkan kartu ke kolo
     await editor.getByRole("button", { name: "Save", exact: true }).click();
     await expect(notifications.getByText("Columns saved").first()).toBeVisible();
     await expect(editor).toBeHidden();
-    await expect(heading(page, column)).toBeVisible();
+    await expect(projectLaneHeading(page, column)).toBeVisible();
   });
 
-  await j.step(4, "Move to… › JRN Uji: kartu pindah ke kolom baru", async () => {
-    await page.getByRole("button", { name: `Move ${title} to…` }).click();
-    await page.getByRole("menuitem", { name: column, exact: true }).click();
+  await j.step(4, "Seret kartu ke kolom JRN Uji: kartu pindah ke kolom baru", async () => {
+    await expect(page.getByRole("button", { name: `Move ${title} to…` })).toHaveCount(0);
+    await dragCardToLane(page, title, column);
     await expect(notifications.getByText(`Moved to ${column}`).first()).toBeVisible();
-    await expect(card(page, column, title)).toBeVisible();
-    await expect(card(page, "To do", title)).toHaveCount(0);
+    await expect(projectCard(page, column, title)).toBeVisible();
+    await expect(projectCard(page, "To do", title)).toHaveCount(0);
   });
 
   await j.step(5, "Muat ulang: kolom dan posisi kartu tetap", async () => {
     await j.reload();
-    await expect(page.getByRole("list", { name: BOARD })).toBeVisible();
-    await expect(heading(page, column)).toBeVisible();
-    await expect(card(page, column, title)).toBeVisible();
+    await expect(projectBoard(page)).toBeVisible();
+    await expect(projectLaneHeading(page, column)).toBeVisible();
+    await expect(projectCard(page, column, title)).toBeVisible();
   });
 });
-
-function heading(page: Page, name: string): Locator {
-  return page
-    .getByRole("list", { name: BOARD })
-    .getByRole("heading", { level: 3, name: new RegExp(`^${name}( \\d+\\+?)?$`) });
-}
-
-function card(page: Page, name: string, title: string): Locator {
-  return page
-    .getByRole("list", { name: BOARD })
-    .getByRole("listitem")
-    .filter({ has: heading(page, name) })
-    .getByRole("article")
-    .filter({ has: page.getByRole("link", { name: title, exact: true }) });
-}

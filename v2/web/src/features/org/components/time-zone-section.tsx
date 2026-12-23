@@ -44,13 +44,7 @@ function useZoneLabel() {
   const { i18n } = useLinguiRuntime();
   return (zone: string) => {
     const hint = timeZoneOptions(zone).find((o) => o.id === zone)?.hint;
-    if (!hint) return zone;
-    return (
-      <>
-        {i18n._(hint)}
-        <span className="block text-sm font-normal text-muted-foreground">{zone}</span>
-      </>
-    );
+    return hint ? i18n._(hint) : zone;
   };
 }
 
@@ -70,11 +64,13 @@ export function TimeZoneSection() {
       summary={
         zone ? (
           <SettingsSummary>
-            <dt className="text-muted-foreground">{t`Organization time zone`}</dt>
-            <dd className="font-medium [overflow-wrap:anywhere]">{zoneLabel(zone)}</dd>
+            <dt className="sr-only">{t`Organization time zone`}</dt>
+            <dd className="col-span-full font-medium [overflow-wrap:anywhere]">
+              {zoneLabel(zone)}
+            </dd>
           </SettingsSummary>
         ) : (
-          <SettingsSummarySkeleton valueLines={2} />
+          <SettingsSummarySkeleton />
         )
       }
     >

@@ -1,9 +1,7 @@
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useSyncExternalStore } from "react";
 
-import { PopoverContent } from "@/components/ui/popover";
 import { useFormat } from "@/shared/lib/format";
 import { relativeAge, type RelativeAge } from "@/shared/lib/relative-age";
 import { cn } from "@/shared/lib/utils";
@@ -62,25 +60,11 @@ export function RelativeTime({ timestamp, className }: { timestamp: string; clas
   const format = useFormat();
   const ageText = useRelativeAgeText();
   const current = useSyncExternalStore(subscribe, getNow);
-  const exact = format.dateTime(timestamp, { zoneName: true });
   const age = relativeAge(format.locale, timestamp, current, format.timeZone);
   const relative = age ? ageText(age) : timestamp;
   return (
-    <PopoverPrimitive.Root>
-      <PopoverPrimitive.Trigger
-        openOnHover
-        delay={300}
-        className={cn(
-          "inline-flex min-h-6 cursor-default items-center rounded-sm whitespace-nowrap underline decoration-dotted underline-offset-4",
-          className,
-        )}
-        aria-label={`${relative}, ${exact}`}
-      >
-        <time dateTime={timestamp}>{relative}</time>
-      </PopoverPrimitive.Trigger>
-      <PopoverContent side="top" className="w-auto p-2 text-xs">
-        <span className="font-numeric tabular-nums">{exact}</span>
-      </PopoverContent>
-    </PopoverPrimitive.Root>
+    <time dateTime={timestamp} className={cn("whitespace-nowrap", className)}>
+      {relative}
+    </time>
   );
 }

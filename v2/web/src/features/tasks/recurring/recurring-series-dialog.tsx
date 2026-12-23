@@ -7,9 +7,11 @@ import { useGetRecurringSeries } from "@/api/generated/endpoints/tasks/tasks";
 import type { RecurringSeries } from "@/api/generated/model/recurringSeries";
 import type { RecurringSeriesEndReason } from "@/api/generated/model/recurringSeriesEndReason";
 import type { UserSummary } from "@/api/generated/model/userSummary";
+import { useSession } from "@/app/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast-manager";
+import { selfUnlessListed } from "@/features/tasks/edit-model";
 import {
   useEndRecurringSeries,
   useUpdateRecurringSeries,
@@ -33,6 +35,7 @@ import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { OverlayBody, OverlayFooter } from "@/shared/overlays/overlay-layout";
 import { ResponsiveDialog } from "@/shared/overlays/responsive-dialog";
 import { PeoplePicker } from "@/shared/pickers/people-picker";
+import { reviewerCandidates } from "@/shared/pickers/reviewer-candidates";
 import {
   DueOffsetField,
   MonthDayField,
@@ -73,6 +76,7 @@ function useEndReasonLabel() {
 function SeriesFacts({ series }: { series: RecurringSeries }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
+  const { me } = useSession();
   const format = useFormat();
   const ruleText = useRecurrenceText();
   const dueOptions = useDueOffsetOptions();
@@ -129,6 +133,7 @@ function SeriesEditForm({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const { t } = useLingui();
+  const { me } = useSession();
   const errors = useApiFormErrors();
   const update = useUpdateRecurringSeries();
   const repeatOptions = useRepeatOptions().filter((o) => o.value !== "none");
@@ -174,6 +179,7 @@ function SeriesEditForm({
   const dirty = useUnsavedChanges(form, errors);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   const frequency = useStore(form.store, (s) => s.values.frequency);
+  const picIds = useStore(form.store, (s) => s.values.assignees).map((p) => p.id);
   return (
     <ApiForm form={form} formRef={errors.formRef} className="contents">
       <OverlayBody>
@@ -226,6 +232,8 @@ function SeriesEditForm({
                   control={control}
                   value={field.state.value}
                   onValueChange={(next) => field.handleChange(next.slice(0, REVIEWER_MAX))}
+                  filters={reviewerCandidates(series.division_id)}
+                  hidden={[...picIds, ...selfUnlessListed(me?.user.id, series.reviewers)]}
                   onBlur={field.handleBlur}
                   placeholder={t`Default`}
                 />

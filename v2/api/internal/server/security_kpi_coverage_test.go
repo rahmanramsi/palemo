@@ -67,7 +67,7 @@ func TestKpiCoverageAndMonitoring(t *testing.T) {
 			t.Errorf("no-target KPI: target %v target_value %v", k.Target, k.TargetVal)
 		}
 	}
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?year=2027&risk="+o.RiskStatus, f.cookie, ""))); !slices.Contains(ids, obj.String()) {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+div.String()+"&year=2027&risk="+o.RiskStatus, f.cookie, ""))); !slices.Contains(ids, obj.String()) {
 		t.Errorf("objective missing under ?risk=%s (SQL and Go disagree)", o.RiskStatus)
 	}
 	ms := jsonOf[struct {
@@ -213,7 +213,7 @@ func TestKpiCheckinExpectedLine(t *testing.T) {
 		t.Fatalf("average KPI = %+v", ka)
 	}
 	for risk, id := range map[string]uuid.UUID{"on_track": sum, "at_risk": avg} {
-		ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?year=2027&risk="+risk+"&objective_id="+obj.String(), f.cookie, "")))
+		ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&year=2027&risk="+risk+"&objective_id="+obj.String(), f.cookie, "")))
 		if len(ids) != 1 || ids[0] != id.String() {
 			t.Errorf("?risk=%s = %v, want [%s] (SQL and Go disagree)", risk, ids, id)
 		}

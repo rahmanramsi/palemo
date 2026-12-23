@@ -1,10 +1,11 @@
 # 0022. Supervisor per divisi, manager global, dan review per task
 
-Status: Diterima, diganti sebagian oleh [0037](0037-review-opsional-dan-urutan-papan-task.md)
+Status: Diterima, diganti sebagian oleh [0037](0037-review-opsional-dan-urutan-papan-task.md), [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md), dan [0059](0059-anggota-divisi-boleh-mengubah-task.md)
 
 Bagian yang diganti: kewajiban review untuk setiap task dan aturan bahwa task menjadi `done` hanya
 lewat review yang disetujui. Review kini wajib hanya bila task atau induknya menandainya; lihat
-[0037](0037-review-opsional-dan-urutan-papan-task.md).
+[0037](0037-review-opsional-dan-urutan-papan-task.md). Siapa yang mengatur reviewer task diganti oleh
+[0059](0059-anggota-divisi-boleh-mengubah-task.md).
 
 ## Konteks
 
@@ -45,8 +46,10 @@ dan project.
   dihitung dari reviewer yang berlaku saat keputusan dibuat.
 - Detail task menampilkan reviewer efektif (`reviewers`) dan sumbernya (`reviewer_source`: `task`,
   `project`, `objective`, `division_supervisors`, `managers`, atau `admins`).
-- Reviewer task diatur oleh supervisor divisi, manager, admin, atau pembuat task, tetapi tidak oleh PIC
-  task itu (`ActionTaskSetReviewers`). Override yang berisi PIC ditolak dengan `422 reviewer_is_pic`.
+- Reviewer task diatur oleh setiap anggota divisi task, termasuk PIC, serta manager dan admin
+  (`ActionTaskSetReviewers`, [0059](0059-anggota-divisi-boleh-mengubah-task.md)). Semula hanya supervisor
+  divisi, manager, admin, dan pembuat task. Override yang berisi PIC tetap ditolak dengan
+  `422 reviewer_is_pic`.
   Orang di luar `ProjectAssignableUsers` ditolak dengan `422 reviewer_not_allowed`.
 - **Dashboard ringkasan**: manager dan admin melihat semua divisi; supervisor melihat divisi yang ia
   pegang. Tidak ada role executive.

@@ -93,8 +93,34 @@ func TestQuickAddCardInColumn(t *testing.T) {
 		uuid.MustParse(reviewed.ID), staff); n != 1 {
 		t.Fatalf("pending reviews of a card created in done = %d", n)
 	}
-	wantStatus(t, do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", staffC, base+`"title":"Review","status":"review"}`))),
-		http.StatusUnprocessableEntity)
+	for _, st := range []string{tasks.StatusBacklog, tasks.StatusBlocked, tasks.StatusRejected} {
+		c := createTask(t, h, staffC, base+`"title":"Card `+st+`","status":"`+st+`"}`)
+		if c.Status != st || c.CompletedAt != nil {
+			t.Fatalf("card created in %s = %+v", st, c)
+		}
+	}
+	inReview := createTask(t, h, staffC, base+`"title":"Review","status":"review"}`)
+	if inReview.Status != tasks.StatusReview {
+		t.Fatalf("card created in review = %+v", inReview)
+	}
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM reviews WHERE task_id = $1 AND status = 'pending' AND submitted_by = $2 AND assignee_id = $2`,
+		uuid.MustParse(inReview.ID), staff); n != 1 {
+		t.Fatalf("pending reviews of a card created in review = %d", n)
+	}
+	var actions string
+	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT string_agg(a.action, ',' ORDER BY a.id) FROM audit_events a
+			WHERE a.actor_id = $2 AND (a.entity_id = $1 OR a.after->>'task_id' = $1::text)`, uuid.MustParse(inReview.ID), staff).Scan(&actions)
+	})
+	if actions != "task.create,review.submit" {
+		t.Fatalf("audit of a card created in review = %q", actions)
+	}
+
+	self := `{"division_id":"` + div.String() + `","title":"Nobody reviews","status":"review"}`
+	problemOf(t, do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", f.cookie, self))), http.StatusUnprocessableEntity, reviews.CodeNoEligibleReviewer)
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM tasks WHERE title = 'Nobody reviews'`); n != 0 {
+		t.Fatalf("task rows after no_eligible_reviewer = %d", n)
+	}
 }
 
 func TestTaskLabels(t *testing.T) {
@@ -172,7 +198,7 @@ func TestTaskLabels(t *testing.T) {
 	if got := listIDsOrdered(t, h, staffC, "division_id="+divA.String()+"&label_id="+client); !slices.Equal(got, []string{a.ID}) {
 		t.Fatalf("list label filter = %v", got)
 	}
-	w = do(h, req(http.MethodGet, "/api/v1/tasks?assignee_id="+staff.String()+"&label_id="+urgent, staffC, ""))
+	w = do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+divA.String()+"&assignee_id="+staff.String()+"&label_id="+urgent, staffC, ""))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), a.ID) || strings.Contains(w.Body.String(), b.ID) {
 		t.Fatalf("my work label filter = %d %s", w.Code, w.Body)
 	}
@@ -243,7 +269,7 @@ func TestProjectBoardColumns(t *testing.T) {
 		t.Fatalf("move to Testing = %+v", got)
 	}
 	inCol := func(col string) []string {
-		return listIDsOrdered(t, h, staffC, "project_id="+s.project.String()+"&sort=board&board_column_id="+col)
+		return listIDsOrdered(t, h, staffC, "division_id="+div.String()+"&project_id="+s.project.String()+"&sort=board&board_column_id="+col)
 	}
 	added := createTask(t, h, staffC, `{"division_id":"`+div.String()+`","project_id":"`+s.project.String()+`","title":"Quick","status":"in_progress","assignee_ids":["`+staff.String()+`"]}`)
 	if d, te := inCol(doing), inCol(testing); !slices.Equal(d, []string{added.ID}) || !slices.Equal(te, []string{s.task.String()}) {

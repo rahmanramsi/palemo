@@ -106,7 +106,7 @@ func (s *Service) MentionCandidates(ctx context.Context, taskID uuid.UUID, query
 		}
 		for _, c := range pool {
 			if ok[c.ID] && len(out) < limit {
-				out = append(out, Person{ID: c.ID, Name: c.DisplayName, Role: c.Role})
+				out = append(out, Person{ID: c.ID, Name: c.DisplayName, TenantRole: c.TenantRole.String})
 			}
 		}
 		return nil
@@ -170,7 +170,7 @@ func listFollowers(ctx context.Context, qq *q.Queries, p authz.Principal, t task
 	out := FollowerList{Items: make([]Follower, 0, len(readers))}
 	for _, r := range rows {
 		if slices.Contains(readers, r.UserID) {
-			out.Items = append(out.Items, Follower{Person: Person{ID: r.UserID, Name: r.DisplayName, Role: r.Role},
+			out.Items = append(out.Items, Follower{Person: Person{ID: r.UserID, Name: r.DisplayName, TenantRole: r.TenantRole.String},
 				Reason: r.Reason, AddedBy: r.AddedBy})
 		}
 	}

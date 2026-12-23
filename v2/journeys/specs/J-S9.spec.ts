@@ -1,5 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
+import { definitionOf } from "../lib/facts";
 import { expect, test } from "../lib/journey";
+import { switchDivision } from "../lib/division";
 import { openDetailInfo } from "../lib/detail";
 import { picSummary } from "../lib/people";
 
@@ -13,7 +15,8 @@ const EDIT_CONTROLS = [
   /^Add KPI$/,
   /^Edit KPI$/,
   /^Delete KPI$/,
-  /^Edit vision and mission$/,
+  /^Edit vision$/,
+  /^Add mission$/,
   /^Import from Excel$/,
 ];
 
@@ -23,15 +26,11 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
   const kpis = main.getByRole("region", { name: "KPIs" });
   const kpiItem = (name: string) => kpis.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
 
-  await j.step(1, "Sidebar › My division (Switch division › Operations bila perlu): objective tahun ini, berlabel View only", async () => {
+  await j.step(1, "Rail › My division (Switch division › Operations bila perlu): objective tahun ini, berlabel View only", async () => {
     await j.nav("My division");
     const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
-    const switcher = main.getByRole("combobox", { name: "Switch division" });
-    await expect(operations.or(switcher).first()).toBeVisible();
-    if (!(await operations.isVisible())) {
-      await switcher.click();
-      await page.getByRole("option", { name: "Operations", exact: true }).click();
-    }
+    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+    if (!(await operations.isVisible())) await switchDivision(j, "Operations");
     await expect(operations).toBeVisible();
     const objectives = main.getByRole("region", { name: /^Objectives \d{4}$/ });
     await expect(objectives.getByText("View only")).toBeVisible();
@@ -62,7 +61,7 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     await expect(kpiItem(OTHERS_KPI).getByRole("button", { name: /^Record actual/ })).toHaveCount(0);
     await kpiItem(MY_KPI).getByRole("button", { name: `Actions for ${MY_KPI}` }).click();
     const menu = page.getByRole("menu", { name: `Actions for ${MY_KPI}` });
-    await expect(menu.getByRole("menuitem")).toHaveText(["Record actual", "Link knowledge"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Record actual"]);
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
   });
@@ -87,10 +86,6 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
     await expect(main.getByRole("heading", { level: 1, name: OBJECTIVE })).toBeVisible();
   });
 });
-
-function definitionOf(scope: Locator, term: string): Locator {
-  return scope.getByRole("term").filter({ hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::*[1]");
-}
 
 async function expectNoEditControls(main: Locator) {
   const page: Page = main.page();

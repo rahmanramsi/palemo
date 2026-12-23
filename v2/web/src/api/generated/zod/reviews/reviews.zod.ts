@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -88,6 +88,10 @@ export const getReviewResponseTaskAssigneeOneTeamsItemNameMax = 200;
 
 export const getReviewResponseTaskAssigneeOneTeamsMax = 20;
 
+export const getReviewResponseTaskAssigneesItemNameMax = 200;
+
+export const getReviewResponseTaskAssigneesMax = 10;
+
 export const getReviewResponseTaskContextKpiNameMax = 200;
 
 export const getReviewResponseTaskContextObjectiveNameMax = 200;
@@ -95,9 +99,6 @@ export const getReviewResponseTaskContextObjectiveNameMax = 200;
 export const getReviewResponseTaskContextProjectNameMax = 200;
 
 export const getReviewResponseTaskContextDivisionNameMax = 200;
-
-export const getReviewResponseTaskChecklistTotalMin = 0;
-export const getReviewResponseTaskChecklistTotalMax = 200;
 
 export const getReviewResponseWaitingSecondsMin = 0;
 export const getReviewResponseWaitingSecondsMax = 2147483647;
@@ -109,39 +110,39 @@ export const GetReviewResponse = zod.object({
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(getReviewResponseSubmissionNoMin).max(getReviewResponseSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseReviewersItemTeamsItemNameMax)
 })).max(getReviewResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getReviewResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getReviewResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseSubmittedByTeamsItemNameMax)
 })).max(getReviewResponseSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(getReviewResponseSubmittedAtMax),
   "submit_notes": zod.string().max(getReviewResponseSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseDecidedByOneTeamsItemNameMax)
 })).max(getReviewResponseDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(getReviewResponseDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(getReviewResponseDecisionNotesMax).nullable(),
   "task": zod.object({
@@ -151,13 +152,18 @@ export const GetReviewResponse = zod.object({
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseTaskAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getReviewResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getReviewResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getReviewResponseTaskAssigneeOneTeamsItemNameMax)
 })).max(getReviewResponseTaskAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The primary PIC; same person as the first entry of `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getReviewResponseTaskAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getReviewResponseTaskAssigneesMax).describe('All PICs of the task, primary first (same order as `Task.assignees`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
   "kpi_id": zod.uuid().nullable(),
@@ -166,12 +172,11 @@ export const GetReviewResponse = zod.object({
   "objective_name": zod.string().max(getReviewResponseTaskContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(getReviewResponseTaskContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(getReviewResponseTaskContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
-  "has_description": zod.boolean().describe('Whether the task has a description, so a client can lay out the submitted work before the task loads.'),
-  "checklist_total": zod.int().min(getReviewResponseTaskChecklistTotalMin).max(getReviewResponseTaskChecklistTotalMax).describe('Number of checklist items of the task.')
+  "has_description": zod.boolean().describe('Whether the task has a description, so a client can lay out the submitted work before the task loads.')
 }),
   "waiting_seconds": zod.int().min(getReviewResponseWaitingSecondsMin).max(getReviewResponseWaitingSecondsMax).describe('Seconds since submission (pending) or between submission and decision.'),
   "permissions": zod.object({
@@ -260,6 +265,10 @@ export const updateReviewNotesResponseTaskAssigneeOneTeamsItemNameMax = 200;
 
 export const updateReviewNotesResponseTaskAssigneeOneTeamsMax = 20;
 
+export const updateReviewNotesResponseTaskAssigneesItemNameMax = 200;
+
+export const updateReviewNotesResponseTaskAssigneesMax = 10;
+
 export const updateReviewNotesResponseTaskContextKpiNameMax = 200;
 
 export const updateReviewNotesResponseTaskContextObjectiveNameMax = 200;
@@ -267,9 +276,6 @@ export const updateReviewNotesResponseTaskContextObjectiveNameMax = 200;
 export const updateReviewNotesResponseTaskContextProjectNameMax = 200;
 
 export const updateReviewNotesResponseTaskContextDivisionNameMax = 200;
-
-export const updateReviewNotesResponseTaskChecklistTotalMin = 0;
-export const updateReviewNotesResponseTaskChecklistTotalMax = 200;
 
 export const updateReviewNotesResponseWaitingSecondsMin = 0;
 export const updateReviewNotesResponseWaitingSecondsMax = 2147483647;
@@ -281,39 +287,39 @@ export const UpdateReviewNotesResponse = zod.object({
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(updateReviewNotesResponseSubmissionNoMin).max(updateReviewNotesResponseSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseReviewersItemTeamsItemNameMax)
 })).max(updateReviewNotesResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateReviewNotesResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateReviewNotesResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseSubmittedByTeamsItemNameMax)
 })).max(updateReviewNotesResponseSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(updateReviewNotesResponseSubmittedAtMax),
   "submit_notes": zod.string().max(updateReviewNotesResponseSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseDecidedByOneTeamsItemNameMax)
 })).max(updateReviewNotesResponseDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(updateReviewNotesResponseDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(updateReviewNotesResponseDecisionNotesMax).nullable(),
   "task": zod.object({
@@ -323,13 +329,18 @@ export const UpdateReviewNotesResponse = zod.object({
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseTaskAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateReviewNotesResponseTaskAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateReviewNotesResponseTaskAssigneeOneTeamsItemNameMax)
 })).max(updateReviewNotesResponseTaskAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The primary PIC; same person as the first entry of `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateReviewNotesResponseTaskAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateReviewNotesResponseTaskAssigneesMax).describe('All PICs of the task, primary first (same order as `Task.assignees`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
   "kpi_id": zod.uuid().nullable(),
@@ -338,12 +349,11 @@ export const UpdateReviewNotesResponse = zod.object({
   "objective_name": zod.string().max(updateReviewNotesResponseTaskContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(updateReviewNotesResponseTaskContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(updateReviewNotesResponseTaskContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
-  "has_description": zod.boolean().describe('Whether the task has a description, so a client can lay out the submitted work before the task loads.'),
-  "checklist_total": zod.int().min(updateReviewNotesResponseTaskChecklistTotalMin).max(updateReviewNotesResponseTaskChecklistTotalMax).describe('Number of checklist items of the task.')
+  "has_description": zod.boolean().describe('Whether the task has a description, so a client can lay out the submitted work before the task loads.')
 }),
   "waiting_seconds": zod.int().min(updateReviewNotesResponseWaitingSecondsMin).max(updateReviewNotesResponseWaitingSecondsMax).describe('Seconds since submission (pending) or between submission and decision.'),
   "permissions": zod.object({
@@ -428,39 +438,39 @@ export const DecideReviewResponse = zod.object({
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(decideReviewResponseSubmissionNoMin).max(decideReviewResponseSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseReviewersItemTeamsItemNameMax)
 })).max(decideReviewResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(decideReviewResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(decideReviewResponseReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseSubmittedByTeamsItemNameMax)
 })).max(decideReviewResponseSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(decideReviewResponseSubmittedAtMax),
   "submit_notes": zod.string().max(decideReviewResponseSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(decideReviewResponseDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(decideReviewResponseDecidedByOneTeamsItemNameMax)
 })).max(decideReviewResponseDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(decideReviewResponseDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(decideReviewResponseDecisionNotesMax).nullable(),
   "permissions": zod.object({

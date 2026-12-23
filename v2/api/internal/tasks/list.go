@@ -17,6 +17,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 const (
@@ -31,9 +32,16 @@ type titleSearch struct {
 	ids   []uuid.UUID
 }
 
-func resolveSearch(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, query *string) (titleSearch, error) {
+func resolveSearch(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, query *string) (titleSearch, error) {
 	if query == nil {
 		return titleSearch{}, nil
+	}
+	if id, matched, err := keyMatch(ctx, qq, tenantID, divisionID, *query); err != nil || matched {
+		ids := []uuid.UUID{}
+		if id != nil {
+			ids = append(ids, *id)
+		}
+		return titleSearch{q: *query, byIDs: true, ids: ids}, err
 	}
 	ids, err := qq.TaskSearchIDs(ctx, q.TaskSearchIDsParams{Q: *query, Cap: SearchCandidateCap, TenantID: tenantID})
 	if err != nil {
@@ -46,6 +54,24 @@ func resolveSearch(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, query
 		ids = []uuid.UUID{}
 	}
 	return titleSearch{q: *query, byIDs: true, ids: ids}, nil
+}
+
+func keyMatch(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID, text string) (*uuid.UUID, bool, error) {
+	prefix, number, ok := tasknum.ParseKey(text)
+	if !ok {
+		return nil, false, nil
+	}
+	r, err := qq.TaskKeyInDivision(ctx, q.TaskKeyInDivisionParams{TaskPrefix: prefix, Number: number, TenantID: tenantID, DivisionID: divisionID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, apperr.ErrNotFound
+	}
+	if err != nil || !r.PrefixMatch {
+		return nil, false, err
+	}
+	if r.TaskID == uuid.Nil() {
+		return nil, true, nil
+	}
+	return &r.TaskID, true, nil
 }
 
 const (
@@ -101,16 +127,15 @@ func dueRange(due string, today time.Time) (pgtype.Date, pgtype.Date) {
 	return negInf, posInf
 }
 
-var allStatuses = []string{StatusTodo, StatusInProgress, StatusReview, StatusDone, StatusRejected}
-
-var openStatuses = []string{StatusTodo, StatusInProgress, StatusReview}
+var allStatuses = []string{StatusBacklog, StatusTodo, StatusInProgress, StatusReview, StatusBlocked, StatusDone, StatusRejected}
 
 type ListFilter struct {
-	DivisionID *uuid.UUID
+	DivisionID uuid.UUID
 	KpiID      *uuid.UUID
 	ProjectID  *uuid.UUID
 	AssigneeID *uuid.UUID
-	Status     *string
+	Statuses   []string
+	NoProject  bool
 	Standalone *bool
 	Q          *string
 	Overdue    bool
@@ -122,6 +147,8 @@ type ListFilter struct {
 	Sort       string
 	Unassigned bool
 	Due        string
+	Followed   bool
+	ParentID   *uuid.UUID
 }
 
 func optID(id *uuid.UUID) string {
@@ -136,29 +163,16 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	if err != nil {
 		return pagination.Page[Task]{}, err
 	}
-	if err := authz.Require(ctx, authz.ActionTaskList, authz.Resource{}); err != nil {
+	sc, ok := authz.ScopeFrom(ctx)
+	if !ok || sc.DivisionID != f.DivisionID {
+		return pagination.Page[Task]{}, apperr.ErrNotFound
+	}
+	divisionID := sc.DivisionID
+	if err := authz.Require(ctx, authz.ActionTaskList, authz.Resource{DivisionID: divisionID}); err != nil {
 		return pagination.Page[Task]{}, err
 	}
-	vis := authz.ReadableDivisions(p)
-	if f.DivisionID != nil {
-		var ok bool
-		if vis, ok = vis.Intersect(*f.DivisionID); !ok {
-			return pagination.Page[Task]{}, apperr.ErrNotFound
-		}
-	}
-	var divIDs []uuid.UUID
-	visKey := "all"
-	if !vis.All {
-		divIDs = slices.Clone(vis.IDs)
-		if divIDs == nil {
-			divIDs = []uuid.UUID{}
-		}
-		ss := make([]string, 0, len(divIDs))
-		for _, d := range divIDs {
-			ss = append(ss, d.String())
-		}
-		slices.Sort(ss)
-		visKey = strings.Join(ss, ",")
+	if f.ParentID != nil && f.Sort == "" {
+		return s.listChildren(ctx, p, divisionID, *f.ParentID, f.Statuses, lq)
 	}
 	order := "due_id"
 	switch {
@@ -176,11 +190,14 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 		order = "filtered:" + order
 	}
 	filters := pagination.Filters{
-		"division_id": optID(f.DivisionID), "kpi_id": optID(f.KpiID), "project_id": optID(f.ProjectID),
-		"assignee_id": optID(f.AssigneeID), "visible": visKey,
+		"division_id": divisionID.String(), "kpi_id": optID(f.KpiID), "project_id": optID(f.ProjectID),
+		"assignee_id": optID(f.AssigneeID),
 	}
-	if f.Status != nil {
-		filters["status"] = *f.Status
+	if len(f.Statuses) > 0 {
+		filters["status"] = statusKey(f.Statuses)
+	}
+	if f.NoProject {
+		filters["no_project"] = "true"
 	}
 	if f.Standalone != nil {
 		filters["standalone"] = strconv.FormatBool(*f.Standalone)
@@ -188,9 +205,10 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	if f.Q != nil {
 		filters["q"] = *f.Q
 	}
+	today := s.Today()
 	dueTo := posInf
 	if f.Overdue {
-		dueTo = pgDate(s.Today().AddDate(0, 0, -1))
+		dueTo = overdueTo(today)
 		filters["overdue"] = "true"
 		filters["due_to"] = dueKey(dueTo)
 	}
@@ -209,62 +227,65 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 	if f.Unassigned {
 		filters["unassigned"] = "true"
 	}
+	if f.ParentID != nil {
+		filters["parent_id"] = f.ParentID.String()
+	}
+	var follower *uuid.UUID
+	if f.Followed {
+		filters["followed"] = "true"
+		follower = &p.UserID
+	}
 	dueFrom, windowTo := negInf, posInf
 	if f.Due != "" {
-		dueFrom, windowTo = dueWindow(f.Due, pgDate(s.Today()))
+		dueFrom, windowTo = dueWindow(f.Due, pgDate(today))
 		filters["due"] = f.Due
 		filters["due_from"] = dueKey(dueFrom)
 		filters["due_window_to"] = dueKey(windowTo)
 	}
 	fh := pagination.FilterHash("tasks:"+order, filters)
-	hide := f.DivisionID == nil && f.KpiID == nil && f.ProjectID == nil
-	empty := (divIDs != nil && len(divIDs) == 0) ||
-		(f.KpiID != nil && f.ProjectID != nil) ||
-		(f.Standalone != nil && *f.Standalone && (f.KpiID != nil || f.ProjectID != nil)) ||
-		((f.Overdue || f.Open) && f.Status != nil && !slices.Contains(openStatuses, *f.Status))
-	if empty && f.DivisionID == nil {
-		if _, err := pagination.Decode(lq.Cursor, fh); err != nil {
-			return pagination.Page[Task]{}, err
-		}
-		return pagination.Page[Task]{Items: []Task{}}, nil
+	empty := (f.KpiID != nil && f.ProjectID != nil) ||
+		(f.Standalone != nil && *f.Standalone && (f.KpiID != nil || f.ProjectID != nil))
+	var status pgtype.Text
+	if len(f.Statuses) == 1 {
+		status = pgtype.Text{String: f.Statuses[0], Valid: true}
 	}
-	status := ptrText(f.Status)
-	filtered := f.AssigneeID != nil || f.Status != nil || f.Standalone != nil || f.Overdue || f.Open
+	filtered := f.AssigneeID != nil || len(f.Statuses) > 0 || f.Standalone != nil || f.Overdue || f.Open
 	openWork := f.Overdue || f.Open
 	standalone := f.Standalone != nil && *f.Standalone
+	onlyOpen := openWork || f.Due == DueOverdue
 	statuses := allStatuses
-	if openWork {
-		statuses = openStatuses
-	}
-	if f.Status != nil {
-		statuses = []string{*f.Status}
-	}
-	if f.Due == DueOverdue {
-		statuses = onlyOpen(statuses)
-	}
-	byDivision, divParam := divIDs != nil, divIDs
-	if divParam == nil {
-		divParam = []uuid.UUID{}
+	if len(f.Statuses) > 0 {
+		statuses = f.Statuses
 	}
 	var out pagination.Page[Task]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		if f.DivisionID != nil {
-			if err := liveDivision(ctx, qq, p.TenantID, *f.DivisionID); err != nil {
-				return err
-			}
-			if empty {
-				out = pagination.Page[Task]{Items: []Task{}}
-				_, err := pagination.Decode(lq.Cursor, fh)
-				return err
-			}
+		if err := liveDivision(ctx, qq, p.TenantID, divisionID); err != nil {
+			return err
 		}
-		ts, err := resolveSearch(ctx, qq, p.TenantID, f.Q)
+		if f.ParentID != nil {
+			visible, err := s.visibleParent(ctx, qq, p, *f.ParentID, divisionID)
+			if err != nil {
+				return err
+			}
+			empty = empty || !visible
+		}
+		if empty {
+			out = pagination.Page[Task]{Items: []Task{}}
+			_, err := pagination.Decode(lq.Cursor, fh)
+			return err
+		}
+		ts, err := resolveSearch(ctx, qq, p.TenantID, divisionID, f.Q)
 		if err != nil {
 			return err
 		}
 		if f.LabelID != nil && order != "board_rank_id" && !generic {
 			if ts, err = labelCandidates(ctx, qq, p.TenantID, *f.LabelID, ts); err != nil {
+				return err
+			}
+		}
+		if f.Followed {
+			if ts, err = followedCandidates(ctx, qq, p.TenantID, divisionID, p.UserID, ts); err != nil {
 				return err
 			}
 		}
@@ -286,14 +307,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 		var resolve pagination.KeysetResolve
 		var fetch pagination.KeysetFetch[taskRow]
 		if generic {
-			key, resolve, fetch = filteredKeyset(ctx, tx, strings.TrimPrefix(order, "filtered:"), filterArgs{
-				TenantID: p.TenantID, HideArchived: hide, Statuses: statuses,
-				ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
-				ByDivision: byDivision, DivisionIds: divParam, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
-				ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, ByStandalone: f.Standalone != nil, Standalone: standalone,
-				OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
-				Unassigned: f.Unassigned, DueFrom: dueFrom, DueTo: minDate(windowTo, dueTo),
-				ByLabel: f.LabelID != nil, LabelID: f.LabelID})
+			key, resolve, fetch = filteredKeyset(ctx, tx, strings.TrimPrefix(order, "filtered:"), listArgs(f, p, divisionID, ts, today))
 		}
 		switch {
 		case generic:
@@ -308,24 +322,24 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 					rank = after[0]
 				}
 				if backward {
-					rs, err := qq.ListTasksByRankBefore(ctx, q.ListTasksByRankBeforeParams{TenantID: p.TenantID, HideArchived: hide,
-						Statuses: statuses, ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
-						ByDivision: byDivision, DivisionIds: divParam, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
-						ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+					rs, err := qq.ListTasksByRankBefore(ctx, q.ListTasksByRankBeforeParams{TenantID: p.TenantID,
+						Statuses: statuses, OnlyOpen: onlyOpen, ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
+						DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
+						ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, NoProject: f.NoProject, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						ByColumn: col.by, ColumnID: col.id, DefaultColumnID: col.defaultID, ByArchived: byArchived, Archived: archived,
-						ByLabel: f.LabelID != nil, LabelID: f.LabelID,
+						ByLabel: f.LabelID != nil, LabelID: f.LabelID, ByFollowed: f.Followed, FollowerID: follower,
 						Unassigned: f.Unassigned, DueFrom: dueFrom, DueTo: windowTo,
 						BeforeRank: rank, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByRankBeforeRow) taskRow { return taskRow(r) }), err
 				}
-				rs, err := qq.ListTasksByRank(ctx, q.ListTasksByRankParams{TenantID: p.TenantID, HideArchived: hide,
-					Statuses: statuses, ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
-					ByDivision: byDivision, DivisionIds: divParam, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
-					ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+				rs, err := qq.ListTasksByRank(ctx, q.ListTasksByRankParams{TenantID: p.TenantID,
+					Statuses: statuses, OnlyOpen: onlyOpen, ByIds: ts.byIDs, MatchIds: ts.ids, ByText: ts.text, Q: ts.q,
+					DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID,
+					ByProject: f.ProjectID != nil, ProjectID: f.ProjectID, NoProject: f.NoProject, ByStandalone: f.Standalone != nil, Standalone: standalone,
 					OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 					ByColumn: col.by, ColumnID: col.id, DefaultColumnID: col.defaultID, ByArchived: byArchived, Archived: archived,
-					ByLabel: f.LabelID != nil, LabelID: f.LabelID,
+					ByLabel: f.LabelID != nil, LabelID: f.LabelID, ByFollowed: f.Followed, FollowerID: follower,
 					Unassigned: f.Unassigned, DueFrom: dueFrom, DueTo: windowTo,
 					AfterRank: rank, AfterID: id, RowLimit: limit})
 				return convRows(rs, func(r q.ListTasksByRankRow) taskRow { return taskRow(r) }), err
@@ -345,48 +359,30 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 				}
 				switch {
 				case ts.byIDs && !backward:
-					rs, err := qq.SearchTasksByDue(ctx, q.SearchTasksByDueParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, MatchIds: ts.ids,
-						ByDivision: byDivision, DivisionIds: divParam, Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
+					rs, err := qq.SearchTasksByDue(ctx, q.SearchTasksByDueParams{TenantID: p.TenantID, DueTo: dueTo, MatchIds: ts.ids,
+						DivisionID: divisionID, Statuses: statuses, OnlyOpen: onlyOpen, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						ByStandalone: f.Standalone != nil, Standalone: standalone, AfterDue: d, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.SearchTasksByDueRow) taskRow { return taskRow(r) }), err
 				case ts.byIDs:
-					rs, err := qq.SearchTasksByDueBefore(ctx, q.SearchTasksByDueBeforeParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, MatchIds: ts.ids,
-						ByDivision: byDivision, DivisionIds: divParam, Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
+					rs, err := qq.SearchTasksByDueBefore(ctx, q.SearchTasksByDueBeforeParams{TenantID: p.TenantID, DueTo: dueTo, MatchIds: ts.ids,
+						DivisionID: divisionID, Statuses: statuses, OnlyOpen: onlyOpen, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						ByStandalone: f.Standalone != nil, Standalone: standalone, BeforeDue: d, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.SearchTasksByDueBeforeRow) taskRow { return taskRow(r) }), err
-				case filtered && divIDs != nil && !backward:
-					rs, err := qq.ListTasksByDueFilteredInDivisions(ctx, q.ListTasksByDueFilteredInDivisionsParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q, DivisionIds: divIDs,
-						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
-						AfterDue: d, AfterID: id, RowLimit: limit})
-					return convRows(rs, func(r q.ListTasksByDueFilteredInDivisionsRow) taskRow { return taskRow(r) }), err
-				case filtered && divIDs != nil:
-					rs, err := qq.ListTasksByDueFilteredInDivisionsBefore(ctx, q.ListTasksByDueFilteredInDivisionsBeforeParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q, DivisionIds: divIDs,
-						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
-						BeforeDue: d, BeforeID: id, RowLimit: limit})
-					return convRows(rs, func(r q.ListTasksByDueFilteredInDivisionsBeforeRow) taskRow { return taskRow(r) }), err
 				case filtered && !backward:
-					rs, err := qq.ListTasksByDueFiltered(ctx, q.ListTasksByDueFilteredParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q,
-						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+					rs, err := qq.ListTasksByDueFiltered(ctx, q.ListTasksByDueFilteredParams{TenantID: p.TenantID, DivisionID: divisionID, DueTo: dueTo, ByText: ts.text, Q: ts.q,
+						Statuses: statuses, OnlyOpen: onlyOpen, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						AfterDue: d, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueFilteredRow) taskRow { return taskRow(r) }), err
 				case filtered:
-					rs, err := qq.ListTasksByDueFilteredBefore(ctx, q.ListTasksByDueFilteredBeforeParams{TenantID: p.TenantID, HideArchived: hide, DueTo: dueTo, ByText: ts.text, Q: ts.q,
-						Statuses: statuses, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
+					rs, err := qq.ListTasksByDueFilteredBefore(ctx, q.ListTasksByDueFilteredBeforeParams{TenantID: p.TenantID, DivisionID: divisionID, DueTo: dueTo, ByText: ts.text, Q: ts.q,
+						Statuses: statuses, OnlyOpen: onlyOpen, OpenWork: openWork, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID, ByStandalone: f.Standalone != nil, Standalone: standalone,
 						BeforeDue: d, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueFilteredBeforeRow) taskRow { return taskRow(r) }), err
-				case divIDs != nil && !backward:
-					rs, err := qq.ListTasksByDueInDivisions(ctx, q.ListTasksByDueInDivisionsParams{TenantID: p.TenantID, HideArchived: hide, DivisionIds: divIDs,
-						AfterDue: d, AfterID: id, RowLimit: limit})
-					return convRows(rs, func(r q.ListTasksByDueInDivisionsRow) taskRow { return taskRow(r) }), err
-				case divIDs != nil:
-					rs, err := qq.ListTasksByDueInDivisionsBefore(ctx, q.ListTasksByDueInDivisionsBeforeParams{TenantID: p.TenantID, HideArchived: hide, DivisionIds: divIDs,
-						BeforeDue: d, BeforeID: id, RowLimit: limit})
-					return convRows(rs, func(r q.ListTasksByDueInDivisionsBeforeRow) taskRow { return taskRow(r) }), err
 				case !backward:
-					rs, err := qq.ListTasksByDue(ctx, q.ListTasksByDueParams{TenantID: p.TenantID, HideArchived: hide, AfterDue: d, AfterID: id, RowLimit: limit})
+					rs, err := qq.ListTasksByDue(ctx, q.ListTasksByDueParams{TenantID: p.TenantID, DivisionID: divisionID, AfterDue: d, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueRow) taskRow { return taskRow(r) }), err
 				default:
-					rs, err := qq.ListTasksByDueBefore(ctx, q.ListTasksByDueBeforeParams{TenantID: p.TenantID, HideArchived: hide, BeforeDue: d, BeforeID: id, RowLimit: limit})
+					rs, err := qq.ListTasksByDueBefore(ctx, q.ListTasksByDueBeforeParams{TenantID: p.TenantID, DivisionID: divisionID, BeforeDue: d, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListTasksByDueBeforeRow) taskRow { return taskRow(r) }), err
 				}
 			}
@@ -406,31 +402,31 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (pag
 				p32 := int32(pos)
 				switch {
 				case ts.byIDs && !backward:
-					rs, err := qq.SearchTasksByPosition(ctx, q.SearchTasksByPositionParams{TenantID: p.TenantID, HideArchived: hide, MatchIds: ts.ids,
-						ByDivision: byDivision, DivisionIds: divParam, ByKpi: f.KpiID != nil, KpiID: f.KpiID, ByProject: f.KpiID == nil,
-						ProjectID: f.ProjectID, Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
+					rs, err := qq.SearchTasksByPosition(ctx, q.SearchTasksByPositionParams{TenantID: p.TenantID, MatchIds: ts.ids,
+						DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID, ByProject: f.KpiID == nil,
+						ProjectID: f.ProjectID, Statuses: statuses, OnlyOpen: onlyOpen, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						AfterPosition: p32, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.SearchTasksByPositionRow) taskRow { return taskRow(r) }), err
 				case ts.byIDs:
-					rs, err := qq.SearchTasksByPositionBefore(ctx, q.SearchTasksByPositionBeforeParams{TenantID: p.TenantID, HideArchived: hide, MatchIds: ts.ids,
-						ByDivision: byDivision, DivisionIds: divParam, ByKpi: f.KpiID != nil, KpiID: f.KpiID, ByProject: f.KpiID == nil,
-						ProjectID: f.ProjectID, Statuses: statuses, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
+					rs, err := qq.SearchTasksByPositionBefore(ctx, q.SearchTasksByPositionBeforeParams{TenantID: p.TenantID, MatchIds: ts.ids,
+						DivisionID: divisionID, ByKpi: f.KpiID != nil, KpiID: f.KpiID, ByProject: f.KpiID == nil,
+						ProjectID: f.ProjectID, Statuses: statuses, OnlyOpen: onlyOpen, ByAssignee: f.AssigneeID != nil, AssigneeID: f.AssigneeID,
 						BeforePosition: p32, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.SearchTasksByPositionBeforeRow) taskRow { return taskRow(r) }), err
 				case f.KpiID != nil && !backward:
-					rs, err := qq.ListKpiTasks(ctx, q.ListKpiTasksParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, KpiID: f.KpiID, DivisionIds: divIDs,
+					rs, err := qq.ListKpiTasks(ctx, q.ListKpiTasksParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, KpiID: f.KpiID, DivisionID: divisionID,
 						AssigneeID: f.AssigneeID, Status: status, AfterPosition: p32, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListKpiTasksRow) taskRow { return taskRow(r) }), err
 				case f.KpiID != nil:
-					rs, err := qq.ListKpiTasksBefore(ctx, q.ListKpiTasksBeforeParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, KpiID: f.KpiID, DivisionIds: divIDs,
+					rs, err := qq.ListKpiTasksBefore(ctx, q.ListKpiTasksBeforeParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, KpiID: f.KpiID, DivisionID: divisionID,
 						AssigneeID: f.AssigneeID, Status: status, BeforePosition: p32, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListKpiTasksBeforeRow) taskRow { return taskRow(r) }), err
 				case !backward:
-					rs, err := qq.ListProjectTasks(ctx, q.ListProjectTasksParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, ProjectID: f.ProjectID, DivisionIds: divIDs,
+					rs, err := qq.ListProjectTasks(ctx, q.ListProjectTasksParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, ProjectID: f.ProjectID, DivisionID: divisionID,
 						AssigneeID: f.AssigneeID, Status: status, AfterPosition: p32, AfterID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListProjectTasksRow) taskRow { return taskRow(r) }), err
 				default:
-					rs, err := qq.ListProjectTasksBefore(ctx, q.ListProjectTasksBeforeParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, ProjectID: f.ProjectID, DivisionIds: divIDs,
+					rs, err := qq.ListProjectTasksBefore(ctx, q.ListProjectTasksBeforeParams{TenantID: p.TenantID, ByText: ts.text, Q: ts.q, ProjectID: f.ProjectID, DivisionID: divisionID,
 						AssigneeID: f.AssigneeID, Status: status, BeforePosition: p32, BeforeID: id, RowLimit: limit})
 					return convRows(rs, func(r q.ListProjectTasksBeforeRow) taskRow { return taskRow(r) }), err
 				}

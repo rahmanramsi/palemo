@@ -63,7 +63,7 @@ func newFixture(t *testing.T) *fixture {
 	f.fake.SetOwner(owner)
 	f.store = f.fake
 	d.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, role) VALUES ($1, $2, 'admin@example.test', 'Admin', 'admin')`, f.admin, f.tenant)
+		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, tenant_role) VALUES ($1, $2, 'admin@example.test', 'Admin', 'admin')`, f.admin, f.tenant)
 		return err
 	})
 	f.sess = auth.NewService(d.App, auth.DefaultConfig, slog.New(slog.DiscardHandler))

@@ -136,6 +136,8 @@ Struktur serupa `projects` dengan FK berjenjang. `tasks` memiliki tambahan:
 | order | integer | |
 
 ### 2.9 `project_templates`
+> **Palemo v2:** tabel ini dan `projects.template_id` dihapus pada 2026-12-23. Lihat [ADR 0058](../v2/docs/decisions/0058-dua-belas-pemangkasan-fitur.md#template-project).
+
 | Field | Tipe | Ket |
 |---|---|---|
 | id | uuid | PK |
@@ -145,6 +147,8 @@ Struktur serupa `projects` dengan FK berjenjang. `tasks` memiliki tambahan:
 | structure_json | jsonb | snapshot milestone/task/checklist untuk di-clone |
 
 ### 2.10 `time_entries`
+> **Palemo v2:** tabel dan API tetap ada; timer disembunyikan di web sejak 2026-12-23. Lihat [ADR 0058](../v2/docs/decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+
 | Field | Tipe | Ket |
 |---|---|---|
 | id | uuid | PK |
@@ -211,6 +215,8 @@ Detail penuh di `specs/modules/integration-framework.md`.
 A project retains one primary owning `team_id`. Cross-division participation is stored in
 `project_divisions`; linked Knowledge Management wiki pages are stored in
 `project_knowledge_links`. Both link tables are tenant-scoped and reject cross-tenant references.
+
+> **Palemo v2:** tautan knowledge ke project, task, KPI, dan objective dihapus pada 2026-12-23. Lihat [ADR 0058](../v2/docs/decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge).
 
 ### Flexible project people and review gate
 `project_people` assigns optional `member` and `reviewer` roles. Work Finish is a workflow

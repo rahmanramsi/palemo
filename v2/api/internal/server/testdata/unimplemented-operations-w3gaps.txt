@@ -1,3 +1,3 @@
 # operationIds in openapi.yaml answered by the 501 fallback (handlers.Unimplemented; route parity test).
 # Remove an id when its handler ships; add new spec operations here until implemented.
-# Area: wave W3 contract gaps (search agent: PATCH /project-templates/{template_id}).
+# Area: wave W3 contract gaps.

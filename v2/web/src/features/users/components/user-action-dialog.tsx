@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { isConflictError } from "@/api/client";
-import type { Role } from "@/api/generated/model/role";
 import type { User } from "@/api/generated/model/user";
 import { Label } from "@/components/ui/label";
 import {
@@ -18,7 +17,14 @@ import { toast } from "@/components/ui/toast-manager";
 import { EcopaLinkDialog } from "@/features/users/components/ecopa-link-dialog";
 import { EditUserNameDialog } from "@/features/users/components/edit-user-name-dialog";
 import type { UserActionKind } from "@/features/users/components/user-row-actions";
-import { roleDescriptions, roleLabels, roleOptions } from "@/features/users/labels";
+import {
+  choiceOf,
+  roleDescriptions,
+  tenantRoleChoiceLabels,
+  tenantRoleChoices,
+  tenantRoleOf,
+  type TenantRoleChoice,
+} from "@/features/users/labels";
 import { usePatchUser, useSignOutUserEverywhere } from "@/features/users/mutations";
 import { fetchLatestUser } from "@/features/users/queries";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
@@ -54,11 +60,12 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
   const labelId = useId();
   const latest = useLatestUser(initial);
   const { user } = latest;
-  const [role, setRole] = useState<Role>(initial.role);
+  const [role, setRole] = useState<TenantRoleChoice>(choiceOf(initial.tenant_role));
   const update = usePatchUser();
   const name = user.name;
-  const roleName = i18n._(roleLabels[role]);
-  const changed = role !== user.role;
+  const roleName = i18n._(tenantRoleChoiceLabels[role]);
+  const changed = role !== choiceOf(user.tenant_role);
+  const description = role === "none" ? null : i18n._(roleDescriptions[role]);
   const [sameRole, setSameRole] = useState(false);
   const errorId = `${labelId}-error`;
 
@@ -69,7 +76,7 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
       return;
     }
     try {
-      await update.patch(user, { role });
+      await update.patch(user, { tenant_role: tenantRoleOf(role) });
       toast.add({ type: "success", title: t`${name} is now ${roleName}` });
       onOpenChange(false);
     } catch {}
@@ -90,11 +97,14 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
         <Select
           value={role}
           onValueChange={(value) => {
-            if (value) setRole(value as Role);
+            if (value) setRole(value as TenantRoleChoice);
             setSameRole(false);
             update.reset();
           }}
-          items={roleOptions.map((value) => ({ value, label: i18n._(roleLabels[value]) }))}
+          items={tenantRoleChoices.map((value) => ({
+            value,
+            label: i18n._(tenantRoleChoiceLabels[value]),
+          }))}
         >
           <SelectTrigger
             id={`${labelId}-trigger`}
@@ -106,9 +116,9 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {roleOptions.map((value) => (
+            {tenantRoleChoices.map((value) => (
               <SelectItem key={value} value={value}>
-                {i18n._(roleLabels[value])}
+                {i18n._(tenantRoleChoiceLabels[value])}
               </SelectItem>
             ))}
           </SelectContent>
@@ -118,7 +128,7 @@ function ChangeRoleDialog({ user: initial, open, onOpenChange }: Omit<Props, "ki
             {t`Choose a different role`}
           </p>
         ) : null}
-        <p className="text-sm text-muted-foreground">{i18n._(roleDescriptions[role])}</p>
+        {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
       <FormErrorAlert
         error={update.error ?? latest.loadError}

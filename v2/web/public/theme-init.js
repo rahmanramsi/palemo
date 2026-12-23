@@ -2,24 +2,10 @@
   var root = document.documentElement;
   var storageKeys = {
     themeMode: "palemo-theme-mode",
-    tone: "palemo-tone",
     locale: "palemo-locale",
-    workspaceTabs: "palemo-workspace-tabs",
-    sidebar: "palemo-sidebar",
-    bootNav: "palemo-boot-nav",
-    bootSwitcher: "palemo-boot-switcher",
+    tabletPanel: "palemo-tablet-panel",
+    bootShell: "palemo-boot-shell",
   };
-  var tones = [
-    "forest",
-    "ocean",
-    "indigo",
-    "terracotta",
-    "slate",
-    "gradient_aurora",
-    "gradient_ocean",
-    "gradient_sunset",
-  ];
-  var defaultTone = "forest";
   function readPreference(key) {
     try {
       return window.localStorage.getItem(key);
@@ -34,29 +20,34 @@
     (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   root.classList.toggle("dark", dark);
 
-  var tone = readPreference(storageKeys.tone);
-  root.setAttribute("data-tone", tones.indexOf(tone) >= 0 ? tone : defaultTone);
-
   var locale = readPreference(storageKeys.locale);
   if (locale === "en" || locale === "id") root.lang = locale;
-
-  if (readPreference(storageKeys.workspaceTabs) !== "off")
-    root.setAttribute("data-workspace-tabs", "on");
-
-  if (readPreference(storageKeys.sidebar) === "collapsed")
-    root.setAttribute("data-sidebar", "collapsed");
 
   var isSignInPage = /^\/(login|onboarding)(\/|$)/.test(window.location.pathname);
   if (!isSignInPage) {
     root.setAttribute("data-boot", "app");
     var path = window.location.pathname;
     var isRecordPage =
-      /^\/(tasks|reviews|knowledge|projects|objectives)\/(?!new\/?$|templates(\/|$))[^/]+\/?$/.test(
-        path,
-      ) ||
+      /^\/(tasks|reviews|knowledge|projects|objectives)\/(?!new\/?$)[^/]+\/?$/.test(path) ||
       /^\/org\/divisions\/[^/]+\/?$/.test(path) ||
       /^\/division(\/members)?\/?$/.test(path);
     root.setAttribute("data-boot-shape", isRecordPage ? "detail" : "list");
+    var lastShell = /^(admin|manager|staff):([01])([01])$/.exec(
+      readPreference(storageKeys.bootShell) || "",
+    );
+    var bootRole = lastShell ? lastShell[1] : "";
+    var hasOrgSpace = lastShell ? lastShell[2] === "1" : false;
+    var hasWork = lastShell ? lastShell[3] === "1" : true;
+    var isOrgPath =
+      hasOrgSpace &&
+      (/^\/(org|users|audit|overview|workload|division|objectives|kpis)(\/|$)/.test(path) ||
+        (bootRole === "admin" && /^\/platform(\/|$)/.test(path)));
+    var isWorkPath = hasWork && /^\/(tasks|inbox|projects)(\/|$)/.test(path);
+    if (isOrgPath) root.setAttribute("data-boot-panel", "org");
+    else if (isWorkPath) root.setAttribute("data-boot-panel", "work");
+    if (bootRole) root.setAttribute("data-boot-role", bootRole);
+    if (readPreference(storageKeys.tabletPanel) === "open")
+      root.setAttribute("data-boot-tablet-panel", "");
     var pageWithOwnSkeletonLayout = /^\/org\/divisions\/[^/]+\/?$/.test(path)
       ? "division-org"
       : /^\/division(\/members)?\/?$/.test(path)
@@ -67,18 +58,6 @@
             ? "objective"
             : "";
     if (pageWithOwnSkeletonLayout) root.setAttribute("data-boot-page", pageWithOwnSkeletonLayout);
-    if (readPreference(storageKeys.bootSwitcher) === "1")
-      root.setAttribute("data-boot-switcher", "");
-    var lastSessionRoleAndNavCounts =
-      /^(admin|manager|supervisor|staff):([1-5]),([0-5]),([0-2])$/.exec(
-        readPreference(storageKeys.bootNav) || "",
-      );
-    if (lastSessionRoleAndNavCounts) {
-      root.setAttribute("data-boot-role", lastSessionRoleAndNavCounts[1]);
-      root.setAttribute("data-boot-p", lastSessionRoleAndNavCounts[2]);
-      root.setAttribute("data-boot-s", lastSessionRoleAndNavCounts[3]);
-      root.setAttribute("data-boot-i", lastSessionRoleAndNavCounts[4]);
-    }
   }
 
   var themeColorMeta = document.querySelector('meta[name="theme-color"]');

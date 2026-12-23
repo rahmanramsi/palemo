@@ -85,91 +85,6 @@ func TestGapsObjectiveDivisionNameAndTeamFlags(t *testing.T) {
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/objectives/"+obj.String(), f.login(t, otherStaff), "")), http.StatusNotFound, httpx.CodeNotFound)
 }
 
-func TestGapsProjectTypesForProjectCreators(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	ctx := context.Background()
-	divA := f.seedDivision(t, f.tenant, "A")
-	divB := f.seedDivision(t, f.tenant, "B")
-	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
-	loner := f.addUser(t, f.tenant, "loner@example.test", "staff")
-	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
-	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
-	f.seedTeam(t, f.tenant, divA, "Team A", staff)
-	f.seedSupervisor(t, f.tenant, divA, sup, f.admin)
-	pa := f.seedProject(t, f.tenant, divA, f.admin, "PA")
-	pb := f.seedProject(t, f.tenant, divB, f.admin, "PB")
-	tpl := f.seedTemplate(t, f.tenant, f.admin, "Tpl")
-	other := f.db.SeedTenant(t, "Other")
-	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
-	otherDiv := f.seedDivision(t, other, "X")
-	op := f.seedProject(t, other, otherDiv, otherAdmin, "Theirs")
-	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE projects SET type = 'Alpha' WHERE id = $1`, pa); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE projects SET type = 'Beta' WHERE id = $1`, pb); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `UPDATE project_templates SET project_type = 'Gamma' WHERE id = $1`, tpl)
-		return err
-	})
-	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE projects SET type = 'Secret' WHERE id = $1`, op)
-		return err
-	})
-
-	types := func(t *testing.T, cookie string) []string {
-		t.Helper()
-		w := do(h, req(http.MethodGet, "/api/v1/project-types", cookie, ""))
-		if w.Code != http.StatusOK {
-			t.Fatalf("project-types = %d %s", w.Code, w.Body)
-		}
-		var l struct {
-			Items []string `json:"items"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil {
-			t.Fatal(err)
-		}
-		return l.Items
-	}
-	suggest := func(t *testing.T, cookie string) bool {
-		t.Helper()
-		w := do(h, req(http.MethodGet, "/api/v1/me", cookie, ""))
-		perms, _ := decodeAny(t, w.Body.Bytes())["permissions"].(map[string]any)
-		v, ok := perms["suggest_project_types"].(bool)
-		if !ok {
-			t.Fatalf("suggest_project_types missing: %s", w.Body)
-		}
-		return v
-	}
-	for _, who := range []struct {
-		name   string
-		cookie string
-		want   []string
-	}{
-		{"admin", f.cookie, []string{"Alpha", "Beta", "Gamma"}},
-		{"manager", f.login(t, mgr), []string{"Alpha", "Beta", "Gamma"}},
-		{"supervisor", f.login(t, sup), []string{"Alpha", "Gamma"}},
-		{"staff", f.login(t, staff), []string{"Alpha", "Gamma"}},
-	} {
-		t.Run(who.name, func(t *testing.T) {
-			if got := types(t, who.cookie); !slices.Equal(got, who.want) {
-				t.Fatalf("types = %v; want %v", got, who.want)
-			}
-			if !suggest(t, who.cookie) {
-				t.Fatal("suggest_project_types = false")
-			}
-		})
-	}
-	lc := f.login(t, loner)
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/project-types", lc, "")), http.StatusForbidden, httpx.CodeForbidden)
-	if suggest(t, lc) {
-		t.Fatal("suggest_project_types = true without project creation rights")
-	}
-}
-
 func TestGapsPeopleTeamsAndPlatformAdminFlag(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -355,40 +270,6 @@ func TestGapsMeLocalePreference(t *testing.T) {
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND after ? 'locale' AND after->'locale' = 'null'::jsonb`, f.admin); n != 1 {
 		t.Fatalf("audit events with locale null = %d; want 1", n)
-	}
-}
-
-func TestMeWorkspaceTabsPreferenceIsOwnAndAudited(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	me := func(t *testing.T, cookie, method, body string) map[string]any {
-		t.Helper()
-		w := do(h, req(method, "/api/v1/me", cookie, body))
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s /me = %d %s", method, w.Code, w.Body)
-		}
-		return decodeAny(t, w.Body.Bytes())
-	}
-	staff := f.addUser(t, f.tenant, "tabs-staff@example.test", "staff")
-	staffCookie := f.login(t, staff)
-	if m := me(t, f.cookie, http.MethodGet, ""); m["workspace_tabs"] != true {
-		t.Fatalf("default workspace_tabs = %v; want true", m["workspace_tabs"])
-	}
-	if m := me(t, f.cookie, http.MethodPatch, `{"workspace_tabs":false}`); m["workspace_tabs"] != false {
-		t.Fatalf("after disable = %v", m["workspace_tabs"])
-	}
-	if m := me(t, f.cookie, http.MethodPatch, `{"theme":"dark"}`); m["workspace_tabs"] != false || m["theme"] != "dark" {
-		t.Fatalf("theme change kept workspace_tabs = %v theme %v", m["workspace_tabs"], m["theme"])
-	}
-	if m := me(t, staffCookie, http.MethodGet, ""); m["workspace_tabs"] != true {
-		t.Fatalf("another user's preference leaked: %v", m["workspace_tabs"])
-	}
-	if w := do(h, req(http.MethodPatch, "/api/v1/me", f.cookie, `{"workspace_tabs":"yes"}`)); w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid workspace_tabs = %d %s", w.Code, w.Body)
-	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND before->'workspace_tabs' = 'true'::jsonb AND after->'workspace_tabs' = 'false'::jsonb`, f.admin); n != 1 {
-		t.Fatalf("audit events disabling workspace tabs = %d; want 1", n)
 	}
 }
 

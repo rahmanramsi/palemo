@@ -8,6 +8,7 @@ import { Forbidden } from "@/app/access-pages";
 import { buttonVariants } from "@/components/ui/button";
 import { yearOptions } from "@/features/dashboard/calendar";
 import { ErrorState } from "@/shared/async/error-state";
+import { FilterLabels } from "@/shared/forms/filter-labels";
 import { SelectField } from "@/shared/forms/select-field";
 import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
@@ -29,17 +30,19 @@ export function YearSelect({
   const { t } = useLingui();
   const thisYear = useThisYear();
   return (
-    <SelectField
-      label={t`Year`}
-      numeric
-      value={String(year)}
-      options={yearOptions(year, thisYear).map((y) => ({ value: String(y), label: String(y) }))}
-      onChange={(value) => {
-        const next = value ? Number(value) : thisYear;
-        onChange(next === thisYear ? undefined : next);
-      }}
-      {...(className ? { className } : {})}
-    />
+    <FilterLabels hidden>
+      <SelectField
+        label={t`Year`}
+        numeric
+        value={String(year)}
+        options={yearOptions(year, thisYear).map((y) => ({ value: String(y), label: String(y) }))}
+        onChange={(value) => {
+          const next = value ? Number(value) : thisYear;
+          onChange(next === thisYear ? undefined : next);
+        }}
+        {...(className ? { className } : {})}
+      />
+    </FilterLabels>
   );
 }
 
@@ -50,7 +53,8 @@ export function AsOfLine({
 }) {
   const { t } = useLingui();
   const format = useFormat();
-  if (!data) return <div className="min-h-6" aria-hidden="true" />;
+  if (!data || data.as_of === todayInZone(format.timeZone))
+    return <div className="min-h-6" aria-hidden="true" />;
   const asOf =
     data.as_of.slice(0, 4) === String(data.year)
       ? format.shortDate(data.as_of)

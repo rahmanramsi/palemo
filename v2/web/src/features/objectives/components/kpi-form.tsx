@@ -277,7 +277,7 @@ export function KpiForm({
           </FormField>
         )}
       </form.Field>
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="grid gap-5 sm:grid-cols-2">
         {number("baseline", t`Starting value`, false, t`At the start of the year`)}
         {number("target", t`Target`, false, noTarget ? t`None: monitoring only` : undefined)}
       </div>

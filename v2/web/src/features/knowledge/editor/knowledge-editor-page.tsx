@@ -20,15 +20,6 @@ import { problemMessage } from "@/api/problem-messages";
 import { Forbidden } from "@/app/access-pages";
 import { listPathOfOrigin } from "@/app/navigation-origin";
 import { useSession } from "@/app/session";
-import { removeRecordTabs } from "@/app/workspace-tabs/store";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
 import { KnowledgeNotFound } from "@/features/knowledge/components/knowledge-not-found";
@@ -52,7 +43,6 @@ import {
   saveNamedVersion,
 } from "@/features/knowledge/editor/api";
 import { EditorTopBar, ViewerTopBar } from "@/features/knowledge/editor/editor-top-bar";
-import { useEditorLinking } from "@/features/knowledge/editor/links";
 import { useDocumentMenuActions } from "@/features/knowledge/editor/menu-actions";
 import { templateMarkdown, type DocumentTemplate } from "@/features/knowledge/editor/templates";
 import { useDocumentSession } from "@/features/knowledge/editor/use-document-session";
@@ -72,6 +62,7 @@ import { saveBlob } from "@/shared/lib/download";
 import { useFormat } from "@/shared/lib/format";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { canEdit } from "@/shared/lib/permissions";
+import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
 
 const DocumentConflictDialog = lazyWithRetry(
@@ -86,17 +77,11 @@ const NameVersionDialog = lazyWithRetry(
 const VersionHistorySheet = lazyWithRetry(
   () => import("@/features/knowledge/components/version-history-sheet"),
 );
-const KnowledgeLinkWorkDialog = lazyWithRetry(
-  () => import("@/features/knowledge/components/knowledge-link-work-dialog"),
-);
 const DeleteKnowledgeDialog = lazyWithRetry(
   () => import("@/features/knowledge/components/delete-knowledge-dialog"),
 );
 const RestoreVersionDialog = lazyWithRetry(
   () => import("@/features/knowledge/components/restore-version-dialog"),
-);
-const EditorLinkDialog = lazyWithRetry(
-  () => import("@/features/knowledge/components/editor-link-dialog"),
 );
 const EditorCommentsSheet = lazyWithRetry(
   () => import("@/features/knowledge/components/editor-comments-sheet"),
@@ -118,7 +103,6 @@ type Overlay =
   | "share"
   | "name"
   | "history"
-  | "link"
   | "comments"
   | "activity"
   | "delete"
@@ -313,29 +297,19 @@ function LeaveDialog({
   onLeave: () => void;
 }) {
   const { t } = useLingui();
-  const stayRef = useRef<HTMLButtonElement>(null);
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) onStay();
       }}
-    >
-      <AlertDialogContent initialFocus={stayRef}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t`Leave without saving?`}</AlertDialogTitle>
-          <AlertDialogDescription>{t`Latest changes aren’t saved yet.`}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <Button ref={stayRef} type="button" variant="outline" onClick={onStay}>
-            {t`Keep editing`}
-          </Button>
-          <Button type="button" variant="destructive" onClick={onLeave}>
-            {t`Leave`}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={t`Leave without saving?`}
+      description={t`Latest changes aren’t saved yet.`}
+      cancelLabel={t`Keep editing`}
+      confirmLabel={t`Leave`}
+      destructive
+      onConfirm={onLeave}
+    />
   );
 }
 
@@ -448,17 +422,7 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
   const editingRef = useRef(editingNow);
   const editorRef = useRef<WordcraftHandle>(null);
   const watermark = useDraftWatermark(item.status === "draft", editorRef);
-  const linking = useEditorLinking(editorRef);
   const session = useDocumentSession(item, editorRef, watermark.prepareUpload);
-  const { onDocumentOpen: openWatermark } = watermark;
-  const { attach: attachLinking } = linking;
-  const onDocumentOpen = useCallback(
-    (context: DocumentOpenContext) => {
-      attachLinking(context);
-      return openWatermark(context);
-    },
-    [attachLinking, openWatermark],
-  );
   const { close } = useSessionLifetime(item, session, edited);
   const { patch } = usePatchKnowledge();
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -619,7 +583,6 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
     canDownload: viewingVersion ? viewed !== undefined : hasDocument(latestItem),
     on: {
       info: () => open("info"),
-      link: () => open("link"),
       comments: () => open("comments"),
       history: () => void flushIfEditing().then(() => open("history")),
       name: () => open("name"),
@@ -660,7 +623,7 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
         session={session}
         onShare={() => open(shareAllowed ? "share" : "info")}
         onOpenLink={openLink}
-        onDocumentOpen={onDocumentOpen}
+        onDocumentOpen={watermark.onDocumentOpen}
         onDownload={() => void downloadDocx()}
       />
     );
@@ -685,7 +648,6 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
           onShare={() => open("share")}
           onUndo={() => editorRef.current?.undo()}
           onRedo={() => editorRef.current?.redo()}
-          onLink={linking.start}
         />
       ) : (
         <ViewerTopBar
@@ -820,15 +782,6 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
             }}
           />
         ) : null}
-        {linking.request ? (
-          <EditorLinkDialog
-            item={latestItem}
-            open
-            selection={linking.request.selection}
-            onInsert={linking.insert}
-            onClose={linking.close}
-          />
-        ) : null}
         {mounted.has("comments") && editingNow ? (
           <EditorCommentsSheet
             title={latestItem.title}
@@ -843,9 +796,6 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
         {mounted.has("activity") ? (
           <ActivitySheet item={latestItem} open={overlay === "activity"} onClose={dismiss} />
         ) : null}
-        {mounted.has("link") ? (
-          <KnowledgeLinkWorkDialog item={latestItem} open={overlay === "link"} onClose={dismiss} />
-        ) : null}
         {mounted.has("delete") ? (
           <DeleteKnowledgeDialog
             item={latestItem}
@@ -855,7 +805,6 @@ function DocumentScreen({ item }: { item: KnowledgeDetail }) {
             }}
             onDeleted={() => {
               leaving.current = true;
-              removeRecordTabs(item.id);
               void navigate({ to: "/knowledge", replace: true }).then(() =>
                 forgetKnowledge(queryClient, item.id),
               );

@@ -36,7 +36,3 @@ export function isoWeekRange(week: string): { start: string; end: string } {
 export function shiftIsoWeek(week: string, weeks: number): string {
   return isoWeekOf(addDays(isoWeekRange(week).start, weeks * 7));
 }
-
-export function weekNumber(week: string): number {
-  return Number(week.slice(6));
-}

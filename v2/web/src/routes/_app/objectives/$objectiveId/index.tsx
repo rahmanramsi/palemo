@@ -13,7 +13,6 @@ const searchSchema = searchObject({
   edit: optionalEnum(["objective"]),
   people: optionalEnum(["edit"]),
   actual: uuid,
-  task: uuid,
   kpis: optionalEnum(["all"]),
   kpi: uuid,
   checkin: optionalEnum(["new"]),

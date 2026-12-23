@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -32,11 +32,11 @@ import type { NotificationTask } from './notificationTask.ts';
 
 export interface NotificationGroup {
   subject_type: NotificationSubjectType;
-  /** Group key: the task, KPI or division id, or the organization id for the organization digest. Send it to `markMyNotificationsRead`. */
+  /** Group key: the task, KPI or division id, or the organization id for the organization digest. Send it to `markMyNotificationsRead`, `markMyNotificationsUnread`, `archiveMyNotifications` and `unarchiveMyNotifications`. */
   subject_id: string;
-  /** Set for `task` groups the caller can still read. */
+  /** Set for `task` groups (groups whose task the caller can no longer read are left out). */
   task: NotificationTask | null;
-  /** Set for `kpi` groups the caller can still read. */
+  /** Set for `kpi` groups (groups whose KPI the caller can no longer read are left out). */
   kpi: NotificationKpi | null;
   /** Set for `division` digests of a division the caller still supervises (or any division for a manager or admin). */
   division: NotificationDivision | null;
@@ -51,4 +51,28 @@ export interface NotificationGroup {
      * @maximum 2147483647
      */
   total_count: number;
+  /**
+     * Time shown on the row and used for the order of `state=active`: the latest arrival (`created_at`) or return from the archive or a snooze (`returned_at`) of a notification of the group in the requested state.
+     * @maxLength 35
+     */
+  received_at: string;
+  /**
+     * `state=archived`: the latest `archived_at` of the group, used for the order of that state. Null for `state=active`.
+     * @maxLength 35
+     * @nullable
+     */
+  archived_at: string | null;
+  /**
+     * Set when the task came back from a snooze at `until` or through `returnMySnooze` (the row shows that the snooze ended with `snoozed_updates` updates); cleared when the subject is marked read, archived or snoozed again. Null otherwise, also when a direct mention or an assignment ended the snooze early.
+     * @maxLength 35
+     * @nullable
+     */
+  returned_from_snooze_at: string | null;
+  /**
+     * With `returned_from_snooze_at`: the number of notifications that arrived on the task while it was snoozed. Null when `returned_from_snooze_at` is null.
+     * @minimum 0
+     * @maximum 2147483647
+     * @nullable
+     */
+  snoozed_updates: number | null;
 }

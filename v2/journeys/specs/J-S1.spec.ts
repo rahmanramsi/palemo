@@ -1,8 +1,7 @@
+import { isoToday, pickCalendarDay } from "../lib/calendar";
 import { expect, test } from "../lib/journey";
-import { chooseDue, laneCard, openTaskPage, openTasks, searchTasks, showAssignedToMe, taskSearch, tasksBoard } from "../lib/tasks";
-import type { Locator, Page } from "@playwright/test";
-
-const ORG_TIME_ZONE = "Asia/Jakarta";
+import { expectActiveNav } from "../lib/shell";
+import { chooseDue, laneCard, openTaskDetail, openTasks, openWorkView, searchTasks, taskSearch, tasksBoard } from "../lib/tasks";
 
 test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff");
@@ -44,44 +43,37 @@ test("J-S1 Melihat pekerjaan terlambat, hari ini, dan minggu ini", { tag: "@mobi
     }
   });
 
-  await j.step(2, "Assigned to me, Due › Overdue: hanya task kemarin, berlabel terlambat", async () => {
-    await showAssignedToMe(page);
+  await j.step(2, "Work › Assigned to me, Filter › Due › Overdue: hanya task kemarin, berlabel terlambat", async () => {
+    await openWorkView(j, "Assigned to me");
     await chooseDue(page, "Overdue");
     await searchTasks(page, batch);
     await expectCards([late.title]);
     await expect(laneCard(page, "To do", late.title).getByText("Overdue by 1 day")).toBeVisible();
   });
 
-  await j.step(3, "Due › Due today: hanya task hari ini", async () => {
+  await j.step(3, "Filter › Due › Due today: hanya task hari ini", async () => {
     await chooseDue(page, "Due today");
     await expect(taskSearch(page)).toHaveValue(batch);
     await expectCards([now.title]);
     await expect(laneCard(page, "To do", now.title).getByText("Today")).toBeVisible();
   });
 
-  await j.step(4, `Due › Due this week: task minggu ini (${week.monday}–${week.sunday})`, async () => {
+  await j.step(4, `Filter › Due › Due this week: task minggu ini (${week.monday}–${week.sunday})`, async () => {
     await chooseDue(page, "Due this week");
     await expect(taskSearch(page)).toHaveValue(batch);
     await expectCards(inThisWeek.map((t) => t.title));
   });
 
-  await j.step(5, "Due › Overdue, buka task terlambat dari kartunya: Tasks tetap aktif", async () => {
+  await j.step(5, "Filter › Due › Overdue, buka task terlambat dari kartunya: Tasks tetap aktif di navigasi", async () => {
     await chooseDue(page, "Overdue");
     await expectCards([late.title]);
-    await openTaskPage(page, late.title);
-    const dueFact = main.getByRole("term").filter({ hasText: /^Due date$/ }).locator("xpath=following-sibling::*[1]");
+    await openTaskDetail(page, late.title);
+    const dueFact = main.getByRole("term").filter({ hasText: /^Due$/ }).locator("xpath=following-sibling::*[1]");
     await expect(dueFact.locator("time")).toHaveAttribute("datetime", late.due);
     await expect(dueFact.getByText("Overdue by 1 day")).toBeVisible();
-    await expect(
-      page.locator('a[aria-current="page"]').filter({ hasText: /^Tasks$/, visible: true }).first(),
-      "Tasks stays the active nav item",
-    ).toBeVisible();
+    await expectActiveNav(j, "Tasks");
   });
 });
-
-function isoToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: ORG_TIME_ZONE }).format(new Date());
-}
 
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -99,20 +91,4 @@ function usDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(
     new Date(`${iso}T00:00:00Z`),
   );
-}
-
-function calendarDayName(iso: string): RegExp {
-  const d = new Date(`${iso}T00:00:00Z`);
-  const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...o }).format(d);
-  return new RegExp(`^(Today, )?${fmt({ weekday: "long" })}, ${fmt({ month: "long" })} ${d.getUTCDate()}(st|nd|rd|th), ${d.getUTCFullYear()}`);
-}
-
-async function pickCalendarDay(page: Page, iso: string) {
-  const day: Locator = page.getByRole("button", { name: calendarDayName(iso) });
-  const monthStep = iso < isoToday() ? "Go to the Previous Month" : "Go to the Next Month";
-  await expect(page.getByRole("grid").filter({ visible: true }).first()).toBeVisible();
-  for (let i = 0; i < 2 && !(await day.isVisible().catch(() => false)); i++) {
-    await page.getByRole("button", { name: monthStep }).click();
-  }
-  await day.click();
 }

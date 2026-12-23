@@ -70,8 +70,8 @@ func reviewQueueItemOut(ctx context.Context, r reviews.Review) gen.ReviewQueueIt
 	}
 	if t := r.Task; t != nil {
 		item.Task = gen.ReviewTask{Id: t.ID, Title: t.Title, DueDate: nullableDateOut(t.DueDate),
-			Assignee: taskAssigneeOut(*t), Context: taskContextOut(*t),
-			HasDescription: r.TaskHasDescription, ChecklistTotal: t.ChecklistTotal}
+			Assignee: taskAssigneeOut(*t), Assignees: taskAssigneesOut(*t), Context: taskContextOut(*t),
+			HasDescription: r.TaskHasDescription}
 	}
 	return item
 }
@@ -120,12 +120,16 @@ func (h *ReviewHandlers) SubmitTask(ctx context.Context, req gen.SubmitTaskReque
 }
 
 func (h *ReviewHandlers) MoveTask(ctx context.Context, req gen.MoveTaskRequestObject) (gen.MoveTaskResponseObject, error) {
+	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
 	if req.Body == nil {
 		return nil, errEmptyBody
 	}
 	b := req.Body
 	v := &apperr.ValidationError{}
-	var in reviews.MoveInput
+	in := reviews.MoveInput{Version: version, CheckVersion: present}
 	if b.Status != nil {
 		if !b.Status.Valid() {
 			v.Add("status", "not_allowed", "Unknown status.")
@@ -136,6 +140,7 @@ func (h *ReviewHandlers) MoveTask(ctx context.Context, req gen.MoveTaskRequestOb
 	in.AfterID, _ = taskIDIn(v, "after_id", b.AfterId)
 	in.BeforeID, _ = taskIDIn(v, "before_id", b.BeforeId)
 	in.ColumnID = b.ColumnId
+	in.Undo = b.UndoMove != nil && *b.UndoMove
 	if in.Status == nil && in.AfterID == nil && in.BeforeID == nil && in.ColumnID == nil {
 		return nil, errNoFields()
 	}
@@ -210,7 +215,7 @@ func (h *ReviewHandlers) ListMyReviews(ctx context.Context, req gen.ListMyReview
 		}
 		status = string(*req.Params.Status)
 	}
-	page, err := h.reviewSvc(ctx).ListMine(ctx, status, lq)
+	page, err := h.reviewSvc(ctx).ListMine(ctx, req.Params.DivisionId, status, lq)
 	if err != nil {
 		return nil, err
 	}

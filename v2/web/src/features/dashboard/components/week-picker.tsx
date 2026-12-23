@@ -1,8 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
-import { isoWeekRange, shiftIsoWeek, weekNumber } from "@/features/dashboard/calendar";
+import { isoWeekRange, shiftIsoWeek } from "@/features/dashboard/calendar";
+import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import { useFormat } from "@/shared/lib/format";
 
 export function WeekPicker({
@@ -16,15 +18,18 @@ export function WeekPicker({
 }) {
   const { t } = useLingui();
   const format = useFormat();
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const labelHidden = useFilterLabelsHidden();
   const go = (next: string) => onChange(next === currentWeek ? undefined : next);
   const range = isoWeekRange(week);
-  const number = weekNumber(week);
   const dates = format.dateRange(range.start, range.end);
   return (
     <div role="group" aria-label={t`Week`} className="grid gap-1.5">
-      <span className="text-sm leading-none font-medium" aria-hidden="true">
-        {t`Week`}
-      </span>
+      {labelHidden ? null : (
+        <span className="text-sm leading-none font-medium" aria-hidden="true">
+          {t`Week`}
+        </span>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
@@ -40,9 +45,10 @@ export function WeekPicker({
           aria-live="polite"
           className="font-numeric order-first basis-full text-sm tabular-nums sm:order-none sm:min-w-[15rem] sm:basis-auto"
         >
-          {dates} <span className="text-muted-foreground">{t`Week ${number}`}</span>
+          {dates}
         </p>
         <Button
+          ref={nextRef}
           type="button"
           variant="outline"
           size="icon"
@@ -52,15 +58,19 @@ export function WeekPicker({
           <ChevronRightIcon aria-hidden="true" />
           <span className="sr-only">{t`Next week`}</span>
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={week === currentWeek}
-          className="pointer-coarse:h-11"
-          onClick={() => onChange(undefined)}
-        >
-          {t`This week`}
-        </Button>
+        {week === currentWeek ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            className="pointer-coarse:h-11"
+            onClick={() => {
+              nextRef.current?.focus();
+              onChange(undefined);
+            }}
+          >
+            {t`This week`}
+          </Button>
+        )}
       </div>
     </div>
   );

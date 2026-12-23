@@ -5,8 +5,6 @@ import { todayInZone } from "@/shared/lib/org-date";
 
 export const NAME_MAX = 200;
 export const DESCRIPTION_MAX = 4000;
-export const TYPE_MAX = 64;
-export const TASK_TITLE_MAX = 200;
 export const PEOPLE_MAX = 200;
 
 const isoDate = z.iso.date();
@@ -22,23 +20,18 @@ export const projectFieldsSchema = z
   .object({
     name: z.string().trim().min(1).max(NAME_MAX),
     description: z.string().max(DESCRIPTION_MAX),
-    project_type: z.string().max(TYPE_MAX),
     start_date: isoDate,
     finish_date: isoDate,
-    review_required: z.boolean(),
   })
   .refine(dateRange, dateRangeMessage);
 
 export const projectCreateFormSchema = z
   .object({
     division_id: z.string().min(1),
-    template_id: z.string(),
     name: z.string().trim().min(1).max(NAME_MAX),
     description: z.string().max(DESCRIPTION_MAX),
-    project_type: z.string().max(TYPE_MAX),
     start_date: isoDate,
     finish_date: isoDate,
-    review_required: z.boolean(),
   })
   .refine(dateRange, dateRangeMessage);
 
@@ -46,8 +39,6 @@ export function textOrNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 }
-
-export { addDays } from "@/shared/lib/org-date";
 
 export function todayIso(): string {
   return todayInZone();

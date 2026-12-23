@@ -13,8 +13,8 @@ import (
 )
 
 const createEcopaUser = `-- name: CreateEcopaUser :one
-INSERT INTO users (tenant_id, email, display_name, role, ecopa_sub, platform_admin, ecopa_synced_at)
-VALUES ($1, $2, $3, $4, $5, $6, now())
+INSERT INTO users (tenant_id, email, display_name, tenant_role, ecopa_sub, platform_admin, ecopa_synced_at)
+VALUES ($1, $2, $3, $4::text, $5, $6, now())
 ON CONFLICT (tenant_id, ecopa_sub) DO NOTHING
 RETURNING id
 `
@@ -23,7 +23,7 @@ type CreateEcopaUserParams struct {
 	TenantID      uuid.UUID
 	Email         string
 	DisplayName   string
-	Role          string
+	TenantRole    pgtype.Text
 	EcopaSub      pgtype.Text
 	PlatformAdmin bool
 }
@@ -33,7 +33,7 @@ func (q *Queries) CreateEcopaUser(ctx context.Context, arg CreateEcopaUserParams
 		arg.TenantID,
 		arg.Email,
 		arg.DisplayName,
-		arg.Role,
+		arg.TenantRole,
 		arg.EcopaSub,
 		arg.PlatformAdmin,
 	)
@@ -43,7 +43,7 @@ func (q *Queries) CreateEcopaUser(ctx context.Context, arg CreateEcopaUserParams
 }
 
 const getUserByEcopaSub = `-- name: GetUserByEcopaSub :one
-SELECT id, role, email, display_name, platform_admin, identity_status, app_access_status,
+SELECT id, tenant_role, email, display_name, platform_admin, identity_status, app_access_status,
        (deactivated_at IS NOT NULL)::boolean AS deactivated
 FROM users
 WHERE tenant_id = $1 AND ecopa_sub = $2
@@ -56,7 +56,7 @@ type GetUserByEcopaSubParams struct {
 
 type GetUserByEcopaSubRow struct {
 	ID              uuid.UUID
-	Role            string
+	TenantRole      pgtype.Text
 	Email           string
 	DisplayName     string
 	PlatformAdmin   bool
@@ -70,7 +70,7 @@ func (q *Queries) GetUserByEcopaSub(ctx context.Context, arg GetUserByEcopaSubPa
 	var i GetUserByEcopaSubRow
 	err := row.Scan(
 		&i.ID,
-		&i.Role,
+		&i.TenantRole,
 		&i.Email,
 		&i.DisplayName,
 		&i.PlatformAdmin,

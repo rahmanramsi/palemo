@@ -6,7 +6,13 @@ import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast-manager";
+import {
+  overlayBarSelector,
+  overlayBarClearance,
+  stickyBarSelector,
+  toastBarClearance,
+} from "@/components/ui/toast-clearance";
+import { toast, type ToastSecondaryAction } from "@/components/ui/toast-manager";
 import {
   XIcon,
   CircleCheckIcon,
@@ -24,14 +30,83 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
   return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />;
 }
 
+function useStickyBarClearance(viewport: React.RefObject<HTMLDivElement | null>, active: boolean) {
+  React.useEffect(() => {
+    const el = viewport.current;
+    if (!active || !el) return;
+    let frame = 0;
+    const resized = new ResizeObserver(() => schedule());
+    const observeBars = (bars: HTMLElement[]) => {
+      resized.disconnect();
+      resized.observe(document.body);
+      for (const bar of bars) {
+        resized.observe(bar);
+        const parent = bar.parentElement;
+        if (!parent) continue;
+        resized.observe(parent);
+        for (const sibling of parent.children) resized.observe(sibling);
+      }
+    };
+    const measure = (reobserve: boolean) => {
+      const bars = [...document.querySelectorAll<HTMLElement>(stickyBarSelector)];
+      const overlayBars = [...document.querySelectorAll<HTMLElement>(overlayBarSelector)];
+      if (reobserve) observeBars([...bars, ...overlayBars]);
+      const viewportHeight = document.documentElement.clientHeight;
+      const rectsOf = (elements: HTMLElement[]) =>
+        elements.map((bar) => bar.getBoundingClientRect());
+      const setClearance = (px: number) => el.style.setProperty("--toast-bar-clearance", `${px}px`);
+      setClearance(toastBarClearance(rectsOf(bars), viewportHeight));
+      if (overlayBars.length === 0) return;
+      const { left, right, bottom } = el.getBoundingClientRect();
+      const height = el.querySelector<HTMLElement>("[data-slot=toast]")?.offsetHeight ?? 0;
+      const resting = viewportHeight - bottom;
+      const raised = overlayBarClearance(
+        rectsOf(overlayBars),
+        { left, right, height, clearance: resting },
+        viewportHeight,
+      );
+      if (raised > resting) setClearance(raised);
+    };
+    let reobservePending = false;
+    function schedule(reobserve = false) {
+      reobservePending ||= reobserve;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        measure(reobservePending);
+        reobservePending = false;
+      });
+    }
+    const onScrollOrResize = () => schedule();
+    const mutated = new MutationObserver(() => schedule(true));
+    mutated.observe(document.body, { childList: true, subtree: true });
+    measure(true);
+    window.addEventListener("scroll", onScrollOrResize, { capture: true, passive: true });
+    window.addEventListener("resize", onScrollOrResize);
+    document.addEventListener("transitionend", onScrollOrResize, { capture: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+      mutated.disconnect();
+      window.removeEventListener("scroll", onScrollOrResize, { capture: true });
+      window.removeEventListener("resize", onScrollOrResize);
+      document.removeEventListener("transitionend", onScrollOrResize, { capture: true });
+      el.style.removeProperty("--toast-bar-clearance");
+    };
+  }, [viewport, active]);
+}
+
 function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   const { t } = useLingui();
+  const { toasts } = ToastPrimitive.useToastManager();
+  const ref = React.useRef<HTMLDivElement>(null);
+  useStickyBarClearance(ref, toasts.length > 0);
   return (
     <ToastPrimitive.Viewport
+      ref={ref}
       data-slot="toast-viewport"
       aria-label={t`Notifications`}
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[calc(var(--shell-bottom-h,0px)+var(--sticky-footer-h,1rem))] z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        "pointer-events-none fixed inset-x-4 bottom-[max(calc(var(--shell-bottom-h,0px)+var(--sticky-footer-h,1rem)),var(--toast-bar-clearance,0px))] z-60 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
         className,
       )}
       {...props}
@@ -44,10 +119,12 @@ function Toast({
   swipeDirection = ["up", "down", "right"],
   ...props
 }: ToastPrimitive.Root.Props) {
+  const keepFocusOnPointerPress = (event: React.MouseEvent) => event.preventDefault();
   return (
     <ToastPrimitive.Root
       data-slot="toast"
       swipeDirection={swipeDirection}
+      onMouseDown={keepFocusOnPointerPress}
       className={cn(
         "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-xl border bg-popover text-popover-foreground shadow-lg will-change-transform select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         "[--dir:-1] [--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--dir)*(var(--toast-offset-y)+var(--toast-index)*var(--gap))+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
@@ -182,19 +259,44 @@ function ToastIcon({ type }: { type: string | undefined }) {
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager();
 
-  return toasts.map((toastItem) => (
-    <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
-        <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <ToastTitle />
-          <ToastDescription />
-        </div>
-        <ToastAction />
-        <ToastClose />
-      </ToastContent>
-    </Toast>
-  ));
+  return toasts.map((toastItem) => {
+    const secondary = (toastItem.data as { secondaryAction?: ToastSecondaryAction } | undefined)
+      ?.secondaryAction;
+    return (
+      <Toast key={toastItem.id} toast={toastItem}>
+        <ToastContent className={secondary ? "flex-wrap" : undefined}>
+          <ToastIcon type={toastItem.type} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <ToastTitle />
+            <ToastDescription />
+          </div>
+          {secondary ? (
+            <>
+              <ToastClose />
+              <div className="flex w-full justify-end gap-2">
+                <ToastAction />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 pointer-coarse:h-11"
+                  data-slot="toast-action"
+                  onClick={secondary.onClick}
+                >
+                  {secondary.children}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <ToastAction />
+              <ToastClose />
+            </>
+          )}
+        </ToastContent>
+      </Toast>
+    );
+  });
 }
 
 function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) {

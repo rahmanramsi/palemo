@@ -154,10 +154,6 @@ SELECT p.id, 'project'::text, p.name
 FROM projects p
 WHERE p.tenant_id = @tenant_id AND p.id = ANY(@ids::uuid[])
 UNION ALL
-SELECT pt.id, 'project_template'::text, pt.name
-FROM project_templates pt
-WHERE pt.tenant_id = @tenant_id AND pt.id = ANY(@ids::uuid[])
-UNION ALL
 SELECT ts.id, 'task'::text, ts.title
 FROM tasks ts
 WHERE ts.tenant_id = @tenant_id AND ts.id = ANY(@ids::uuid[])
@@ -188,6 +184,15 @@ FROM (
        AND (e.created_at, e.id) < (@after_at::timestamptz, @after_id::uuid)
      ORDER BY e.created_at DESC, e.id DESC
      LIMIT @row_limit)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = @tenant_id
+       AND e.member_user_id = @user_id::uuid
+       AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
+       AND (e.created_at, e.id) < (@after_at::timestamptz, @after_id::uuid)
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT @row_limit)
 ) a
 LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
 ORDER BY a.created_at DESC, a.id DESC
@@ -211,6 +216,15 @@ FROM (
      FROM audit_events e
      WHERE e.tenant_id = @tenant_id
        AND e.actor_id = @user_id::uuid
+       AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
+       AND (e.created_at, e.id) > (@before_at::timestamptz, @before_id::uuid)
+     ORDER BY e.created_at, e.id
+     LIMIT @row_limit)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = @tenant_id
+       AND e.member_user_id = @user_id::uuid
        AND e.created_at >= @from_at::timestamptz AND e.created_at < @to_at::timestamptz
        AND (e.created_at, e.id) > (@before_at::timestamptz, @before_id::uuid)
      ORDER BY e.created_at, e.id

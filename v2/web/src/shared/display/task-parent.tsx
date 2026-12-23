@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { FolderKanbanIcon, GaugeIcon, InboxIcon } from "lucide-react";
+import { FolderKanbanIcon, GaugeIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { TaskContext } from "@/api/generated/model/taskContext";
@@ -13,8 +13,8 @@ const linkClass =
 const row = (compact: boolean, wrapName: boolean) =>
   cn(
     "flex gap-x-1.5 text-sm",
-    wrapName ? "min-w-0 flex-wrap items-start" : "items-center",
-    compact && !wrapName ? "min-w-0 flex-nowrap" : !compact && "flex-wrap",
+    wrapName ? "min-w-0 items-start" : "items-center",
+    compact ? "min-w-0 flex-nowrap" : "flex-wrap",
   );
 
 function Clamped({
@@ -60,11 +60,11 @@ export function TaskParent({
     return (
       <p className={cn(row(compact, wrapName), className)}>
         <GaugeIcon aria-hidden="true" className={iconClass} />
-        <span className="text-muted-foreground">{t`KPI`}</span>
+        <span className="sr-only">{t`KPI`}</span>
         <KpiLink
           kpiId={context.kpi_id}
           title={kpi}
-          className={cn(linkClass, "min-w-0", compact && "flex-1", wrapName && "min-w-[12ch]")}
+          className={cn(linkClass, "min-w-0", compact && "flex-1")}
         >
           <Clamped truncate={truncate} lines={wrapName ? 3 : 2}>
             {kpi}
@@ -84,12 +84,12 @@ export function TaskParent({
     return (
       <p className={cn(row(compact, wrapName), className)}>
         <FolderKanbanIcon aria-hidden="true" className={iconClass} />
-        <span className="text-muted-foreground">{t`Project`}</span>
+        <span className="sr-only">{t`Project`}</span>
         <Link
           to="/projects/$projectId"
           params={{ projectId: context.project_id }}
           title={project}
-          className={cn(linkClass, "min-w-0", compact && "flex-1", wrapName && "min-w-[12ch]")}
+          className={cn(linkClass, "min-w-0", compact && "flex-1")}
         >
           <Clamped truncate={truncate} lines={wrapName ? 3 : 2}>
             {project}
@@ -99,16 +99,5 @@ export function TaskParent({
       </p>
     );
   }
-  return (
-    <p
-      className={cn(
-        "flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground",
-        className,
-      )}
-    >
-      <InboxIcon aria-hidden="true" className="size-4 shrink-0" />
-      <span>{t`Standalone task`}</span>
-      {compact ? null : <span>· {division}</span>}
-    </p>
-  );
+  return null;
 }

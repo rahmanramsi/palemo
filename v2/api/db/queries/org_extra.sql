@@ -2,18 +2,13 @@
 UPDATE divisions
 SET version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
-RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at;
+RETURNING id, tenant_id, name, vision, created_at, updated_at, version, archived_at, task_prefix;
 
 -- name: BumpTeamVersion :one
 UPDATE teams
 SET version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
 RETURNING id, division_id, name, created_at, updated_at, version;
-
--- name: DeleteUserSupervisorAssignments :many
-DELETE FROM division_supervisors
-WHERE tenant_id = @tenant_id AND user_id = @user_id
-RETURNING division_id;
 
 -- name: DeleteUserTeamMemberships :many
 DELETE FROM team_members
@@ -30,18 +25,12 @@ UPDATE teams
 SET version = version + 1
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
 
--- name: InsertUserSupervisedDivisions :many
-INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by)
-SELECT d.tenant_id, d.id, @user_id::uuid, @created_by::uuid
-FROM divisions d
-WHERE d.tenant_id = @tenant_id AND d.id = ANY(@division_ids::uuid[]) AND d.deleted_at IS NULL
-RETURNING division_id;
-
 -- name: InsertUserTeamMemberships :many
-INSERT INTO team_members (tenant_id, team_id, user_id)
-SELECT t.tenant_id, t.id, @user_id::uuid
+INSERT INTO team_members (tenant_id, team_id, user_id, division_id)
+SELECT t.tenant_id, t.id, dm.user_id, t.division_id
 FROM teams t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
+JOIN division_members dm ON dm.tenant_id = t.tenant_id AND dm.division_id = t.division_id AND dm.user_id = @user_id::uuid
 WHERE t.tenant_id = @tenant_id AND t.id = ANY(@team_ids::uuid[]) AND t.deleted_at IS NULL
 RETURNING team_id;
 
@@ -52,23 +41,24 @@ WHERE tenant_id = @tenant_id AND division_id = ANY(@division_ids::uuid[]) AND de
 GROUP BY division_id;
 
 -- name: CountDivisionMembers :many
-SELECT m.division_id, count(DISTINCT m.user_id)::int AS member_count
-FROM (
-    SELECT t.division_id, tm.user_id
-    FROM teams t
-    JOIN team_members tm ON tm.tenant_id = t.tenant_id AND tm.team_id = t.id
-    WHERE t.tenant_id = @tenant_id AND t.division_id = ANY(@division_ids::uuid[]) AND t.deleted_at IS NULL
-    UNION
-    SELECT ds.division_id, ds.user_id
-    FROM division_supervisors ds
-    WHERE ds.tenant_id = @tenant_id AND ds.division_id = ANY(@division_ids::uuid[])
-) m
-JOIN users u ON u.tenant_id = @tenant_id AND u.id = m.user_id AND u.deactivated_at IS NULL
-WHERE u.tenant_id = @tenant_id
-GROUP BY m.division_id;
+SELECT dm.division_id, count(*)::int AS member_count
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE dm.tenant_id = @tenant_id AND dm.division_id = ANY(@division_ids::uuid[])
+GROUP BY dm.division_id;
 
 -- name: CountDivisionObjectives :many
 SELECT division_id, count(*)::int AS objective_count
 FROM objectives
 WHERE tenant_id = @tenant_id AND division_id = ANY(@division_ids::uuid[]) AND year = @year AND deleted_at IS NULL
 GROUP BY division_id;
+
+-- name: InsertUserMemberships :many
+INSERT INTO division_members (tenant_id, division_id, user_id, role, created_by)
+SELECT d.tenant_id, d.id, @user_id::uuid, m.role, @created_by::uuid
+FROM unnest(@division_ids::uuid[]) WITH ORDINALITY AS i(division_id, n)
+JOIN unnest(@roles::text[]) WITH ORDINALITY AS m(role, n) ON m.n = i.n
+JOIN divisions d ON d.id = i.division_id
+WHERE d.tenant_id = @tenant_id AND d.deleted_at IS NULL
+RETURNING division_id, role;
+

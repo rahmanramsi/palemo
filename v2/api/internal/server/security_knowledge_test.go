@@ -41,6 +41,17 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	item := w.Header().Get("Location")
 	id := item[len(item)-36:]
 
+	ownLists := []string{"/api/v1/knowledge?division_id=" + divA.String(), "/api/v1/knowledge?division_id=" + divA.String() + "&q=zebra",
+		"/api/v1/knowledge?division_id=" + divA.String() + "&q=kangaroo&kind=sop"}
+	sharedLists := []string{"/api/v1/me/shared-knowledge", "/api/v1/me/shared-knowledge?q=zebra", "/api/v1/me/shared-knowledge?q=kangaroo"}
+	listed := func(name, cookie string, paths []string, want bool) {
+		t.Helper()
+		for _, path := range paths {
+			if in := slices.Contains(listIDs(t, do(h, req(http.MethodGet, path, cookie, ""))), id); in != want {
+				t.Errorf("%s: %s lists item = %v, want %v", name, path, in, want)
+			}
+		}
+	}
 	readable := func(name, cookie string, want bool) {
 		t.Helper()
 		got := do(h, req(http.MethodGet, item, cookie, ""))
@@ -50,15 +61,22 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 		if !want {
 			problemOf(t, got, http.StatusNotFound, httpx.CodeNotFound)
 		}
-		for _, path := range []string{"/api/v1/knowledge", "/api/v1/knowledge?q=zebra", "/api/v1/knowledge?q=kangaroo&kind=sop",
-			"/api/v1/knowledge?division_id=" + divA.String()} {
-			if in := slices.Contains(listIDs(t, do(h, req(http.MethodGet, path, cookie, ""))), id); in != want {
-				t.Errorf("%s: %s lists item = %v, want %v", name, path, in, want)
-			}
-		}
 	}
-	readable("author", authorC, true)
-	readable("staff B (not shared)", bC, false)
+	asAuthor := func(name string, want bool) {
+		t.Helper()
+		readable(name, authorC, want)
+		listed(name, authorC, ownLists, want)
+		listed(name, authorC, sharedLists, false)
+	}
+	outsider := func(name, cookie string, want bool) {
+		t.Helper()
+		readable(name, cookie, want)
+		listed(name, cookie, sharedLists, want)
+		listed(name, cookie, []string{"/api/v1/knowledge?division_id=" + divB.String()}, false)
+		problemOf(t, do(h, req(http.MethodGet, ownLists[0], cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
+	}
+	asAuthor("author", true)
+	outsider("staff B (not shared)", bC, false)
 
 	targets := listIDs(t, do(h, req(http.MethodGet, "/api/v1/share-targets?limit=100", bC, "")))
 	if !slices.Contains(targets, divA.String()) || !slices.Contains(targets, teamA.String()) {
@@ -74,25 +92,25 @@ func TestKnowledgeShareVisibility(t *testing.T) {
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"division","id":"`+divB.String()+`"}]}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("share with B = %d %s", w.Code, w.Body)
 	}
-	readable("staff B (division share)", bC, true)
-	readable("staff B2 (division share)", b2C, true)
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "2")), http.StatusForbidden, httpx.CodeForbidden)
+	outsider("staff B (division share)", bC, true)
+	outsider("staff B2 (division share)", b2C, true)
+	problemOf(t, do(h, withIfMatch(http.MethodPatch, item, bC, `{"title":"x"}`, "2")), http.StatusNotFound, httpx.CodeNotFound)
 
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[{"type":"team","id":"`+teamB.String()+`"}]}`, "2")); w.Code != http.StatusOK {
 		t.Fatalf("share with team B = %d %s", w.Code, w.Body)
 	}
-	readable("staff B (team share)", bC, true)
-	readable("staff B2 (other team)", b2C, false)
+	outsider("staff B (team share)", bC, true)
+	outsider("staff B2 (other team)", b2C, false)
 
 	if w := do(h, withIfMatch(http.MethodPatch, item, authorC, `{"shares":[]}`, "3")); w.Code != http.StatusOK {
 		t.Fatalf("unshare = %d %s", w.Code, w.Body)
 	}
-	readable("staff B (unshared)", bC, false)
+	outsider("staff B (unshared)", bC, false)
 	problemOf(t, do(h, withIfMatch(http.MethodDelete, item, authorC, "", "3")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
 	if w := do(h, withIfMatch(http.MethodDelete, item, authorC, "", "4")); w.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", w.Code, w.Body)
 	}
-	readable("author (deleted)", authorC, false)
+	asAuthor("author (deleted)", false)
 
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_type = 'knowledge_item'`); n != 5 {
 		t.Errorf("knowledge audit rows = %d, want 5", n)
@@ -126,8 +144,9 @@ func TestCrossTenantKnowledgeAre404(t *testing.T) {
 	} {
 		t.Run(r.Method, func(t *testing.T) { problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound) })
 	}
-	for _, path := range []string{"/api/v1/knowledge", "/api/v1/knowledge?q=platypus", "/api/v1/knowledge?division_id=" + otherDiv.String(),
-		"/api/v1/share-targets?q=secret"} {
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+otherDiv.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
+	for _, path := range []string{"/api/v1/knowledge?division_id=" + ownDiv.String(), "/api/v1/knowledge?division_id=" + ownDiv.String() + "&q=platypus",
+		"/api/v1/me/shared-knowledge", "/api/v1/me/shared-knowledge?q=platypus", "/api/v1/share-targets?q=secret"} {
 		if ids := listIDs(t, do(h, req(http.MethodGet, path, f.cookie, ""))); len(ids) != 0 {
 			t.Errorf("%s lists %v", path, ids)
 		}

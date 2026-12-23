@@ -8,7 +8,7 @@ SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -36,7 +36,7 @@ FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id AND o.deleted_at IS NULL
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -65,7 +65,7 @@ SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -91,7 +91,7 @@ SELECT k.id, k.objective_id, k.division_id, k.name, k.unit, k.baseline, k.target
 FROM kpis k
 LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
 ) c
@@ -169,18 +169,9 @@ SELECT EXISTS (
 -- name: IsActiveDivisionMember :one
 SELECT EXISTS (
     SELECT 1
-    FROM (
-        SELECT tm.user_id
-        FROM team_members tm
-        JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-        WHERE tm.tenant_id = @tenant_id AND tm.user_id = @user_id AND t.division_id = @division_id
-        UNION ALL
-        SELECT ds.user_id
-        FROM division_supervisors ds
-        WHERE ds.tenant_id = @tenant_id AND ds.user_id = @user_id AND ds.division_id = @division_id
-    ) m
-    JOIN users u ON u.id = m.user_id
-    WHERE u.tenant_id = @tenant_id AND u.deactivated_at IS NULL
+    FROM division_members dm
+    JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+    WHERE dm.tenant_id = @tenant_id AND dm.user_id = @user_id AND dm.division_id = @division_id
 ) AS is_member;
 
 -- name: ListKpisAcross :many
@@ -202,7 +193,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -223,11 +214,11 @@ FROM (
         OFFSET 0
     ) a
     WHERE o.tenant_id = @tenant_id
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
-      AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+      AND o.division_id = @division_id
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
@@ -267,7 +258,7 @@ FROM (
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     LEFT JOIN users pu ON pu.tenant_id = k.tenant_id AND pu.id = k.pic_id
     CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
     ) c
@@ -288,11 +279,11 @@ FROM (
         OFFSET 0
     ) a
     WHERE o.tenant_id = @tenant_id
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
-      AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+      AND o.division_id = @division_id
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
@@ -335,11 +326,11 @@ FROM (
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     WHERE o.tenant_id = @tenant_id
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
-      AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+      AND o.division_id = @division_id
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
@@ -360,7 +351,7 @@ FROM (
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c
@@ -388,11 +379,11 @@ FROM (
     FROM objectives o
     JOIN kpis k ON k.tenant_id = o.tenant_id AND k.objective_id = o.id AND k.deleted_at IS NULL
     WHERE o.tenant_id = @tenant_id
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
-      AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+      AND o.division_id = @division_id
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.id = coalesce(sqlc.narg(objective_id)::uuid, o.id)
+      AND strpos(lower(k.name || ' ' || o.name), @q::text) > 0
       AND NOT (sqlc.narg(pic_id)::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kpi_pics kpp WHERE kpp.tenant_id = k.tenant_id AND kpp.kpi_id = k.id AND kpp.user_id = sqlc.narg(pic_id)::uuid))
       AND NOT (sqlc.narg(needs_checkin)::boolean IS NOT NULL
                AND kpi_checkin_needs_from(k.actual_source, k.frequency, o.year, @today::date, kpi_checkin_tracked_from(k.frequency, o.year, timezone(@tz::text, k.created_at)::date),
@@ -413,7 +404,7 @@ FROM (
 ) x
 LEFT JOIN users pu ON pu.tenant_id = x.tenant_id AND pu.id = x.pic_id
 CROSS JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+    SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
     FROM tasks t
     WHERE t.tenant_id = x.tenant_id AND t.kpi_id = x.id AND t.deleted_at IS NULL
 ) c

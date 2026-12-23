@@ -1,14 +1,7 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import {
-  FolderKanbanIcon,
-  GaugeIcon,
-  HourglassIcon,
-  InboxIcon,
-  MoreHorizontalIcon,
-  SquareCheckBigIcon,
-} from "lucide-react";
+import { FolderKanbanIcon, GaugeIcon, MoreHorizontalIcon } from "lucide-react";
 
 import type { ReviewQueueItem } from "@/api/generated/model/reviewQueueItem";
 import { Button } from "@/components/ui/button";
@@ -19,8 +12,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ReviewStatusBadge } from "@/features/reviews/components/review-meta";
-import { formatWaiting, isLongWait, waitingSecondsOf } from "@/features/reviews/format";
+import { isLongWait, waitingSecondsOf } from "@/features/reviews/format";
+import { formatDuration } from "@/shared/lib/relative-age";
 import { scopeIcons, scopeLabels } from "@/features/reviews/labels";
+import { PicCell } from "@/shared/display/pic-avatars";
 import { StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -34,8 +29,8 @@ export function ReviewTaskLink({
 }) {
   return (
     <Link
-      to="/reviews/$reviewId"
-      params={{ reviewId: item.id }}
+      to="/tasks/$taskId"
+      params={{ taskId: item.task_id }}
       dir="auto"
       className={cn(
         "line-clamp-2 font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline",
@@ -53,16 +48,22 @@ export function ReviewParent({ item }: { item: ReviewQueueItem }) {
   const { t } = useLingui();
   const context = item.task.context;
   const icon = "mt-0.5 size-4 shrink-0 text-muted-foreground";
-  const [Icon, kind, name] =
+  const parent =
     context.type === "kpi" && context.kpi_id
-      ? [GaugeIcon, t`KPI`, context.kpi_name ?? t`KPI`]
+      ? { Icon: GaugeIcon, kind: t`KPI`, name: context.kpi_name ?? t`KPI` }
       : context.type === "project" && context.project_id
-        ? [FolderKanbanIcon, t`Project`, context.project_name ?? t`Project`]
-        : [InboxIcon, null, t`Standalone task`];
+        ? {
+            Icon: FolderKanbanIcon,
+            kind: t`Project`,
+            name: context.project_name ?? t`Project`,
+          }
+        : null;
+  if (!parent) return null;
+  const { Icon, kind, name } = parent;
   return (
     <p className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
       <Icon aria-hidden="true" className={icon} />
-      {kind ? <span className="sr-only">{kind}</span> : null}
+      <span className="sr-only">{kind}</span>
       <span dir="auto" className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={name}>
         {name}
       </span>
@@ -85,6 +86,10 @@ export function ReviewRowMenu({ item }: { item: ReviewQueueItem }) {
   const { t } = useLingui();
   const title = item.task.title;
   const context = item.task.context;
+  const hasParent =
+    (context.type === "project" && context.project_id) ||
+    (context.type === "kpi" && context.kpi_id);
+  if (!hasParent) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -100,10 +105,6 @@ export function ReviewRowMenu({ item }: { item: ReviewQueueItem }) {
         <MoreHorizontalIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuItem render={<Link to="/tasks/$taskId" params={{ taskId: item.task_id }} />}>
-          <SquareCheckBigIcon aria-hidden="true" />
-          {t`Go to task`}
-        </DropdownMenuItem>
         {context.type === "project" && context.project_id ? (
           <DropdownMenuItem
             render={<Link to="/projects/$projectId" params={{ projectId: context.project_id }} />}
@@ -144,7 +145,7 @@ export function WaitingTime({
   const { locale } = useFormat();
   const seconds = waitingSecondsOf(item);
   const long = item.status === "pending" && isLongWait(seconds);
-  const duration = formatWaiting(locale, seconds);
+  const duration = formatDuration(locale, seconds * 1000);
   return (
     <span
       className={cn(
@@ -152,20 +153,14 @@ export function WaitingTime({
         long ? "font-medium text-foreground" : null,
       )}
     >
-      {long ? <HourglassIcon aria-hidden="true" className="size-3.5" /> : null}
       {labelled ? t`Waiting ${duration}` : duration}
       {long ? <span className="sr-only">{t`(2 days or longer)`}</span> : null}
     </span>
   );
 }
 
-export function AssigneeName({ item }: { item: ReviewQueueItem }) {
-  const { t } = useLingui();
-  return (
-    <span className="block truncate" title={item.task.assignee?.name}>
-      {item.task.assignee?.name ?? t`No PIC`}
-    </span>
-  );
+export function ReviewPic({ item, className }: { item: ReviewQueueItem; className?: string }) {
+  return <PicCell people={item.task.assignees} {...(className ? { className } : {})} />;
 }
 
 export function ReviewQueueCard({
@@ -175,8 +170,6 @@ export function ReviewQueueCard({
   item: ReviewQueueItem;
   showScope: boolean;
 }) {
-  const { t } = useLingui();
-  const assignee = item.task.assignee?.name ?? t`No PIC`;
   const pending = item.status === "pending";
   return (
     <div className="relative grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
@@ -188,7 +181,7 @@ export function ReviewQueueCard({
         <ReviewRowMenu item={item} />
       </div>
       <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <span className="min-w-0 truncate">{assignee}</span>
+        <ReviewPic item={item} className="min-w-0" />
         <span className="flex flex-wrap items-center gap-3">
           <ResubmissionNo item={item} />
           <WaitingTime item={item} labelled />

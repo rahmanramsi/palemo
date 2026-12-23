@@ -1,6 +1,9 @@
 # 0044. Lampiran task dan layanan berkas bersama
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti: unggahan tidak lagi mengirim notifikasi `attachment_added`. Sinyal SSE
+`task.attachments` dan bagian lain tetap berlaku.
 
 ## Konteks
 

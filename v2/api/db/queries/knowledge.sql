@@ -1,4 +1,4 @@
--- name: ListKnowledgeAll :many
+-- name: ListDivisionKnowledge :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
        k.open_comment_count
@@ -6,7 +6,7 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = @tenant_id
-  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
+  AND k.division_id = @division_id
   AND k.deleted_at IS NULL
   AND k.kind = ANY(@kinds::text[])
   AND k.open_comment_count >= @min_open_comments::integer
@@ -19,7 +19,7 @@ WHERE k.tenant_id = @tenant_id
 ORDER BY k.updated_at DESC, k.id DESC
 LIMIT @row_limit;
 
--- name: ListKnowledgeAllBefore :many
+-- name: ListDivisionKnowledgeBefore :many
 SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
        k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
        k.open_comment_count
@@ -27,7 +27,7 @@ FROM knowledge_items k
 JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
 JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
 WHERE k.tenant_id = @tenant_id
-  AND NOT (@hide_archived::boolean AND d.archived_at IS NOT NULL)
+  AND k.division_id = @division_id
   AND k.deleted_at IS NULL
   AND k.kind = ANY(@kinds::text[])
   AND k.open_comment_count >= @min_open_comments::integer
@@ -37,156 +37,6 @@ WHERE k.tenant_id = @tenant_id
             WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
             ELSE true END)
   AND (k.updated_at, k.id) > (@before_at::timestamptz, @before_id::uuid)
-ORDER BY k.updated_at, k.id
-LIMIT @row_limit;
-
--- name: ListKnowledgeScoped :many
-SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
-       k.open_comment_count
-FROM knowledge_items k
-JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
-JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
-WHERE k.tenant_id = @tenant_id
-  AND k.deleted_at IS NULL
-  AND k.status = ANY(@statuses::text[])
-  AND NOT (k.status = 'draft' AND k.author_id <> @caller_id::uuid)
-  AND k.id IN (
-    SELECT b.id FROM (
-      (SELECT x.updated_at, x.id FROM unnest(@division_ids::uuid[]) AS dv(division_id)
-       CROSS JOIN LATERAL (
-         SELECT i.updated_at, i.id FROM knowledge_items i
-         WHERE i.tenant_id = @tenant_id AND i.division_id = dv.division_id AND i.deleted_at IS NULL AND i.status = 'published'
-           AND i.kind = ANY(@kinds::text[])
-           AND i.open_comment_count >= @min_open_comments::integer
-           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-           AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                     ELSE true END)
-           AND (i.updated_at, i.id) < (@after_at::timestamptz, @after_id::uuid)
-         ORDER BY i.updated_at DESC, i.id DESC LIMIT @row_limit) x
-       ORDER BY x.updated_at DESC, x.id DESC LIMIT @row_limit)
-      UNION ALL
-      (SELECT i.updated_at, i.id FROM knowledge_items i
-       WHERE i.tenant_id = @tenant_id AND i.deleted_at IS NULL
-         AND i.author_id = @author_id
-         AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
-         AND i.kind = ANY(@kinds::text[])
-         AND i.open_comment_count >= @min_open_comments::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-         AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) < (@after_at::timestamptz, @after_id::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT @row_limit)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
-       WHERE s.tenant_id = @tenant_id
-         AND s.division_id = ANY(@share_division_ids::uuid[])
-         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
-         AND i.kind = ANY(@kinds::text[])
-         AND i.open_comment_count >= @min_open_comments::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-         AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) < (@after_at::timestamptz, @after_id::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT @row_limit)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
-       WHERE s.tenant_id = @tenant_id
-         AND s.team_id = ANY(@team_ids::uuid[])
-         AND st.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
-         AND i.kind = ANY(@kinds::text[])
-         AND i.open_comment_count >= @min_open_comments::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-         AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) < (@after_at::timestamptz, @after_id::uuid)
-       ORDER BY i.updated_at DESC, i.id DESC LIMIT @row_limit)
-    ) b)
-ORDER BY k.updated_at DESC, k.id DESC
-LIMIT @row_limit;
-
--- name: ListKnowledgeScopedBefore :many
-SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
-       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
-       k.open_comment_count
-FROM knowledge_items k
-JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id
-JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
-WHERE k.tenant_id = @tenant_id
-  AND k.deleted_at IS NULL
-  AND k.status = ANY(@statuses::text[])
-  AND NOT (k.status = 'draft' AND k.author_id <> @caller_id::uuid)
-  AND k.id IN (
-    SELECT b.id FROM (
-      (SELECT x.updated_at, x.id FROM unnest(@division_ids::uuid[]) AS dv(division_id)
-       CROSS JOIN LATERAL (
-         SELECT i.updated_at, i.id FROM knowledge_items i
-         WHERE i.tenant_id = @tenant_id AND i.division_id = dv.division_id AND i.deleted_at IS NULL AND i.status = 'published'
-           AND i.kind = ANY(@kinds::text[])
-           AND i.open_comment_count >= @min_open_comments::integer
-           AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-           AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                     WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                     ELSE true END)
-           AND (i.updated_at, i.id) > (@before_at::timestamptz, @before_id::uuid)
-         ORDER BY i.updated_at, i.id LIMIT @row_limit) x
-       ORDER BY x.updated_at, x.id LIMIT @row_limit)
-      UNION ALL
-      (SELECT i.updated_at, i.id FROM knowledge_items i
-       WHERE i.tenant_id = @tenant_id AND i.deleted_at IS NULL
-         AND i.author_id = @author_id
-         AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
-         AND i.kind = ANY(@kinds::text[])
-         AND i.open_comment_count >= @min_open_comments::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-         AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) > (@before_at::timestamptz, @before_id::uuid)
-       ORDER BY i.updated_at, i.id LIMIT @row_limit)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id
-       WHERE s.tenant_id = @tenant_id
-         AND s.division_id = ANY(@share_division_ids::uuid[])
-         AND sd.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
-         AND i.kind = ANY(@kinds::text[])
-         AND i.open_comment_count >= @min_open_comments::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-         AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) > (@before_at::timestamptz, @before_id::uuid)
-       ORDER BY i.updated_at, i.id LIMIT @row_limit)
-      UNION ALL
-      (SELECT DISTINCT i.updated_at, i.id FROM knowledge_shares s
-       JOIN knowledge_items i ON i.tenant_id = s.tenant_id AND i.id = s.item_id
-       JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id
-       WHERE s.tenant_id = @tenant_id
-         AND s.team_id = ANY(@team_ids::uuid[])
-         AND st.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'published'
-         AND i.division_id = coalesce(sqlc.narg(owner_division_id)::uuid, i.division_id)
-         AND i.kind = ANY(@kinds::text[])
-         AND i.open_comment_count >= @min_open_comments::integer
-         AND i.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
-         AND (CASE @search_mode::text WHEN 'ids' THEN i.id = ANY(@match_ids::uuid[])
-                   WHEN 'fts' THEN i.search_vector @@ websearch_to_tsquery('simple', @q::text)
-                   ELSE true END)
-         AND (i.updated_at, i.id) > (@before_at::timestamptz, @before_id::uuid)
-       ORDER BY i.updated_at, i.id LIMIT @row_limit)
-    ) b)
 ORDER BY k.updated_at, k.id
 LIMIT @row_limit;
 
@@ -451,8 +301,7 @@ WHERE k.tenant_id = @tenant_id AND k.id = @id AND k.status = 'draft' AND k.autho
   AND k.body_markdown = '' AND k.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM knowledge_documents kd WHERE kd.tenant_id = k.tenant_id AND kd.item_id = k.id)
   AND NOT EXISTS (SELECT 1 FROM knowledge_document_working w WHERE w.tenant_id = k.tenant_id AND w.item_id = k.id)
-  AND NOT EXISTS (SELECT 1 FROM knowledge_links l WHERE l.tenant_id = k.tenant_id AND l.knowledge_id = k.id)
-  AND NOT EXISTS (SELECT 1 FROM template_task_knowledge_links tl WHERE tl.tenant_id = k.tenant_id AND tl.knowledge_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM kpi_checkin_evidence e WHERE e.tenant_id = k.tenant_id AND e.knowledge_id = k.id)
 RETURNING k.id;
 
 -- name: UpsertKnowledgeRecentOpen :exec
@@ -524,4 +373,66 @@ CROSS JOIN LATERAL jsonb_array_elements(coalesce(s.comments, '[]'::jsonb)) WITH 
 WHERE e.ord < @before_ord::integer
   AND (e.c ->> 'resolved') = ANY(@resolved_values::text[])
 ORDER BY e.ord DESC
+LIMIT @row_limit;
+
+-- name: ListSharedKnowledge :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+WHERE k.tenant_id = @tenant_id
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = @viewer_id::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = @viewer_id::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = @viewer_id::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id)
+  AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
+            ELSE true END)
+  AND (k.updated_at, k.id) < (@after_at::timestamptz, @after_id::uuid)
+ORDER BY k.updated_at DESC, k.id DESC
+LIMIT @row_limit;
+
+-- name: ListSharedKnowledgeBefore :many
+SELECT k.id, k.division_id, d.name AS division_name, k.author_id, u.display_name AS author_name,
+       k.kind, k.title, k.version, k.version_offset, k.created_at, k.updated_at, k.content_format, k.status,
+       k.open_comment_count
+FROM knowledge_items k
+JOIN divisions d ON d.tenant_id = k.tenant_id AND d.id = k.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.author_id
+WHERE k.tenant_id = @tenant_id
+  AND k.deleted_at IS NULL
+  AND k.status = 'published'
+  AND NOT EXISTS (SELECT 1 FROM division_members om
+                  WHERE om.tenant_id = k.tenant_id AND om.division_id = k.division_id AND om.user_id = @viewer_id::uuid)
+  AND k.id IN (
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN division_members vm ON vm.tenant_id = s.tenant_id AND vm.division_id = s.division_id AND vm.user_id = @viewer_id::uuid
+      JOIN divisions sd ON sd.tenant_id = s.tenant_id AND sd.id = s.division_id AND sd.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id
+      UNION
+      SELECT s.item_id
+      FROM knowledge_shares s
+      JOIN team_members tm ON tm.tenant_id = s.tenant_id AND tm.team_id = s.team_id AND tm.user_id = @viewer_id::uuid
+      JOIN teams st ON st.tenant_id = s.tenant_id AND st.id = s.team_id AND st.deleted_at IS NULL
+      WHERE s.tenant_id = @tenant_id)
+  AND (CASE @search_mode::text WHEN 'ids' THEN k.id = ANY(@match_ids::uuid[])
+            WHEN 'fts' THEN k.search_vector @@ websearch_to_tsquery('simple', @q::text)
+            ELSE true END)
+  AND (k.updated_at, k.id) > (@before_at::timestamptz, @before_id::uuid)
+ORDER BY k.updated_at, k.id
 LIMIT @row_limit;

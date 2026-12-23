@@ -1,25 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 
+import { ActiveDivisionLink } from "@/app/active-division";
 import type { Division } from "@/api/generated/model/division";
-import { useSession } from "@/app/session";
-import { useDashboardDivision } from "@/features/dashboard/queries";
 import { useMissionSummary } from "@/features/objectives/missions";
 import { currentYear } from "@/features/objectives/year";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { SkeletonText } from "@/shared/async/skeletons";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { useFormat } from "@/shared/lib/format";
-import { usePermissions } from "@/shared/lib/permissions";
-
-export function useExpectedActionFactCount(divisionId: string | undefined): number {
-  const { me } = useSession();
-  const permissions = usePermissions();
-  if (permissions?.manage_objectives !== true) return 0;
-  const supervises = divisionId !== undefined && me?.supervised_division_ids.includes(divisionId);
-  return supervises && permissions.review_tasks === true ? 3 : 2;
-}
 
 const countLinkClass =
   "font-numeric rounded-sm text-foreground tabular-nums underline underline-offset-4 hover:text-primary";
@@ -58,7 +46,7 @@ function useObjectiveCountOfYear(division: Division, year: number): number | und
 
 export function useDivisionFacts(
   division: Division,
-  section: "objectives" | "kpis" | "tasks" | "members" | "teams",
+  section: "objectives" | "kpis" | "members" | "teams",
   selectedYear?: number | undefined,
 ) {
   const { t } = useLingui();
@@ -92,14 +80,15 @@ export function useDivisionFacts(
         section === "members" ? (
           plainCount(division.member_count)
         ) : (
-          <Link
+          <ActiveDivisionLink
+            divisionId={division.id}
             to="/division/members"
-            search={{ division: division.id, year: yearOfLinks }}
+            search={{ year: yearOfLinks }}
             activeOptions={{ exact: true, includeSearch: true }}
             className={countLinkClass}
           >
             {format.number(division.member_count)}
-          </Link>
+          </ActiveDivisionLink>
         ),
     },
     {
@@ -108,14 +97,15 @@ export function useDivisionFacts(
         section === "objectives" || objectiveCount === undefined ? (
           <span className="font-numeric tabular-nums">{objectiveCountText}</span>
         ) : (
-          <Link
+          <ActiveDivisionLink
+            divisionId={division.id}
             to="/division"
-            search={{ division: division.id, year: yearOfLinks }}
+            search={{ year: yearOfLinks }}
             activeOptions={{ exact: true, includeSearch: true }}
             className={countLinkClass}
           >
             {objectiveCountText}
-          </Link>
+          </ActiveDivisionLink>
         ),
     },
     ...(setsUpDivision(division)
@@ -141,96 +131,6 @@ export function useDivisionFacts(
     {
       label: t`Updated`,
       value: <RelativeTime timestamp={division.updated_at} />,
-    },
-  ];
-}
-
-function ActionCount({
-  value,
-  link,
-}: {
-  value: number | undefined;
-  link: (count: string) => ReactNode;
-}) {
-  const format = useFormat();
-  if (value === undefined) return <SkeletonText width="2rem" />;
-  const text = format.number(value);
-  if (value === 0)
-    return <span className="font-numeric text-muted-foreground tabular-nums">{text}</span>;
-  return link(text);
-}
-
-export function useDivisionActionFacts(division: Division, selectedYear?: number | undefined) {
-  const { t } = useLingui();
-  const { me } = useSession();
-  const permissions = usePermissions();
-  const year = selectedYear ?? currentYear();
-  const canViewDashboard = division.permissions.can_view_dashboard === true;
-  const dashboard = useDashboardDivision(
-    canViewDashboard ? division.id : "",
-    year,
-    canViewDashboard,
-  );
-  if (!canViewDashboard) return [];
-  const data = dashboard.data?.division.id === division.id ? dashboard.data : undefined;
-  const supervises = me?.supervised_division_ids.includes(division.id) === true;
-  const reviews =
-    supervises && permissions?.review_tasks === true
-      ? [
-          {
-            label: t`Reviews waiting`,
-            value: (
-              <ActionCount
-                value={me?.pending_reviews_count}
-                link={(count) => (
-                  <Link to="/reviews" className={countLinkClass}>
-                    {count}
-                  </Link>
-                )}
-              />
-            ),
-          },
-        ]
-      : [];
-  return [
-    ...reviews,
-    {
-      label: t`KPIs needing actuals`,
-      value: (
-        <ActionCount
-          value={data?.kpis_needing_checkin}
-          link={(count) => (
-            <Link
-              to="/division/kpis"
-              search={{
-                division: division.id,
-                year: year === currentYear() ? undefined : year,
-                needs_checkin: true,
-              }}
-              className={countLinkClass}
-            >
-              {count}
-            </Link>
-          )}
-        />
-      ),
-    },
-    {
-      label: t`Overdue tasks`,
-      value: (
-        <ActionCount
-          value={data?.overdue_task_count}
-          link={(count) => (
-            <Link
-              to="/overview/overdue-tasks"
-              search={{ division: division.id }}
-              className={countLinkClass}
-            >
-              {count}
-            </Link>
-          )}
-        />
-      ),
     },
   ];
 }

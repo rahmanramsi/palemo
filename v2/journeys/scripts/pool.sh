@@ -90,6 +90,7 @@ clone_db() {
   drop_db "$db"
   psql_pg -c "CREATE DATABASE $db TEMPLATE $TPL OWNER palemo_owner" \
     -c "REVOKE ALL ON DATABASE $db FROM PUBLIC" -c "GRANT CONNECT, TEMPORARY ON DATABASE $db TO palemo_app"
+  psql_pg -d "$db" -c "ANALYZE"
 }
 
 seed_objects() {

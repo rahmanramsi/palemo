@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { meQueryOptions } from "@/app/session";
+import { clearRecentPages } from "@/app/shell/recent-pages/store";
 import { toast } from "@/components/ui/toast-manager";
 import { clearListSearches } from "@/shared/lib/list-memory-store";
 
@@ -11,17 +12,11 @@ const observedByLoginPageNeverPurged = new Set([
   JSON.stringify(authConfigQueryKeyWithoutGeneratedImport),
 ]);
 
-const sessionStateOutsideQueryCacheResets = new Set<() => void>();
-
-export function onSessionReset(reset: () => void): void {
-  sessionStateOutsideQueryCacheResets.add(reset);
-}
-
 export function removeUserQueries(
   queryClient: QueryClient,
   keep: readonly (readonly unknown[])[] = [],
 ): void {
-  sessionStateOutsideQueryCacheResets.forEach((reset) => reset());
+  clearRecentPages();
   const kept = new Set([
     ...observedByLoginPageNeverPurged,
     ...keep.map((key) => JSON.stringify(key)),

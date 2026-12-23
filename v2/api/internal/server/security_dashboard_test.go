@@ -29,6 +29,7 @@ func TestDashboardSupervisorSeesOnlySupervisedDivisions(t *testing.T) {
 	f.seedObjective(t, f.tenant, divA, f.admin, year, "Grow A")
 	f.seedObjective(t, f.tenant, divB, f.admin, year, "Grow B")
 	supC, supXC := f.login(t, supA), f.login(t, supAMemberB)
+	mgrC := f.login(t, f.addUser(t, f.tenant, "mgr@example.test", "manager"))
 
 	overview := func(cookie string) gen.DashboardOverview {
 		t.Helper()
@@ -44,26 +45,27 @@ func TestDashboardSupervisorSeesOnlySupervisedDivisions(t *testing.T) {
 	}
 	for _, c := range []string{supC, supXC} {
 		o := overview(c)
-		if len(o.Divisions) != 1 || o.Divisions[0].Division.Id != divA {
-			t.Errorf("supervisor overview divisions = %+v, want only A", o.Divisions)
-		}
-		if o.Totals.Objectives.Total != 1 {
-			t.Errorf("supervisor overview objective total = %d, want 1 (B excluded)", o.Totals.Objectives.Total)
+		if len(o.Divisions) != 1 || o.Divisions[0].Division.Id != divA || o.Totals.Objectives.Total != 1 {
+			t.Errorf("supervisor overview = %d divisions, %d objectives; want only A with 1", len(o.Divisions), o.Totals.Objectives.Total)
 		}
 	}
-	if o := overview(f.cookie); len(o.Divisions) != 2 || o.Totals.Objectives.Total != 2 {
-		t.Errorf("admin overview = %d divisions, %d objectives; want 2, 2", len(o.Divisions), o.Totals.Objectives.Total)
+	staffA := f.addUser(t, f.tenant, "staffa@example.test", "staff")
+	f.addMember(t, f.tenant, divA, staffA, "staff")
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/dashboard/overview", f.login(t, staffA), "")), http.StatusForbidden, authz.CodeForbidden)
+	for _, c := range []string{f.cookie, mgrC} {
+		if o := overview(c); len(o.Divisions) != 2 || o.Totals.Objectives.Total != 2 {
+			t.Errorf("admin/manager overview = %d divisions, %d objectives; want 2, 2", len(o.Divisions), o.Totals.Objectives.Total)
+		}
 	}
 
 	b := divB.String()
-	paths := []string{"/api/v1/dashboard/divisions/" + b, "/api/v1/dashboard/workload?division_id=" + b,
-		"/api/v1/dashboard/durations?division_id=" + b}
+	paths := []string{"/api/v1/dashboard/divisions/" + b, "/api/v1/dashboard/workload?division_id=" + b}
 	for _, p := range paths {
 		t.Run("unreadable "+p, func(t *testing.T) {
 			problemOf(t, do(h, req(http.MethodGet, p, supC, "")), http.StatusNotFound, httpx.CodeNotFound)
 		})
 	}
-	for _, p := range paths[:2] {
+	for _, p := range paths {
 		t.Run("member not supervisor "+p, func(t *testing.T) {
 			problemOf(t, do(h, req(http.MethodGet, p, supXC, "")), http.StatusForbidden, authz.CodeForbidden)
 		})

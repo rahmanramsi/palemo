@@ -58,7 +58,6 @@ type docDetail struct {
 		} `json:"blocks"`
 		Truncated bool `json:"truncated"`
 	} `json:"reading"`
-	LinkedTargets []any `json:"linked_targets"`
 }
 
 func decodeDetail(t *testing.T, w *httptest.ResponseRecorder) docDetail {
@@ -93,7 +92,7 @@ func TestOwnerDocxDocument(t *testing.T) {
 	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", authorC,
 		`{"division_id":"`+divA.String()+`","kind":"sop","title":"Résumé: SOP \"x\"/y"}`), "docx-create"))
 	d := decodeDetail(t, w)
-	if d.Format != knowledge.FormatMarkdown || d.Document != nil || d.Reading != nil || d.LinkedTargets == nil {
+	if d.Format != knowledge.FormatMarkdown || d.Document != nil || d.Reading != nil {
 		t.Fatalf("new item: %s", w.Body)
 	}
 	item := w.Header().Get("Location")
@@ -118,13 +117,13 @@ func TestOwnerDocxDocument(t *testing.T) {
 		t.Fatalf("upload: %s %s", w.Header(), w.Body)
 	}
 	id := item[len(item)-36:]
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?q=wombatquokka", authorC, ""))); !slices.Contains(ids, id) {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+divA.String()+"&q=wombatquokka", authorC, ""))); !slices.Contains(ids, id) {
 		t.Errorf("search by document text: %v", ids)
 	}
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge", authorC, ""))); !slices.Contains(ids, id) {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+divA.String(), authorC, ""))); !slices.Contains(ids, id) {
 		t.Errorf("list: %v", ids)
 	}
-	if !strings.Contains(do(h, req(http.MethodGet, "/api/v1/knowledge", authorC, "")).Body.String(), `"format":"docx"`) {
+	if !strings.Contains(do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+divA.String(), authorC, "")).Body.String(), `"format":"docx"`) {
 		t.Errorf("list item lacks format docx")
 	}
 
@@ -145,7 +144,7 @@ func TestOwnerDocxDocument(t *testing.T) {
 	if w := do(h, req(http.MethodGet, doc, bC, "")); w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), file) {
 		t.Errorf("shared download = %d", w.Code)
 	}
-	problemOf(t, do(h, putDoc(doc, bC, "3", ct, file)), http.StatusForbidden, httpx.CodeForbidden)
+	problemOf(t, do(h, putDoc(doc, bC, "3", ct, file)), http.StatusNotFound, httpx.CodeNotFound)
 
 	xxe := dt.Zip(dt.ContentTypes(false), dt.RootRels(), dt.Part{Name: "word/document.xml", Data: []byte(
 		`<?xml version="1.0"?><!DOCTYPE d [<!ENTITY e SYSTEM "file:///etc/passwd">]><w:document><w:body>&e;</w:body></w:document>`)})
@@ -222,8 +221,14 @@ func TestOwnerDocxCrossTenant404(t *testing.T) {
 		ON v.tenant_id = kd.tenant_id AND v.id = kd.current_version_id WHERE kd.tenant_id = $1 AND kd.item_id = $2 AND v.sha256 = $3`, other, id, sum[:]); n != 1 {
 		t.Errorf("other tenant's document changed")
 	}
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?q=platypus", f.cookie, ""))); len(ids) != 0 {
+	ownDiv := f.seedDivision(t, f.tenant, "Own")
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+ownDiv.String()+"&q=platypus", f.cookie, ""))); len(ids) != 0 {
 		t.Errorf("search finds a foreign document: %v", ids)
+	}
+	if w := do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+otherDiv.String()+"&q=platypus", f.cookie, "")); w.Code != http.StatusNotFound {
+		if ids := listIDs(t, w); len(ids) != 0 {
+			t.Errorf("foreign division id lists a foreign document: %v", ids)
+		}
 	}
 }
 

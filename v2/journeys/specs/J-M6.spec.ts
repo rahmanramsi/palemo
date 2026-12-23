@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
+import { startInDivision } from "../lib/division";
 
 type DivisionRow = {
   name: string;
@@ -16,6 +17,7 @@ function countOf(text: string, label: "at risk" | "late"): number {
 
 test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
   await j.login("manager");
+  await startInDivision(j, "Operations");
   const main = page.getByRole("main");
   const thisYear = new Date().getFullYear();
   const nextYear = thisYear + 1;
@@ -64,7 +66,7 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     }
   }
 
-  await j.step(1, `Overview ${thisYear}: peringkat divisi sesuai angka risiko`, async () => {
+  await j.step(1, `Performance ${thisYear}: peringkat divisi sesuai angka risiko`, async () => {
     await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
     await main.getByRole("button", { name: "How to read" }).click();
     await expect(page.getByRole("dialog", { name: "How to read" }).getByText("Late first, then at risk, then by name")).toBeVisible();
@@ -111,7 +113,7 @@ test("J-M6 Membandingkan peringkat divisi antartahun", async ({ j, page }) => {
     await expectTileAtRisk("KPI achievement", top.kpisAtRisk);
   });
 
-  await j.step(5, `Kembali ke Overview lewat breadcrumb: tahun ${nextYear} tetap dipilih`, async () => {
+  await j.step(5, `Kembali ke Performance lewat breadcrumb: tahun ${nextYear} tetap dipilih`, async () => {
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Performance", exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
     await expect(main.getByRole("combobox", { name: "Year" })).toHaveText(new RegExp(`^${nextYear}`));

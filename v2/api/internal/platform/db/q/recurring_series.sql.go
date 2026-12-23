@@ -26,10 +26,10 @@ func (q *Queries) CountActiveRecurringSeries(ctx context.Context, tenantID uuid.
 const createOccurrenceTask = `-- name: CreateOccurrenceTask :one
 INSERT INTO tasks (tenant_id, division_id, kpi_id, project_id, title, description, assignee_id, priority, due_date,
                    position, created_by, review_required, review_required_by, status, recurring_series_id,
-                   occurrence_date)
+                   occurrence_date, number)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11, $12,
-        $13, 'todo', $14, $15)
+        $13, 'todo', $14, $15, $16)
 ON CONFLICT (tenant_id, recurring_series_id, occurrence_date) WHERE recurring_series_id IS NOT NULL DO NOTHING
 RETURNING id
 `
@@ -50,6 +50,7 @@ type CreateOccurrenceTaskParams struct {
 	ReviewRequiredBy  *uuid.UUID
 	RecurringSeriesID *uuid.UUID
 	OccurrenceDate    pgtype.Date
+	Number            int64
 }
 
 func (q *Queries) CreateOccurrenceTask(ctx context.Context, arg CreateOccurrenceTaskParams) (uuid.UUID, error) {
@@ -69,6 +70,7 @@ func (q *Queries) CreateOccurrenceTask(ctx context.Context, arg CreateOccurrence
 		arg.ReviewRequiredBy,
 		arg.RecurringSeriesID,
 		arg.OccurrenceDate,
+		arg.Number,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -79,16 +81,18 @@ const dueRecurringSeries = `-- name: DueRecurringSeries :many
 SELECT id, frequency, weekdays, month_day, non_working_day_rule, start_date, end_date, last_occurrence_date
 FROM recurring_series
 WHERE tenant_id = $1
+  AND division_id = $2
   AND ended_at IS NULL
-  AND start_date <= $2
-  AND coalesce(last_occurrence_date, '-infinity'::date) < $2
+  AND start_date <= $3
+  AND coalesce(last_occurrence_date, '-infinity'::date) < $3
 ORDER BY id
 LIMIT 500
 `
 
 type DueRecurringSeriesParams struct {
-	TenantID uuid.UUID
-	Today    pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Today      pgtype.Date
 }
 
 type DueRecurringSeriesRow struct {
@@ -103,7 +107,7 @@ type DueRecurringSeriesRow struct {
 }
 
 func (q *Queries) DueRecurringSeries(ctx context.Context, arg DueRecurringSeriesParams) ([]DueRecurringSeriesRow, error) {
-	rows, err := q.db.Query(ctx, dueRecurringSeries, arg.TenantID, arg.Today)
+	rows, err := q.db.Query(ctx, dueRecurringSeries, arg.TenantID, arg.DivisionID, arg.Today)
 	if err != nil {
 		return nil, err
 	}
@@ -161,14 +165,19 @@ const endRecurringSeriesOfArchivedDivisions = `-- name: EndRecurringSeriesOfArch
 UPDATE recurring_series s
 SET ended_at = now(), end_reason = 'division_archived', version = s.version + 1
 FROM divisions d
-WHERE s.tenant_id = $1 AND s.ended_at IS NULL
+WHERE s.tenant_id = $1 AND s.division_id = $2 AND s.ended_at IS NULL
   AND d.tenant_id = s.tenant_id AND d.id = s.division_id
   AND NOT (d.deleted_at IS NULL AND d.archived_at IS NULL)
 RETURNING s.id
 `
 
-func (q *Queries) EndRecurringSeriesOfArchivedDivisions(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, endRecurringSeriesOfArchivedDivisions, tenantID)
+type EndRecurringSeriesOfArchivedDivisionsParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+}
+
+func (q *Queries) EndRecurringSeriesOfArchivedDivisions(ctx context.Context, arg EndRecurringSeriesOfArchivedDivisionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, endRecurringSeriesOfArchivedDivisions, arg.TenantID, arg.DivisionID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,19 +200,24 @@ const endRecurringSeriesOfClosedProjects = `-- name: EndRecurringSeriesOfClosedP
 UPDATE recurring_series s
 SET ended_at = now(), end_reason = 'project_closed', version = s.version + 1
 FROM projects p
-WHERE s.tenant_id = $1 AND s.ended_at IS NULL AND s.project_id IS NOT NULL
+WHERE s.tenant_id = $1 AND s.division_id = $2 AND s.ended_at IS NULL AND s.project_id IS NOT NULL
   AND p.tenant_id = s.tenant_id AND p.id = s.project_id
   AND NOT (p.status = 'active' AND p.deleted_at IS NULL)
 RETURNING s.id, p.status AS project_status
 `
+
+type EndRecurringSeriesOfClosedProjectsParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+}
 
 type EndRecurringSeriesOfClosedProjectsRow struct {
 	ID            uuid.UUID
 	ProjectStatus string
 }
 
-func (q *Queries) EndRecurringSeriesOfClosedProjects(ctx context.Context, tenantID uuid.UUID) ([]EndRecurringSeriesOfClosedProjectsRow, error) {
-	rows, err := q.db.Query(ctx, endRecurringSeriesOfClosedProjects, tenantID)
+func (q *Queries) EndRecurringSeriesOfClosedProjects(ctx context.Context, arg EndRecurringSeriesOfClosedProjectsParams) ([]EndRecurringSeriesOfClosedProjectsRow, error) {
+	rows, err := q.db.Query(ctx, endRecurringSeriesOfClosedProjects, arg.TenantID, arg.DivisionID)
 	if err != nil {
 		return nil, err
 	}
@@ -227,14 +241,19 @@ UPDATE recurring_series s
 SET ended_at = now(), end_reason = 'parent_removed', version = s.version + 1
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-WHERE s.tenant_id = $1 AND s.ended_at IS NULL AND s.kpi_id IS NOT NULL
+WHERE s.tenant_id = $1 AND s.division_id = $2 AND s.ended_at IS NULL AND s.kpi_id IS NOT NULL
   AND k.tenant_id = s.tenant_id AND k.id = s.kpi_id
   AND NOT (k.deleted_at IS NULL AND o.deleted_at IS NULL)
 RETURNING s.id
 `
 
-func (q *Queries) EndRecurringSeriesOfRemovedKpis(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, endRecurringSeriesOfRemovedKpis, tenantID)
+type EndRecurringSeriesOfRemovedKpisParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+}
+
+func (q *Queries) EndRecurringSeriesOfRemovedKpis(ctx context.Context, arg EndRecurringSeriesOfRemovedKpisParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, endRecurringSeriesOfRemovedKpis, arg.TenantID, arg.DivisionID)
 	if err != nil {
 		return nil, err
 	}
@@ -256,17 +275,18 @@ func (q *Queries) EndRecurringSeriesOfRemovedKpis(ctx context.Context, tenantID 
 const endRecurringSeriesPastEndDate = `-- name: EndRecurringSeriesPastEndDate :many
 UPDATE recurring_series
 SET ended_at = now(), end_reason = 'end_date', version = version + 1
-WHERE tenant_id = $1 AND ended_at IS NULL AND end_date < $2
+WHERE tenant_id = $1 AND division_id = $2 AND ended_at IS NULL AND end_date < $3
 RETURNING id
 `
 
 type EndRecurringSeriesPastEndDateParams struct {
-	TenantID uuid.UUID
-	Today    pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Today      pgtype.Date
 }
 
 func (q *Queries) EndRecurringSeriesPastEndDate(ctx context.Context, arg EndRecurringSeriesPastEndDateParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, endRecurringSeriesPastEndDate, arg.TenantID, arg.Today)
+	rows, err := q.db.Query(ctx, endRecurringSeriesPastEndDate, arg.TenantID, arg.DivisionID, arg.Today)
 	if err != nil {
 		return nil, err
 	}
@@ -455,21 +475,18 @@ LEFT JOIN LATERAL (SELECT t.id FROM tasks t
                    ORDER BY t.occurrence_date DESC LIMIT 1) lt ON true
 WHERE s.tenant_id = $1
   AND s.ended_at IS NULL
-  AND CASE WHEN $2::boolean THEN true ELSE s.division_id = ANY($3::uuid[]) END
-  AND s.division_id = coalesce($4::uuid, s.division_id)
-  AND s.project_id IS NOT DISTINCT FROM coalesce($5::uuid, s.project_id)
-  AND s.kpi_id IS NOT DISTINCT FROM coalesce($6::uuid, s.kpi_id)
+  AND s.division_id = $2
+  AND s.project_id IS NOT DISTINCT FROM coalesce($3::uuid, s.project_id)
+  AND s.kpi_id IS NOT DISTINCT FROM coalesce($4::uuid, s.kpi_id)
 ORDER BY lower(s.title), s.id
 LIMIT 500
 `
 
 type ListActiveRecurringSeriesParams struct {
-	TenantID     uuid.UUID
-	AllDivisions bool
-	DivisionIds  []uuid.UUID
-	DivisionID   *uuid.UUID
-	ProjectID    *uuid.UUID
-	KpiID        *uuid.UUID
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	ProjectID  *uuid.UUID
+	KpiID      *uuid.UUID
 }
 
 type ListActiveRecurringSeriesRow struct {
@@ -506,8 +523,6 @@ type ListActiveRecurringSeriesRow struct {
 func (q *Queries) ListActiveRecurringSeries(ctx context.Context, arg ListActiveRecurringSeriesParams) ([]ListActiveRecurringSeriesRow, error) {
 	rows, err := q.db.Query(ctx, listActiveRecurringSeries,
 		arg.TenantID,
-		arg.AllDivisions,
-		arg.DivisionIds,
 		arg.DivisionID,
 		arg.ProjectID,
 		arg.KpiID,
@@ -557,6 +572,104 @@ func (q *Queries) ListActiveRecurringSeries(ctx context.Context, arg ListActiveR
 		return nil, err
 	}
 	return items, nil
+}
+
+const listRecurringDivisions = `-- name: ListRecurringDivisions :many
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = $1
+  AND EXISTS (SELECT 1 FROM recurring_series s
+              WHERE s.tenant_id = d.tenant_id AND s.division_id = d.id AND s.ended_at IS NULL)
+ORDER BY d.id
+LIMIT 1000
+`
+
+func (q *Queries) ListRecurringDivisions(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listRecurringDivisions, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDivisionRecurringSeries = `-- name: LockDivisionRecurringSeries :one
+SELECT id, division_id, kpi_id, project_id, title, description, priority, assignee_ids, reviewer_ids, review_required,
+       frequency, weekdays, month_day, non_working_day_rule, start_date, end_date, due_offset_days,
+       last_occurrence_date, created_by, ended_at, version
+FROM recurring_series
+WHERE tenant_id = $1 AND division_id = $2 AND id = $3
+FOR UPDATE
+`
+
+type LockDivisionRecurringSeriesParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	ID         uuid.UUID
+}
+
+type LockDivisionRecurringSeriesRow struct {
+	ID                 uuid.UUID
+	DivisionID         uuid.UUID
+	KpiID              *uuid.UUID
+	ProjectID          *uuid.UUID
+	Title              string
+	Description        pgtype.Text
+	Priority           string
+	AssigneeIds        []uuid.UUID
+	ReviewerIds        []uuid.UUID
+	ReviewRequired     bool
+	Frequency          string
+	Weekdays           []int16
+	MonthDay           pgtype.Int2
+	NonWorkingDayRule  string
+	StartDate          pgtype.Date
+	EndDate            pgtype.Date
+	DueOffsetDays      int16
+	LastOccurrenceDate pgtype.Date
+	CreatedBy          uuid.UUID
+	EndedAt            pgtype.Timestamptz
+	Version            int32
+}
+
+func (q *Queries) LockDivisionRecurringSeries(ctx context.Context, arg LockDivisionRecurringSeriesParams) (LockDivisionRecurringSeriesRow, error) {
+	row := q.db.QueryRow(ctx, lockDivisionRecurringSeries, arg.TenantID, arg.DivisionID, arg.ID)
+	var i LockDivisionRecurringSeriesRow
+	err := row.Scan(
+		&i.ID,
+		&i.DivisionID,
+		&i.KpiID,
+		&i.ProjectID,
+		&i.Title,
+		&i.Description,
+		&i.Priority,
+		&i.AssigneeIds,
+		&i.ReviewerIds,
+		&i.ReviewRequired,
+		&i.Frequency,
+		&i.Weekdays,
+		&i.MonthDay,
+		&i.NonWorkingDayRule,
+		&i.StartDate,
+		&i.EndDate,
+		&i.DueOffsetDays,
+		&i.LastOccurrenceDate,
+		&i.CreatedBy,
+		&i.EndedAt,
+		&i.Version,
+	)
+	return i, err
 }
 
 const lockRecurringSeries = `-- name: LockRecurringSeries :one

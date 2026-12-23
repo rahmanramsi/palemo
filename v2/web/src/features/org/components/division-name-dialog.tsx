@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast-manager";
 import { useUpdateDivision } from "@/features/org/mutations";
-import { fetchLatestDivision } from "@/features/org/queries";
+import { fetchLatestDivision, invalidateDivisionLists } from "@/features/org/queries";
 import { NAME_MAX, nameFormSchema } from "@/features/org/schemas";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
@@ -54,10 +54,7 @@ function NameForm({
   const queryClient = useQueryClient();
   const errors = useApiFormErrors();
   const update = useUpdateDivision();
-  const [versionSeenAtOpen, setVersionSeenAtOpen] = useState(() => ({
-    id: division.id,
-    version: division.version,
-  }));
+  const [seen, setSeen] = useState(division);
   const form = useForm({
     ...apiFormOptions,
     defaultValues: { name: division.name },
@@ -67,8 +64,8 @@ function NameForm({
       errors.clear();
       const name = value.name.trim();
       try {
-        if (name !== division.name) {
-          await update(versionSeenAtOpen, { name } as DivisionUpdate);
+        if (name !== seen.name) {
+          await update(seen, { name } as DivisionUpdate);
           toast.add({ type: "success", title: t`Division saved` });
         }
         onClose({ force: true });
@@ -95,7 +92,10 @@ function NameForm({
           onLoadLatest={() => {
             errors.clear();
             void fetchLatestDivision(queryClient, division.id).then(
-              (latest) => setVersionSeenAtOpen({ id: latest.id, version: latest.version }),
+              (latest) => {
+                setSeen(latest);
+                void invalidateDivisionLists(queryClient);
+              },
               () => undefined,
             );
           }}

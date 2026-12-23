@@ -1,12 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
 import { useStore, type AnyFieldApi } from "@tanstack/react-form";
 
-import type { ProjectTemplate } from "@/api/generated/model/projectTemplate";
-import { useTemplateSearch } from "@/features/projects/queries";
 import type { DivisionOption } from "@/shared/lookups/divisions";
 import { FormField } from "@/shared/forms/form-field";
 import { DivisionSelectControl } from "@/shared/pickers/division-select";
-import { REMOTE_LIMIT, RemoteSelectControl, useRemoteSearch } from "@/shared/pickers/remote-select";
 
 export function DivisionField({
   field,
@@ -41,46 +38,6 @@ export function DivisionField({
           value={value || undefined}
           placeholder={t`Choose a division`}
           onValueChange={(next) => field.handleChange(next ?? "")}
-          onBlur={field.handleBlur}
-        />
-      )}
-    </FormField>
-  );
-}
-
-export function TemplateField({
-  field,
-  initialTemplate,
-  onTemplateChange,
-}: {
-  field: AnyFieldApi;
-  initialTemplate: ProjectTemplate | undefined;
-  onTemplateChange: (template: ProjectTemplate | undefined) => void;
-}) {
-  const { t } = useLingui();
-  const value = useStore(field.store, (s) => String(s.value ?? ""));
-  const known = initialTemplate?.id === value ? initialTemplate.name : undefined;
-  const search = useRemoteSearch(value || undefined, known);
-  const result = useTemplateSearch(search.q, search.open, REMOTE_LIMIT);
-  const templates = result.data?.items;
-  return (
-    <FormField choice field={field} label={t`Template`}>
-      {(control) => (
-        <RemoteSelectControl
-          {...control}
-          search={search}
-          value={value || undefined}
-          options={templates?.map((tpl) => ({ value: tpl.id, label: tpl.name }))}
-          isFetching={result.isFetching}
-          error={result.error}
-          allLabel={t`Blank project`}
-          noneText={t`No templates yet`}
-          triggerLabel={t`Show templates`}
-          fallbackTitle={t`Template`}
-          onValueChange={(next) => {
-            field.handleChange(next ?? "");
-            onTemplateChange(templates?.find((tpl) => tpl.id === next));
-          }}
           onBlur={field.handleBlur}
         />
       )}

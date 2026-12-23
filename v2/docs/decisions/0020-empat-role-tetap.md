@@ -1,6 +1,6 @@
 # 0020. Empat role tetap
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)
 
 ## Konteks
 

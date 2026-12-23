@@ -82,7 +82,7 @@ func TestEcopaPlatformRoutesForbiddenAndNoCrossTenant(t *testing.T) {
 	otherUser := f.addUser(t, other, "secret.person@other.test", "admin")
 	otherDiv := uuid.NewV7()
 	f.db.Seed(t, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name) VALUES ($1, $2, 'Hidden Division')`, otherDiv, other)
+		_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name, task_prefix) VALUES ($1, $2, 'Hidden Division', 'HID')`, otherDiv, other)
 		return err
 	})
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/users/"+otherUser.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
@@ -97,10 +97,10 @@ func TestEcopaPlatformRoutesForbiddenAndNoCrossTenant(t *testing.T) {
 			t.Fatalf("GET %s leaked another tenant's data: %s", path, b)
 		}
 	}
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+otherUser.String(), f.cookie, `{"role":"staff"}`, "1")),
+	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+otherUser.String(), f.cookie, `{"tenant_role":null}`, "1")),
 		http.StatusNotFound, httpx.CodeNotFound)
 	var role string
-	if err := f.db.Owner.QueryRow(ctx, `SELECT role FROM users WHERE id = $1`, otherUser).Scan(&role); err != nil || role != "admin" {
+	if err := f.db.Owner.QueryRow(ctx, `SELECT tenant_role FROM users WHERE id = $1`, otherUser).Scan(&role); err != nil || role != "admin" {
 		t.Fatalf("other tenant's user role = %q (%v)", role, err)
 	}
 }

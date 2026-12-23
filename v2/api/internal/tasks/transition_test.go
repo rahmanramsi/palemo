@@ -25,8 +25,16 @@ func TestMoveTargets(t *testing.T) {
 		{StatusDone, StatusTodo, MoveSet},
 		{StatusRejected, StatusInProgress, MoveSet},
 		{StatusTodo, StatusRejected, MoveSet},
-		{StatusTodo, StatusRejected, MoveSet},
 		{StatusReview, StatusReview, MoveNone},
+		{StatusBacklog, StatusReview, MoveSubmit},
+		{StatusBlocked, StatusReview, MoveSubmit},
+		{StatusReview, StatusBacklog, MoveSet},
+		{StatusReview, StatusBlocked, MoveSet},
+		{StatusBlocked, StatusDone, MoveSet},
+		{StatusBacklog, StatusBacklog, MoveNone},
+	}
+	if got := MoveTargets(StatusTodo); !slices.Equal(got, []string{StatusBacklog, StatusInProgress, StatusReview, StatusBlocked, StatusDone, StatusRejected}) {
+		t.Errorf("MoveTargets(todo) = %v", got)
 	}
 	for _, c := range cases {
 		if got := PlanStatus(c.from, c.to); got != c.want {

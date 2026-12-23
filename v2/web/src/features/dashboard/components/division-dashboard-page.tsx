@@ -5,6 +5,7 @@ import { getRouteApi, Link, type LinkOptions } from "@tanstack/react-router";
 import { UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ActiveDivisionLink } from "@/app/active-division";
 import type { Risk } from "@/api/generated/model/risk";
 import type { RiskCounts } from "@/api/generated/model/riskCounts";
 
@@ -26,6 +27,7 @@ import {
 } from "@/features/dashboard/queries";
 import { LoadingStatus, skeletonPulseClass } from "@/shared/async/skeletons";
 import { PAGE_HEADING_ID, PageHeader } from "@/shared/components/page";
+import { PageTitleRow } from "@/shared/components/page-header-lead";
 import { DetailBreadcrumb } from "@/shared/detail/detail-page";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
 import { useListSearch } from "@/shared/data-table/use-list-search";
@@ -36,7 +38,7 @@ import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 const fallbackTitle = msg`Division performance`;
 const routeApi = getRouteApi("/_app/overview/");
 const headingClass =
-  "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] font-bold tracking-[-0.02em] [overflow-wrap:anywhere] scroll-mt-(--shell-header-h)";
+  "w-fit max-w-full text-[clamp(1.75rem,3vw,2.25rem)] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]";
 
 export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   const { t } = useLingui();
@@ -87,25 +89,40 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             current={heading !== undefined ? t`${heading} performance` : ""}
           />
         </div>
-        <h1
-          id={PAGE_HEADING_ID}
-          tabIndex={-1}
-          className={`${headingClass} line-clamp-2`}
-          title={heading !== undefined ? t`${heading} performance` : undefined}
-        >
-          {heading !== undefined ? (
-            t`${heading} performance`
-          ) : (
-            <span
-              aria-hidden="true"
-              className={`inline-block h-[1lh] w-56 max-w-full rounded-lg bg-muted align-top ${skeletonPulseClass} animate-pulse`}
-            />
-          )}
-        </h1>
+        <PageTitleRow>
+          <h1
+            id={PAGE_HEADING_ID}
+            tabIndex={-1}
+            className={`${headingClass} line-clamp-2`}
+            title={heading !== undefined ? t`${heading} performance` : undefined}
+          >
+            {heading !== undefined ? (
+              t`${heading} performance`
+            ) : (
+              <span
+                aria-hidden="true"
+                className={`inline-block h-[1lh] w-56 max-w-full rounded-lg bg-muted align-top ${skeletonPulseClass} animate-pulse`}
+              />
+            )}
+          </h1>
+          <Link
+            to="/workload"
+            search={{ division_id: divisionId }}
+            onMouseEnter={prefetchLoad}
+            onFocus={prefetchLoad}
+            className={buttonVariants({
+              variant: "outline",
+              className: "ms-auto shrink-0 pointer-coarse:h-11",
+            })}
+          >
+            <UsersIcon aria-hidden="true" data-icon="inline-start" />
+            {t`Weekly workload`}
+          </Link>
+        </PageTitleRow>
         {data ? null : <LoadingStatus />}
       </header>
       <div className="grid gap-6">
-        <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-end">
           <YearSelect year={year} onChange={(y) => list.setFilters({ year: y })} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <AsOfLine data={data} />
@@ -121,16 +138,6 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
               elapsedPercent={data?.year_elapsed_percent}
             />
           </div>
-          <Link
-            to="/workload"
-            search={{ division_id: divisionId }}
-            onMouseEnter={prefetchLoad}
-            onFocus={prefetchLoad}
-            className={buttonVariants({ variant: "outline", className: "pointer-coarse:h-11" })}
-          >
-            <UsersIcon aria-hidden="true" data-icon="inline-start" />
-            {t`Weekly workload`}
-          </Link>
         </div>
         <div
           aria-busy={busy || undefined}
@@ -141,7 +148,8 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             value={
               data ? (
                 <TileLink
-                  link={{ to: "/overview/overdue-tasks", search: { division: divisionId } }}
+                  divisionId={divisionId}
+                  link={{ to: "/overview/overdue-tasks", search: {} }}
                 >
                   {format.number(data.overdue_task_count)}
                 </TileLink>
@@ -154,11 +162,11 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             value={
               data ? (
                 <TileLink
+                  divisionId={divisionId}
                   link={{
                     to: "/division/kpis",
                     search: {
                       from: "overview",
-                      division: divisionId,
                       year: search.year,
                       needs_checkin: true,
                     },
@@ -175,9 +183,10 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             value={
               data ? (
                 <TileLink
+                  divisionId={divisionId}
                   link={{
                     to: "/division",
-                    search: { from: "overview", division: divisionId, year: search.year },
+                    search: { from: "overview", year: search.year },
                   }}
                 >
                   {percent(data.objective_achievement)}
@@ -187,10 +196,11 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             note={
               data ? (
                 <AttentionNote
+                  divisionId={divisionId}
                   counts={data.objectives}
                   link={(risk) => ({
                     to: "/division",
-                    search: { from: "overview", division: divisionId, year: search.year, risk },
+                    search: { from: "overview", year: search.year, risk },
                   })}
                 />
               ) : null
@@ -202,9 +212,10 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             value={
               data ? (
                 <TileLink
+                  divisionId={divisionId}
                   link={{
                     to: "/division/kpis",
-                    search: { from: "overview", division: divisionId, year: search.year },
+                    search: { from: "overview", year: search.year },
                   }}
                 >
                   {percent(data.kpi_achievement)}
@@ -214,10 +225,11 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             note={
               data ? (
                 <AttentionNote
+                  divisionId={divisionId}
                   counts={data.kpis}
                   link={(risk) => ({
                     to: "/division/kpis",
-                    search: { from: "overview", division: divisionId, year: search.year, risk },
+                    search: { from: "overview", year: search.year, risk },
                   })}
                 />
               ) : null
@@ -230,9 +242,10 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
               data ? (
                 projectsArea ? (
                   <TileLink
+                    divisionId={divisionId}
                     link={{
                       to: "/projects",
-                      search: { from: "overview", division_id: divisionId, status: "active" },
+                      search: { from: "overview", status: "active" },
                     }}
                   >
                     {format.number(data.projects.total)}
@@ -245,6 +258,7 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
             note={
               data ? (
                 <AttentionNote
+                  divisionId={divisionId}
                   counts={data.projects}
                   link={
                     projectsArea
@@ -252,7 +266,6 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
                           to: "/projects",
                           search: {
                             from: "overview",
-                            division_id: divisionId,
                             status: "active",
                             risk,
                           },
@@ -271,20 +284,34 @@ export function DashboardDivisionPage({ divisionId }: { divisionId: string }) {
   );
 }
 
-function TileLink({ link, children }: { link: LinkOptions; children: ReactNode }) {
+function TileLink({
+  link,
+  divisionId,
+  children,
+}: {
+  link: LinkOptions;
+  divisionId: string;
+  children: ReactNode;
+}) {
   return (
-    <Link {...link} className="rounded-sm underline underline-offset-4 hover:decoration-2">
+    <ActiveDivisionLink
+      {...link}
+      divisionId={divisionId}
+      className="rounded-sm underline underline-offset-4 hover:decoration-2"
+    >
       {children}
-    </Link>
+    </ActiveDivisionLink>
   );
 }
 
 function AttentionNote({
   counts,
   link,
+  divisionId,
 }: {
   counts: RiskCounts;
   link?: ((risk: Risk) => LinkOptions) | undefined;
+  divisionId: string;
 }) {
   const { t } = useLingui();
   const format = useFormat();
@@ -294,12 +321,12 @@ function AttentionNote({
   return (
     <span className="flex flex-wrap gap-x-3 text-sm">
       {counts.late > 0 ? (
-        <RiskLine status="late" link={link?.("late")}>
+        <RiskLine status="late" link={link?.("late")} divisionId={divisionId}>
           {t`${late} late`}
         </RiskLine>
       ) : null}
       {counts.at_risk > 0 ? (
-        <RiskLine status="at_risk" link={link?.("at_risk")}>
+        <RiskLine status="at_risk" link={link?.("at_risk")} divisionId={divisionId}>
           {t`${atRisk} at risk`}
         </RiskLine>
       ) : null}

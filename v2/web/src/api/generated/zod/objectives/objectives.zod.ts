@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -408,7 +408,7 @@ export const ExportObjectivesQueryParams = zod.object({
 export const ExportObjectivesResponse = zod.unknown()
 
 /**
- * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
+ * Objectives of the required `division_id` (see the parameter for 404/400). Ordered by year desc, name, id.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
 export const listObjectivesQueryDivisionIdMax = 36;
@@ -427,7 +427,7 @@ export const listObjectivesQueryLimitMax = 100;
 
 
 export const ListObjectivesQueryParams = zod.object({
-  "division_id": zod.uuid().max(listObjectivesQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
+  "division_id": zod.uuid().max(listObjectivesQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
   "mission_id": zod.uuid().max(listObjectivesQueryMissionIdMax).optional().describe('Only objectives pointing at this mission (active or archived).'),
   "year": zod.int().min(listObjectivesQueryYearMin).max(listObjectivesQueryYearMax).optional().describe('Only objectives of this year.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).optional().describe('Only objectives with this `risk_status` (organization time zone). `not_measured` = objectives without an achievement that are not late; `at_risk` never includes them.'),
@@ -586,14 +586,13 @@ export const ListObjectivesResponse = zod.object({
   "actual": zod.number().min(listObjectivesResponseItemsItemKpisItemActualMin).max(listObjectivesResponseItemsItemKpisItemActualMax).nullable(),
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "weight": zod.int().min(listObjectivesResponseItemsItemKpisItemWeightMin).max(listObjectivesResponseItemsItemKpisItemWeightMax),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI. `tasks_done_percent`: done ÷ total tasks × 100. Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
+  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
   "achievement": zod.number().min(listObjectivesResponseItemsItemKpisItemAchievementMin).max(listObjectivesResponseItemsItemKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicsItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listObjectivesResponseItemsItemKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
@@ -601,20 +600,20 @@ export const ListObjectivesResponse = zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
   "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemKpisItemPicOneTeamsItemNameMax)
 })).max(listObjectivesResponseItemsItemKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
   "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
@@ -662,13 +661,13 @@ export const ListObjectivesResponse = zod.object({
   "created_by_user": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemCreatedByUserOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectivesResponseItemsItemCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectivesResponseItemsItemCreatedByUserOneTeamsItemNameMax)
 })).max(listObjectivesResponseItemsItemCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
   "measured_kpi_count": zod.int().min(listObjectivesResponseItemsItemMeasuredKpiCountMin).max(listObjectivesResponseItemsItemMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(listObjectivesResponseItemsItemScoredKpiCountMin).max(listObjectivesResponseItemsItemScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
   "measured_weight": zod.int().min(listObjectivesResponseItemsItemMeasuredWeightMin).max(listObjectivesResponseItemsItemMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
@@ -711,8 +710,7 @@ export const CreateObjectiveBody = zod.object({
   "mission_id": zod.uuid().max(createObjectiveBodyMissionIdMax).optional().describe('Required by the server (kept out of `required` only so the contract change stays additive): an active mission of `division_id`. Missing → 422 `mission_id` `required`; unknown or of another division → `not_found`; archived → `not_allowed`; the division has no active mission → `division_has_no_missions` (add a mission first).'),
   "year": zod.int().min(createObjectiveBodyYearMin).max(createObjectiveBodyYearMax),
   "name": zod.string().min(createObjectiveBodyNameMin).max(createObjectiveBodyNameMax),
-  "description": zod.string().max(createObjectiveBodyDescriptionMax).nullish(),
-  "review_required": zod.boolean().optional().describe('Tasks of the KPIs of this objective require a review. Default false.')
+  "description": zod.string().max(createObjectiveBodyDescriptionMax).nullish()
 })
 
 export const createObjectiveResponseDivisionNameMax = 200;
@@ -839,12 +837,6 @@ export const createObjectiveResponseCreatedByUserOneTeamsItemNameMax = 200;
 
 export const createObjectiveResponseCreatedByUserOneTeamsMax = 20;
 
-export const createObjectiveResponseKnowledgeLinksItemTitleMax = 200;
-
-export const createObjectiveResponseKnowledgeLinksItemLinkedAtMax = 35;
-
-export const createObjectiveResponseKnowledgeLinksMax = 10;
-
 export const createObjectiveResponseMeasuredKpiCountMin = 0;
 export const createObjectiveResponseMeasuredKpiCountMax = 50;
 
@@ -882,14 +874,13 @@ export const CreateObjectiveResponse = zod.object({
   "actual": zod.number().min(createObjectiveResponseKpisItemActualMin).max(createObjectiveResponseKpisItemActualMax).nullable(),
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "weight": zod.int().min(createObjectiveResponseKpisItemWeightMin).max(createObjectiveResponseKpisItemWeightMax),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI. `tasks_done_percent`: done ÷ total tasks × 100. Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
+  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
   "achievement": zod.number().min(createObjectiveResponseKpisItemAchievementMin).max(createObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemPicsItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(createObjectiveResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
@@ -897,20 +888,20 @@ export const CreateObjectiveResponse = zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
   "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemPicOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseKpisItemPicOneTeamsItemNameMax)
 })).max(createObjectiveResponseKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
   "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
@@ -955,13 +946,13 @@ export const CreateObjectiveResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponsePeopleItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponsePeopleItemUserTeamsItemNameMax)
 })).max(createObjectiveResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "role": zod.enum(['member', 'reviewer']),
   "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(createObjectiveResponsePeopleMax),
@@ -970,32 +961,21 @@ export const CreateObjectiveResponse = zod.object({
   "can_delete": zod.boolean().describe('`DELETE /objectives/{id}`.'),
   "can_manage_people": zod.boolean().describe('`PUT /objectives/{id}/people`.'),
   "can_manage_kpis": zod.boolean().describe('`POST /objectives/{id}/kpis` and editing/deleting its KPIs.'),
-  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /objectives/{id}/knowledge-links` (same rule as `can_edit`).')
+  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.')
 }).optional().describe('Display hints for the caller.'),
   "created_by_user": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseCreatedByUserOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createObjectiveResponseCreatedByUserOneTeamsItemNameMax)
 })).max(createObjectiveResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
-  "knowledge_links": zod.array(zod.object({
-  "id": zod.uuid().describe('Knowledge item id.'),
-  "title": zod.string().max(createObjectiveResponseKnowledgeLinksItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "linked_at": zod.iso.datetime({"offset":true}).max(createObjectiveResponseKnowledgeLinksItemLinkedAtMax),
-  "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(createObjectiveResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
   "measured_kpi_count": zod.int().min(createObjectiveResponseMeasuredKpiCountMin).max(createObjectiveResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(createObjectiveResponseScoredKpiCountMin).max(createObjectiveResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(createObjectiveResponseMeasuredWeightMin).max(createObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
-  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
+  "measured_weight": zod.int().min(createObjectiveResponseMeasuredWeightMin).max(createObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
 })
 
 /**
@@ -1134,12 +1114,6 @@ export const getObjectiveResponseCreatedByUserOneTeamsItemNameMax = 200;
 
 export const getObjectiveResponseCreatedByUserOneTeamsMax = 20;
 
-export const getObjectiveResponseKnowledgeLinksItemTitleMax = 200;
-
-export const getObjectiveResponseKnowledgeLinksItemLinkedAtMax = 35;
-
-export const getObjectiveResponseKnowledgeLinksMax = 10;
-
 export const getObjectiveResponseMeasuredKpiCountMin = 0;
 export const getObjectiveResponseMeasuredKpiCountMax = 50;
 
@@ -1177,14 +1151,13 @@ export const GetObjectiveResponse = zod.object({
   "actual": zod.number().min(getObjectiveResponseKpisItemActualMin).max(getObjectiveResponseKpisItemActualMax).nullable(),
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "weight": zod.int().min(getObjectiveResponseKpisItemWeightMin).max(getObjectiveResponseKpisItemWeightMax),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI. `tasks_done_percent`: done ÷ total tasks × 100. Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
+  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
   "achievement": zod.number().min(getObjectiveResponseKpisItemAchievementMin).max(getObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemPicsItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getObjectiveResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
@@ -1192,20 +1165,20 @@ export const GetObjectiveResponse = zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
   "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemPicOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseKpisItemPicOneTeamsItemNameMax)
 })).max(getObjectiveResponseKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
   "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
@@ -1250,13 +1223,13 @@ export const GetObjectiveResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponsePeopleItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponsePeopleItemUserTeamsItemNameMax)
 })).max(getObjectiveResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "role": zod.enum(['member', 'reviewer']),
   "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(getObjectiveResponsePeopleMax),
@@ -1265,32 +1238,21 @@ export const GetObjectiveResponse = zod.object({
   "can_delete": zod.boolean().describe('`DELETE /objectives/{id}`.'),
   "can_manage_people": zod.boolean().describe('`PUT /objectives/{id}/people`.'),
   "can_manage_kpis": zod.boolean().describe('`POST /objectives/{id}/kpis` and editing/deleting its KPIs.'),
-  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /objectives/{id}/knowledge-links` (same rule as `can_edit`).')
+  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.')
 }).optional().describe('Display hints for the caller.'),
   "created_by_user": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseCreatedByUserOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getObjectiveResponseCreatedByUserOneTeamsItemNameMax)
 })).max(getObjectiveResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
-  "knowledge_links": zod.array(zod.object({
-  "id": zod.uuid().describe('Knowledge item id.'),
-  "title": zod.string().max(getObjectiveResponseKnowledgeLinksItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "linked_at": zod.iso.datetime({"offset":true}).max(getObjectiveResponseKnowledgeLinksItemLinkedAtMax),
-  "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(getObjectiveResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
   "measured_kpi_count": zod.int().min(getObjectiveResponseMeasuredKpiCountMin).max(getObjectiveResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(getObjectiveResponseScoredKpiCountMin).max(getObjectiveResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(getObjectiveResponseMeasuredWeightMin).max(getObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
-  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
+  "measured_weight": zod.int().min(getObjectiveResponseMeasuredWeightMin).max(getObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
 })
 
 /**
@@ -1329,8 +1291,7 @@ export const UpdateObjectiveBody = zod.object({
   "name": zod.string().min(updateObjectiveBodyNameMin).max(updateObjectiveBodyNameMax).optional(),
   "description": zod.string().max(updateObjectiveBodyDescriptionMax).nullish(),
   "year": zod.int().min(updateObjectiveBodyYearMin).max(updateObjectiveBodyYearMax).optional(),
-  "mission_id": zod.uuid().max(updateObjectiveBodyMissionIdMax).optional().describe('Move the objective to another mission: must be an active mission of the objective\'s division (422 `mission_id` `not_found` / `not_allowed` / `division_has_no_missions` as in `ObjectiveCreate`). Omit to keep the current mission, even when it has been archived since.'),
-  "review_required": zod.boolean().optional().describe('Applies to tasks added afterwards.')
+  "mission_id": zod.uuid().max(updateObjectiveBodyMissionIdMax).optional().describe('Move the objective to another mission: must be an active mission of the objective\'s division (422 `mission_id` `not_found` / `not_allowed` / `division_has_no_missions` as in `ObjectiveCreate`). Omit to keep the current mission, even when it has been archived since.')
 })
 
 export const updateObjectiveResponseDivisionNameMax = 200;
@@ -1457,12 +1418,6 @@ export const updateObjectiveResponseCreatedByUserOneTeamsItemNameMax = 200;
 
 export const updateObjectiveResponseCreatedByUserOneTeamsMax = 20;
 
-export const updateObjectiveResponseKnowledgeLinksItemTitleMax = 200;
-
-export const updateObjectiveResponseKnowledgeLinksItemLinkedAtMax = 35;
-
-export const updateObjectiveResponseKnowledgeLinksMax = 10;
-
 export const updateObjectiveResponseMeasuredKpiCountMin = 0;
 export const updateObjectiveResponseMeasuredKpiCountMax = 50;
 
@@ -1500,14 +1455,13 @@ export const UpdateObjectiveResponse = zod.object({
   "actual": zod.number().min(updateObjectiveResponseKpisItemActualMin).max(updateObjectiveResponseKpisItemActualMax).nullable(),
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "weight": zod.int().min(updateObjectiveResponseKpisItemWeightMin).max(updateObjectiveResponseKpisItemWeightMax),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI. `tasks_done_percent`: done ÷ total tasks × 100. Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
+  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
   "achievement": zod.number().min(updateObjectiveResponseKpisItemAchievementMin).max(updateObjectiveResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemPicsItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateObjectiveResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
@@ -1515,20 +1469,20 @@ export const UpdateObjectiveResponse = zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
   "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemPicOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseKpisItemPicOneTeamsItemNameMax)
 })).max(updateObjectiveResponseKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
   "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
@@ -1573,13 +1527,13 @@ export const UpdateObjectiveResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponsePeopleItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponsePeopleItemUserTeamsItemNameMax)
 })).max(updateObjectiveResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "role": zod.enum(['member', 'reviewer']),
   "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(updateObjectiveResponsePeopleMax),
@@ -1588,32 +1542,21 @@ export const UpdateObjectiveResponse = zod.object({
   "can_delete": zod.boolean().describe('`DELETE /objectives/{id}`.'),
   "can_manage_people": zod.boolean().describe('`PUT /objectives/{id}/people`.'),
   "can_manage_kpis": zod.boolean().describe('`POST /objectives/{id}/kpis` and editing/deleting its KPIs.'),
-  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /objectives/{id}/knowledge-links` (same rule as `can_edit`).')
+  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.')
 }).optional().describe('Display hints for the caller.'),
   "created_by_user": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseCreatedByUserOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateObjectiveResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateObjectiveResponseCreatedByUserOneTeamsItemNameMax)
 })).max(updateObjectiveResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
-  "knowledge_links": zod.array(zod.object({
-  "id": zod.uuid().describe('Knowledge item id.'),
-  "title": zod.string().max(updateObjectiveResponseKnowledgeLinksItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "linked_at": zod.iso.datetime({"offset":true}).max(updateObjectiveResponseKnowledgeLinksItemLinkedAtMax),
-  "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(updateObjectiveResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
   "measured_kpi_count": zod.int().min(updateObjectiveResponseMeasuredKpiCountMin).max(updateObjectiveResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(updateObjectiveResponseScoredKpiCountMin).max(updateObjectiveResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(updateObjectiveResponseMeasuredWeightMin).max(updateObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
-  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
+  "measured_weight": zod.int().min(updateObjectiveResponseMeasuredWeightMin).max(updateObjectiveResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
 })
 
 /**
@@ -1633,7 +1576,7 @@ export const deleteObjectiveHeaderIfMatchMax = 64;
 
 
 export const DeleteObjectiveHeader = zod.object({
-  "If-Match": zod.string().max(deleteObjectiveHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412. Missing is accepted (no 428) on these deletes and `submitTask` for compatibility; clients should always send it.')
+  "If-Match": zod.string().max(deleteObjectiveHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
 })
 
 export const DeleteObjectiveResponse = zod.void()
@@ -1733,18 +1676,18 @@ export const ListObjectiveActivityResponse = zod.object({
   "actor": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listObjectiveActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listObjectiveActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listObjectiveActivityResponseItemsItemActorOneTeamsItemNameMax)
 })).max(listObjectiveActivityResponseItemsItemActorOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
-  "action": zod.string().max(listObjectiveActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
+  "action": zod.string().max(listObjectiveActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. The set the server records plus `project_template` (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable. `project_template` is no longer recorded; it stays filterable to find events from before the removal of project templates. Events of the removed checklists carry the legacy value `checklist_item`, which is not filterable.'),
   "id": zod.uuid(),
-  "name": zod.string().max(listObjectiveActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
+  "name": zod.string().max(listObjectiveActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task title, KPI/team/project/objective/division name). Null when the record no longer exists or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
   "fields": zod.array(zod.string().max(listObjectiveActivityResponseItemsItemFieldsItemMax)).max(listObjectiveActivityResponseItemsItemFieldsMax).describe('Names of the business fields this event changed (sorted; for creates the fields that were set, for deletes the fields recorded before deletion). Internal fields such as `version` are omitted; a free-text field is listed by its name (e.g. `title`, `description`).'),
   "changes": zod.array(zod.object({
@@ -1755,7 +1698,7 @@ export const ListObjectiveActivityResponse = zod.object({
   "after": zod.union([zod.string().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.number().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.boolean().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.array(zod.unknown()).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.looseObject({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
-  "before_name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
+  "before_name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; older `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
   "after_name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
   "before_people": zod.array(zod.object({
   "user_id": zod.uuid(),
@@ -1767,7 +1710,7 @@ export const ListObjectiveActivityResponse = zod.object({
   "name": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
   "role": zod.string().max(listObjectiveActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
 }).describe('One person of a `people` change.')).max(listObjectiveActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listObjectiveActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (older knowledge link entries) is a change with the knowledge item\'s id.')).max(listObjectiveActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listObjectiveActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({
@@ -1942,12 +1885,6 @@ export const setObjectivePeopleResponseCreatedByUserOneTeamsItemNameMax = 200;
 
 export const setObjectivePeopleResponseCreatedByUserOneTeamsMax = 20;
 
-export const setObjectivePeopleResponseKnowledgeLinksItemTitleMax = 200;
-
-export const setObjectivePeopleResponseKnowledgeLinksItemLinkedAtMax = 35;
-
-export const setObjectivePeopleResponseKnowledgeLinksMax = 10;
-
 export const setObjectivePeopleResponseMeasuredKpiCountMin = 0;
 export const setObjectivePeopleResponseMeasuredKpiCountMax = 50;
 
@@ -1985,14 +1922,13 @@ export const SetObjectivePeopleResponse = zod.object({
   "actual": zod.number().min(setObjectivePeopleResponseKpisItemActualMin).max(setObjectivePeopleResponseKpisItemActualMax).nullable(),
   "direction": zod.enum(['higher_is_better', 'lower_is_better']).describe('Must agree with the KPI numbers: `higher_is_better` needs target > baseline, `lower_is_better` target < baseline (otherwise 422, field `target` code `out_of_range`).'),
   "weight": zod.int().min(setObjectivePeopleResponseKpisItemWeightMin).max(setObjectivePeopleResponseKpisItemWeightMax),
-  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI. `tasks_done_percent`: done ÷ total tasks × 100. Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
+  "actual_source": zod.enum(['manual', 'tasks_done', 'tasks_done_percent']).describe('`manual`: entered by supervisor/manager/admin/PIC. `tasks_done`: number of done tasks under the KPI (`task_counts_done`). `tasks_done_percent`: done ÷ tasks of the KPI that are not `rejected` × 100 (`actual` null when there are none, also when every task is `rejected`). Automatic values are computed on read and are read-only. Response-only legacy enum: a KPI whose actual comes from check-ins is reported here as `manual`; read `actual_source_v2` (`KpiActualSourceV2`) for the full value. Requests use `KpiActualSourceInput`.'),
   "achievement": zod.number().min(setObjectivePeopleResponseKpisItemAchievementMin).max(setObjectivePeopleResponseKpisItemAchievementMax).nullable().describe('Percent, not clamped (the KPI\'s real achievement). The objective aggregate uses min(this, 120). Null when `actual` is null. Rounded to 1 decimal, half away from zero (server side, after aggregation, like the mission summary and dashboard; risk and every aggregate use unrounded values), so the same value reads the same on every screen.'),
   "risk": zod.enum(['on_track', 'at_risk', 'late']).describe('Legacy risk: same as `risk_status`, but `not_measured` is reported as `on_track`. Use `risk_status`.'),
   "risk_status": zod.enum(['on_track', 'at_risk', 'late', 'not_measured']).describe('Risk including `not_measured` (see `RiskStatus`).'),
   "pics": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemPicsItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(setObjectivePeopleResponseKpisItemPicsMax).describe('All PICs of the KPI, primary first. Every PIC may update the actual value and check in.'),
   "pic_id": zod.uuid().nullable(),
@@ -2000,20 +1936,20 @@ export const SetObjectivePeopleResponse = zod.object({
   "can_edit": zod.boolean().describe('`PATCH /kpis/{id}` for fields other than `actual` (division supervisor, manager, admin; past year: admin only).'),
   "can_update_actual": zod.boolean().describe('`PATCH /kpis/{id}` with `actual` only: as `can_edit`, or the KPI\'s PIC; always false unless `actual_source` is `manual`.'),
   "can_delete": zod.boolean().describe('`DELETE /kpis/{id}`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /kpis/{id}/knowledge-links`: as `can_edit` (division supervisor, manager, admin; past year: admin only), or the KPI\'s PIC (own KPI only, any year in which the PIC may read the KPI; like task assignees, owner decision 4a).'),
   "can_checkin": zod.boolean().describe('`POST /kpis/{kpi_id}/checkins` and `PATCH`/`DELETE` of its check-ins: the KPI\'s PIC, division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
-  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.')
+  "can_give_feedback": zod.boolean().describe('`createKpiCheckinFeedback`: division supervisor, manager, admin (past year: admin only); always false unless `actual_source_v2` is `checkins`.'),
+  "can_create_tasks": zod.boolean().describe('`POST /tasks` and `POST /recurring-series` with this `kpi_id`: any member of the KPI\'s division, manager, admin (past year: admin only). It does not include changing the target or the actual.')
 }).optional().describe('Display hints for the caller, computed from data already loaded with the objective (no extra query); present in `GET /objectives` items and objective detail.'),
   "pic": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemPicOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseKpisItemPicOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseKpisItemPicOneTeamsItemNameMax)
 })).max(setObjectivePeopleResponseKpisItemPicOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Person in charge (`id`, `name`), joined in the same query as the KPI. Null when `pic_id` is null.'),
   "actual_source_v2": zod.enum(['manual', 'tasks_done', 'tasks_done_percent', 'checkins']).describe('Full actual source (includes `checkins`); `actual_source` reports a check-in KPI as `manual`.'),
   "frequency": zod.enum(['monthly', 'quarterly', 'yearly']).describe('Check-in period of a KPI: `monthly` (12 periods per objective year), `quarterly` (4: Jan, Apr, Jul, Oct), `yearly` (1). Default `monthly`. Only used for check-ins (`actual_source_v2` = `checkins`) and the period table; other KPIs keep the value for display.'),
   "aggregation": zod.enum(['sum', 'average', 'latest']).describe('How the check-ins of the objective\'s year become the KPI actual: `sum` (total; counts, money), `average` (mean; percentages, rates), `latest` (value of the latest period that has a check-in). Default when omitted on create (R10): `average` for a percentage unit (`%`), otherwise `sum`. Also selects the expected line: `sum` → stepped cumulative (baseline + (target − baseline) × completed periods ÷ periods), `average`/`latest` → the target itself.'),
@@ -2058,13 +1994,13 @@ export const SetObjectivePeopleResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponsePeopleItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponsePeopleItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponsePeopleItemUserTeamsItemNameMax)
 })).max(setObjectivePeopleResponsePeopleItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "role": zod.enum(['member', 'reviewer']),
   "is_pic": zod.boolean().optional().describe('Project people only: this member is a PIC of the project. Absent for objective people.')
 })).max(setObjectivePeopleResponsePeopleMax),
@@ -2073,99 +2009,20 @@ export const SetObjectivePeopleResponse = zod.object({
   "can_delete": zod.boolean().describe('`DELETE /objectives/{id}`.'),
   "can_manage_people": zod.boolean().describe('`PUT /objectives/{id}/people`.'),
   "can_manage_kpis": zod.boolean().describe('`POST /objectives/{id}/kpis` and editing/deleting its KPIs.'),
-  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /objectives/{id}/knowledge-links` (same rule as `can_edit`).')
+  "can_manage_weights": zod.boolean().describe('`PUT /objectives/{id}/kpi-weights`.')
 }).optional().describe('Display hints for the caller.'),
   "created_by_user": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseCreatedByUserOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setObjectivePeopleResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setObjectivePeopleResponseCreatedByUserOneTeamsItemNameMax)
 })).max(setObjectivePeopleResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
-  "knowledge_links": zod.array(zod.object({
-  "id": zod.uuid().describe('Knowledge item id.'),
-  "title": zod.string().max(setObjectivePeopleResponseKnowledgeLinksItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "linked_at": zod.iso.datetime({"offset":true}).max(setObjectivePeopleResponseKnowledgeLinksItemLinkedAtMax),
-  "linked_by": zod.uuid()
-}).describe('A direct knowledge link on an objective, KPI, project or task (only items the caller may read).')).max(setObjectivePeopleResponseKnowledgeLinksMax).describe('Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists.'),
   "measured_kpi_count": zod.int().min(setObjectivePeopleResponseMeasuredKpiCountMin).max(setObjectivePeopleResponseMeasuredKpiCountMax).describe('Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).'),
   "scored_kpi_count": zod.int().min(setObjectivePeopleResponseScoredKpiCountMin).max(setObjectivePeopleResponseScoredKpiCountMax).describe('KPIs that are not monitoring (m). Monitoring KPIs = `kpis` length − this.'),
-  "measured_weight": zod.int().min(setObjectivePeopleResponseMeasuredWeightMin).max(setObjectivePeopleResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").'),
-  "review_required": zod.boolean().describe('Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks.')
+  "measured_weight": zod.int().min(setObjectivePeopleResponseMeasuredWeightMin).max(setObjectivePeopleResponseMeasuredWeightMax).describe('Sum of the weights (percent of the scored total 100) of the measured scored KPIs ("bobot x%").')
 })
-
-/**
- * Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this objective
- */
-export const addObjectiveKnowledgeLinkPathObjectiveIdMax = 36;
-
-
-
-export const AddObjectiveKnowledgeLinkParams = zod.object({
-  "objective_id": zod.uuid().max(addObjectiveKnowledgeLinkPathObjectiveIdMax).describe('Objective id.')
-})
-
-export const addObjectiveKnowledgeLinkHeaderIdempotencyKeyMin = 8;
-export const addObjectiveKnowledgeLinkHeaderIdempotencyKeyMax = 255;
-
-
-export const addObjectiveKnowledgeLinkHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
-
-
-export const AddObjectiveKnowledgeLinkHeader = zod.object({
-  "Idempotency-Key": zod.string().min(addObjectiveKnowledgeLinkHeaderIdempotencyKeyMin).max(addObjectiveKnowledgeLinkHeaderIdempotencyKeyMax).regex(addObjectiveKnowledgeLinkHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
-})
-
-export const addObjectiveKnowledgeLinkBodyKnowledgeIdMax = 36;
-
-
-
-export const AddObjectiveKnowledgeLinkBody = zod.object({
-  "knowledge_id": zod.uuid().max(addObjectiveKnowledgeLinkBodyKnowledgeIdMax)
-})
-
-export const addObjectiveKnowledgeLinkResponseKnowledgeTitleMax = 200;
-
-export const addObjectiveKnowledgeLinkResponseLinkedAtMax = 35;
-
-
-
-export const AddObjectiveKnowledgeLinkResponse = zod.object({
-  "target_type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "target_id": zod.uuid(),
-  "knowledge": zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(addObjectiveKnowledgeLinkResponseKnowledgeTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid().describe('Owning division.'),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).')
-}).describe('A knowledge item the caller may read, as shown in link lists.'),
-  "linked_at": zod.iso.datetime({"offset":true}).max(addObjectiveKnowledgeLinkResponseLinkedAtMax),
-  "linked_by": zod.uuid()
-}).describe('Result of linking a knowledge item to a target.')
-
-/**
- * Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this objective
- */
-export const removeObjectiveKnowledgeLinkPathObjectiveIdMax = 36;
-
-export const removeObjectiveKnowledgeLinkPathKnowledgeIdMax = 36;
-
-
-
-export const RemoveObjectiveKnowledgeLinkParams = zod.object({
-  "objective_id": zod.uuid().max(removeObjectiveKnowledgeLinkPathObjectiveIdMax).describe('Objective id.'),
-  "knowledge_id": zod.uuid().max(removeObjectiveKnowledgeLinkPathKnowledgeIdMax).describe('Knowledge item id.')
-})
-
-export const RemoveObjectiveKnowledgeLinkResponse = zod.void()
 

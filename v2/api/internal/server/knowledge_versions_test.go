@@ -243,7 +243,7 @@ func runVersionFlow(t *testing.T, f *fixture) {
 	restore := versions + "/" + first + "/restore"
 	problemOf(t, do(h, restoreReq(restore, ac, "", "restore-key-1")), http.StatusPreconditionRequired, apicodec.CodePreconditionRequired)
 	problemOf(t, do(h, restoreReq(restore, ac, "2", "restore-key-2")), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
-	problemOf(t, do(h, restoreReq(restore, rc, "3", "restore-key-3")), http.StatusForbidden, httpx.CodeForbidden)
+	problemOf(t, do(h, restoreReq(restore, rc, "3", "restore-key-3")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, restoreReq(versions+"/"+uuid.NewV7().String()+"/restore", ac, "3", "restore-key-4")), http.StatusNotFound, httpx.CodeNotFound)
 
 	w = do(h, restoreReq(restore, ac, "3", "restore-key-5"))
@@ -270,7 +270,7 @@ func runVersionFlow(t *testing.T, f *fixture) {
 		AND after->>'restored_from_number' = '1' AND after->>'version_number' = '3' AND NOT after ? 'content'`); n != 1 {
 		t.Errorf("restore audit rows = %d, want 1", n)
 	}
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?q=edition", ac, ""))); len(ids) != 0 {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?division_id="+divA.String()+"&q=edition", ac, ""))); len(ids) != 0 {
 		t.Errorf("search still finds the replaced text after restore: %v", ids)
 	}
 

@@ -9,33 +9,47 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/tz"
 )
 
-type Role string
+type TenantRole string
 
 const (
-	RoleAdmin      Role = "admin"
-	RoleManager    Role = "manager"
-	RoleSupervisor Role = "supervisor"
-	RoleStaff      Role = "staff"
+	TenantRoleNone    TenantRole = ""
+	TenantRoleAdmin   TenantRole = "admin"
+	TenantRoleManager TenantRole = "manager"
 )
 
-func (r Role) Valid() bool {
+func (r TenantRole) Valid() bool {
 	switch r {
-	case RoleAdmin, RoleManager, RoleSupervisor, RoleStaff:
+	case TenantRoleNone, TenantRoleAdmin, TenantRoleManager:
 		return true
 	}
 	return false
 }
 
+type DivisionRole string
+
+const (
+	DivisionRoleSupervisor DivisionRole = "supervisor"
+	DivisionRoleStaff      DivisionRole = "staff"
+)
+
+func (r DivisionRole) Valid() bool {
+	return r == DivisionRoleSupervisor || r == DivisionRoleStaff
+}
+
+type Membership struct {
+	DivisionID uuid.UUID
+	Role       DivisionRole
+}
+
 type Principal struct {
-	TenantID              uuid.UUID
-	UserID                uuid.UUID
-	Role                  Role
-	SupervisedDivisionIDs []uuid.UUID
-	MemberDivisionIDs     []uuid.UUID
-	TimeZone              string
-	Location              *time.Location
-	ArchivedDivisionIDs   []uuid.UUID
-	PlatformAdmin         bool
+	TenantID            uuid.UUID
+	UserID              uuid.UUID
+	TenantRole          TenantRole
+	Memberships         []Membership
+	TimeZone            string
+	Location            *time.Location
+	ArchivedDivisionIDs []uuid.UUID
+	PlatformAdmin       bool
 }
 
 func (p Principal) Loc() *time.Location {
@@ -61,73 +75,71 @@ func (p Principal) WithDivisionArchived(d uuid.UUID, archived bool) Principal {
 	return p
 }
 
-func (p Principal) SeesAllDivisions() bool {
-	return p.Role == RoleAdmin || p.Role == RoleManager
-}
+func (p Principal) IsAdmin() bool { return p.TenantRole == TenantRoleAdmin }
 
-func (p Principal) Supervises(d uuid.UUID) bool {
-	return p.Role == RoleSupervisor && slices.Contains(p.SupervisedDivisionIDs, d)
+func (p Principal) IsManager() bool { return p.TenantRole == TenantRoleManager }
+
+func (p Principal) SeesAllDivisions() bool { return p.IsAdmin() || p.IsManager() }
+
+func (p Principal) RoleIn(d uuid.UUID) (DivisionRole, bool) {
+	if d == uuid.Nil() {
+		return "", false
+	}
+	for _, m := range p.Memberships {
+		if m.DivisionID == d {
+			return m.Role, true
+		}
+	}
+	return "", false
 }
 
 func (p Principal) MemberOf(d uuid.UUID) bool {
-	return slices.Contains(p.MemberDivisionIDs, d)
+	_, ok := p.RoleIn(d)
+	return ok
+}
+
+func (p Principal) Supervises(d uuid.UUID) bool {
+	r, ok := p.RoleIn(d)
+	return ok && r == DivisionRoleSupervisor
+}
+
+func (p Principal) SupervisedDivisions() []uuid.UUID {
+	out := make([]uuid.UUID, 0, len(p.Memberships))
+	for _, m := range p.Memberships {
+		if m.Role == DivisionRoleSupervisor {
+			out = append(out, m.DivisionID)
+		}
+	}
+	return out
+}
+
+func (p Principal) SupervisesAny() bool {
+	return slices.ContainsFunc(p.Memberships, func(m Membership) bool { return m.Role == DivisionRoleSupervisor })
 }
 
 func (p Principal) CanReadDivision(d uuid.UUID) bool {
-	return p.SeesAllDivisions() || p.Supervises(d) || p.MemberOf(d)
-}
-
-type DivisionFilter struct {
-	All bool
-	IDs []uuid.UUID
-}
-
-func ReadableDivisions(p Principal) DivisionFilter {
-	if p.SeesAllDivisions() {
-		return DivisionFilter{All: true}
+	if d == uuid.Nil() {
+		return false
 	}
-	ids := make([]uuid.UUID, 0, len(p.SupervisedDivisionIDs)+len(p.MemberDivisionIDs))
-	if p.Role == RoleSupervisor {
-		ids = append(ids, p.SupervisedDivisionIDs...)
-	}
-	for _, d := range p.MemberDivisionIDs {
-		if !slices.Contains(ids, d) {
-			ids = append(ids, d)
-		}
-	}
-	return DivisionFilter{IDs: ids}
-}
-
-func DashboardDivisions(p Principal) DivisionFilter {
-	if p.SeesAllDivisions() {
-		return DivisionFilter{All: true}
-	}
-	if p.Role == RoleSupervisor {
-		return DivisionFilter{IDs: slices.Clone(p.SupervisedDivisionIDs)}
-	}
-	return DivisionFilter{IDs: []uuid.UUID{}}
-}
-
-func (f DivisionFilter) Intersect(requested uuid.UUID) (DivisionFilter, bool) {
-	if f.All || slices.Contains(f.IDs, requested) {
-		return DivisionFilter{IDs: []uuid.UUID{requested}}, true
-	}
-	return DivisionFilter{IDs: []uuid.UUID{}}, false
+	return p.SeesAllDivisions() || p.MemberOf(d)
 }
 
 type Resource struct {
-	DivisionID   uuid.UUID
-	UserID       uuid.UUID
-	IsCreator    bool
-	IsAssignee   bool
-	IsPIC        bool
-	IsReviewer   bool
-	IsSubmitter  bool
-	IsDecider    bool
-	IsTeamMember bool
-	IsShared     bool
-	PastYear     bool
-	PrivateDraft bool
+	DivisionID       uuid.UUID
+	UserID           uuid.UUID
+	IsCreator        bool
+	IsAssignee       bool
+	WasAssignee      bool
+	IsPIC            bool
+	IsReviewer       bool
+	IsSubmitter      bool
+	IsDecider        bool
+	IsTeamMember     bool
+	IsShared         bool
+	PastYear         bool
+	PrivateDraft     bool
+	SupervisorChange bool
+	TaskClosed       bool
 }
 
 type Effect uint8
@@ -213,16 +225,16 @@ func Decide(p Principal, a Action, r Resource) Decision {
 }
 
 func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
-	if !p.Role.Valid() || p.UserID == uuid.Nil() || p.TenantID == uuid.Nil() {
+	if !p.TenantRole.Valid() || p.UserID == uuid.Nil() || p.TenantID == uuid.Nil() {
 		return deny
 	}
-	admin := p.Role == RoleAdmin
-	manager := p.Role == RoleManager
+	admin := p.IsAdmin()
+	manager := p.IsManager()
 
 	switch a {
 	case ActionSessionSelf, ActionMeRead, ActionMeUpdate, ActionMyReviews,
 		ActionTenantRead, ActionPeopleList, ActionDivisionList, ActionTeamList,
-		ActionObjectiveList, ActionProjectList, ActionTaskList, ActionTemplateRead,
+		ActionObjectiveList, ActionProjectList, ActionTaskList,
 		ActionTelemetry:
 		return allow
 
@@ -230,18 +242,8 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return allow
 	case ActionPublic:
 		return allow
-	case ActionDashboardView:
-		return decideIf(admin || manager || p.Role == RoleSupervisor)
-	case ActionProjectTypeList:
-		if admin || manager || p.Role == RoleSupervisor {
-			return allow
-		}
-		for _, d := range ReadableDivisions(p).IDs {
-			if Decide(p, ActionProjectCreate, Resource{DivisionID: d}).Allowed() {
-				return allow
-			}
-		}
-		return deny
+	case ActionDashboardOverview:
+		return decideIf(admin || manager || p.SupervisesAny())
 	case ActionPlatformRead, ActionPlatformWrite:
 		if !p.PlatformAdmin {
 			return Decision{Effect: Deny, Code: CodePlatformAdminRequired}
@@ -252,8 +254,6 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return decideIf(admin)
 	case ActionUserRead:
 		return decideIf(admin || (r.UserID != uuid.Nil() && r.UserID == p.UserID))
-	case ActionTemplateWrite:
-		return decideIf(admin || manager)
 	}
 
 	if !divisionScoped(a) {
@@ -284,9 +284,7 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return decideIf(admin || manager || sup || member)
 	}
 
-	readable := p.CanReadDivision(r.DivisionID) || r.IsAssignee || r.IsReviewer || r.IsPIC ||
-		r.IsSubmitter || r.IsDecider
-	if !readable {
+	if !p.CanReadDivision(r.DivisionID) {
 		return hide
 	}
 
@@ -298,7 +296,16 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 	case ActionDashboardDivision:
 		return decideIf(admin || manager || sup)
 
-	case ActionDivisionRename, ActionDivisionSetSupervisors, ActionTeamCreate,
+	case ActionDivisionMemberManage:
+		switch {
+		case admin:
+			return allow
+		case sup && !r.SupervisorChange:
+			return allow
+		}
+		return deny
+
+	case ActionDivisionRename, ActionDivisionSetTaskPrefix, ActionTeamCreate,
 		ActionTeamUpdate, ActionTeamSetMembers, ActionDivisionArchive:
 		return decideIf(admin)
 
@@ -310,12 +317,6 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 			return deny
 		}
 		return refusePastYearUnlessAdmin(admin, r)
-
-	case ActionKpiLinkKnowledge:
-		if r.IsPIC {
-			return allow
-		}
-		return Decide(p, ActionKpiWrite, r)
 
 	case ActionKpiUpdateActual:
 		if !admin && !manager && !sup && !r.IsPIC {
@@ -330,7 +331,7 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return refusePastYearUnlessAdmin(admin, r)
 
 	case ActionProjectCreate:
-		return decideIf(!admin && (manager || sup || member))
+		return decideIf(manager || member)
 	case ActionTaskCreate:
 		return decideIf(admin || manager || sup || member)
 	case ActionProjectWrite:
@@ -339,15 +340,25 @@ func decideBeforeArchiveCheck(p Principal, a Action, r Resource) Decision {
 		return decideIf(admin || manager || sup)
 	case ActionProjectReopen:
 		return decideIf(admin || manager)
-	case ActionTaskUpdate:
-		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee)
-	case ActionTaskDelete, ActionTaskManage:
+	case ActionTaskUpdate, ActionTaskSetReviewers:
+		return decideIf(admin || manager || member)
+	case ActionTaskLinkKpi:
+		if !admin && !manager && !member {
+			return deny
+		}
+		return refusePastYearUnlessAdmin(admin, r)
+	case ActionTaskDelete:
+		if !admin && !manager && !sup && !r.IsCreator {
+			return deny
+		}
+		return refusePastYearUnlessAdmin(admin, r)
+	case ActionTaskManage:
 		return decideIf(admin || manager || sup || r.IsCreator)
-	case ActionTaskLinkKnowledge:
-		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee)
-	case ActionTaskSetReviewers:
-		return decideIf(!r.IsAssignee && (admin || manager || sup || r.IsCreator))
+	case ActionTaskTurnOffReview, ActionSeriesSetReviewers:
+		return decideIf(!r.IsAssignee && (admin || manager || sup || r.IsCreator && !r.WasAssignee))
 	case ActionTaskMove, ActionTaskSubmit:
+		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee || r.IsTeamMember || member && !r.TaskClosed)
+	case ActionTaskSetLabels, ActionTaskArchive:
 		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee || r.IsTeamMember)
 	case ActionTaskComment, ActionTaskAttach:
 		return decideIf(admin || manager || sup || r.IsCreator || r.IsAssignee || r.IsReviewer || r.IsTeamMember)

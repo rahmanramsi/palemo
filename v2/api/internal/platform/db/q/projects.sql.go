@@ -34,10 +34,10 @@ func (q *Queries) BumpProjectVersion(ctx context.Context, arg BumpProjectVersion
 }
 
 const createProject = `-- name: CreateProject :one
-INSERT INTO projects (tenant_id, division_id, name, description, type, start_date, finish_date,
-                      template_id, source, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10)
+INSERT INTO projects (tenant_id, division_id, name, description, start_date, finish_date,
+                      created_by)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7)
 RETURNING id
 `
 
@@ -46,11 +46,8 @@ type CreateProjectParams struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
-	Source      string
 	CreatedBy   uuid.UUID
 }
 
@@ -60,11 +57,8 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (u
 		arg.DivisionID,
 		arg.Name,
 		arg.Description,
-		arg.Type,
 		arg.StartDate,
 		arg.FinishDate,
-		arg.TemplateID,
-		arg.Source,
 		arg.CreatedBy,
 	)
 	var id uuid.UUID
@@ -111,13 +105,13 @@ func (q *Queries) DeleteProjectPeople(ctx context.Context, arg DeleteProjectPeop
 }
 
 const getProject = `-- name: GetProject :one
-SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-       p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+       p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
        c.tasks_total, c.tasks_done
 FROM projects p
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
 WHERE p.tenant_id = $1
@@ -135,11 +129,9 @@ type GetProjectRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -157,11 +149,9 @@ func (q *Queries) GetProject(ctx context.Context, arg GetProjectParams) (GetProj
 		&i.DivisionID,
 		&i.Name,
 		&i.Description,
-		&i.Type,
 		&i.Status,
 		&i.StartDate,
 		&i.FinishDate,
-		&i.TemplateID,
 		&i.CompletedAt,
 		&i.Version,
 		&i.CreatedBy,
@@ -171,31 +161,6 @@ func (q *Queries) GetProject(ctx context.Context, arg GetProjectParams) (GetProj
 		&i.TasksDone,
 	)
 	return i, err
-}
-
-const insertProjectChecklistItems = `-- name: InsertProjectChecklistItems :execrows
-INSERT INTO checklist_items (tenant_id, task_id, title, position)
-SELECT $1, unnest($2::uuid[]), unnest($3::text[]), unnest($4::integer[])
-`
-
-type InsertProjectChecklistItemsParams struct {
-	TenantID  uuid.UUID
-	TaskIds   []uuid.UUID
-	Titles    []string
-	Positions []int32
-}
-
-func (q *Queries) InsertProjectChecklistItems(ctx context.Context, arg InsertProjectChecklistItemsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertProjectChecklistItems,
-		arg.TenantID,
-		arg.TaskIds,
-		arg.Titles,
-		arg.Positions,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const insertProjectPeople = `-- name: InsertProjectPeople :execrows
@@ -225,65 +190,12 @@ func (q *Queries) InsertProjectPeople(ctx context.Context, arg InsertProjectPeop
 	return result.RowsAffected(), nil
 }
 
-const insertProjectTasks = `-- name: InsertProjectTasks :many
-INSERT INTO tasks (tenant_id, division_id, project_id, title, description, start_date, due_date, position, created_by)
-SELECT $1, $2, $3,
-       unnest($4::text[]), nullif(unnest($5::text[]), ''),
-       unnest($6::date[]), unnest($7::date[]), unnest($8::integer[]), $9
-RETURNING id, position
-`
-
-type InsertProjectTasksParams struct {
-	TenantID     uuid.UUID
-	DivisionID   uuid.UUID
-	ProjectID    *uuid.UUID
-	Titles       []string
-	Descriptions []string
-	StartDates   []pgtype.Date
-	DueDates     []pgtype.Date
-	Positions    []int32
-	CreatedBy    uuid.UUID
-}
-
-type InsertProjectTasksRow struct {
-	ID       uuid.UUID
-	Position int32
-}
-
-func (q *Queries) InsertProjectTasks(ctx context.Context, arg InsertProjectTasksParams) ([]InsertProjectTasksRow, error) {
-	rows, err := q.db.Query(ctx, insertProjectTasks,
-		arg.TenantID,
-		arg.DivisionID,
-		arg.ProjectID,
-		arg.Titles,
-		arg.Descriptions,
-		arg.StartDates,
-		arg.DueDates,
-		arg.Positions,
-		arg.CreatedBy,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []InsertProjectTasksRow{}
-	for rows.Next() {
-		var i InsertProjectTasksRow
-		if err := rows.Scan(&i.ID, &i.Position); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listProjectPeople = `-- name: ListProjectPeople :many
-SELECT pp.user_id, u.display_name, u.role AS user_role, pp.role, pp.is_pic
+SELECT pp.user_id, u.display_name, u.tenant_role AS user_tenant_role, dm.role AS user_division_role, pp.role, pp.is_pic
 FROM project_people pp
 JOIN users u ON u.tenant_id = pp.tenant_id AND u.id = pp.user_id
+JOIN projects p ON p.tenant_id = pp.tenant_id AND p.id = pp.project_id
+LEFT JOIN division_members dm ON dm.tenant_id = pp.tenant_id AND dm.division_id = p.division_id AND dm.user_id = pp.user_id
 WHERE pp.tenant_id = $1
   AND pp.project_id = $2
 ORDER BY pp.role, u.display_name, pp.user_id
@@ -296,11 +208,12 @@ type ListProjectPeopleParams struct {
 }
 
 type ListProjectPeopleRow struct {
-	UserID      uuid.UUID
-	DisplayName string
-	UserRole    string
-	Role        string
-	IsPic       bool
+	UserID           uuid.UUID
+	DisplayName      string
+	UserTenantRole   pgtype.Text
+	UserDivisionRole pgtype.Text
+	Role             string
+	IsPic            bool
 }
 
 func (q *Queries) ListProjectPeople(ctx context.Context, arg ListProjectPeopleParams) ([]ListProjectPeopleRow, error) {
@@ -315,7 +228,8 @@ func (q *Queries) ListProjectPeople(ctx context.Context, arg ListProjectPeoplePa
 		if err := rows.Scan(
 			&i.UserID,
 			&i.DisplayName,
-			&i.UserRole,
+			&i.UserTenantRole,
+			&i.UserDivisionRole,
 			&i.Role,
 			&i.IsPic,
 		); err != nil {
@@ -330,12 +244,12 @@ func (q *Queries) ListProjectPeople(ctx context.Context, arg ListProjectPeoplePa
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -344,34 +258,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.finish_date, p.id) > ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.finish_date, p.id) > ($8::date, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.finish_date, s.id
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterDate    pgtype.Date
-	AfterID      uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterDate  pgtype.Date
+	AfterID    uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsRow struct {
@@ -379,11 +297,9 @@ type ListProjectsRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -398,9 +314,10 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 	rows, err := q.db.Query(ctx, listProjects,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterDate,
 		arg.AfterID,
@@ -419,11 +336,9 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -444,12 +359,12 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 }
 
 const listProjectsBefore = `-- name: ListProjectsBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -458,34 +373,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.finish_date, p.id) < ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.finish_date, p.id) < ($8::date, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.finish_date DESC, s.id DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeDate   pgtype.Date
-	BeforeID     uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeDate pgtype.Date
+	BeforeID   uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsBeforeRow struct {
@@ -493,11 +412,9 @@ type ListProjectsBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -512,9 +429,10 @@ func (q *Queries) ListProjectsBefore(ctx context.Context, arg ListProjectsBefore
 	rows, err := q.db.Query(ctx, listProjectsBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeDate,
 		arg.BeforeID,
@@ -533,11 +451,9 @@ func (q *Queries) ListProjectsBefore(ctx context.Context, arg ListProjectsBefore
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -558,12 +474,12 @@ func (q *Queries) ListProjectsBefore(ctx context.Context, arg ListProjectsBefore
 }
 
 const listProjectsByCreated = `-- name: ListProjectsByCreated :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -572,34 +488,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.created_at, p.id) > ($7::timestamptz, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.created_at, p.id) > ($8::timestamptz, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.created_at, s.id
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsByCreatedParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterAt      pgtype.Timestamptz
-	AfterID      uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByCreatedRow struct {
@@ -607,11 +527,9 @@ type ListProjectsByCreatedRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -626,9 +544,10 @@ func (q *Queries) ListProjectsByCreated(ctx context.Context, arg ListProjectsByC
 	rows, err := q.db.Query(ctx, listProjectsByCreated,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterAt,
 		arg.AfterID,
@@ -647,11 +566,9 @@ func (q *Queries) ListProjectsByCreated(ctx context.Context, arg ListProjectsByC
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -672,12 +589,12 @@ func (q *Queries) ListProjectsByCreated(ctx context.Context, arg ListProjectsByC
 }
 
 const listProjectsByCreatedBefore = `-- name: ListProjectsByCreatedBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -686,34 +603,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.created_at, p.id) < ($7::timestamptz, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.created_at, p.id) < ($8::timestamptz, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsByCreatedBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeAt     pgtype.Timestamptz
-	BeforeID     uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByCreatedBeforeRow struct {
@@ -721,11 +642,9 @@ type ListProjectsByCreatedBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -740,9 +659,10 @@ func (q *Queries) ListProjectsByCreatedBefore(ctx context.Context, arg ListProje
 	rows, err := q.db.Query(ctx, listProjectsByCreatedBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -761,11 +681,9 @@ func (q *Queries) ListProjectsByCreatedBefore(ctx context.Context, arg ListProje
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -786,12 +704,12 @@ func (q *Queries) ListProjectsByCreatedBefore(ctx context.Context, arg ListProje
 }
 
 const listProjectsByName = `-- name: ListProjectsByName :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -800,34 +718,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.name, p.id) > ($7::text, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.name, p.id) > ($8::text, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.name, s.id
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsByNameParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterName    string
-	AfterID      uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterName  string
+	AfterID    uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByNameRow struct {
@@ -835,11 +757,9 @@ type ListProjectsByNameRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -854,9 +774,10 @@ func (q *Queries) ListProjectsByName(ctx context.Context, arg ListProjectsByName
 	rows, err := q.db.Query(ctx, listProjectsByName,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -875,11 +796,9 @@ func (q *Queries) ListProjectsByName(ctx context.Context, arg ListProjectsByName
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -900,12 +819,12 @@ func (q *Queries) ListProjectsByName(ctx context.Context, arg ListProjectsByName
 }
 
 const listProjectsByNameBefore = `-- name: ListProjectsByNameBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -914,34 +833,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.name, p.id) < ($7::text, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.name, p.id) < ($8::text, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.name DESC, s.id DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsByNameBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeName   string
-	BeforeID     uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeName string
+	BeforeID   uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByNameBeforeRow struct {
@@ -949,11 +872,9 @@ type ListProjectsByNameBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -968,9 +889,10 @@ func (q *Queries) ListProjectsByNameBefore(ctx context.Context, arg ListProjects
 	rows, err := q.db.Query(ctx, listProjectsByNameBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -989,11 +911,9 @@ func (q *Queries) ListProjectsByNameBefore(ctx context.Context, arg ListProjects
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1014,12 +934,12 @@ func (q *Queries) ListProjectsByNameBefore(ctx context.Context, arg ListProjects
 }
 
 const listProjectsByNameLast = `-- name: ListProjectsByNameLast :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -1028,31 +948,35 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
 ) s
-WHERE s.risk = coalesce($7::text, s.risk)
+WHERE s.risk = coalesce($8::text, s.risk)
 ORDER BY s.name DESC, s.id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type ListProjectsByNameLastParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByNameLastRow struct {
@@ -1060,11 +984,9 @@ type ListProjectsByNameLastRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1079,9 +1001,10 @@ func (q *Queries) ListProjectsByNameLast(ctx context.Context, arg ListProjectsBy
 	rows, err := q.db.Query(ctx, listProjectsByNameLast,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.Risk,
 		arg.RowLimit,
@@ -1098,11 +1021,9 @@ func (q *Queries) ListProjectsByNameLast(ctx context.Context, arg ListProjectsBy
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1123,12 +1044,12 @@ func (q *Queries) ListProjectsByNameLast(ctx context.Context, arg ListProjectsBy
 }
 
 const listProjectsByStart = `-- name: ListProjectsByStart :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -1137,34 +1058,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.start_date, p.id) > ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.start_date, p.id) > ($8::date, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.start_date, s.id
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsByStartParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterDate    pgtype.Date
-	AfterID      uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterDate  pgtype.Date
+	AfterID    uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByStartRow struct {
@@ -1172,11 +1097,9 @@ type ListProjectsByStartRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1191,9 +1114,10 @@ func (q *Queries) ListProjectsByStart(ctx context.Context, arg ListProjectsBySta
 	rows, err := q.db.Query(ctx, listProjectsByStart,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterDate,
 		arg.AfterID,
@@ -1212,11 +1136,9 @@ func (q *Queries) ListProjectsByStart(ctx context.Context, arg ListProjectsBySta
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1237,12 +1159,12 @@ func (q *Queries) ListProjectsByStart(ctx context.Context, arg ListProjectsBySta
 }
 
 const listProjectsByStartBefore = `-- name: ListProjectsByStartBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        s.tasks_total, s.tasks_done, s.risk
 FROM (
-    SELECT p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
            c.tasks_total, c.tasks_done,
            (CASE WHEN p.status <> 'active' THEN 'on_track'
                  ELSE progress_risk(
@@ -1251,34 +1173,38 @@ FROM (
                      $1::date > p.finish_date) END)::text AS risk
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*)::integer AS tasks_total,
-               (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.start_date, p.id) < ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.start_date, p.id) < ($8::date, $9::uuid)
 ) s
-WHERE s.risk = coalesce($9::text, s.risk)
+WHERE s.risk = coalesce($10::text, s.risk)
 ORDER BY s.start_date DESC, s.id DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListProjectsByStartBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeDate   pgtype.Date
-	BeforeID     uuid.UUID
-	Risk         pgtype.Text
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeDate pgtype.Date
+	BeforeID   uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
 }
 
 type ListProjectsByStartBeforeRow struct {
@@ -1286,11 +1212,9 @@ type ListProjectsByStartBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1305,9 +1229,10 @@ func (q *Queries) ListProjectsByStartBefore(ctx context.Context, arg ListProject
 	rows, err := q.db.Query(ctx, listProjectsByStartBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeDate,
 		arg.BeforeID,
@@ -1326,11 +1251,9 @@ func (q *Queries) ListProjectsByStartBefore(ctx context.Context, arg ListProject
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1350,9 +1273,1103 @@ func (q *Queries) ListProjectsByStartBefore(ctx context.Context, arg ListProject
 	return items, nil
 }
 
+const listProjectsByUpdated = `-- name: ListProjectsByUpdated :many
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+       s.tasks_total, s.tasks_done, s.risk
+FROM (
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+           c.tasks_total, c.tasks_done,
+           (CASE WHEN p.status <> 'active' THEN 'on_track'
+                 ELSE progress_risk(
+                     CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
+                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
+                     $1::date > p.finish_date) END)::text AS risk
+    FROM projects p
+    CROSS JOIN LATERAL (
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        FROM tasks t
+        WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
+    WHERE p.tenant_id = $2
+      AND p.deleted_at IS NULL
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.updated_at, p.id) > ($8::timestamptz, $9::uuid)
+) s
+WHERE s.risk = coalesce($10::text, s.risk)
+ORDER BY s.updated_at, s.id
+LIMIT $11
+`
+
+type ListProjectsByUpdatedParams struct {
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
+}
+
+type ListProjectsByUpdatedRow struct {
+	ID          uuid.UUID
+	DivisionID  uuid.UUID
+	Name        string
+	Description pgtype.Text
+	Status      string
+	StartDate   pgtype.Date
+	FinishDate  pgtype.Date
+	CompletedAt pgtype.Timestamptz
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	TasksTotal  int32
+	TasksDone   int32
+	Risk        string
+}
+
+func (q *Queries) ListProjectsByUpdated(ctx context.Context, arg ListProjectsByUpdatedParams) ([]ListProjectsByUpdatedRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsByUpdated,
+		arg.Today,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Risk,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsByUpdatedRow{}
+	for rows.Next() {
+		var i ListProjectsByUpdatedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Description,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TasksTotal,
+			&i.TasksDone,
+			&i.Risk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsByUpdatedBefore = `-- name: ListProjectsByUpdatedBefore :many
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+       s.tasks_total, s.tasks_done, s.risk
+FROM (
+    SELECT p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at,
+           c.tasks_total, c.tasks_done,
+           (CASE WHEN p.status <> 'active' THEN 'on_track'
+                 ELSE progress_risk(
+                     CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
+                     progress_span_elapsed(p.start_date, p.finish_date, $1::date),
+                     $1::date > p.finish_date) END)::text AS risk
+    FROM projects p
+    CROSS JOIN LATERAL (
+        SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+               (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+        FROM tasks t
+        WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL) c
+    WHERE p.tenant_id = $2
+      AND p.deleted_at IS NULL
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.updated_at, p.id) < ($8::timestamptz, $9::uuid)
+) s
+WHERE s.risk = coalesce($10::text, s.risk)
+ORDER BY s.updated_at DESC, s.id DESC
+LIMIT $11
+`
+
+type ListProjectsByUpdatedBeforeParams struct {
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	Risk       pgtype.Text
+	RowLimit   int32
+}
+
+type ListProjectsByUpdatedBeforeRow struct {
+	ID          uuid.UUID
+	DivisionID  uuid.UUID
+	Name        string
+	Description pgtype.Text
+	Status      string
+	StartDate   pgtype.Date
+	FinishDate  pgtype.Date
+	CompletedAt pgtype.Timestamptz
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	TasksTotal  int32
+	TasksDone   int32
+	Risk        string
+}
+
+func (q *Queries) ListProjectsByUpdatedBefore(ctx context.Context, arg ListProjectsByUpdatedBeforeParams) ([]ListProjectsByUpdatedBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsByUpdatedBefore,
+		arg.Today,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Risk,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsByUpdatedBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsByUpdatedBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Description,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TasksTotal,
+			&i.TasksDone,
+			&i.Risk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompact = `-- name: ListProjectsCompact :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.finish_date, p.id) > ($7::date, $8::uuid)
+ORDER BY p.finish_date, p.id
+LIMIT $9
+`
+
+type ListProjectsCompactParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterDate  pgtype.Date
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompact(ctx context.Context, arg ListProjectsCompactParams) ([]ListProjectsCompactRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompact,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterDate,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactRow{}
+	for rows.Next() {
+		var i ListProjectsCompactRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactBefore = `-- name: ListProjectsCompactBefore :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.finish_date, p.id) < ($7::date, $8::uuid)
+ORDER BY p.finish_date DESC, p.id DESC
+LIMIT $9
+`
+
+type ListProjectsCompactBeforeParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeDate pgtype.Date
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactBeforeRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactBefore(ctx context.Context, arg ListProjectsCompactBeforeParams) ([]ListProjectsCompactBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactBefore,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeDate,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsCompactBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByCreated = `-- name: ListProjectsCompactByCreated :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.created_at, p.id) > ($7::timestamptz, $8::uuid)
+ORDER BY p.created_at, p.id
+LIMIT $9
+`
+
+type ListProjectsCompactByCreatedParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByCreatedRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByCreated(ctx context.Context, arg ListProjectsCompactByCreatedParams) ([]ListProjectsCompactByCreatedRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByCreated,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByCreatedRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByCreatedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByCreatedBefore = `-- name: ListProjectsCompactByCreatedBefore :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.created_at, p.id) < ($7::timestamptz, $8::uuid)
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT $9
+`
+
+type ListProjectsCompactByCreatedBeforeParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByCreatedBeforeRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByCreatedBefore(ctx context.Context, arg ListProjectsCompactByCreatedBeforeParams) ([]ListProjectsCompactByCreatedBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByCreatedBefore,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByCreatedBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByCreatedBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByName = `-- name: ListProjectsCompactByName :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.name, p.id) > ($7::text, $8::uuid)
+ORDER BY p.name, p.id
+LIMIT $9
+`
+
+type ListProjectsCompactByNameParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByNameRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByName(ctx context.Context, arg ListProjectsCompactByNameParams) ([]ListProjectsCompactByNameRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByName,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterName,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByNameRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByNameRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByNameBefore = `-- name: ListProjectsCompactByNameBefore :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.name, p.id) < ($7::text, $8::uuid)
+ORDER BY p.name DESC, p.id DESC
+LIMIT $9
+`
+
+type ListProjectsCompactByNameBeforeParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeName string
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByNameBeforeRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByNameBefore(ctx context.Context, arg ListProjectsCompactByNameBeforeParams) ([]ListProjectsCompactByNameBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByNameBefore,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeName,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByNameBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByNameBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByNameLast = `-- name: ListProjectsCompactByNameLast :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+ORDER BY p.name DESC, p.id DESC
+LIMIT $7
+`
+
+type ListProjectsCompactByNameLastParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	RowLimit   int32
+}
+
+type ListProjectsCompactByNameLastRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByNameLast(ctx context.Context, arg ListProjectsCompactByNameLastParams) ([]ListProjectsCompactByNameLastRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByNameLast,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByNameLastRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByNameLastRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByStart = `-- name: ListProjectsCompactByStart :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.start_date, p.id) > ($7::date, $8::uuid)
+ORDER BY p.start_date, p.id
+LIMIT $9
+`
+
+type ListProjectsCompactByStartParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterDate  pgtype.Date
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByStartRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByStart(ctx context.Context, arg ListProjectsCompactByStartParams) ([]ListProjectsCompactByStartRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByStart,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterDate,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByStartRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByStartRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByStartBefore = `-- name: ListProjectsCompactByStartBefore :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.start_date, p.id) < ($7::date, $8::uuid)
+ORDER BY p.start_date DESC, p.id DESC
+LIMIT $9
+`
+
+type ListProjectsCompactByStartBeforeParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeDate pgtype.Date
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByStartBeforeRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByStartBefore(ctx context.Context, arg ListProjectsCompactByStartBeforeParams) ([]ListProjectsCompactByStartBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByStartBefore,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeDate,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByStartBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByStartBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByUpdated = `-- name: ListProjectsCompactByUpdated :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.updated_at, p.id) > ($7::timestamptz, $8::uuid)
+ORDER BY p.updated_at, p.id
+LIMIT $9
+`
+
+type ListProjectsCompactByUpdatedParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByUpdatedRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByUpdated(ctx context.Context, arg ListProjectsCompactByUpdatedParams) ([]ListProjectsCompactByUpdatedRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByUpdated,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByUpdatedRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByUpdatedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsCompactByUpdatedBefore = `-- name: ListProjectsCompactByUpdatedBefore :many
+SELECT p.id, p.division_id, p.name, p.status, p.start_date, p.finish_date, p.created_at, p.updated_at
+FROM projects p
+WHERE p.tenant_id = $1
+  AND p.deleted_at IS NULL
+  AND p.division_id = $2
+  AND p.status = ANY($3::text[])
+  AND CASE WHEN $4::boolean THEN EXISTS (
+      SELECT 1 FROM project_people pp
+      WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $5 AND pp.is_pic)
+      ELSE true END
+  AND strpos(lower(p.name), $6::text) > 0
+  AND (p.updated_at, p.id) < ($7::timestamptz, $8::uuid)
+ORDER BY p.updated_at DESC, p.id DESC
+LIMIT $9
+`
+
+type ListProjectsCompactByUpdatedBeforeParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsCompactByUpdatedBeforeRow struct {
+	ID         uuid.UUID
+	DivisionID uuid.UUID
+	Name       string
+	Status     string
+	StartDate  pgtype.Date
+	FinishDate pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListProjectsCompactByUpdatedBefore(ctx context.Context, arg ListProjectsCompactByUpdatedBeforeParams) ([]ListProjectsCompactByUpdatedBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsCompactByUpdatedBefore,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsCompactByUpdatedBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsCompactByUpdatedBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsPage = `-- name: ListProjectsPage :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -1360,37 +2377,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.finish_date, p.id) > ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.finish_date, p.id) > ($8::date, $9::uuid)
     ORDER BY p.finish_date, p.id
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.finish_date, s.id
 `
 
 type ListProjectsPageParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterDate    pgtype.Date
-	AfterID      uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterDate  pgtype.Date
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageRow struct {
@@ -1398,11 +2419,9 @@ type ListProjectsPageRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1417,9 +2436,10 @@ func (q *Queries) ListProjectsPage(ctx context.Context, arg ListProjectsPagePara
 	rows, err := q.db.Query(ctx, listProjectsPage,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterDate,
 		arg.AfterID,
@@ -1437,11 +2457,9 @@ func (q *Queries) ListProjectsPage(ctx context.Context, arg ListProjectsPagePara
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1462,8 +2480,8 @@ func (q *Queries) ListProjectsPage(ctx context.Context, arg ListProjectsPagePara
 }
 
 const listProjectsPageBefore = `-- name: ListProjectsPageBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -1471,37 +2489,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.finish_date, p.id) < ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.finish_date, p.id) < ($8::date, $9::uuid)
     ORDER BY p.finish_date DESC, p.id DESC
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.finish_date DESC, s.id DESC
 `
 
 type ListProjectsPageBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeDate   pgtype.Date
-	BeforeID     uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeDate pgtype.Date
+	BeforeID   uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageBeforeRow struct {
@@ -1509,11 +2531,9 @@ type ListProjectsPageBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1528,9 +2548,10 @@ func (q *Queries) ListProjectsPageBefore(ctx context.Context, arg ListProjectsPa
 	rows, err := q.db.Query(ctx, listProjectsPageBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeDate,
 		arg.BeforeID,
@@ -1548,11 +2569,9 @@ func (q *Queries) ListProjectsPageBefore(ctx context.Context, arg ListProjectsPa
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1573,8 +2592,8 @@ func (q *Queries) ListProjectsPageBefore(ctx context.Context, arg ListProjectsPa
 }
 
 const listProjectsPageByCreated = `-- name: ListProjectsPageByCreated :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -1582,37 +2601,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.created_at, p.id) > ($7::timestamptz, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.created_at, p.id) > ($8::timestamptz, $9::uuid)
     ORDER BY p.created_at, p.id
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.created_at, s.id
 `
 
 type ListProjectsPageByCreatedParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterAt      pgtype.Timestamptz
-	AfterID      uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageByCreatedRow struct {
@@ -1620,11 +2643,9 @@ type ListProjectsPageByCreatedRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1639,9 +2660,10 @@ func (q *Queries) ListProjectsPageByCreated(ctx context.Context, arg ListProject
 	rows, err := q.db.Query(ctx, listProjectsPageByCreated,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterAt,
 		arg.AfterID,
@@ -1659,11 +2681,9 @@ func (q *Queries) ListProjectsPageByCreated(ctx context.Context, arg ListProject
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1684,8 +2704,8 @@ func (q *Queries) ListProjectsPageByCreated(ctx context.Context, arg ListProject
 }
 
 const listProjectsPageByCreatedBefore = `-- name: ListProjectsPageByCreatedBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -1693,37 +2713,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.created_at, p.id) < ($7::timestamptz, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.created_at, p.id) < ($8::timestamptz, $9::uuid)
     ORDER BY p.created_at DESC, p.id DESC
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.created_at DESC, s.id DESC
 `
 
 type ListProjectsPageByCreatedBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeAt     pgtype.Timestamptz
-	BeforeID     uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageByCreatedBeforeRow struct {
@@ -1731,11 +2755,9 @@ type ListProjectsPageByCreatedBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1750,9 +2772,10 @@ func (q *Queries) ListProjectsPageByCreatedBefore(ctx context.Context, arg ListP
 	rows, err := q.db.Query(ctx, listProjectsPageByCreatedBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -1770,11 +2793,9 @@ func (q *Queries) ListProjectsPageByCreatedBefore(ctx context.Context, arg ListP
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1795,8 +2816,8 @@ func (q *Queries) ListProjectsPageByCreatedBefore(ctx context.Context, arg ListP
 }
 
 const listProjectsPageByName = `-- name: ListProjectsPageByName :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -1804,37 +2825,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.name, p.id) > ($7::text, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.name, p.id) > ($8::text, $9::uuid)
     ORDER BY p.name, p.id
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.name, s.id
 `
 
 type ListProjectsPageByNameParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterName    string
-	AfterID      uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageByNameRow struct {
@@ -1842,11 +2867,9 @@ type ListProjectsPageByNameRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1861,9 +2884,10 @@ func (q *Queries) ListProjectsPageByName(ctx context.Context, arg ListProjectsPa
 	rows, err := q.db.Query(ctx, listProjectsPageByName,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -1881,11 +2905,9 @@ func (q *Queries) ListProjectsPageByName(ctx context.Context, arg ListProjectsPa
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -1906,8 +2928,8 @@ func (q *Queries) ListProjectsPageByName(ctx context.Context, arg ListProjectsPa
 }
 
 const listProjectsPageByNameBefore = `-- name: ListProjectsPageByNameBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -1915,37 +2937,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.name, p.id) < ($7::text, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.name, p.id) < ($8::text, $9::uuid)
     ORDER BY p.name DESC, p.id DESC
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.name DESC, s.id DESC
 `
 
 type ListProjectsPageByNameBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeName   string
-	BeforeID     uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeName string
+	BeforeID   uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageByNameBeforeRow struct {
@@ -1953,11 +2979,9 @@ type ListProjectsPageByNameBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -1972,9 +2996,10 @@ func (q *Queries) ListProjectsPageByNameBefore(ctx context.Context, arg ListProj
 	rows, err := q.db.Query(ctx, listProjectsPageByNameBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -1992,11 +3017,9 @@ func (q *Queries) ListProjectsPageByNameBefore(ctx context.Context, arg ListProj
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -2017,8 +3040,8 @@ func (q *Queries) ListProjectsPageByNameBefore(ctx context.Context, arg ListProj
 }
 
 const listProjectsPageByNameLast = `-- name: ListProjectsPageByNameLast :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -2026,34 +3049,38 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
     ORDER BY p.name DESC, p.id DESC
-    LIMIT $7
+    LIMIT $8
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.name DESC, s.id DESC
 `
 
 type ListProjectsPageByNameLastParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	RowLimit   int32
 }
 
 type ListProjectsPageByNameLastRow struct {
@@ -2061,11 +3088,9 @@ type ListProjectsPageByNameLastRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -2080,9 +3105,10 @@ func (q *Queries) ListProjectsPageByNameLast(ctx context.Context, arg ListProjec
 	rows, err := q.db.Query(ctx, listProjectsPageByNameLast,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.RowLimit,
 	)
@@ -2098,11 +3124,9 @@ func (q *Queries) ListProjectsPageByNameLast(ctx context.Context, arg ListProjec
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -2123,8 +3147,8 @@ func (q *Queries) ListProjectsPageByNameLast(ctx context.Context, arg ListProjec
 }
 
 const listProjectsPageByStart = `-- name: ListProjectsPageByStart :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -2132,37 +3156,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.start_date, p.id) > ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.start_date, p.id) > ($8::date, $9::uuid)
     ORDER BY p.start_date, p.id
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.start_date, s.id
 `
 
 type ListProjectsPageByStartParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	AfterDate    pgtype.Date
-	AfterID      uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterDate  pgtype.Date
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageByStartRow struct {
@@ -2170,11 +3198,9 @@ type ListProjectsPageByStartRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -2189,9 +3215,10 @@ func (q *Queries) ListProjectsPageByStart(ctx context.Context, arg ListProjectsP
 	rows, err := q.db.Query(ctx, listProjectsPageByStart,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.AfterDate,
 		arg.AfterID,
@@ -2209,11 +3236,9 @@ func (q *Queries) ListProjectsPageByStart(ctx context.Context, arg ListProjectsP
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -2234,8 +3259,8 @@ func (q *Queries) ListProjectsPageByStart(ctx context.Context, arg ListProjectsP
 }
 
 const listProjectsPageByStartBefore = `-- name: ListProjectsPageByStartBefore :many
-SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_date, s.finish_date,
-       s.template_id, s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
        c.tasks_total, c.tasks_done,
        (CASE WHEN s.status <> 'active' THEN 'on_track'
              ELSE progress_risk(
@@ -2243,37 +3268,41 @@ SELECT s.id, s.division_id, s.name, s.description, s.type, s.status, s.start_dat
                  progress_span_elapsed(s.start_date, s.finish_date, $1::date),
                  $1::date > s.finish_date) END)::text AS risk
 FROM (
-    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.type, p.status, p.start_date, p.finish_date,
-           p.template_id, p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
     FROM projects p
     WHERE p.tenant_id = $2
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $3::boolean))
       AND p.deleted_at IS NULL
-      AND p.division_id = ANY(coalesce($4::uuid[], ARRAY[p.division_id]))
-      AND p.status = coalesce($5::text, p.status)
-      AND strpos(lower(p.name), $6::text) > 0
-      AND (p.start_date, p.id) < ($7::date, $8::uuid)
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.start_date, p.id) < ($8::date, $9::uuid)
     ORDER BY p.start_date DESC, p.id DESC
-    LIMIT $9
+    LIMIT $10
 ) s
 CROSS JOIN LATERAL (
-    SELECT count(*)::integer AS tasks_total,
-           (count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
     FROM tasks t
     WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
 ORDER BY s.start_date DESC, s.id DESC
 `
 
 type ListProjectsPageByStartBeforeParams struct {
-	Today        pgtype.Date
-	TenantID     uuid.UUID
-	HideArchived bool
-	DivisionIds  []uuid.UUID
-	Status       pgtype.Text
-	Q            string
-	BeforeDate   pgtype.Date
-	BeforeID     uuid.UUID
-	RowLimit     int32
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeDate pgtype.Date
+	BeforeID   uuid.UUID
+	RowLimit   int32
 }
 
 type ListProjectsPageByStartBeforeRow struct {
@@ -2281,11 +3310,9 @@ type ListProjectsPageByStartBeforeRow struct {
 	DivisionID  uuid.UUID
 	Name        string
 	Description pgtype.Text
-	Type        pgtype.Text
 	Status      string
 	StartDate   pgtype.Date
 	FinishDate  pgtype.Date
-	TemplateID  *uuid.UUID
 	CompletedAt pgtype.Timestamptz
 	Version     int32
 	CreatedBy   uuid.UUID
@@ -2300,9 +3327,10 @@ func (q *Queries) ListProjectsPageByStartBefore(ctx context.Context, arg ListPro
 	rows, err := q.db.Query(ctx, listProjectsPageByStartBefore,
 		arg.Today,
 		arg.TenantID,
-		arg.HideArchived,
-		arg.DivisionIds,
-		arg.Status,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
 		arg.Q,
 		arg.BeforeDate,
 		arg.BeforeID,
@@ -2320,11 +3348,233 @@ func (q *Queries) ListProjectsPageByStartBefore(ctx context.Context, arg ListPro
 			&i.DivisionID,
 			&i.Name,
 			&i.Description,
-			&i.Type,
 			&i.Status,
 			&i.StartDate,
 			&i.FinishDate,
-			&i.TemplateID,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TasksTotal,
+			&i.TasksDone,
+			&i.Risk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsPageByUpdated = `-- name: ListProjectsPageByUpdated :many
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+       c.tasks_total, c.tasks_done,
+       (CASE WHEN s.status <> 'active' THEN 'on_track'
+             ELSE progress_risk(
+                 CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
+                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
+                 $1::date > s.finish_date) END)::text AS risk
+FROM (
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    FROM projects p
+    WHERE p.tenant_id = $2
+      AND p.deleted_at IS NULL
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.updated_at, p.id) > ($8::timestamptz, $9::uuid)
+    ORDER BY p.updated_at, p.id
+    LIMIT $10
+) s
+CROSS JOIN LATERAL (
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    FROM tasks t
+    WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
+ORDER BY s.updated_at, s.id
+`
+
+type ListProjectsPageByUpdatedParams struct {
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	AfterAt    pgtype.Timestamptz
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsPageByUpdatedRow struct {
+	ID          uuid.UUID
+	DivisionID  uuid.UUID
+	Name        string
+	Description pgtype.Text
+	Status      string
+	StartDate   pgtype.Date
+	FinishDate  pgtype.Date
+	CompletedAt pgtype.Timestamptz
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	TasksTotal  int32
+	TasksDone   int32
+	Risk        string
+}
+
+func (q *Queries) ListProjectsPageByUpdated(ctx context.Context, arg ListProjectsPageByUpdatedParams) ([]ListProjectsPageByUpdatedRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsPageByUpdated,
+		arg.Today,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsPageByUpdatedRow{}
+	for rows.Next() {
+		var i ListProjectsPageByUpdatedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Description,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.CompletedAt,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TasksTotal,
+			&i.TasksDone,
+			&i.Risk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsPageByUpdatedBefore = `-- name: ListProjectsPageByUpdatedBefore :many
+SELECT s.id, s.division_id, s.name, s.description, s.status, s.start_date, s.finish_date,
+       s.completed_at, s.version, s.created_by, s.created_at, s.updated_at,
+       c.tasks_total, c.tasks_done,
+       (CASE WHEN s.status <> 'active' THEN 'on_track'
+             ELSE progress_risk(
+                 CASE WHEN c.tasks_total = 0 THEN 0::float8 ELSE c.tasks_done::float8 / c.tasks_total::float8 * 100 END,
+                 progress_span_elapsed(s.start_date, s.finish_date, $1::date),
+                 $1::date > s.finish_date) END)::text AS risk
+FROM (
+    SELECT p.tenant_id, p.id, p.division_id, p.name, p.description, p.status, p.start_date, p.finish_date,
+           p.completed_at, p.version, p.created_by, p.created_at, p.updated_at
+    FROM projects p
+    WHERE p.tenant_id = $2
+      AND p.deleted_at IS NULL
+      AND p.division_id = $3
+      AND p.status = ANY($4::text[])
+      AND CASE WHEN $5::boolean THEN EXISTS (
+          SELECT 1 FROM project_people pp
+          WHERE pp.tenant_id = p.tenant_id AND pp.project_id = p.id AND pp.user_id = $6 AND pp.is_pic)
+          ELSE true END
+      AND strpos(lower(p.name), $7::text) > 0
+      AND (p.updated_at, p.id) < ($8::timestamptz, $9::uuid)
+    ORDER BY p.updated_at DESC, p.id DESC
+    LIMIT $10
+) s
+CROSS JOIN LATERAL (
+    SELECT (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)))::integer AS tasks_total,
+           (count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)))::integer AS tasks_done
+    FROM tasks t
+    WHERE t.tenant_id = s.tenant_id AND t.project_id = s.id AND t.deleted_at IS NULL) c
+ORDER BY s.updated_at DESC, s.id DESC
+`
+
+type ListProjectsPageByUpdatedBeforeParams struct {
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Statuses   []string
+	Mine       bool
+	UserID     uuid.UUID
+	Q          string
+	BeforeAt   pgtype.Timestamptz
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListProjectsPageByUpdatedBeforeRow struct {
+	ID          uuid.UUID
+	DivisionID  uuid.UUID
+	Name        string
+	Description pgtype.Text
+	Status      string
+	StartDate   pgtype.Date
+	FinishDate  pgtype.Date
+	CompletedAt pgtype.Timestamptz
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	TasksTotal  int32
+	TasksDone   int32
+	Risk        string
+}
+
+func (q *Queries) ListProjectsPageByUpdatedBefore(ctx context.Context, arg ListProjectsPageByUpdatedBeforeParams) ([]ListProjectsPageByUpdatedBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsPageByUpdatedBefore,
+		arg.Today,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Statuses,
+		arg.Mine,
+		arg.UserID,
+		arg.Q,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectsPageByUpdatedBeforeRow{}
+	for rows.Next() {
+		var i ListProjectsPageByUpdatedBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DivisionID,
+			&i.Name,
+			&i.Description,
+			&i.Status,
+			&i.StartDate,
+			&i.FinishDate,
 			&i.CompletedAt,
 			&i.Version,
 			&i.CreatedBy,
@@ -2345,7 +3595,7 @@ func (q *Queries) ListProjectsPageByStartBefore(ctx context.Context, arg ListPro
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, division_id, name, description, type, status, start_date, finish_date, created_by, version, completed_at,
+SELECT id, division_id, name, description, status, start_date, finish_date, created_by, version, completed_at,
        status_reason, status_changed_by
 FROM projects
 WHERE tenant_id = $1
@@ -2364,7 +3614,6 @@ type LockProjectRow struct {
 	DivisionID      uuid.UUID
 	Name            string
 	Description     pgtype.Text
-	Type            pgtype.Text
 	Status          string
 	StartDate       pgtype.Date
 	FinishDate      pgtype.Date
@@ -2383,7 +3632,6 @@ func (q *Queries) LockProject(ctx context.Context, arg LockProjectParams) (LockP
 		&i.DivisionID,
 		&i.Name,
 		&i.Description,
-		&i.Type,
 		&i.Status,
 		&i.StartDate,
 		&i.FinishDate,
@@ -2404,17 +3652,11 @@ WHERE u.tenant_id = $1
   AND u.id = ANY($2::uuid[])
   AND u.id IN (
       SELECT a.id FROM users a
-      WHERE a.tenant_id = $1 AND a.role IN ('admin', 'manager') AND a.id = ANY($2::uuid[])
+      WHERE a.tenant_id = $1 AND a.tenant_role IN ('admin', 'manager') AND a.id = ANY($2::uuid[])
       UNION
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-      WHERE tm.tenant_id = $1 AND t.division_id = $3
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      JOIN users s ON s.tenant_id = ds.tenant_id AND s.id = ds.user_id AND s.role = 'supervisor'
-      WHERE ds.tenant_id = $1 AND ds.division_id = $3)
+      SELECT dm.user_id
+      FROM division_members dm
+      WHERE dm.tenant_id = $1 AND dm.division_id = $3 AND dm.user_id = ANY($2::uuid[]))
 `
 
 type ProjectAssignableUsersParams struct {
@@ -2485,7 +3727,7 @@ func (q *Queries) ProjectHasTasks(ctx context.Context, arg ProjectHasTasksParams
 
 const projectsCompletionBlockers = `-- name: ProjectsCompletionBlockers :many
 SELECT t.project_id::uuid AS project_id,
-       bool_or(t.status NOT IN ('done', 'rejected'))::boolean AS has_open_tasks,
+       bool_or(task_counts_open(t.status, t.parent_task_id))::boolean AS has_open_tasks,
        bool_or(EXISTS (
            SELECT 1 FROM reviews r
            WHERE r.tenant_id = t.tenant_id AND r.task_id = t.id AND r.status = 'pending'))::boolean AS has_pending_reviews
@@ -2493,6 +3735,7 @@ FROM tasks t
 WHERE t.tenant_id = $1
   AND t.project_id = ANY($2::uuid[])
   AND t.deleted_at IS NULL
+  AND t.parent_task_id IS NULL
 GROUP BY t.project_id
 `
 
@@ -2603,19 +3846,18 @@ const updateProject = `-- name: UpdateProject :one
 UPDATE projects
 SET name         = coalesce($1, name),
     description  = CASE WHEN $2::boolean THEN $3 ELSE description END,
-    type         = CASE WHEN $4::boolean THEN $5 ELSE type END,
-    start_date   = coalesce($6, start_date),
-    finish_date  = coalesce($7, finish_date),
-    status       = coalesce($8, status),
-    completed_at = CASE WHEN coalesce($8, status) = 'completed' THEN coalesce(completed_at, now()) ELSE NULL END,
-    status_changed_at = CASE WHEN $9::boolean THEN now() ELSE status_changed_at END,
-    status_changed_by = CASE WHEN $9::boolean THEN $10::uuid ELSE status_changed_by END,
-    status_reason     = CASE WHEN $11::boolean THEN $12::text ELSE status_reason END,
+    start_date   = coalesce($4, start_date),
+    finish_date  = coalesce($5, finish_date),
+    status       = coalesce($6, status),
+    completed_at = CASE WHEN coalesce($6, status) = 'completed' THEN coalesce(completed_at, now()) ELSE NULL END,
+    status_changed_at = CASE WHEN $7::boolean THEN now() ELSE status_changed_at END,
+    status_changed_by = CASE WHEN $7::boolean THEN $8::uuid ELSE status_changed_by END,
+    status_reason     = CASE WHEN $9::boolean THEN $10::text ELSE status_reason END,
     version      = version + 1
-WHERE tenant_id = $13
-  AND id = $14
+WHERE tenant_id = $11
+  AND id = $12
   AND deleted_at IS NULL
-  AND version = $15
+  AND version = $13
 RETURNING id, version
 `
 
@@ -2623,8 +3865,6 @@ type UpdateProjectParams struct {
 	Name            pgtype.Text
 	SetDescription  bool
 	Description     pgtype.Text
-	SetType         bool
-	Type            pgtype.Text
 	StartDate       pgtype.Date
 	FinishDate      pgtype.Date
 	Status          pgtype.Text
@@ -2647,8 +3887,6 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (U
 		arg.Name,
 		arg.SetDescription,
 		arg.Description,
-		arg.SetType,
-		arg.Type,
 		arg.StartDate,
 		arg.FinishDate,
 		arg.Status,

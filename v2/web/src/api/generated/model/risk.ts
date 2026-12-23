@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -26,7 +26,7 @@
  */
 
 /**
- * Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ total tasks (0 without tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
+ * Built-in rule (PLAN Q3), evaluated in the organization time zone: progress % < elapsed time % − 10 points → `at_risk`; past end date/year and not achieved → `late`; otherwise `on_track`. Projects: progress = done ÷ tasks that are not `rejected` (0 without such tasks), period = start..finish date. Objectives and KPIs: this field equals `risk_status` except that an unmeasured item (`risk_status` = `not_measured`) is reported here as `on_track` (the neutral value of this enum); read `risk_status` for objectives and KPIs.
  */
 export type Risk = typeof Risk[keyof typeof Risk];
 

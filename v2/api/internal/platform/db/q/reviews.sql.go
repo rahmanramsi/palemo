@@ -12,6 +12,49 @@ import (
 	"uuid"
 )
 
+const approvedWorkChanged = `-- name: ApprovedWorkChanged :one
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT r.decided_at
+        FROM reviews r
+        WHERE r.tenant_id = $1 AND r.task_id = $2
+        ORDER BY r.submission_no DESC
+        LIMIT 1
+    ) approved
+    CROSS JOIN unnest(ARRAY['title', 'description_sha256', 'assignee_ids', 'project_id', 'kpi_id']) AS field(name)
+    CROSS JOIN LATERAL (
+        SELECT a.before -> field.name AS value
+        FROM audit_events a
+        WHERE a.tenant_id = $1 AND a.entity_type = 'task' AND a.entity_id = $2 AND a.action = 'task.update'
+          AND a.created_at > approved.decided_at AND jsonb_exists(a.after, field.name)
+        ORDER BY a.created_at, a.id
+        LIMIT 1
+    ) was
+    CROSS JOIN LATERAL (
+        SELECT a.after -> field.name AS value
+        FROM audit_events a
+        WHERE a.tenant_id = $1 AND a.entity_type = 'task' AND a.entity_id = $2 AND a.action = 'task.update'
+          AND a.created_at > approved.decided_at AND jsonb_exists(a.after, field.name)
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT 1
+    ) is_now
+    WHERE was.value IS DISTINCT FROM is_now.value
+)::boolean
+`
+
+type ApprovedWorkChangedParams struct {
+	TenantID uuid.UUID
+	TaskID   uuid.UUID
+}
+
+func (q *Queries) ApprovedWorkChanged(ctx context.Context, arg ApprovedWorkChangedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, approvedWorkChanged, arg.TenantID, arg.TaskID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPendingReviews = `-- name: CountPendingReviews :one
 WITH drive AS MATERIALIZED (
     SELECT n.n < 10000 AND n.n < (SELECT count(*) FROM (SELECT 1 FROM reviews r
@@ -32,7 +75,7 @@ WITH drive AS MATERIALIZED (
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = $4
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
        AND rr.tenant_id = $1 AND rr.user_id = $3::uuid
@@ -45,23 +88,23 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = $4
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $3::uuid
                    OFFSET 0)
      LIMIT $2)
     UNION ALL
     (SELECT dv.id
-     FROM unnest($4::uuid[]) AS sd(division_id)
+     FROM (SELECT $4::uuid AS division_id WHERE $5::boolean) AS sd
      CROSS JOIN LATERAL (
          SELECT r.id
          FROM reviews r
-         WHERE r.tenant_id = $1 AND r.reviewer_pool = 'division_supervisors'
+         WHERE r.tenant_id = $1 AND r.reviewer_pool = 'supervisors'
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+           AND r.division_id = $4
          LIMIT $2) dv
      LIMIT $2)
     UNION ALL
@@ -72,16 +115,16 @@ WITH drive AS MATERIALIZED (
        AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
        AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = $4
      LIMIT $2)
     UNION ALL
     (SELECT r.id
      FROM reviews r
-     WHERE r.tenant_id = $1 AND r.reviewer_pool = $5::text
+     WHERE r.tenant_id = $1 AND r.reviewer_pool = $6::text
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
+       AND r.division_id = $4
      LIMIT $2)
 )
 SELECT count(*)::int AS n
@@ -94,11 +137,12 @@ FROM (SELECT 1
 `
 
 type CountPendingReviewsParams struct {
-	TenantID    uuid.UUID
-	RowLimit    int32
-	UserID      uuid.UUID
-	DivisionIds []uuid.UUID
-	RolePool    string
+	TenantID   uuid.UUID
+	RowLimit   int32
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+	Supervises bool
+	RolePool   string
 }
 
 func (q *Queries) CountPendingReviews(ctx context.Context, arg CountPendingReviewsParams) (int32, error) {
@@ -106,7 +150,8 @@ func (q *Queries) CountPendingReviews(ctx context.Context, arg CountPendingRevie
 		arg.TenantID,
 		arg.RowLimit,
 		arg.UserID,
-		arg.DivisionIds,
+		arg.DivisionID,
+		arg.Supervises,
 		arg.RolePool,
 	)
 	var n int32
@@ -165,9 +210,9 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
        ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
        o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
@@ -178,6 +223,7 @@ LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
 WHERE r.tenant_id = $1 AND r.id = $2
@@ -189,42 +235,42 @@ type GetReviewDetailParams struct {
 }
 
 type GetReviewDetailRow struct {
-	ID                 uuid.UUID
-	TaskID             uuid.UUID
-	DivisionID         uuid.UUID
-	SubmissionNo       int32
-	AssigneeID         uuid.UUID
-	SubmittedBy        uuid.UUID
-	SubmittedAt        pgtype.Timestamptz
-	ReviewerPool       string
-	Status             string
-	Notes              pgtype.Text
-	SubmitNotes        pgtype.Text
-	DecidedBy          *uuid.UUID
-	DecidedAt          pgtype.Timestamptz
-	SubmitterName      string
-	DeciderName        pgtype.Text
-	ReviewerIds        []uuid.UUID
-	ReviewerNames      []string
-	TaskTitle          string
-	TaskDueDate        pgtype.Date
-	TaskHasDescription bool
-	TaskChecklistTotal int32
-	KpiID              *uuid.UUID
-	ProjectID          *uuid.UUID
-	TaskAssigneeID     *uuid.UUID
-	DivisionName       string
-	KpiName            pgtype.Text
-	ObjectiveID        *uuid.UUID
-	ObjectiveName      pgtype.Text
-	ProjectName        pgtype.Text
-	ProjectStatus      pgtype.Text
-	AssigneeName       pgtype.Text
-	AssigneeRole       pgtype.Text
-	TaskPicIds         []uuid.UUID
-	TaskReviewerIds    []uuid.UUID
-	KpiObjectiveYear   pgtype.Int2
-	KpiObjectiveLive   pgtype.Bool
+	ID                   uuid.UUID
+	TaskID               uuid.UUID
+	DivisionID           uuid.UUID
+	SubmissionNo         int32
+	AssigneeID           uuid.UUID
+	SubmittedBy          uuid.UUID
+	SubmittedAt          pgtype.Timestamptz
+	ReviewerPool         string
+	Status               string
+	Notes                pgtype.Text
+	SubmitNotes          pgtype.Text
+	DecidedBy            *uuid.UUID
+	DecidedAt            pgtype.Timestamptz
+	SubmitterName        string
+	DeciderName          pgtype.Text
+	ReviewerIds          []uuid.UUID
+	ReviewerNames        []string
+	TaskTitle            string
+	TaskDueDate          pgtype.Date
+	TaskHasDescription   bool
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	TaskAssigneeID       *uuid.UUID
+	DivisionName         string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	TaskPicIds           []uuid.UUID
+	TaskReviewerIds      []uuid.UUID
+	KpiObjectiveYear     pgtype.Int2
+	KpiObjectiveLive     pgtype.Bool
 }
 
 func (q *Queries) GetReviewDetail(ctx context.Context, arg GetReviewDetailParams) (GetReviewDetailRow, error) {
@@ -251,7 +297,6 @@ func (q *Queries) GetReviewDetail(ctx context.Context, arg GetReviewDetailParams
 		&i.TaskTitle,
 		&i.TaskDueDate,
 		&i.TaskHasDescription,
-		&i.TaskChecklistTotal,
 		&i.KpiID,
 		&i.ProjectID,
 		&i.TaskAssigneeID,
@@ -262,7 +307,8 @@ func (q *Queries) GetReviewDetail(ctx context.Context, arg GetReviewDetailParams
 		&i.ProjectName,
 		&i.ProjectStatus,
 		&i.AssigneeName,
-		&i.AssigneeRole,
+		&i.AssigneeTenantRole,
+		&i.AssigneeDivisionRole,
 		&i.TaskPicIds,
 		&i.TaskReviewerIds,
 		&i.KpiObjectiveYear,
@@ -364,6 +410,22 @@ func (q *Queries) LatestReviewStatus(ctx context.Context, arg LatestReviewStatus
 }
 
 const listDecidedReviews = `-- name: ListDecidedReviews :many
+WITH r AS MATERIALIZED (
+    SELECT x.tenant_id, x.id, x.task_id, x.division_id, x.submission_no, x.assignee_id, x.submitted_by, x.submitted_at,
+           x.reviewer_pool, x.status, x.notes, x.submit_notes, x.decided_by, x.decided_at,
+           t.title, t.due_date, t.description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+           t.division_id AS task_division_id
+    FROM reviews x
+    JOIN LATERAL (SELECT xt.title, xt.due_date, xt.description, xt.kpi_id, xt.project_id, xt.assignee_id, xt.division_id
+                  FROM tasks xt
+                  WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL
+                  LIMIT 1) t ON true
+    WHERE x.tenant_id = $2 AND x.decided_by = $3::uuid
+      AND x.division_id = $4
+      AND (x.decided_at, x.id) < ($5::timestamptz, $6::uuid)
+    ORDER BY x.decided_at DESC, x.id DESC
+    LIMIT $1
+)
 SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitted_by, r.submitted_at,
        r.reviewer_pool, r.status, r.notes, r.submit_notes, r.decided_by, r.decided_at,
        su.display_name AS submitter_name, du.display_name AS decider_name,
@@ -372,100 +434,96 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::uuid[] AS reviewer_ids,
        ARRAY(SELECT ru.display_name FROM (SELECT x.tenant_id, x.user_id FROM review_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.review_id = r.id AND r.reviewer_pool <> 'task_reviewers'
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
-       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
-       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
-       o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
-FROM (SELECT x.id
-      FROM reviews x
-      WHERE x.tenant_id = $1 AND x.decided_by = $2::uuid
-        AND x.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-        AND (x.decided_at, x.id) < ($3::timestamptz, $4::uuid)
-        AND EXISTS (SELECT 1 FROM tasks xt
-                    WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL)
-      ORDER BY x.decided_at DESC, x.id DESC
-      LIMIT $5) ids
-JOIN reviews r ON r.tenant_id = $1 AND r.id = ids.id
-JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+       r.title AS task_title, r.due_date AS task_due_date, (r.description IS NOT NULL AND btrim(r.description) <> '')::boolean AS task_has_description, r.kpi_id, r.project_id, r.task_assignee_id,
+       d.name AS division_name, ko.kpi_name, ko.objective_id, ko.objective_name, p.name AS project_name, p.status AS project_status,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = r.tenant_id AND ta.task_id = r.task_id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
+       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = r.tenant_id AND tr.task_id = r.task_id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
+       ko.objective_year AS kpi_objective_year, (ko.kpi_deleted_at IS NULL AND ko.objective_deleted_at IS NULL) AS kpi_objective_live
+FROM r
+JOIN divisions d ON d.tenant_id = r.tenant_id AND d.id = r.task_division_id
+CROSS JOIN LATERAL (SELECT k.name AS kpi_name, k.objective_id, k.deleted_at AS kpi_deleted_at,
+                           o.name AS objective_name, o.year AS objective_year, o.deleted_at AS objective_deleted_at
+                    FROM (SELECT 1) one
+                    LEFT JOIN kpis k ON k.tenant_id = r.tenant_id AND k.id = r.kpi_id
+                    LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+                    LIMIT 1) ko
+LEFT JOIN projects p ON p.tenant_id = r.tenant_id AND p.id = r.project_id
+LEFT JOIN users au ON au.tenant_id = r.tenant_id AND au.id = r.task_assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = r.tenant_id AND adm.division_id = r.task_division_id AND adm.user_id = r.task_assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
-WHERE r.tenant_id = $1
 ORDER BY r.decided_at DESC, r.id DESC
-LIMIT $5
+LIMIT $1
 `
 
 type ListDecidedReviewsParams struct {
+	RowLimit   int32
 	TenantID   uuid.UUID
 	UserID     uuid.UUID
+	DivisionID uuid.UUID
 	BoundaryAt pgtype.Timestamptz
 	BoundaryID uuid.UUID
-	RowLimit   int32
 }
 
 type ListDecidedReviewsRow struct {
-	ID                 uuid.UUID
-	TaskID             uuid.UUID
-	DivisionID         uuid.UUID
-	SubmissionNo       int32
-	AssigneeID         uuid.UUID
-	SubmittedBy        uuid.UUID
-	SubmittedAt        pgtype.Timestamptz
-	ReviewerPool       string
-	Status             string
-	Notes              pgtype.Text
-	SubmitNotes        pgtype.Text
-	DecidedBy          *uuid.UUID
-	DecidedAt          pgtype.Timestamptz
-	SubmitterName      string
-	DeciderName        pgtype.Text
-	ReviewerIds        []uuid.UUID
-	ReviewerNames      []string
-	TaskTitle          string
-	TaskDueDate        pgtype.Date
-	TaskHasDescription bool
-	TaskChecklistTotal int32
-	KpiID              *uuid.UUID
-	ProjectID          *uuid.UUID
-	TaskAssigneeID     *uuid.UUID
-	DivisionName       string
-	KpiName            pgtype.Text
-	ObjectiveID        *uuid.UUID
-	ObjectiveName      pgtype.Text
-	ProjectName        pgtype.Text
-	ProjectStatus      pgtype.Text
-	AssigneeName       pgtype.Text
-	AssigneeRole       pgtype.Text
-	TaskPicIds         []uuid.UUID
-	TaskReviewerIds    []uuid.UUID
-	KpiObjectiveYear   pgtype.Int2
-	KpiObjectiveLive   pgtype.Bool
+	ID                   uuid.UUID
+	TaskID               uuid.UUID
+	DivisionID           uuid.UUID
+	SubmissionNo         int32
+	AssigneeID           uuid.UUID
+	SubmittedBy          uuid.UUID
+	SubmittedAt          pgtype.Timestamptz
+	ReviewerPool         string
+	Status               string
+	Notes                pgtype.Text
+	SubmitNotes          pgtype.Text
+	DecidedBy            *uuid.UUID
+	DecidedAt            pgtype.Timestamptz
+	SubmitterName        string
+	DeciderName          pgtype.Text
+	ReviewerIds          []uuid.UUID
+	ReviewerNames        []string
+	TaskTitle            string
+	TaskDueDate          pgtype.Date
+	TaskHasDescription   bool
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	TaskAssigneeID       *uuid.UUID
+	DivisionName         string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	TaskPicIds           []uuid.UUID
+	TaskReviewerIds      []uuid.UUID
+	KpiObjectiveYear     pgtype.Int2
+	KpiObjectiveLive     pgtype.Bool
 }
 
 func (q *Queries) ListDecidedReviews(ctx context.Context, arg ListDecidedReviewsParams) ([]ListDecidedReviewsRow, error) {
 	rows, err := q.db.Query(ctx, listDecidedReviews,
+		arg.RowLimit,
 		arg.TenantID,
 		arg.UserID,
+		arg.DivisionID,
 		arg.BoundaryAt,
 		arg.BoundaryID,
-		arg.RowLimit,
 	)
 	if err != nil {
 		return nil, err
@@ -495,7 +553,6 @@ func (q *Queries) ListDecidedReviews(ctx context.Context, arg ListDecidedReviews
 			&i.TaskTitle,
 			&i.TaskDueDate,
 			&i.TaskHasDescription,
-			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -506,7 +563,8 @@ func (q *Queries) ListDecidedReviews(ctx context.Context, arg ListDecidedReviews
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.TaskPicIds,
 			&i.TaskReviewerIds,
 			&i.KpiObjectiveYear,
@@ -523,6 +581,22 @@ func (q *Queries) ListDecidedReviews(ctx context.Context, arg ListDecidedReviews
 }
 
 const listDecidedReviewsBefore = `-- name: ListDecidedReviewsBefore :many
+WITH r AS MATERIALIZED (
+    SELECT x.tenant_id, x.id, x.task_id, x.division_id, x.submission_no, x.assignee_id, x.submitted_by, x.submitted_at,
+           x.reviewer_pool, x.status, x.notes, x.submit_notes, x.decided_by, x.decided_at,
+           t.title, t.due_date, t.description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+           t.division_id AS task_division_id
+    FROM reviews x
+    JOIN LATERAL (SELECT xt.title, xt.due_date, xt.description, xt.kpi_id, xt.project_id, xt.assignee_id, xt.division_id
+                  FROM tasks xt
+                  WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL
+                  LIMIT 1) t ON true
+    WHERE x.tenant_id = $2 AND x.decided_by = $3::uuid
+      AND x.division_id = $4
+      AND (x.decided_at, x.id) > ($5::timestamptz, $6::uuid)
+    ORDER BY x.decided_at, x.id
+    LIMIT $1
+)
 SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitted_by, r.submitted_at,
        r.reviewer_pool, r.status, r.notes, r.submit_notes, r.decided_by, r.decided_at,
        su.display_name AS submitter_name, du.display_name AS decider_name,
@@ -531,100 +605,96 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::uuid[] AS reviewer_ids,
        ARRAY(SELECT ru.display_name FROM (SELECT x.tenant_id, x.user_id FROM review_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.review_id = r.id AND r.reviewer_pool <> 'task_reviewers'
                    UNION ALL
                    SELECT x.tenant_id, x.user_id FROM task_reviewers x
                    WHERE x.tenant_id = r.tenant_id AND x.task_id = r.task_id AND r.reviewer_pool = 'task_reviewers') rr
-             JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
-             WHERE rr.tenant_id = r.tenant_id
+             CROSS JOIN LATERAL (SELECT u.id, u.display_name FROM users u
+                                 WHERE u.tenant_id = rr.tenant_id AND u.id = rr.user_id LIMIT 1) ru
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
-       d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
-       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
-       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
-       o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
-FROM (SELECT x.id
-      FROM reviews x
-      WHERE x.tenant_id = $1 AND x.decided_by = $2::uuid
-        AND x.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-        AND (x.decided_at, x.id) > ($3::timestamptz, $4::uuid)
-        AND EXISTS (SELECT 1 FROM tasks xt
-                    WHERE xt.tenant_id = x.tenant_id AND xt.id = x.task_id AND xt.deleted_at IS NULL)
-      ORDER BY x.decided_at, x.id
-      LIMIT $5) ids
-JOIN reviews r ON r.tenant_id = $1 AND r.id = ids.id
-JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id
-LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
-LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
-LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+       r.title AS task_title, r.due_date AS task_due_date, (r.description IS NOT NULL AND btrim(r.description) <> '')::boolean AS task_has_description, r.kpi_id, r.project_id, r.task_assignee_id,
+       d.name AS division_name, ko.kpi_name, ko.objective_id, ko.objective_name, p.name AS project_name, p.status AS project_status,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
+       ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = r.tenant_id AND ta.task_id = r.task_id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
+       ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = r.tenant_id AND tr.task_id = r.task_id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
+       ko.objective_year AS kpi_objective_year, (ko.kpi_deleted_at IS NULL AND ko.objective_deleted_at IS NULL) AS kpi_objective_live
+FROM r
+JOIN divisions d ON d.tenant_id = r.tenant_id AND d.id = r.task_division_id
+CROSS JOIN LATERAL (SELECT k.name AS kpi_name, k.objective_id, k.deleted_at AS kpi_deleted_at,
+                           o.name AS objective_name, o.year AS objective_year, o.deleted_at AS objective_deleted_at
+                    FROM (SELECT 1) one
+                    LEFT JOIN kpis k ON k.tenant_id = r.tenant_id AND k.id = r.kpi_id
+                    LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
+                    LIMIT 1) ko
+LEFT JOIN projects p ON p.tenant_id = r.tenant_id AND p.id = r.project_id
+LEFT JOIN users au ON au.tenant_id = r.tenant_id AND au.id = r.task_assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = r.tenant_id AND adm.division_id = r.task_division_id AND adm.user_id = r.task_assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
-WHERE r.tenant_id = $1
 ORDER BY r.decided_at, r.id
-LIMIT $5
+LIMIT $1
 `
 
 type ListDecidedReviewsBeforeParams struct {
+	RowLimit   int32
 	TenantID   uuid.UUID
 	UserID     uuid.UUID
+	DivisionID uuid.UUID
 	BoundaryAt pgtype.Timestamptz
 	BoundaryID uuid.UUID
-	RowLimit   int32
 }
 
 type ListDecidedReviewsBeforeRow struct {
-	ID                 uuid.UUID
-	TaskID             uuid.UUID
-	DivisionID         uuid.UUID
-	SubmissionNo       int32
-	AssigneeID         uuid.UUID
-	SubmittedBy        uuid.UUID
-	SubmittedAt        pgtype.Timestamptz
-	ReviewerPool       string
-	Status             string
-	Notes              pgtype.Text
-	SubmitNotes        pgtype.Text
-	DecidedBy          *uuid.UUID
-	DecidedAt          pgtype.Timestamptz
-	SubmitterName      string
-	DeciderName        pgtype.Text
-	ReviewerIds        []uuid.UUID
-	ReviewerNames      []string
-	TaskTitle          string
-	TaskDueDate        pgtype.Date
-	TaskHasDescription bool
-	TaskChecklistTotal int32
-	KpiID              *uuid.UUID
-	ProjectID          *uuid.UUID
-	TaskAssigneeID     *uuid.UUID
-	DivisionName       string
-	KpiName            pgtype.Text
-	ObjectiveID        *uuid.UUID
-	ObjectiveName      pgtype.Text
-	ProjectName        pgtype.Text
-	ProjectStatus      pgtype.Text
-	AssigneeName       pgtype.Text
-	AssigneeRole       pgtype.Text
-	TaskPicIds         []uuid.UUID
-	TaskReviewerIds    []uuid.UUID
-	KpiObjectiveYear   pgtype.Int2
-	KpiObjectiveLive   pgtype.Bool
+	ID                   uuid.UUID
+	TaskID               uuid.UUID
+	DivisionID           uuid.UUID
+	SubmissionNo         int32
+	AssigneeID           uuid.UUID
+	SubmittedBy          uuid.UUID
+	SubmittedAt          pgtype.Timestamptz
+	ReviewerPool         string
+	Status               string
+	Notes                pgtype.Text
+	SubmitNotes          pgtype.Text
+	DecidedBy            *uuid.UUID
+	DecidedAt            pgtype.Timestamptz
+	SubmitterName        string
+	DeciderName          pgtype.Text
+	ReviewerIds          []uuid.UUID
+	ReviewerNames        []string
+	TaskTitle            string
+	TaskDueDate          pgtype.Date
+	TaskHasDescription   bool
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	TaskAssigneeID       *uuid.UUID
+	DivisionName         string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	TaskPicIds           []uuid.UUID
+	TaskReviewerIds      []uuid.UUID
+	KpiObjectiveYear     pgtype.Int2
+	KpiObjectiveLive     pgtype.Bool
 }
 
 func (q *Queries) ListDecidedReviewsBefore(ctx context.Context, arg ListDecidedReviewsBeforeParams) ([]ListDecidedReviewsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listDecidedReviewsBefore,
+		arg.RowLimit,
 		arg.TenantID,
 		arg.UserID,
+		arg.DivisionID,
 		arg.BoundaryAt,
 		arg.BoundaryID,
-		arg.RowLimit,
 	)
 	if err != nil {
 		return nil, err
@@ -654,7 +724,6 @@ func (q *Queries) ListDecidedReviewsBefore(ctx context.Context, arg ListDecidedR
 			&i.TaskTitle,
 			&i.TaskDueDate,
 			&i.TaskHasDescription,
-			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -665,7 +734,8 @@ func (q *Queries) ListDecidedReviewsBefore(ctx context.Context, arg ListDecidedR
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.TaskPicIds,
 			&i.TaskReviewerIds,
 			&i.KpiObjectiveYear,
@@ -701,8 +771,8 @@ WITH drive AS MATERIALIZED (
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-           AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
+           AND r.division_id = $4
+           AND (r.submitted_at, r.id) > ($5::timestamptz, $6::uuid)
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
        AND rr.tenant_id = $1 AND rr.user_id = $3::uuid
@@ -716,8 +786,8 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-       AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
+       AND r.division_id = $4
+       AND (r.submitted_at, r.id) > ($5::timestamptz, $6::uuid)
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $3::uuid
                    OFFSET 0)
@@ -725,17 +795,17 @@ WITH drive AS MATERIALIZED (
      LIMIT $2)
     UNION ALL
     (SELECT dv.id
-     FROM unnest($6::uuid[]) AS sd(division_id)
+     FROM (SELECT $4::uuid AS division_id WHERE $7::boolean) AS sd
      CROSS JOIN LATERAL (
          SELECT r.id, r.submitted_at
          FROM reviews r
-         WHERE r.tenant_id = $1 AND r.reviewer_pool = 'division_supervisors'
+         WHERE r.tenant_id = $1 AND r.reviewer_pool = 'supervisors'
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-           AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
+           AND r.division_id = $4
+           AND (r.submitted_at, r.id) > ($5::timestamptz, $6::uuid)
          ORDER BY r.submitted_at, r.id
          LIMIT $2) dv
      ORDER BY dv.submitted_at, dv.id
@@ -748,19 +818,19 @@ WITH drive AS MATERIALIZED (
        AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
        AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-       AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
+       AND r.division_id = $4
+       AND (r.submitted_at, r.id) > ($5::timestamptz, $6::uuid)
      ORDER BY r.submitted_at, r.id
      LIMIT $2)
     UNION ALL
     (SELECT r.id
      FROM reviews r
-     WHERE r.tenant_id = $1 AND r.reviewer_pool = $7::text
+     WHERE r.tenant_id = $1 AND r.reviewer_pool = $8::text
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-       AND (r.submitted_at, r.id) > ($4::timestamptz, $5::uuid)
+       AND r.division_id = $4
+       AND (r.submitted_at, r.id) > ($5::timestamptz, $6::uuid)
      ORDER BY r.submitted_at, r.id
      LIMIT $2)
 )
@@ -783,9 +853,9 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
        ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
        o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
@@ -797,6 +867,7 @@ LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
 WHERE r.tenant_id = $1
@@ -805,52 +876,53 @@ LIMIT $2
 `
 
 type ListPendingReviewsParams struct {
-	TenantID    uuid.UUID
-	RowLimit    int32
-	UserID      uuid.UUID
-	BoundaryAt  pgtype.Timestamptz
-	BoundaryID  uuid.UUID
-	DivisionIds []uuid.UUID
-	RolePool    string
+	TenantID   uuid.UUID
+	RowLimit   int32
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+	BoundaryAt pgtype.Timestamptz
+	BoundaryID uuid.UUID
+	Supervises bool
+	RolePool   string
 }
 
 type ListPendingReviewsRow struct {
-	ID                 uuid.UUID
-	TaskID             uuid.UUID
-	DivisionID         uuid.UUID
-	SubmissionNo       int32
-	AssigneeID         uuid.UUID
-	SubmittedBy        uuid.UUID
-	SubmittedAt        pgtype.Timestamptz
-	ReviewerPool       string
-	Status             string
-	Notes              pgtype.Text
-	SubmitNotes        pgtype.Text
-	DecidedBy          *uuid.UUID
-	DecidedAt          pgtype.Timestamptz
-	SubmitterName      string
-	DeciderName        pgtype.Text
-	ReviewerIds        []uuid.UUID
-	ReviewerNames      []string
-	TaskTitle          string
-	TaskDueDate        pgtype.Date
-	TaskHasDescription bool
-	TaskChecklistTotal int32
-	KpiID              *uuid.UUID
-	ProjectID          *uuid.UUID
-	TaskAssigneeID     *uuid.UUID
-	DivisionName       string
-	KpiName            pgtype.Text
-	ObjectiveID        *uuid.UUID
-	ObjectiveName      pgtype.Text
-	ProjectName        pgtype.Text
-	ProjectStatus      pgtype.Text
-	AssigneeName       pgtype.Text
-	AssigneeRole       pgtype.Text
-	TaskPicIds         []uuid.UUID
-	TaskReviewerIds    []uuid.UUID
-	KpiObjectiveYear   pgtype.Int2
-	KpiObjectiveLive   pgtype.Bool
+	ID                   uuid.UUID
+	TaskID               uuid.UUID
+	DivisionID           uuid.UUID
+	SubmissionNo         int32
+	AssigneeID           uuid.UUID
+	SubmittedBy          uuid.UUID
+	SubmittedAt          pgtype.Timestamptz
+	ReviewerPool         string
+	Status               string
+	Notes                pgtype.Text
+	SubmitNotes          pgtype.Text
+	DecidedBy            *uuid.UUID
+	DecidedAt            pgtype.Timestamptz
+	SubmitterName        string
+	DeciderName          pgtype.Text
+	ReviewerIds          []uuid.UUID
+	ReviewerNames        []string
+	TaskTitle            string
+	TaskDueDate          pgtype.Date
+	TaskHasDescription   bool
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	TaskAssigneeID       *uuid.UUID
+	DivisionName         string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	TaskPicIds           []uuid.UUID
+	TaskReviewerIds      []uuid.UUID
+	KpiObjectiveYear     pgtype.Int2
+	KpiObjectiveLive     pgtype.Bool
 }
 
 func (q *Queries) ListPendingReviews(ctx context.Context, arg ListPendingReviewsParams) ([]ListPendingReviewsRow, error) {
@@ -858,9 +930,10 @@ func (q *Queries) ListPendingReviews(ctx context.Context, arg ListPendingReviews
 		arg.TenantID,
 		arg.RowLimit,
 		arg.UserID,
+		arg.DivisionID,
 		arg.BoundaryAt,
 		arg.BoundaryID,
-		arg.DivisionIds,
+		arg.Supervises,
 		arg.RolePool,
 	)
 	if err != nil {
@@ -891,7 +964,6 @@ func (q *Queries) ListPendingReviews(ctx context.Context, arg ListPendingReviews
 			&i.TaskTitle,
 			&i.TaskDueDate,
 			&i.TaskHasDescription,
-			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -902,7 +974,8 @@ func (q *Queries) ListPendingReviews(ctx context.Context, arg ListPendingReviews
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.TaskPicIds,
 			&i.TaskReviewerIds,
 			&i.KpiObjectiveYear,
@@ -938,8 +1011,8 @@ WITH drive AS MATERIALIZED (
            AND r.reviewer_pool = 'assigned_reviewers' AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-           AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
+           AND r.division_id = $4
+           AND (r.submitted_at, r.id) < ($5::timestamptz, $6::uuid)
          OFFSET 0) r
      WHERE (SELECT by_user FROM drive)
        AND rr.tenant_id = $1 AND rr.user_id = $3::uuid
@@ -953,8 +1026,8 @@ WITH drive AS MATERIALIZED (
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-       AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
+       AND r.division_id = $4
+       AND (r.submitted_at, r.id) < ($5::timestamptz, $6::uuid)
        AND EXISTS (SELECT 1 FROM review_reviewers rr
                    WHERE rr.tenant_id = r.tenant_id AND rr.review_id = r.id AND rr.user_id = $3::uuid
                    OFFSET 0)
@@ -962,17 +1035,17 @@ WITH drive AS MATERIALIZED (
      LIMIT $2)
     UNION ALL
     (SELECT dv.id
-     FROM unnest($6::uuid[]) AS sd(division_id)
+     FROM (SELECT $4::uuid AS division_id WHERE $7::boolean) AS sd
      CROSS JOIN LATERAL (
          SELECT r.id, r.submitted_at
          FROM reviews r
-         WHERE r.tenant_id = $1 AND r.reviewer_pool = 'division_supervisors'
+         WHERE r.tenant_id = $1 AND r.reviewer_pool = 'supervisors'
            AND r.division_id = sd.division_id
            AND r.status = 'pending'
            AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-           AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-           AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
+           AND r.division_id = $4
+           AND (r.submitted_at, r.id) < ($5::timestamptz, $6::uuid)
          ORDER BY r.submitted_at DESC, r.id DESC
          LIMIT $2) dv
      ORDER BY dv.submitted_at DESC, dv.id DESC
@@ -985,19 +1058,19 @@ WITH drive AS MATERIALIZED (
        AND r.reviewer_pool = 'task_reviewers' AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
        AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-       AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
+       AND r.division_id = $4
+       AND (r.submitted_at, r.id) < ($5::timestamptz, $6::uuid)
      ORDER BY r.submitted_at DESC, r.id DESC
      LIMIT $2)
     UNION ALL
     (SELECT r.id
      FROM reviews r
-     WHERE r.tenant_id = $1 AND r.reviewer_pool = $7::text
+     WHERE r.tenant_id = $1 AND r.reviewer_pool = $8::text
        AND r.status = 'pending'
        AND r.assignee_id <> $3::uuid AND r.submitted_by <> $3::uuid
            AND NOT EXISTS (SELECT 1 FROM task_assignees xa WHERE xa.tenant_id = r.tenant_id AND xa.task_id = r.task_id AND xa.user_id = $3::uuid)
-       AND r.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL))
-       AND (r.submitted_at, r.id) < ($4::timestamptz, $5::uuid)
+       AND r.division_id = $4
+       AND (r.submitted_at, r.id) < ($5::timestamptz, $6::uuid)
      ORDER BY r.submitted_at DESC, r.id DESC
      LIMIT $2)
 )
@@ -1020,9 +1093,9 @@ SELECT r.id, r.task_id, r.division_id, r.submission_no, r.assignee_id, r.submitt
              JOIN users ru ON ru.tenant_id = rr.tenant_id AND ru.id = rr.user_id
              WHERE rr.tenant_id = r.tenant_id
              ORDER BY ru.display_name, ru.id LIMIT 50)::text[] AS reviewer_names,
-       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, (SELECT count(*) FROM checklist_items ci WHERE ci.tenant_id = t.tenant_id AND ci.task_id = t.id)::integer AS task_checklist_total, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
+       t.title AS task_title, t.due_date AS task_due_date, (t.description IS NOT NULL AND btrim(t.description) <> '')::boolean AS task_has_description, t.kpi_id, t.project_id, t.assignee_id AS task_assignee_id,
        d.name AS division_name, k.name AS kpi_name, k.objective_id, o.name AS objective_name, p.name AS project_name, p.status AS project_status,
-       au.display_name AS assignee_name, au.role AS assignee_role,
+       au.display_name AS assignee_name, au.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role,
        ARRAY(SELECT ta.user_id FROM task_assignees ta WHERE ta.tenant_id = t.tenant_id AND ta.task_id = t.id ORDER BY ta.user_id LIMIT 10)::uuid[] AS task_pic_ids,
        ARRAY(SELECT tr.user_id FROM task_reviewers tr WHERE tr.tenant_id = t.tenant_id AND tr.task_id = t.id ORDER BY tr.user_id LIMIT 5)::uuid[] AS task_reviewer_ids,
        o.year AS kpi_objective_year, (k.deleted_at IS NULL AND o.deleted_at IS NULL) AS kpi_objective_live
@@ -1034,6 +1107,7 @@ LEFT JOIN kpis k ON k.tenant_id = t.tenant_id AND k.id = t.kpi_id
 LEFT JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
 LEFT JOIN projects p ON p.tenant_id = t.tenant_id AND p.id = t.project_id
 LEFT JOIN users au ON au.tenant_id = t.tenant_id AND au.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 JOIN users su ON su.tenant_id = r.tenant_id AND su.id = r.submitted_by
 LEFT JOIN users du ON du.tenant_id = r.tenant_id AND du.id = r.decided_by
 WHERE r.tenant_id = $1
@@ -1042,52 +1116,53 @@ LIMIT $2
 `
 
 type ListPendingReviewsBeforeParams struct {
-	TenantID    uuid.UUID
-	RowLimit    int32
-	UserID      uuid.UUID
-	BoundaryAt  pgtype.Timestamptz
-	BoundaryID  uuid.UUID
-	DivisionIds []uuid.UUID
-	RolePool    string
+	TenantID   uuid.UUID
+	RowLimit   int32
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+	BoundaryAt pgtype.Timestamptz
+	BoundaryID uuid.UUID
+	Supervises bool
+	RolePool   string
 }
 
 type ListPendingReviewsBeforeRow struct {
-	ID                 uuid.UUID
-	TaskID             uuid.UUID
-	DivisionID         uuid.UUID
-	SubmissionNo       int32
-	AssigneeID         uuid.UUID
-	SubmittedBy        uuid.UUID
-	SubmittedAt        pgtype.Timestamptz
-	ReviewerPool       string
-	Status             string
-	Notes              pgtype.Text
-	SubmitNotes        pgtype.Text
-	DecidedBy          *uuid.UUID
-	DecidedAt          pgtype.Timestamptz
-	SubmitterName      string
-	DeciderName        pgtype.Text
-	ReviewerIds        []uuid.UUID
-	ReviewerNames      []string
-	TaskTitle          string
-	TaskDueDate        pgtype.Date
-	TaskHasDescription bool
-	TaskChecklistTotal int32
-	KpiID              *uuid.UUID
-	ProjectID          *uuid.UUID
-	TaskAssigneeID     *uuid.UUID
-	DivisionName       string
-	KpiName            pgtype.Text
-	ObjectiveID        *uuid.UUID
-	ObjectiveName      pgtype.Text
-	ProjectName        pgtype.Text
-	ProjectStatus      pgtype.Text
-	AssigneeName       pgtype.Text
-	AssigneeRole       pgtype.Text
-	TaskPicIds         []uuid.UUID
-	TaskReviewerIds    []uuid.UUID
-	KpiObjectiveYear   pgtype.Int2
-	KpiObjectiveLive   pgtype.Bool
+	ID                   uuid.UUID
+	TaskID               uuid.UUID
+	DivisionID           uuid.UUID
+	SubmissionNo         int32
+	AssigneeID           uuid.UUID
+	SubmittedBy          uuid.UUID
+	SubmittedAt          pgtype.Timestamptz
+	ReviewerPool         string
+	Status               string
+	Notes                pgtype.Text
+	SubmitNotes          pgtype.Text
+	DecidedBy            *uuid.UUID
+	DecidedAt            pgtype.Timestamptz
+	SubmitterName        string
+	DeciderName          pgtype.Text
+	ReviewerIds          []uuid.UUID
+	ReviewerNames        []string
+	TaskTitle            string
+	TaskDueDate          pgtype.Date
+	TaskHasDescription   bool
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	TaskAssigneeID       *uuid.UUID
+	DivisionName         string
+	KpiName              pgtype.Text
+	ObjectiveID          *uuid.UUID
+	ObjectiveName        pgtype.Text
+	ProjectName          pgtype.Text
+	ProjectStatus        pgtype.Text
+	AssigneeName         pgtype.Text
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
+	TaskPicIds           []uuid.UUID
+	TaskReviewerIds      []uuid.UUID
+	KpiObjectiveYear     pgtype.Int2
+	KpiObjectiveLive     pgtype.Bool
 }
 
 func (q *Queries) ListPendingReviewsBefore(ctx context.Context, arg ListPendingReviewsBeforeParams) ([]ListPendingReviewsBeforeRow, error) {
@@ -1095,9 +1170,10 @@ func (q *Queries) ListPendingReviewsBefore(ctx context.Context, arg ListPendingR
 		arg.TenantID,
 		arg.RowLimit,
 		arg.UserID,
+		arg.DivisionID,
 		arg.BoundaryAt,
 		arg.BoundaryID,
-		arg.DivisionIds,
+		arg.Supervises,
 		arg.RolePool,
 	)
 	if err != nil {
@@ -1128,7 +1204,6 @@ func (q *Queries) ListPendingReviewsBefore(ctx context.Context, arg ListPendingR
 			&i.TaskTitle,
 			&i.TaskDueDate,
 			&i.TaskHasDescription,
-			&i.TaskChecklistTotal,
 			&i.KpiID,
 			&i.ProjectID,
 			&i.TaskAssigneeID,
@@ -1139,7 +1214,8 @@ func (q *Queries) ListPendingReviewsBefore(ctx context.Context, arg ListPendingR
 			&i.ProjectName,
 			&i.ProjectStatus,
 			&i.AssigneeName,
-			&i.AssigneeRole,
+			&i.AssigneeTenantRole,
+			&i.AssigneeDivisionRole,
 			&i.TaskPicIds,
 			&i.TaskReviewerIds,
 			&i.KpiObjectiveYear,
@@ -1273,6 +1349,44 @@ func (q *Queries) LockReview(ctx context.Context, arg LockReviewParams) (string,
 	return status, err
 }
 
+const reviewBoardNeighbors = `-- name: ReviewBoardNeighbors :many
+SELECT id, board_rank
+FROM tasks
+WHERE tenant_id = $1 AND division_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
+LIMIT 2
+`
+
+type ReviewBoardNeighborsParams struct {
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Ids        []uuid.UUID
+}
+
+type ReviewBoardNeighborsRow struct {
+	ID        uuid.UUID
+	BoardRank string
+}
+
+func (q *Queries) ReviewBoardNeighbors(ctx context.Context, arg ReviewBoardNeighborsParams) ([]ReviewBoardNeighborsRow, error) {
+	rows, err := q.db.Query(ctx, reviewBoardNeighbors, arg.TenantID, arg.DivisionID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewBoardNeighborsRow{}
+	for rows.Next() {
+		var i ReviewBoardNeighborsRow
+		if err := rows.Scan(&i.ID, &i.BoardRank); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewDesignatedReviewers = `-- name: ReviewDesignatedReviewers :many
 SELECT DISTINCT x.user_id
 FROM (
@@ -1320,11 +1434,11 @@ func (q *Queries) ReviewDesignatedReviewers(ctx context.Context, arg ReviewDesig
 }
 
 const reviewDivisionSupervisors = `-- name: ReviewDivisionSupervisors :many
-SELECT ds.user_id
-FROM division_supervisors ds
-JOIN users u ON u.tenant_id = ds.tenant_id AND u.id = ds.user_id AND u.deactivated_at IS NULL AND u.role = 'supervisor'
-WHERE ds.tenant_id = $1 AND ds.division_id = $2
-ORDER BY ds.user_id
+SELECT dm.user_id
+FROM division_members dm
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.division_id = $2 AND dm.role = 'supervisor'
+ORDER BY dm.user_id
 LIMIT 3
 `
 
@@ -1374,9 +1488,10 @@ func (q *Queries) ReviewKpiObjectiveYear(ctx context.Context, arg ReviewKpiObjec
 
 const reviewLockTask = `-- name: ReviewLockTask :one
 SELECT t.id, t.division_id, t.kpi_id, t.project_id, t.status, t.assignee_id, t.version, t.created_by,
-       t.completed_at, u.role AS assignee_role
+       t.completed_at, u.tenant_role AS assignee_tenant_role, adm.role AS assignee_division_role
 FROM tasks t
 LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
+LEFT JOIN division_members adm ON adm.tenant_id = t.tenant_id AND adm.division_id = t.division_id AND adm.user_id = t.assignee_id
 WHERE t.tenant_id = $1 AND t.id = $2 AND t.deleted_at IS NULL
 FOR UPDATE OF t
 `
@@ -1387,16 +1502,17 @@ type ReviewLockTaskParams struct {
 }
 
 type ReviewLockTaskRow struct {
-	ID           uuid.UUID
-	DivisionID   uuid.UUID
-	KpiID        *uuid.UUID
-	ProjectID    *uuid.UUID
-	Status       string
-	AssigneeID   *uuid.UUID
-	Version      int32
-	CreatedBy    uuid.UUID
-	CompletedAt  pgtype.Timestamptz
-	AssigneeRole pgtype.Text
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	Status               string
+	AssigneeID           *uuid.UUID
+	Version              int32
+	CreatedBy            uuid.UUID
+	CompletedAt          pgtype.Timestamptz
+	AssigneeTenantRole   pgtype.Text
+	AssigneeDivisionRole pgtype.Text
 }
 
 func (q *Queries) ReviewLockTask(ctx context.Context, arg ReviewLockTaskParams) (ReviewLockTaskRow, error) {
@@ -1412,7 +1528,8 @@ func (q *Queries) ReviewLockTask(ctx context.Context, arg ReviewLockTaskParams) 
 		&i.Version,
 		&i.CreatedBy,
 		&i.CompletedAt,
-		&i.AssigneeRole,
+		&i.AssigneeTenantRole,
+		&i.AssigneeDivisionRole,
 	)
 	return i, err
 }
@@ -1471,18 +1588,18 @@ func (q *Queries) ReviewSetTaskStatus(ctx context.Context, arg ReviewSetTaskStat
 const reviewUsersWithRole = `-- name: ReviewUsersWithRole :many
 SELECT id
 FROM users
-WHERE tenant_id = $1 AND role = $2 AND deactivated_at IS NULL
+WHERE tenant_id = $1 AND tenant_role = $2::text AND deactivated_at IS NULL
 ORDER BY id
 LIMIT 3
 `
 
 type ReviewUsersWithRoleParams struct {
-	TenantID uuid.UUID
-	Role     string
+	TenantID   uuid.UUID
+	TenantRole string
 }
 
 func (q *Queries) ReviewUsersWithRole(ctx context.Context, arg ReviewUsersWithRoleParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, reviewUsersWithRole, arg.TenantID, arg.Role)
+	rows, err := q.db.Query(ctx, reviewUsersWithRole, arg.TenantID, arg.TenantRole)
 	if err != nil {
 		return nil, err
 	}

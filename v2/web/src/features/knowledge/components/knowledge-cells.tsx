@@ -51,7 +51,7 @@ export function KnowledgeLink({
 export function SharedCount({ count }: { count: number }) {
   if (count === 0) {
     return (
-      <span className="whitespace-nowrap">
+      <span className="sr-only">
         <Trans>Division only</Trans>
       </span>
     );

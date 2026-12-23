@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
@@ -14,15 +14,13 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/docx"
 	"github.com/palemo/palemo/v2/api/internal/kpiimport"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
+	"github.com/palemo/palemo/v2/api/internal/platform/config"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
 var operationBodyLimits = map[string]int64{
 	"reportClientError":      16 << 10,
-	"recordEvent":            4 << 10,
-	"createProjectTemplate":  256 << 10,
-	"updateProjectTemplate":  256 << 10,
 	"createKnowledge":        192 << 10,
 	"updateKnowledge":        192 << 10,
 	"createTask":             512 << 10,
@@ -38,12 +36,19 @@ func operationBodyLimit(operationID string) int64 {
 	return httpx.DefaultMaxJSONBytes
 }
 
-func OperationBodyLimits(basePath string) func(http.Handler) http.Handler {
+func OperationBodyLimits(basePath string, uploadMaxBytes int64) func(http.Handler) http.Handler {
+	if uploadMaxBytes <= 0 {
+		uploadMaxBytes = config.DefaultUploadMaxBytes
+	}
 	ix := authz.NewPolicyIndex(basePath)
+	uploads, _ := FileTransferPatterns(basePath)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if pol, ok := ix.Lookup(r.Pattern); ok {
 				limit := operationBodyLimit(pol.OperationID)
+				if slices.Contains(uploads, r.Pattern) {
+					limit = uploadMaxBytes
+				}
 				if r.ContentLength > limit {
 					httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge, "Request body is too large."))
 					return
@@ -67,7 +72,6 @@ var (
 	reURLQuery        = regexp.MustCompile(`([?#])[^\s"'()<>]*`)
 	rePhoneOrIDNumber = regexp.MustCompile(`\d{9,}`)
 	reUUID            = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	rePropName        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 	reRequestID       = regexp.MustCompile(`^[A-Za-z0-9._:\-]{1,128}$`)
 )
 
@@ -156,47 +160,6 @@ func (h *MeHandlers) ReportClientError(ctx context.Context, req gen.ReportClient
 	}
 	h.logger().LogAttrs(ctx, slog.LevelWarn, "client error reported", slog.String("kind", "client_error"), slog.GroupAttrs("client_error", attrs...))
 	return gen.ReportClientError202Response{Headers: gen.AcceptedResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *MeHandlers) RecordEvent(ctx context.Context, req gen.RecordEventRequestObject) (gen.RecordEventResponseObject, error) {
-	if req.Body == nil {
-		return nil, apperr.New(apperr.ErrBadRequest, httpx.CodeMalformedJSON, "Request body is required.")
-	}
-	b := req.Body
-	var v apperr.ValidationError
-	if !b.Name.Valid() {
-		v.Add("name", "not_allowed", "Unknown event name.")
-	}
-	if b.OccurredAt.IsZero() {
-		v.Add("occurred_at", "required", "Value is required.")
-	}
-	var props []slog.Attr
-	if b.Properties != nil {
-		if len(*b.Properties) > 10 {
-			v.Add("properties", "too_many", "At most 10 properties.")
-		}
-		for k, val := range *b.Properties {
-			if !rePropName.MatchString(k) {
-				v.Add("properties", "invalid_format", "Property names must match ^[a-z][a-z0-9_]{0,39}$.")
-				continue
-			}
-			checkLen(&v, "properties."+k, val, 0, 200)
-			if k == "route" {
-				props = append(props, slog.String(k, scrubRoute(val)))
-			} else {
-				props = append(props, slog.String(k, scrub(val)))
-			}
-		}
-	}
-	if err := v.OrNil(); err != nil {
-		return nil, err
-	}
-	h.logger().LogAttrs(ctx, slog.LevelInfo, "journey event", slog.String("kind", "journey_event"),
-		slog.String("event", string(b.Name)),
-		slog.Time("occurred_at", b.OccurredAt.UTC()),
-		slog.Time("received_at", time.Now().UTC()),
-		slog.GroupAttrs("properties", props...))
-	return gen.RecordEvent202Response{Headers: gen.AcceptedResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func (h *MeHandlers) logger() *slog.Logger {

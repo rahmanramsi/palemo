@@ -10,13 +10,11 @@ export function CheckboxField({
   label,
   help,
   disabled,
-  checked,
 }: {
   field: AnyFieldApi;
   label: string;
   help?: ReactNode;
   disabled?: boolean | undefined;
-  checked?: boolean | undefined;
 }) {
   const id = useId();
   const value = useStore(field.store, (s) => s.value === true);
@@ -25,7 +23,7 @@ export function CheckboxField({
       <Checkbox
         id={id}
         name={field.name}
-        checked={checked ?? value}
+        checked={value}
         disabled={disabled ?? false}
         onCheckedChange={(next) => field.handleChange(next)}
       />

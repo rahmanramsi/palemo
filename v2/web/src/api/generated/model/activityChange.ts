@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -29,7 +29,7 @@ import type { ActivityChangeBefore } from './activityChangeBefore.ts';
 import type { ActivityPerson } from './activityPerson.ts';
 
 /**
- * One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project's `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item's id.
+ * One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project's `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (older knowledge link entries) is a change with the knowledge item's id.
  */
 export interface ActivityChange {
   /** @maxLength 64 */
@@ -45,7 +45,7 @@ export interface ActivityChange {
      */
   after: ActivityChangeAfter;
   /**
-     * Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record's own GET). User names are display names only (as `actor`).
+     * Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; older `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record's own GET). User names are display names only (as `actor`).
      * @maxLength 200
      * @nullable
      */

@@ -37,7 +37,7 @@ export function CommentItem({
       data-slot="task-comment"
       aria-label={t`Comment by ${author}`}
       className={cn(
-        "flex scroll-mt-(--shell-header-h) gap-3 rounded-lg p-2 transition-colors duration-700 data-highlighted:bg-primary/10 motion-reduce:transition-none",
+        "-mx-2 flex gap-3 rounded-lg p-2 transition-colors duration-700 data-highlighted:bg-primary/10 motion-reduce:transition-none",
       )}
     >
       <span

@@ -20,7 +20,7 @@ import (
 
 const MaxCheckinNoteLen = 1000
 
-func checkinFromList(r q.ListKpiCheckinsForKpisRow, f kpiperiod.Frequency) Checkin {
+func checkinFromList(r q.ListKpiCheckinsRow, f kpiperiod.Frequency) Checkin {
 	pd, _ := kpiperiod.PeriodOf(f, r.PeriodStart.Time)
 	c := Checkin{ID: r.ID, KpiID: r.KpiID, Period: pd, Value: r.Value, Note: textPtr(r.Note), CreatedBy: r.CreatedBy,
 		UpdatedBy: r.UpdatedBy, CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Version: r.Version,
@@ -274,7 +274,7 @@ func finishCheckinWrite(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID 
 	}
 	for _, r := range rows {
 		if r.ID == id {
-			return checkinFromList(q.ListKpiCheckinsForKpisRow(r), k.Frequency), nil
+			return checkinFromList(q.ListKpiCheckinsRow(r), k.Frequency), nil
 		}
 	}
 	return Checkin{}, apperr.ErrNotFound
@@ -319,7 +319,7 @@ func (s *Service) ListCheckins(ctx context.Context, kpiID uuid.UUID) ([]Checkin,
 		}
 		out = make([]Checkin, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, checkinFromList(q.ListKpiCheckinsForKpisRow(r), kpiperiod.Frequency(g.Frequency)))
+			out = append(out, checkinFromList(r, kpiperiod.Frequency(g.Frequency)))
 		}
 		return nil
 	})

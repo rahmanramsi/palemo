@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -32,6 +32,12 @@ import type { TaskUpdateStatus } from './taskUpdateStatus.ts';
  */
 export type TaskUpdate = {
   /**
+     * Sets, changes or (null) removes the parent. The parent must be a live task of the same division that the caller can read (422 `not_found` on `parent_task_id` otherwise); not the task itself (422 `subtask_cycle`); not archived (422 `subtask_parent_archived`); not a sub-task, and the task must not have sub-tasks, archived ones included (422 `subtask_depth_exceeded`). Setting a parent gives the task the parent's `kpi_id` and `project_id`; a removed parent leaves them as they are. On a sub-task, `kpi_id` or `project_id` other than the parent's → 422 `subtask_context_locked`. Audited `task.parent`.
+     * @maxLength 36
+     * @nullable
+     */
+  parent_task_id?: string | null;
+  /**
      * @minLength 1
      * @maxLength 200
      */
@@ -42,27 +48,28 @@ export type TaskUpdate = {
      */
   description?: string | null;
   priority?: TaskPriority;
-  /** Other statuses change only through submit and review decisions (409 `invalid_status_transition`). */
+  /** Other statuses change only through `POST /tasks/{id}/move`, submit and review decisions (409 `invalid_status_transition`). */
   status?: TaskUpdateStatus;
   /**
-     * Deprecated: use `assignee_ids`. Sets the primary PIC and keeps the other PICs; null removes every PIC.
+     * Deprecated: use `assignee_ids`. Sets the primary PIC. A supporting PIC is promoted and the old primary becomes the first supporting PIC; anyone else replaces the primary and the supporting PICs stay. null removes every PIC.
      * @maxLength 36
      * @nullable
      */
   assignee_id?: string | null;
   /**
-     * All PICs, primary first (at most 10). Each must be an active member of the division (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.
+     * All PICs, primary first (at most 10). Each must be an active member of the division, or an active manager or admin (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.
      * @maxItems 10
      * @items.maxLength 36
      */
   assignee_ids?: string[];
   /**
-     * Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), and never a PIC (422 `reviewer_is_pic`). Set by a division supervisor, manager, admin or the creator, never by a PIC of the task (403).
+     * Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), never a PIC (422 `reviewer_is_pic`), and never yourself unless you are already a reviewer of this task (422 `reviewer_is_self`). Set by any member of the task's division, a manager or an admin, PICs included.
      * @maxItems 5
      * @items.maxLength 36
      */
   reviewer_ids?: string[];
   /**
+     * Moves the task to a KPI of the same division (null unlinks it). Allowed for every member of the division, managers and admins; when the old or new KPI belongs to a past objective year, admin only (403 `objective_year_closed`).
      * @maxLength 36
      * @nullable
      */
@@ -87,6 +94,8 @@ export type TaskUpdate = {
      * @maximum 1000000
      */
   position?: number;
-  /** Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise). */
+  /** Undo of the caller's own last change of `kpi_id` or `project_id`. Send it with the previous `kpi_id` and `project_id`. Besides the KPI and project it restores the board column from before that change, for the task and for the sub-tasks that followed it and were not changed since. Accepted only when that change made the current version, by the same person, and the values sent are the ones before it (412 `version_mismatch` otherwise). `review_required` is never changed by it. Not together with `review_required` or `parent_task_id` (422). */
+  undo_context_change?: boolean;
+  /** Mark the task as review requested (an indicator; it blocks nothing). Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager or admin who is not a PIC, to the creator who has not been a PIC since the review was required, or to the person who switched it on (403 otherwise). */
   review_required?: boolean;
-} & ({ title: string; } | { description: string | null; } | { priority: TaskPriority; } | { status: TaskUpdateStatus; } | { assignee_id: string | null; } | { assignee_ids: string[]; } | { reviewer_ids: string[]; } | { kpi_id: string | null; } | { project_id: string | null; } | { start_date: string | null; } | { due_date: string | null; } | { position: number; } | { review_required: boolean; });
+} & ({ parent_task_id: string | null; } | { title: string; } | { description: string | null; } | { priority: TaskPriority; } | { status: TaskUpdateStatus; } | { assignee_id: string | null; } | { assignee_ids: string[]; } | { reviewer_ids: string[]; } | { kpi_id: string | null; } | { project_id: string | null; } | { start_date: string | null; } | { due_date: string | null; } | { position: number; } | { undo_context_change: boolean; } | { review_required: boolean; });

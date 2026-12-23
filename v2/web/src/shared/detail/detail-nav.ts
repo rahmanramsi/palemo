@@ -24,11 +24,15 @@ export function noteSkeletonHeadingFocus() {
   skeletonHeadingFocusPath = window.location.pathname;
 }
 
+function takeSkeletonHeadingFocus(): boolean {
+  const path = skeletonHeadingFocusPath;
+  skeletonHeadingFocusPath = null;
+  return path === window.location.pathname;
+}
+
 export function useTakeOverHeadingFocus(headingId: string) {
   useEffect(() => {
-    const path = skeletonHeadingFocusPath;
-    skeletonHeadingFocusPath = null;
-    if (path !== window.location.pathname) return;
+    if (!takeSkeletonHeadingFocus()) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     document.getElementById(headingId)?.focus({ preventScroll: true });
@@ -47,8 +51,8 @@ export function useKeepFocusAboveBar(enabled: boolean) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const el = document.activeElement;
-        if (!(el instanceof HTMLElement) || !el.closest("#main") || el.closest("[data-detail-bar]"))
-          return;
+        if (!(el instanceof HTMLElement) || !el.closest("#main")) return;
+        if (el.closest("[data-detail-bar], [data-description-editor]")) return;
         if (!el.matches("input, textarea, select, [contenteditable='true'], [role='combobox']"))
           return;
         const bar = [...document.querySelectorAll<HTMLElement>("[data-detail-bar]")]

@@ -131,7 +131,7 @@ Status HTTP untuk error domain hanya ditentukan di `httpx.ProblemFor`:
   binder ke klien, karena teks itu memuat nama tipe Go. `apicodec.RequestBodyErrorHandler` dan
   `ParamErrorHandler` mengirim pesan tetap; penyebabnya hanya dicatat. Error handler yang tidak
   dikenal menjadi `500 internal` tanpa detail, dan penyebabnya dicatat oleh `httpx.WriteError`.
-- Validator item array membangun path field dengan `apperr.Index` (mis. `tasks[1].checklist[0]`),
+- Validator item array membangun path field dengan `apperr.Index` (mis. `missions[1].id`),
   sama dengan bentuk `field` di `ProblemFieldError` dan error decode.
 - Request yang kliennya sudah pergi (konteks dibatalkan) dicatat di level INFO dan dijawab `499`
   tanpa body. Kasus ini bukan kegagalan server, dan `AccessLog` tidak menaikkannya ke level ERROR.
@@ -177,8 +177,8 @@ karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 - `GetObjectiveBoundary`, lookup batas keyset daftar objective, ikut membaca baris yang sudah
   di-soft-delete. Batas yang dihapus di antara dua pemuatan halaman tetap punya posisi
   `(year, name)` yang sah. Visibilitas divisinya tetap diperiksa.
-- Lookup anak di activity (`activity.maxChildren`, 1000) dibatasi di setiap lookup. Anak task dan id
-  item checklist yang dihapus diurutkan `id DESC`, jadi event anak tertua yang tidak ikut. KPI
+- Lookup anak di activity (`activity.maxChildren`, 1000) dibatasi di setiap lookup. Anak task diurutkan
+  `id DESC`, jadi event anak tertua yang tidak ikut. KPI
   objective dan tim divisi diurutkan `id` naik, jadi yang terbaru yang tidak ikut. Urutan by id
   membuat himpunan yang dipertahankan deterministik di antara request.
 
@@ -191,17 +191,29 @@ karena tabel penuh. Dengan beberapa instance API, kuota efektif ikut berlipat.
 - **PATCH KPI tanpa perubahan**: `UpdateKpi` membandingkan patch dengan nilai saat ini setelah
   memeriksa versi. Bila tidak ada yang berubah, respons `200` membawa versi dan ETag yang sama,
   tanpa penulisan dan tanpa audit. Hanya `412` yang berarti konflik.
+- **Izin task** (`TaskPermissions`): arti setiap field ada di
+  [Aturan domain](../explanation/domain-rules.md#siapa-yang-boleh-mengubah-task).
+  `can_change_review_required` hanya tepat di `TaskDetail`.
+- **`PATCH /tasks/{id}` saat review**: hanya `reviewer_ids` dan `review_required` yang diterima; field lain
+  mendapat `409 task_in_review`.
+- **`assignee_id` di `PATCH /tasks/{id}`** tanpa `assignee_ids` mempertahankan PIC pendukung. PIC
+  pendukung yang dipilih menjadi PIC utama, dan PIC utama lama menjadi PIC pendukung pertama.
+- **`undo_context_change` di `PATCH /tasks/{id}`** membalik perubahan project atau KPI terakhir pemanggil
+  beserta kolom papan yang ikut berubah. `project_id` dan `kpi_id` harus nilai sebelum perubahan itu;
+  selain itu `412 version_mismatch`. Tidak bisa digabung dengan `review_required` atau
+  `parent_task_id` ([aturan lengkap](../explanation/domain-rules.md#urungkan-pindah-proyek-atau-kpi)).
+- **`undo_move` di `POST /tasks/{id}/move`** mengurungkan perpindahan terakhir pemanggil ke `done`, juga
+  bila ia tidak boleh membuka task Selesai. `status` atau `column_id` harus status sebelumnya; selain itu
+  `412 version_mismatch` ([aturan lengkap](../explanation/domain-rules.md#urungkan-pindah-ke-selesai)).
+- **`reviewer_ids`** yang menambahkan pemanggil sendiri mendapat `422 reviewer_is_self`, di task dan seri
+  berulang.
+- **`q` di `GET /kpis`** (1–100 karakter) mencocokkan sebagian nama KPI atau objective, tanpa membedakan
+  huruf besar-kecil. Cursor hanya berlaku untuk `q` yang sama.
+- **Label dan arsip task** di project yang selesai atau dibatalkan mendapat `409 project_closed`.
 - **Body Markdown knowledge** (`knowBody`) disimpan persis seperti yang dikirim: paling besar
   `knowledge.MaxBodyBytes` (64 KiB), UTF-8 valid, dan tanpa NUL. Server tidak men-trim, tidak
   menyanitasi, dan tidak pernah merender body itu atau mengembalikan HTML. Perenderan yang aman
   dilakukan aplikasi web.
-- **Tab halaman terbuka** (`/me/workspace-tabs`) adalah state UI: tanpa audit dan tanpa `Idempotency-Key`. `PUT` bersifat
-  idempoten dan diberi versi lewat `If-Match` (`0` sebelum penulisan pertama). Scope
-  `(tenant_id, user_id)` selalu diambil dari principal sesi. Allowlist `workspaceTabRoutes` masih
-  menerima beberapa route id dan key search lama (`edit` untuk project, `template`, `cursor`, dan id
-  route platform Ecopa lama) agar tab yang sudah tersimpan tetap sah; klien tidak perlu
-  mengirimnya. Key search teks bebas (`q`, `project_type`) tidak pernah disimpan: `PUT` menolaknya
-  dengan `422 unknown_field`, dan `GET` membuangnya dari tab lama.
 - **Nama referensi** (`refnames.Resolve`) hanya mengembalikan nama tampilan untuk record hidup yang
   boleh dibaca pemanggil menurut aturan `GET` record itu sendiri. Selain itu id-nya tidak muncul,
   sehingga nama tidak pernah mengungkap keberadaan record yang tidak terbaca. Nama tampilan user

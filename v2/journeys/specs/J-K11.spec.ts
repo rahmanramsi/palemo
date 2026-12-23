@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../lib/journey";
 import { pickPeople } from "../lib/people";
+import { openInbox } from "../lib/shell";
 
 const kpiItem = (page: Page, name: string) => {
   const kpis = page.getByRole("region", { name: "KPIs" });
@@ -84,9 +85,8 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
 
   await j.login("staff", { as: "PIC KPI (Staff)" });
 
-  await j.step(7, "Staff: lonceng › Inbox › baris KPI feedback dari Dev Supervisor", async () => {
-    await page.getByRole("link", { name: /^Inbox/ }).first().click();
-    await expect(main.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await j.step(7, "Staff: panel Work › Inbox › baris KPI feedback dari Dev Supervisor", async () => {
+    await openInbox(j);
     const row = main.getByRole("link", { name: new RegExp(objective) });
     await expect(row).toContainText("KPI feedback");
     await expect(row).toContainText("Dev Supervisor");

@@ -6,7 +6,6 @@ import {
   unarchiveDivision,
   useCreateDivision as useCreateDivisionMutation,
   useCreateTeam as useCreateTeamMutation,
-  useSetDivisionSupervisors as useSetDivisionSupervisorsMutation,
   useSetTeamMembers as useSetTeamMembersMutation,
   useUpdateDivision as useUpdateDivisionMutation,
   useUpdateTeam as useUpdateTeamMutation,
@@ -15,9 +14,7 @@ import {
 import type { DivisionCreate } from "@/api/generated/model/divisionCreate";
 import type { DivisionUpdate } from "@/api/generated/model/divisionUpdate";
 import type { TeamCreate } from "@/api/generated/model/teamCreate";
-import type { Tone } from "@/api/generated/model/tone";
 import { getListPeopleQueryKey } from "@/api/generated/endpoints/users/users";
-import { meQueryOptions } from "@/app/session";
 import type { Tenant } from "@/api/generated/model/tenant";
 import type { Division } from "@/api/generated/model/division";
 import {
@@ -51,22 +48,6 @@ export function useUpdateDivision() {
       data,
       headers: { "If-Match": ifMatch(division.version) },
     });
-}
-
-export function useSetDivisionSupervisors() {
-  const queryClient = useQueryClient();
-  const mutation = useSetDivisionSupervisorsMutation({
-    mutation: { onSuccess: (division) => storeDivision(queryClient, division) },
-  });
-  return {
-    save: (division: Versioned, userIds: string[]) =>
-      mutation.mutateAsync({
-        divisionId: division.id,
-        data: { user_ids: userIds },
-        headers: { "If-Match": ifMatch(division.version) },
-      }),
-    isPending: mutation.isPending,
-  };
 }
 
 export async function archiveDivisionAction(
@@ -138,23 +119,6 @@ export function useSetTeamMembers() {
         headers: { "If-Match": ifMatch(team.version) },
       }),
     isPending: mutation.isPending,
-  };
-}
-
-export function useUpdateTenantTone() {
-  const queryClient = useQueryClient();
-  const mutation = useUpdateTenant({
-    mutation: {
-      onSuccess: async (tenant) => {
-        storeTenant(queryClient, tenant);
-        await queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey });
-      },
-    },
-  });
-  return {
-    ...mutation,
-    save: (tenant: Pick<Tenant, "version">, tone: Tone) =>
-      mutation.mutateAsync({ data: { tone }, headers: { "If-Match": ifMatch(tenant.version) } }),
   };
 }
 

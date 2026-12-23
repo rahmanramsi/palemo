@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { pickPeople } from "../lib/people";
 
@@ -55,7 +56,7 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   await j.step(3, "Buka Detail KPI dari My KPIs", async () => {
     await myKpiItem.getByRole("link", { name: kpi, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    await expect(periodActual(page, j.isMobile, period)).toContainText(`${wrongValue}%`);
+    await expect(await periodActual(page, j.isMobile, period)).toContainText(`${wrongValue}%`);
   });
 
   await j.step(4, `Periods: Edit actual periode itu, ganti menjadi ${correctValue}, simpan`, async () => {
@@ -67,13 +68,13 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
     await dialog.getByRole("textbox", { name: "Note" }).fill("JRN koreksi salah ketik");
     await dialog.getByRole("button", { name: "Save actual" }).click();
     await expect(dialog).toBeHidden();
-    await expect(periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
+    await expect(await periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
   });
 
   await j.step(5, "Muat ulang: nilai terkoreksi tetap; Activity mencatat perubahan", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: kpi })).toBeVisible();
-    await expect(periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
+    await expect(await periodActual(page, j.isMobile, period)).toContainText(`${correctValue}%`);
     const activity = await openActivity(page);
     const change = activity.getByRole("listitem").filter({ hasText: "Actual changed" }).first();
     await expect(change).toBeVisible();
@@ -84,16 +85,17 @@ test("J-K8 PIC memperbaiki realisasi KPI yang salah diisi", async ({ j, page }) 
   });
 });
 
-function periodActual(page: Page, isMobile: boolean, period: string): Locator {
+async function periodActual(page: Page, isMobile: boolean, period: string): Promise<Locator> {
   const periods = page.getByRole("main").getByRole("region", { name: "Periods" });
   if (isMobile) {
     const item = periods.getByRole("list", { name: "Periods" }).getByRole("listitem").filter({ hasText: new RegExp(`^${period}`) });
     return item.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]");
   }
-  const row = periods.getByRole("table", { name: "Periods" }).getByRole("row").filter({
+  const table = periods.getByRole("table", { name: "Periods" });
+  const row = table.getByRole("row").filter({
     has: page.getByRole("rowheader", { name: new RegExp(`^${period}\\b`) }),
   });
-  return row.getByRole("cell").nth(1);
+  return cellUnder(table, row, "Actual");
 }
 
 async function showMoreKpisUntilVisible(page: Page, target: Locator) {

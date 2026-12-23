@@ -28,9 +28,9 @@ func (s *Service) events() Enqueuer {
 }
 
 type Person struct {
-	ID   uuid.UUID
-	Name string
-	Role string
+	ID         uuid.UUID
+	Name       string
+	TenantRole string
 }
 
 func tsAt(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

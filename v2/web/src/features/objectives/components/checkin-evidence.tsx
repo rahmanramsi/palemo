@@ -2,7 +2,7 @@ import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
 import { BookOpenIcon, LinkIcon, PaperclipIcon } from "lucide-react";
-import { Suspense, useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 
 import { isApiError } from "@/api/errors";
 import { fieldErrorMessage } from "@/api/field-messages";
@@ -14,6 +14,7 @@ import { problemMessage } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { EvidenceKnowledgeButton } from "@/features/objectives/components/evidence-knowledge-button";
 import {
   EvidenceItem,
   EvidenceLinkRow,
@@ -34,17 +35,10 @@ import {
 import { ErrorState } from "@/shared/async/error-state";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { useIdempotencyKey } from "@/shared/forms/use-idempotency-key";
-import { lazyWithRetry } from "@/shared/lib/lazy";
 import { safeExternalUrl } from "@/shared/lib/safe-url";
 import { RequiredMark } from "@/shared/forms/required";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { UploadButton, UploadEntryList } from "@/shared/uploads/upload-parts";
-
-const KnowledgeLinkPicker = lazyWithRetry(
-  () => import("@/features/knowledge/links/knowledge-link-picker"),
-);
-
-type Adding = "link" | "knowledge" | null;
 
 function useLinkErrorText() {
   const { t } = useLingui();
@@ -132,7 +126,7 @@ function EvidenceLinkForm({
         </p>
       ) : null}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           {t`Cancel`}
         </Button>
         <Button
@@ -270,7 +264,7 @@ export function CheckinEvidence({
 }) {
   const { t } = useLingui();
   const headingId = useId();
-  const [adding, setAdding] = useState<Adding>(null);
+  const [addingLink, setAddingLink] = useState(false);
   const linkKeys = useIdempotencyKey();
   const refresh = useRefreshEvidence(kpi.id);
   const query = useCheckinEvidence(kpi.id, checkin?.id ?? "", checkin !== null);
@@ -293,6 +287,9 @@ export function CheckinEvidence({
     await refresh(checkin.id);
   };
 
+  const focusHeadingAfterButtonsLeave = () =>
+    requestAnimationFrame(() => document.getElementById(headingId)?.focus());
+
   const excludeKnowledge = [
     ...saved.flatMap((e) => (e.knowledge ? [e.knowledge.id] : [])),
     ...draft.links.flatMap((l) => (l.input.knowledge_id ? [l.input.knowledge_id] : [])),
@@ -301,7 +298,7 @@ export function CheckinEvidence({
   return (
     <section aria-labelledby={headingId} className="grid gap-2" data-slot="checkin-evidence">
       <div className="flex flex-wrap items-center gap-1">
-        <h3 id={headingId} className="text-sm font-medium">
+        <h3 id={headingId} tabIndex={-1} className="text-sm font-medium outline-none">
           {label}
           {kpi.evidence_required ? (
             <>
@@ -343,23 +340,10 @@ export function CheckinEvidence({
         onRetry={draft.files.retry}
         onRemove={draft.files.remove}
       />
-      {canEdit && adding === "link" ? (
-        <EvidenceLinkForm onAdd={addLink} onCancel={() => setAdding(null)} />
+      {canEdit && addingLink ? (
+        <EvidenceLinkForm onAdd={addLink} onCancel={() => setAddingLink(false)} />
       ) : null}
-      {canEdit && adding === "knowledge" ? (
-        <Suspense fallback={null}>
-          <KnowledgeLinkPicker
-            divisionId={kpi.division_id}
-            excludeIds={excludeKnowledge}
-            onPick={async (knowledgeId, title) => {
-              await addLink({ kind: "knowledge", knowledge_id: knowledgeId }, title);
-              setAdding(null);
-            }}
-            onCancel={() => setAdding(null)}
-          />
-        </Suspense>
-      ) : null}
-      {canEdit && !full && adding === null ? (
+      {canEdit && !full && !addingLink ? (
         <div className="flex flex-wrap gap-2">
           <UploadButton
             rules={rules}
@@ -375,21 +359,22 @@ export function CheckinEvidence({
             variant="outline"
             size="sm"
             className="pointer-coarse:h-11"
-            onClick={() => setAdding("link")}
+            onClick={() => setAddingLink(true)}
           >
             <LinkIcon aria-hidden="true" data-icon="inline-start" />
             {t`Add link`}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="pointer-coarse:h-11"
-            onClick={() => setAdding("knowledge")}
+          <EvidenceKnowledgeButton
+            divisionId={kpi.division_id}
+            excludeIds={excludeKnowledge}
+            onPick={async (knowledgeId, title) => {
+              await addLink({ kind: "knowledge", knowledge_id: knowledgeId }, title);
+              if (total + 1 >= max) focusHeadingAfterButtonsLeave();
+            }}
           >
             <BookOpenIcon aria-hidden="true" data-icon="inline-start" />
             {t`Add knowledge`}
-          </Button>
+          </EvidenceKnowledgeButton>
         </div>
       ) : null}
     </section>

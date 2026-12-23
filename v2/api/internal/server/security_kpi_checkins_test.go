@@ -160,10 +160,10 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 	if k.ActualSource != "manual" || k.ActualSourceV2 != "checkins" || k.Actual != nil || k.TargetValue == nil || k.BaselineValue != nil {
 		t.Fatalf("initial KPI fields: %+v", k)
 	}
-	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&needs_checkin=true", picCookie, ""))); !slices.Contains(ids, kpi.String()) || slices.Contains(ids, manual.String()) {
+	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", picCookie, ""))); !slices.Contains(ids, kpi.String()) || slices.Contains(ids, manual.String()) {
 		t.Fatalf("pic_id=me&needs_checkin=true = %v", ids)
 	}
-	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&needs_checkin=true", staffCookie, ""))); len(ids) != 0 {
+	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", staffCookie, ""))); len(ids) != 0 {
 		t.Fatalf("staff (not PIC) sees %v", ids)
 	}
 
@@ -218,10 +218,10 @@ func TestKpiCheckinsSecurityAndRules(t *testing.T) {
 		k.Actual == nil || *k.Actual != 73 || len(k.Periods) != 12 || k.Periods[0].Checkin == nil || k.Periods[7].Checkin != nil {
 		t.Fatalf("after check-ins: %+v", k)
 	}
-	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&needs_checkin=true", picCookie, ""))); slices.Contains(ids, kpi.String()) {
+	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", picCookie, ""))); slices.Contains(ids, kpi.String()) {
 		t.Fatalf("KPI still needs a check-in: %v", ids)
 	}
-	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&needs_checkin=false&include_periods=true", picCookie, ""))); !slices.Contains(ids, kpi.String()) {
+	if ids := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=false", picCookie, ""))); !slices.Contains(ids, kpi.String()) {
 		t.Fatalf("needs_checkin=false misses the KPI: %v", ids)
 	}
 

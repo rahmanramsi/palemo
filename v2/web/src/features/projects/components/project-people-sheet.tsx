@@ -110,7 +110,7 @@ export default function ProjectPeopleSheet({
           void save();
         }}
       >
-        <OverlayBody className="gap-6">
+        <OverlayBody>
           <FormErrorAlert
             error={error}
             unmappedFieldErrors={serverErrors.rest}

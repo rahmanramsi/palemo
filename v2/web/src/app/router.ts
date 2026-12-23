@@ -7,6 +7,7 @@ import { reportError } from "@/app/error-reporter";
 import { readCurrentPageWith } from "@/app/navigation-origin";
 import { meQueryOptions } from "@/app/session";
 import { resetSessionCache } from "@/app/session-cache";
+import { clearRecentPages } from "@/app/shell/recent-pages/store";
 import { routeTree } from "@/routeTree.gen";
 
 export const router = createRouter({
@@ -35,6 +36,7 @@ function pageHandlesItsOwnUnauthorized(pathname: string): boolean {
 
 let purgeSharedByConcurrent401s = false;
 setUnauthorizedHandler(() => {
+  clearRecentPages();
   const location = router.state.location;
   if (pageHandlesItsOwnUnauthorized(location.pathname) || purgeSharedByConcurrent401s) return;
   purgeSharedByConcurrent401s = true;

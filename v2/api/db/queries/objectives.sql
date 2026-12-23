@@ -29,7 +29,7 @@ FROM (
                         WHEN r.ach > @achievement_cap::float8 THEN @achievement_cap::float8 ELSE r.ach END AS ach
             FROM kpis k
             CROSS JOIN LATERAL (
-                SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+                SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
                 FROM tasks t
                 WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
                   AND k.actual_source <> 'manual'
@@ -49,9 +49,8 @@ FROM (
         ) m
     ) a ON true
     WHERE o.tenant_id = @tenant_id
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
-      AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+      AND o.division_id = @division_id
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.mission_id = coalesce(sqlc.narg(mission_id)::uuid, o.mission_id)
       AND o.year <= @after_year::smallint
@@ -75,7 +74,7 @@ FROM (
                         WHEN r.ach > @achievement_cap::float8 THEN @achievement_cap::float8 ELSE r.ach END AS ach
             FROM kpis k
             CROSS JOIN LATERAL (
-                SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+                SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
                 FROM tasks t
                 WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
                   AND k.actual_source <> 'manual'
@@ -95,9 +94,8 @@ FROM (
         ) m
     ) a ON true
     WHERE o.tenant_id = @tenant_id
-      AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
       AND o.deleted_at IS NULL
-      AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+      AND o.division_id = @division_id
       AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.mission_id = coalesce(sqlc.narg(mission_id)::uuid, o.mission_id)
       AND o.year >= @before_year::smallint
@@ -111,9 +109,8 @@ LIMIT @row_limit;
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
 WHERE o.tenant_id = @tenant_id
-  AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
   AND o.deleted_at IS NULL
-  AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+  AND o.division_id = @division_id
   AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.mission_id = coalesce(sqlc.narg(mission_id)::uuid, o.mission_id)
   AND o.year <= @after_year::smallint
@@ -125,9 +122,8 @@ LIMIT @row_limit;
 SELECT o.id, o.division_id, o.year, o.name, o.description, o.mission_id, o.created_by, o.created_at, o.updated_at, o.version
 FROM objectives o
 WHERE o.tenant_id = @tenant_id
-  AND o.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = @tenant_id AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND @hide_archived::boolean))
   AND o.deleted_at IS NULL
-  AND NOT (@restricted::boolean AND o.division_id <> ALL(@division_ids::uuid[]))
+  AND o.division_id = @division_id
   AND o.year = coalesce(sqlc.narg(year)::smallint, o.year)
       AND o.mission_id = coalesce(sqlc.narg(mission_id)::uuid, o.mission_id)
   AND o.year >= @before_year::smallint
@@ -167,9 +163,11 @@ SET deleted_at = now(), version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
 -- name: ListObjectivePeople :many
-SELECT op.objective_id, op.role AS people_role, u.id AS user_id, u.display_name, u.role AS user_role
+SELECT op.objective_id, op.role AS people_role, u.id AS user_id, u.display_name, u.tenant_role AS user_tenant_role, dm.role AS user_division_role
 FROM objective_people op
 JOIN users u ON u.tenant_id = op.tenant_id AND u.id = op.user_id
+JOIN objectives o ON o.tenant_id = op.tenant_id AND o.id = op.objective_id
+LEFT JOIN division_members dm ON dm.tenant_id = op.tenant_id AND dm.division_id = o.division_id AND dm.user_id = op.user_id
 WHERE op.tenant_id = @tenant_id AND op.objective_id = ANY(@objective_ids::uuid[])
 ORDER BY op.objective_id, op.role, u.display_name, u.id
 LIMIT 20000;

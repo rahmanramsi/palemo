@@ -31,11 +31,36 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Menambah task mengambil `FOR SHARE` pada KPI induk (`TaskKpiParent`) dan project induk
   (`TaskProjectParent`), sehingga induk tidak bisa dihapus atau diselesaikan selama task
   ditambahkan.
-- Mengubah task, mengajukan task, mengubah checklist, serta mengajukan dan memutuskan review
-  memegang `FOR SHARE` pada project, sehingga pemeriksaan "project masih terbuka" atomik terhadap
+- Penghitung nomor task ([0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)): setiap jalur
+  pembuatan task (dialog dan kartu cepat di `tasks.Service.Create`, seri berulang,
+  impor KPI) memanggil `tasknum.Claim` (`ClaimTaskNumbers`, `UPDATE divisions … RETURNING`) dalam
+  transaksi yang sama dengan sisipan task. `UPDATE` itu mengambil `FOR NO KEY UPDATE` pada baris
+  divisi sampai commit, sehingga pembuatan task bersamaan di satu divisi berjalan berurutan dan
+  mendapat nomor unik tanpa celah. Lock ini tidak berbenturan dengan `FOR KEY SHARE` dari FK dan
+  `GuardDivisions`, tetapi menunggu `LockDivision` dan `ImportLockDivision` (`FOR UPDATE`).
+  Pernyataan yang sama memperbaiki penghitung yang tertinggal:
+  `GREATEST(task_counter, max(number)) + n`.
+- Urutan lock pembuatan task: divisi lebih dulu, lalu induk, lalu task. `Create` mengklaim nomor
+  sebelum `TaskKpiParent` dan `TaskProjectParent` (`FOR SHARE`). Impor KPI sudah memegang
+  `ImportLockDivision` lebih dulu dan mengklaim sekali sebesar jumlah task baru. Seri berulang
+  mengunci seri (`LockDivisionRecurringSeries` atau `LockRecurringSeries`, `FOR UPDATE`) lalu
+  mengklaim nomor. Tidak ada jalur yang mengunci divisi lalu seri, jadi urutan ini tidak bisa
+  deadlock.
+- Prefix otomatis saat membuat divisi (`tasknum.AutoPrefix`) mengambil advisory lock transaksi per
+  tenant (`LockDivisionTaskPrefixes`, `pg_advisory_xact_lock` pada `'division_prefix:' || tenant`)
+  sebelum memilih prefix bebas (`NextDivisionTaskPrefix`), sehingga dua divisi yang dibuat
+  bersamaan tidak memilih prefix yang sama. Mengubah prefix lewat `PATCH /divisions/{id}` mengunci
+  baris divisi (`LockDivision`) lalu advisory lock yang sama, sehingga prefix otomatis tidak memilih
+  prefix yang sedang diubah. Dua perubahan ke prefix yang sama ditolak oleh unik
+  `(tenant_id, task_prefix)`: yang kalah mendapat `409 task_prefix_taken`.
+- Trigger `divisions_set_updated_at` tidak berjalan bila hanya `task_counter` yang berubah, sehingga
+  pembuatan task tidak mengubah `updated_at` divisi.
+- Mengubah task, mengajukan task, serta mengajukan dan
+  memutuskan review memegang `FOR SHARE` pada project, sehingga pemeriksaan "project masih terbuka" atomik terhadap
   penutupan project.
 - Keanggotaan PIC di divisi tidak dikunci (`TaskUsersInDivision`), karena mengeluarkan orang
-  dari divisi tidak melepas task yang sudah ditugaskan kepadanya.
+  dari divisi tidak melepas task yang sudah ditugaskan kepadanya. [0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md) mengganti aturan ini:
+  lihat pelepasan anggota di [Divisi dan keanggotaan](#divisi-dan-keanggotaan).
 - Mengubah PIC atau reviewer task berjalan di bawah lock task (`FOR UPDATE`). Bila task sedang
   `review`, review `pending`-nya dikunci (`PendingReviewForTask`, `FOR UPDATE`) sebelum pool
   dihitung ulang.
@@ -51,7 +76,20 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
   berurutan. Yang kedua membaca ulang status di bawah lock: misalnya pindah ke `done` setelah
   keputusan revisi menang setelah keputusan itu, atau ditolak dengan `409`.
 
+- Urungkan pindah project atau KPI ([aturannya](domain-rules.md#urungkan-pindah-proyek-atau-kpi))
+  membaca baris audit terakhir di bawah lock task, lalu mengunci sub-task yang belum berubah
+  (`SubtasksUnchangedSinceMove`, `FOR UPDATE`) sebelum memulihkan setelan review-nya.
+- Sub-task ([0055](../decisions/0055-sub-task-menggantikan-checklist.md), belum diterapkan): menurut
+  rencana, perubahan KPI atau project induk diteruskan ke semua sub-tasknya dalam transaksi yang sama,
+  begitu juga arsip dan buka arsip induk. Menghapus induk melepas sub-task lewat FK komposit
+  `ON DELETE SET NULL`, dan trigger menjaga satu tingkat. Urutan lock antara induk dan sub-task
+  (termasuk saat sub-task dibuat dan saat induk dipasang atau dilepas) ditetapkan saat implementasi,
+  di [rencana, langkah 12](../plans/implementasi-workspace-dan-work.md#langkah-12-sub-task), lalu
+  dicatat di sini.
+
 ## Timer
+
+Timer disembunyikan di web ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)). Aturan lock di server tetap berlaku.
 
 - `StartTimer` mengambil `FOR SHARE` pada task (`TimeTaskForStart`), lalu pada project
   (`TimeLockProjectForStart`), menjalankan auto-close, dan baru menyisipkan entri.
@@ -65,6 +103,37 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Auto-close lazy hanya berjalan untuk pemilik timer. User yang dinonaktifkan tidak bisa lagi
   menghentikan timer-nya sendiri, jadi penonaktifan (oleh admin atau Ecopa) memanggil
   `timetracking.StopUserTimer` sebagai aksi sistem.
+
+## Tunda
+
+- Tunda ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), migrasi `000069_task_snoozes`): menunda
+  task dan menyisipkan notifikasi baru untuk task yang sama berjalan berurutan lewat lock per user dan
+  task. Lock-nya advisory lock transaksi
+  `pg_advisory_xact_lock(hashtextextended('task_snooze:' || user_id || ':' || task_id, 0))`, sama
+  dengan `TaskLockBoardRanks`, karena baris `task_snoozes` belum tentu ada
+  ([rencana, langkah 11](../plans/implementasi-workspace-dan-work.md#langkah-11-tunda); keputusan
+  koordinator G4).
+- Yang mengambil lock: `PUT`, `POST …/return`, dan `DELETE` `/me/snoozes/{task_id}`, job pembangun
+  tunda, penyisipan notifikasi di `collab_notify`, dan pengingat tenggat (`collab_due_soon`) sebelum
+  membaca status tunda.
+- Semua lock diambil dalam urutan `(user_id, task_id)`. `collab_notify` mengunci semua penerima satu
+  event (mention dan pengikut) dalam satu panggilan sebelum menyisipkan apa pun, sehingga fan-out ke
+  banyak penerima tidak deadlock dengan tunda atau fan-out lain. Pengingat tenggat mengunci pasangan
+  user dan task per batch 200 dalam transaksi sendiri.
+- Notifikasi yang tiba selama ditunda ikut ditunda, kecuali mention langsung dan penugasan PIC yang
+  mengakhiri tunda. Karena status tunda dibaca di bawah lock, notifikasi baru tidak bisa lolos di
+  antara pemasangan tunda dan penundaan notifikasinya.
+
+## Pin
+
+- Pin ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md), belum diterapkan): kunci unik
+  `(tenant_id, user_id, item_type, item_id)` membuat dua **Sematkan** bersamaan untuk item yang sama
+  menghasilkan satu pin. Urutan memakai posisi pecahan, sehingga menyeret satu pin hanya mengubah
+  baris pin itu; pin baru masuk ke bawah. Pin bersifat pribadi, jadi perubahan urutan hanya
+  bersaing dengan sesi lain milik user yang sama. Selama diseret, data dari server tidak menimpa
+  urutan lokal. Cara menghitung posisi baru dan lock-nya ditetapkan saat implementasi, di
+  [rencana, langkah 9](../plans/implementasi-workspace-dan-work.md#langkah-9-disematkan), lalu
+  dicatat di sini.
 
 ## User dan admin
 
@@ -85,14 +154,18 @@ deadlock; pemeriksaan ulang mencegah keputusan berdasarkan data yang sudah berub
 - Penonaktifan, perubahan role, dan perubahan tautan Ecopa mencabut semua sesi user itu di
   transaksi yang sama.
 
-## Divisi, keanggotaan, dan tautan knowledge
+## Divisi dan keanggotaan
 
 - Guard arsip divisi mengambil `FOR KEY SHARE` pada divisi yang ditulis (`GuardDivisions`),
   sehingga hanya berbenturan dengan `FOR UPDATE` milik arsip dan pembatalan arsip (`LockDivision`).
 - Sisipan supervisor, anggota tim, dan orang objective mengambil `FOR SHARE` pada baris user,
   sehingga berurutan dengan perubahan role dan penonaktifan.
-- Target tautan knowledge dikunci dengan `FOR NO KEY UPDATE` (`KnowledgeLinkLock*`) sebelum batas
-  jumlah tautan per target diperiksa.
+- Pelepasan anggota ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md), belum diterapkan): mengeluarkan anggota dari divisi melepas
+  keterlibatannya di divisi itu dalam satu transaksi: PIC task, PIC KPI, reviewer task, anggota tim,
+  dan orang di objective atau project. Task yang kehilangan semua PIC menjadi tanpa PIC, dan review
+  `pending` dirute ulang dengan `reroute`. Menurut rencana, pelepasan memakai pernyataan berbasis
+  himpunan, bukan per baris, dan harus selesai dalam batas `transaction_timeout` untuk 1.000
+  keterlibatan.
 
 ## Idempotency
 

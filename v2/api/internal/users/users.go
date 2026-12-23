@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -41,9 +42,10 @@ type User struct {
 	ID            uuid.UUID
 	Email         string
 	Name          string
-	Role          string
+	TenantRole    *string
 	Status        string
 	Locale        string
+	Memberships   []authz.Membership
 	DivisionIDs   []uuid.UUID
 	EcopaLinked   bool
 	PlatformAdmin bool
@@ -52,7 +54,21 @@ type User struct {
 	UpdatedAt     time.Time
 }
 
-type userRow = q.GetUserRow
+type userRow = q.ListUsersRow
+
+func fromGet(r q.GetUserRow) userRow {
+	return userRow{ID: r.ID, Email: r.Email, DisplayName: r.DisplayName, TenantRole: r.TenantRole, Locale: r.Locale,
+		Theme: r.Theme, DeactivatedAt: r.DeactivatedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Version: r.Version,
+		EcopaSub: r.EcopaSub, PlatformAdmin: r.PlatformAdmin}
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	v := t.String
+	return &v
+}
 
 func userFrom(r userRow) User {
 	st := StatusActive
@@ -60,8 +76,8 @@ func userFrom(r userRow) User {
 		st = StatusDisabled
 	}
 	return User{
-		ID: r.ID, Email: r.Email, Name: r.DisplayName, Role: r.Role, Status: st, Locale: r.Locale,
-		DivisionIDs: []uuid.UUID{},
+		ID: r.ID, Email: r.Email, Name: r.DisplayName, TenantRole: textPtr(r.TenantRole), Status: st, Locale: r.Locale,
+		Memberships: []authz.Membership{}, DivisionIDs: []uuid.UUID{},
 		EcopaLinked: r.EcopaSub.Valid, PlatformAdmin: r.PlatformAdmin,
 		Version: r.Version, CreatedAt: org.UTC(r.CreatedAt), UpdatedAt: org.UTC(r.UpdatedAt),
 	}
@@ -74,6 +90,21 @@ func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []
 	ids := make([]uuid.UUID, 0, len(us))
 	for _, u := range us {
 		ids = append(ids, u.ID)
+	}
+	ms, err := qq.ListMembershipsForUsers(ctx, q.ListMembershipsForUsersParams{TenantID: tenantID, UserIds: ids})
+	if err != nil {
+		return err
+	}
+	memberships := make(map[uuid.UUID][]authz.Membership, len(us))
+	for _, m := range ms {
+		if len(memberships[m.UserID]) < maxMemberships {
+			memberships[m.UserID] = append(memberships[m.UserID], authz.Membership{DivisionID: m.DivisionID, Role: authz.DivisionRole(m.Role)})
+		}
+	}
+	for i := range us {
+		if m := memberships[us[i].ID]; m != nil {
+			us[i].Memberships = m
+		}
 	}
 	rows, err := qq.ListPeopleDivisionIDs(ctx, q.ListPeopleDivisionIDsParams{TenantID: tenantID, UserIds: ids, KeepDivisionID: keep})
 	if err != nil {
@@ -94,7 +125,7 @@ func withDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, us []
 }
 
 type ListFilter struct {
-	Role        *string
+	TenantRole  *string
 	Status      *string
 	Q           *string
 	DivisionID  *uuid.UUID
@@ -124,7 +155,7 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (org
 		return org.Page[User]{}, err
 	}
 	filters := pagination.Filters{
-		"role": strVal(f.Role), "status": strVal(f.Status), "q": strVal(f.Q), "division_id": uuidStr(f.DivisionID),
+		"tenant_role": strVal(f.TenantRole), "status": strVal(f.Status), "q": strVal(f.Q), "division_id": uuidStr(f.DivisionID),
 	}
 	var linked pgtype.Bool
 	if f.EcopaLinked != nil {
@@ -149,11 +180,11 @@ func (s *Service) List(ctx context.Context, f ListFilter, lq org.ListQuery) (org
 		}
 		fetch := func(name string, id uuid.UUID, limit int32, backward bool) ([]userRow, error) {
 			if backward {
-				rs, err := qq.ListUsersBefore(ctx, q.ListUsersBeforeParams{TenantID: p.TenantID, Role: text(f.Role),
+				rs, err := qq.ListUsersBefore(ctx, q.ListUsersBeforeParams{TenantID: p.TenantID, TenantRole: text(f.TenantRole),
 					Active: active, EcopaLinked: linked, Q: text(f.Q), DivisionID: div, BeforeName: name, BeforeID: id, RowLimit: limit})
 				return conv(rs, func(r q.ListUsersBeforeRow) userRow { return userRow(r) }), err
 			}
-			rs, err := qq.ListUsers(ctx, q.ListUsersParams{TenantID: p.TenantID, Role: text(f.Role),
+			rs, err := qq.ListUsers(ctx, q.ListUsersParams{TenantID: p.TenantID, TenantRole: text(f.TenantRole),
 				Active: active, EcopaLinked: linked, Q: text(f.Q), DivisionID: div, AfterName: name, AfterID: id, RowLimit: limit})
 			return conv(rs, func(r q.ListUsersRow) userRow { return userRow(r) }), err
 		}
@@ -184,7 +215,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 		if err != nil {
 			return err
 		}
-		us := []User{userFrom(r)}
+		us := []User{userFrom(fromGet(r))}
 		if err := withDivisions(ctx, q.New(tx), p.TenantID, us, uuid.Nil()); err != nil {
 			return err
 		}
@@ -197,9 +228,9 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 type CreateInput struct {
 	Email       string
 	Name        string
-	Role        string
+	TenantRole  *string
 	Locale      string
-	DivisionIDs []uuid.UUID
+	Memberships []authz.Membership
 	TeamIDs     []uuid.UUID
 }
 
@@ -220,11 +251,18 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 	}
 	var u User
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		if err := org.RequireActiveDivisions(ctx, tx, p.TenantID, in.DivisionIDs, in.TeamIDs); err != nil {
+		divisionIDs := make([]uuid.UUID, 0, len(in.Memberships))
+		roles := make([]string, 0, len(in.Memberships))
+		for _, m := range in.Memberships {
+			divisionIDs = append(divisionIDs, m.DivisionID)
+			roles = append(roles, string(m.Role))
+		}
+		if err := org.RequireActiveDivisions(ctx, tx, p.TenantID, divisionIDs, in.TeamIDs); err != nil {
 			return err
 		}
-		r, err := q.New(tx).CreateUser(ctx, q.CreateUserParams{
-			TenantID: p.TenantID, Email: in.Email, DisplayName: in.Name, Role: in.Role, Locale: in.Locale,
+		qq := q.New(tx)
+		r, err := qq.CreateUser(ctx, q.CreateUserParams{
+			TenantID: p.TenantID, Email: in.Email, DisplayName: in.Name, TenantRole: text(in.TenantRole), Locale: in.Locale,
 		})
 		if org.IsUniqueViolation(err, "users_local_email_uq") {
 			return errEmailTaken
@@ -232,25 +270,26 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 		if err != nil {
 			return err
 		}
-		u = userFrom(userRow(r))
-		after := audit.Fields{"role": r.Role, "status": u.Status, "locale": r.Locale}
-		qq := q.New(tx)
-		if len(in.DivisionIDs) > 0 {
-			if in.Role != string(authz.RoleSupervisor) {
-				return fieldErr("division_ids", "not_allowed", "Only a supervisor can be assigned divisions; add other roles to a team (team_ids).")
-			}
-			got, err := qq.InsertUserSupervisedDivisions(ctx, q.InsertUserSupervisedDivisionsParams{
-				UserID: r.ID, CreatedBy: p.UserID, TenantID: p.TenantID, DivisionIds: in.DivisionIDs})
+		u = userFrom(fromGet(q.GetUserRow(r)))
+		after := audit.Fields{"tenant_role": r.TenantRole.String, "status": u.Status, "locale": r.Locale}
+		if !r.TenantRole.Valid {
+			after["tenant_role"] = nil
+		}
+		var events []audit.Event
+		if len(in.Memberships) > 0 {
+			got, err := qq.InsertUserMemberships(ctx, q.InsertUserMembershipsParams{
+				UserID: r.ID, CreatedBy: p.UserID, DivisionIds: divisionIDs, Roles: roles, TenantID: p.TenantID})
 			if err != nil {
 				return err
 			}
-			if len(got) != len(in.DivisionIDs) {
-				return fieldErr("division_ids", "not_found", "A division does not exist.")
+			if len(got) != len(in.Memberships) {
+				return fieldErr("memberships", "not_found", "A division does not exist.")
 			}
-			if err := qq.BumpDivisionVersions(ctx, q.BumpDivisionVersionsParams{TenantID: p.TenantID, Ids: got}); err != nil {
-				return err
+			for _, m := range got {
+				events = append(events, audit.Event{Action: "division.member_add", EntityType: audit.EntityDivision, EntityID: m.DivisionID,
+					After: audit.Fields{"user_id": r.ID.String(), "role": m.Role}})
 			}
-			after["supervised_division_ids"] = sortedIDs(got)
+			after["memberships"] = membershipsAudit(got)
 		}
 		if len(in.TeamIDs) > 0 {
 			got, err := qq.InsertUserTeamMemberships(ctx, q.InsertUserTeamMembershipsParams{
@@ -259,12 +298,15 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 				return err
 			}
 			if len(got) != len(in.TeamIDs) {
-				return fieldErr("team_ids", "not_found", "A team does not exist.")
+				return fieldErr("team_ids", "not_allowed", "Every team must exist and belong to a division in memberships.")
 			}
 			if err := qq.BumpTeamVersions(ctx, q.BumpTeamVersionsParams{TenantID: p.TenantID, Ids: got}); err != nil {
 				return err
 			}
 			after["team_ids"] = sortedIDs(got)
+		}
+		if err := audit.RecordMany(ctx, tx, events); err != nil {
+			return err
 		}
 		us := []User{u}
 		if err := withDivisions(ctx, qq, p.TenantID, us, uuid.Nil()); err != nil {
@@ -280,7 +322,8 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (User, error) {
 
 type Patch struct {
 	Name        *string
-	Role        *string
+	SetRole     bool
+	TenantRole  *string
 	Status      *string
 	EcopaSubSet bool
 	EcopaSub    *string
@@ -294,7 +337,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 	if err := authz.Require(ctx, authz.ActionUserUpdate, authz.Resource{UserID: id}); err != nil {
 		return User{}, err
 	}
-	if id == p.UserID && ((in.Role != nil && *in.Role != string(p.Role)) || (in.Status != nil && *in.Status != StatusActive)) {
+	if id == p.UserID && ((in.SetRole && strVal(in.TenantRole) != string(p.TenantRole)) || (in.Status != nil && *in.Status != StatusActive)) {
 		return User{}, apperr.New(apperr.ErrValidation, CodeCannotModifySelf,
 			"You cannot change your own role or deactivate yourself.")
 	}
@@ -317,10 +360,11 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		if err != nil {
 			return err
 		}
+		curRow := fromGet(cur)
 		if err := org.CheckVersion(version, cur.Version); err != nil {
 			return err
 		}
-		if mayDemote(in) && !keepsAdmin(adminsLockedBeforeTargetRead, cur, id) {
+		if mayDemote(in) && !keepsAdmin(adminsLockedBeforeTargetRead, curRow, id) {
 			return errLastAdmin
 		}
 		var active pgtype.Bool
@@ -328,7 +372,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			active = pgtype.Bool{Bool: *in.Status == StatusActive, Valid: true}
 		}
 		r, err := qq.UpdateUser(ctx, q.UpdateUserParams{
-			DisplayName: text(in.Name), Role: text(in.Role), Active: active,
+			DisplayName: text(in.Name), SetTenantRole: in.SetRole, TenantRole: text(in.TenantRole), Active: active,
 			TenantID: p.TenantID, ID: id, Version: version,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -351,10 +395,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			}
 			r = q.UpdateUserRow(lr)
 		}
-		before, after := userFrom(cur), userFrom(userRow(r))
-		bf := audit.Fields{"role": before.Role, "status": before.Status, "version": before.Version}
-		af := audit.Fields{"role": after.Role, "status": after.Status, "version": after.Version}
-		roleChanged := before.Role != after.Role
+		before, after := userFrom(curRow), userFrom(fromGet(q.GetUserRow(r)))
+		bf := audit.Fields{"tenant_role": before.TenantRole, "status": before.Status, "version": before.Version}
+		af := audit.Fields{"tenant_role": after.TenantRole, "status": after.Status, "version": after.Version}
+		roleChanged := strVal(before.TenantRole) != strVal(after.TenantRole)
 		ecopaChanged := !samePtr(cur.EcopaSub, r.EcopaSub)
 		if ecopaChanged {
 			bf["ecopa_linked"] = cur.EcopaSub.Valid
@@ -369,19 +413,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			af["sessions_revoked"] = n
 		}
 		deactivated := after.Status == StatusDisabled && before.Status != StatusDisabled
-		if (roleChanged || deactivated) && before.Role == string(authz.RoleSupervisor) {
-			divs, err := qq.DeleteUserSupervisorAssignments(ctx, q.DeleteUserSupervisorAssignmentsParams{TenantID: p.TenantID, UserID: id})
-			if err != nil {
-				return err
-			}
-			if len(divs) > 0 {
-				if err := qq.BumpDivisionVersions(ctx, q.BumpDivisionVersionsParams{TenantID: p.TenantID, Ids: divs}); err != nil {
-					return err
-				}
-				bf["supervised_division_ids"] = sortedIDs(divs)
-				af["supervised_division_ids"] = []string{}
-			}
-		}
 		if deactivated {
 			n, err := timetracking.StopUserTimer(ctx, tx, p.TenantID, id, timetracking.ReasonUserDeactivated)
 			if err != nil {
@@ -418,7 +449,7 @@ var errLastAdmin = apperr.New(apperr.ErrValidation, CodeLastAdmin,
 	"The organization must keep at least one active admin.")
 
 func mayDemote(in Patch) bool {
-	return (in.Role != nil && *in.Role != string(authz.RoleAdmin)) || (in.Status != nil && *in.Status != StatusActive)
+	return (in.SetRole && strVal(in.TenantRole) != string(authz.TenantRoleAdmin)) || (in.Status != nil && *in.Status != StatusActive)
 }
 
 const maxLockedAdmins = 1000
@@ -428,10 +459,19 @@ func actorLostAdminBeforeLock(lockedActiveAdmins []uuid.UUID, actorID uuid.UUID)
 }
 
 func keepsAdmin(admins []uuid.UUID, cur userRow, id uuid.UUID) bool {
-	if cur.Role != string(authz.RoleAdmin) || cur.DeactivatedAt.Valid {
+	if cur.TenantRole.String != string(authz.TenantRoleAdmin) || cur.DeactivatedAt.Valid {
 		return true
 	}
 	return slices.ContainsFunc(admins, func(a uuid.UUID) bool { return a != id })
+}
+
+func membershipsAudit(ms []q.InsertUserMembershipsRow) []map[string]string {
+	out := make([]map[string]string, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, map[string]string{"division_id": m.DivisionID.String(), "role": m.Role})
+	}
+	slices.SortFunc(out, func(a, b map[string]string) int { return strings.Compare(a["division_id"], b["division_id"]) })
+	return out
 }
 
 func sortedIDs(ids []uuid.UUID) []string {

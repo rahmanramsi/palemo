@@ -8,9 +8,9 @@ import {
   CircleXIcon,
   ClipboardCheckIcon,
   ClipboardListIcon,
+  BellRingIcon,
   MessageSquareIcon,
   MessageSquareWarningIcon,
-  PaperclipIcon,
   RotateCcwIcon,
   SquareArrowRightIcon,
   UserCheckIcon,
@@ -25,7 +25,6 @@ export const notificationLabels: Record<NotificationKind, MessageDescriptor> = {
   reviewer_assigned: msg`Added as reviewer`,
   mentioned: msg`Mentioned you`,
   comment_added: msg`New comment`,
-  attachment_added: msg`New attachment`,
   review_requested: msg`Review requested`,
   review_approved: msg`Review: Approved`,
   review_revision_requested: msg`Review: Revision requested`,
@@ -35,6 +34,7 @@ export const notificationLabels: Record<NotificationKind, MessageDescriptor> = {
   task_status_changed: msg`Status changed`,
   kpi_feedback: msg`KPI feedback`,
   team_digest: msg`Team digest`,
+  snooze_reminder: msg`Reminder`,
 };
 
 export const notificationIcons: Record<NotificationKind, LucideIcon> = {
@@ -42,7 +42,6 @@ export const notificationIcons: Record<NotificationKind, LucideIcon> = {
   reviewer_assigned: UserCheckIcon,
   mentioned: AtSignIcon,
   comment_added: MessageSquareIcon,
-  attachment_added: PaperclipIcon,
   review_requested: ClipboardCheckIcon,
   review_approved: CircleCheckIcon,
   review_revision_requested: RotateCcwIcon,
@@ -52,10 +51,5 @@ export const notificationIcons: Record<NotificationKind, LucideIcon> = {
   task_status_changed: SquareArrowRightIcon,
   kpi_feedback: MessageSquareWarningIcon,
   team_digest: ClipboardListIcon,
+  snooze_reminder: BellRingIcon,
 };
-
-export const UNREAD_DISPLAY_MAX = 99;
-
-export function unreadBadgeText(count: number, capped: boolean): string {
-  return capped || count > UNREAD_DISPLAY_MAX ? `${UNREAD_DISPLAY_MAX}+` : String(count);
-}

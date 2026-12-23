@@ -5,15 +5,15 @@
 - **Role:** Admin (`admin@palemo.test`, UI Bahasa Indonesia)
 - **Tujuan:** Sebagai admin saya ingin mengatur masa simpan log audit dan zona waktu organisasi sesuai
   kebijakan supaya data audit disimpan selama yang diwajibkan dan tanggal serta waktu tampil benar.
-- **Titik awal:** Beranda (Organisasi) › Pengaturan.
+- **Titik awal:** Beranda (Organisasi) › panel ruang Organisasi › Pengaturan.
 - **Langkah:**
-  1. Organisasi › Pengaturan › Masa retensi log audit › "Ubah": perpendek satu hari, "Simpan masa
+  1. Panel ruang Organisasi › Pengaturan › Masa retensi log audit › "Ubah": perpendek satu hari, "Simpan masa
      retensi", baca peringatan "Hapus event audit yang lebih lama dari ‹n› hari?", konfirmasi "Hapus
      event lama".
   2. Zona waktu › "Ubah": pilih "WITA (UTC+8), Indonesia Tengah" (atau WIB bila zona saat ini sudah
      WITA), "Simpan zona waktu", baca peringatan, konfirmasi.
   3. Muat ulang.
-  4. Log audit › filter Tipe entitas "Organisasi": buka dua event "Pengaturan organisasi diubah"
+  4. Panel ruang Organisasi › Log audit › filter Tipe entitas "Organisasi": buka dua event "Pengaturan organisasi diubah"
      terbaru.
   5. Kembalikan zona waktu dan masa retensi ke nilai semula, muat ulang.
   6. Log audit: buka lagi event perubahan retensi dari langkah 1.
@@ -33,61 +33,85 @@
   gagal, spec tetap menjalankan langkah 5 untuk mengembalikan pengaturan.
 - **Ponsel (360×780):** tidak
 
-## J-A1 — Menyiapkan divisi: tim, anggota, supervisor
+## J-A1 — Menyiapkan divisi: anggota, supervisor, tim, prefix nomor tugas
 
-- **Role:** Admin (`admin@palemo.test`)
-- **Tujuan:** Sebagai admin saya ingin membuat divisi, menetapkan supervisor, membuat tim, dan menambah
-  anggota supaya divisi siap dipakai.
-- **Titik awal:** Beranda (Organisasi).
+- **Role:** Admin (`admin@palemo.test`), lalu supervisor baru divisi itu
+- **Tujuan:** Sebagai admin saya ingin membuat divisi, menambah anggotanya dengan peran Supervisor atau
+  Staff, membuat tim, dan menetapkan prefix nomor tugas supaya divisi siap dipakai.
+- **Titik awal:** Beranda (Organisasi) › panel ruang Organisasi › Pengguna.
 - **Langkah:**
-  1. "Buat divisi" "JRN divisi ‹waktu›".
-  2. Buka divisi › "Ubah supervisor": Dev Supervisor.
-  3. Tim › buat tim "JRN tim", tambah anggota Dev Staff.
-  4. Anggota divisi.
-- **Kriteria berhasil:** divisi tampil di daftar Organisasi; header menampilkan supervisor; tim berisi
-  Dev Staff; Anggota menampilkan Dev Staff dengan tim; tetap setelah muat ulang.
-- **Data:** divisi JRN baru (diarsipkan di J-A5 atau dibiarkan; DB salinan).
+  1. Pengguna › "Tambah pengguna" dua kali: calon supervisor dan calon staff JRN, Peran organisasi
+     "Tidak ada", tanpa divisi.
+  2. Divisi › "Buat divisi" "JRN divisi ‹waktu›".
+  3. Buka divisi › "Lainnya" › "Ubah prefix nomor tugas": isi prefix unik `A‹angka waktu›`.
+  4. Anggota › "Tambah anggota": calon supervisor dengan Peran "Supervisor", lalu calon staff dengan
+     Peran "Staff".
+  5. Tim › "Buat tim" "JRN tim", buka tim itu, tambah calon staff di Anggota, "Simpan tim".
+  6. Muat ulang; buka Anggota.
+  7. Buka lagi "Ubah prefix nomor tugas" lalu "Batal"; Divisi › cari divisi itu.
+  8. Admin keluar; supervisor baru masuk lewat "Other email".
+  9. Tasks › "Create task" dengan judul JRN; muat ulang.
+- **Kriteria berhasil:**
+  - Divisi baru tampil di daftar Divisi; setelah anggota ditambah, kolom Supervisor di daftar dan
+    "Tentang divisi" menampilkan supervisor baru.
+  - Tim berisi 1 anggota; Anggota menampilkan kedua orang dengan perannya dan tim calon staff
+    ([peta layar](../plans/web-screen-map.md): Divisi › Anggota); semuanya tetap setelah muat ulang.
+  - Dialog prefix menampilkan prefix baru setelah muat ulang.
+  - Supervisor baru masuk ke My division divisi itu, dan task yang ia buat tampil di papan dengan nomor
+    `‹prefix›-1`, juga setelah muat ulang ([ADR 0054](../decisions/0054-nomor-task-dan-prefix-divisi.md)).
+- **Data:** user JRN baru per run (bukan Dev Staff atau Dev Supervisor: anggota tanpa divisi aktif
+  tersimpan memakai divisi keanggotaan pertama menurut nama, sehingga divisi JRN akan menjadi divisi
+  aktif mereka di journey lain); divisi JRN baru per run (DB salinan). Prefix memakai angka waktu run
+  supaya unik di organisasi.
 - **Ponsel (360×780):** tidak
 
-## J-A2 — Mengubah role user dan memastikan aksesnya ikut berubah
+## J-A2 — Menjadikan staff supervisor divisi dan memastikan aksesnya ikut berubah
 
 - **Role:** Admin (`admin@palemo.test`), lalu user baru itu sendiri
-- **Tujuan:** Sebagai admin saya ingin mengubah role user supaya aksesnya sesuai tugas barunya, dan
-  perubahan itu tercatat.
-- **Titik awal:** Beranda › User.
+- **Tujuan:** Sebagai admin saya ingin mengubah peran anggota divisi dari Staff menjadi Supervisor
+  supaya aksesnya sesuai tugas barunya, dan perubahan itu tercatat
+  ([ADR 0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)).
+- **Titik awal:** Beranda (Organisasi) › panel ruang Organisasi › Pengguna.
 - **Langkah:**
-  1. "Tambah user" `jrn-a2-‹waktu›-‹proyek›@palemo.test`, nama "JRN user A2 ‹waktu›", role Staff.
-  2. Cari user itu › menu baris › "Ubah role": Supervisor; baca bahwa user akan dikeluarkan dari semua
-     perangkat; "Simpan role".
+  1. "Tambah pengguna" `jrn-a2-‹waktu›-‹proyek›@palemo.test`, nama "JRN user A2 ‹waktu› ‹proyek›",
+     Peran organisasi "Tidak ada", Staff di Operations.
+  2. Divisi › Operations › Anggota › menu baris user itu › "Jadikan Supervisor".
   3. Muat ulang.
-  4. Menu baris user itu › "Aktivitas": Log audit terfilter ke user itu › detail event "User diubah"
+  4. Admin keluar; user baru masuk lewat "Other email"; muat ulang; buka menu akun.
+  5. User keluar; admin masuk.
+  6. Pengguna › cari user itu › menu baris › "Aktivitas" › detail event "Peran anggota divisi diubah"
      terbaru.
-  5. Admin keluar; user baru masuk lewat "Other email".
 - **Kriteria berhasil:**
-  - User tampil dengan role Supervisor setelah muat ulang.
-  - Log audit yang dibuka dari "Aktivitas" menampilkan filter User dengan nama user itu, dan mencatat
-    event "User diubah" oleh Dev Admin dengan Role sebelum `staff` dan sesudah `supervisor`.
-  - User baru masuk ke beranda Supervisor "My division" dan melihat menu khusus supervisor (Overview,
-    Workload), juga setelah muat ulang; menu akun menulis role "Supervisor".
+  - Anggota Operations menampilkan user itu dengan peran Supervisor, juga setelah muat ulang.
+  - User baru masuk ke beranda Supervisor My division (Operations), juga setelah muat ulang; rail
+    menampilkan menu Supervisor: Review queue, Performance, dan Workload
+    ([ADR 0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)); menu akun
+    menulis email dan peran "Supervisor".
+  - Log audit yang dibuka dari "Aktivitas" menampilkan filter Pengguna dengan nama user itu, dan
+    mencatat "Peran anggota divisi diubah" oleh Dev Admin dengan Peran sebelum `staff` dan sesudah
+    `supervisor`, nama user itu, dan tautan ke divisi Operations.
 - **Data:** user JRN baru per run dan per proyek. Daftar Log audit tetap tidak menampilkan nama atau email
   user target (data pribadi); "Aktivitas" memfilter event tentang dan oleh user itu di backend.
-- **Ponsel (360×780):** ya
+  Peran organisasi (Admin, Manager) diubah lewat "Ubah peran" di Pengguna dan belum punya journey.
+- **Ponsel (360×780):** ya; menu Supervisor dan menu akun ada di laci "Navigation".
 
 ## J-A6 — Menyiapkan karyawan baru sampai siap ditugasi
 
 - **Role:** Admin (`admin@palemo.test`), user baru, lalu Supervisor (`supervisor@palemo.test`)
-- **Tujuan:** Sebagai admin saya ingin menambah karyawan baru dan menempatkannya di tim divisi supaya
-  ia bisa langsung masuk dan ditugasi oleh supervisor divisinya.
-- **Titik awal:** Beranda › User.
+- **Tujuan:** Sebagai admin saya ingin menambah karyawan baru sebagai anggota divisi dan tim supaya ia
+  bisa langsung masuk dan ditugasi oleh supervisor divisinya.
+- **Titik awal:** Beranda (Organisasi) › panel ruang Organisasi › Pengguna.
 - **Langkah:**
-  1. "Tambah user" `jrn-a6-‹waktu›-‹proyek›@palemo.test`, nama "JRN user A6 ‹waktu›", role Staff.
-  2. Organisasi › Operations › Tim › "Ops Team": tambahkan user itu di Anggota, "Simpan tim".
+  1. "Tambah pengguna" `jrn-a6-‹waktu›-‹proyek›@palemo.test`, nama "JRN user A6 ‹waktu› ‹proyek›",
+     Peran organisasi "Tidak ada", Staff di Operations, Tim "Ops Team".
+  2. Divisi › Operations › Tim › "Ops Team": periksa Anggota tim, "Batal".
   3. Anggota Operations, muat ulang.
   4. Admin keluar; user baru masuk lewat "Other email", buka My division, lalu keluar.
   5. Supervisor masuk › Tasks › "Create task": judul JRN, PIC = user baru saja, buat.
   6. Muat ulang task.
 - **Kriteria berhasil:**
-  - Anggota Operations menampilkan user baru dengan tim "Ops Team" dan role Staff setelah muat ulang.
+  - Tim "Ops Team" berisi user baru.
+  - Anggota Operations menampilkan user baru dengan peran Staff dan tim "Ops Team" setelah muat ulang.
   - User baru masuk ke berandanya (Tasks), dan My division menampilkan Operations.
   - User baru muncul sebagai pilihan PIC bagi supervisor Operations; task terbuka dengan PIC
     user baru, juga setelah muat ulang.
@@ -100,22 +124,24 @@
 - **Role:** Admin (`admin@palemo.test`), dan user JRN yang dinonaktifkan
 - **Tujuan:** Sebagai admin saya ingin mengeluarkan user dari semua perangkat dan menonaktifkannya
   supaya orang yang sudah keluar tidak bisa lagi masuk ke Palemo.
-- **Titik awal:** Beranda › User.
+- **Titik awal:** Beranda (Organisasi) › panel ruang Organisasi › Pengguna.
 - **Langkah:**
-  1. "Tambah user" `jrn-a7-‹waktu›-‹proyek›@palemo.test` (Staff); admin keluar.
-  2. User JRN masuk sekali lewat "Other email", lalu keluar.
-  3. Admin masuk › User › cari user › menu baris › "Keluarkan user dari semua perangkat", konfirmasi.
-  4. Menu baris › "Nonaktifkan user", baca dampaknya, konfirmasi.
+  1. "Tambah pengguna" `jrn-a7-‹waktu›-‹proyek›@palemo.test`, Peran organisasi "Tidak ada", Staff
+     di Operations; admin keluar.
+  2. User JRN masuk sekali lewat "Other email" (beranda Tasks), lalu keluar.
+  3. Admin masuk › Pengguna › cari user › menu baris › "Keluarkan pengguna dari semua perangkat",
+     konfirmasi.
+  4. Menu baris › "Nonaktifkan pengguna", baca dampaknya, konfirmasi.
   5. Muat ulang.
   6. Menu baris user itu › "Aktivitas".
   7. Admin keluar; masukkan email user JRN di "Other email".
 - **Kriteria berhasil:**
   - Dialog nonaktifkan menyebut bahwa user dikeluarkan dan tidak bisa masuk sampai diaktifkan lagi.
-  - Setelah muat ulang user tampil "Nonaktif" dan menu barisnya menawarkan "Aktifkan user".
+  - Setelah muat ulang user tampil "Nonaktif" dan menu barisnya menawarkan "Aktifkan pengguna".
   - Log audit yang dibuka dari "Aktivitas" menampilkan filter User dengan nama user itu, dan mencatat
-    "User diubah" oleh Dev Admin dengan Status sebelum Aktif dan sesudah Nonaktif, serta event "Sesi
+    "Pengguna diubah" oleh Dev Admin dengan Status sebelum Aktif dan sesudah Nonaktif, serta event "Sesi
     diakhiri" oleh Dev Admin.
-  - Masuk dengan email user itu ditolak dengan pesan "Masukkan email user yang aktif"; halaman masuk
+  - Masuk dengan email user itu ditolak dengan pesan "Masukkan email pengguna yang aktif"; halaman masuk
     tetap tampil tanpa navigasi aplikasi.
 - **Data:** user JRN baru per run. Uji memakai satu browser, jadi sesi user sudah berakhir saat ia
   keluar di langkah 2; pencabutan sesi yang masih terbuka di perangkat lain tidak diamati langsung.
@@ -126,33 +152,41 @@
 - **Role:** Admin (`admin@palemo.test`)
 - **Tujuan:** Sebagai admin saya ingin menemukan siapa mengubah apa dan kapan supaya perubahan bisa
   dipertanggungjawabkan.
-- **Titik awal:** Beranda › Log audit.
+- **Titik awal:** Beranda (Organisasi) › panel ruang Organisasi › Log audit.
 - **Langkah:**
   1. Buka Log audit.
   2. Filter jenis entitas (mis. divisi/user) dan pelaku.
-  3. Klik baris event.
+  3. Klik baris event terbaru yang bukan event pembuatan ("… ditambahkan" atau "… dibuat" tidak punya nilai sebelum).
   4. Di panel event: "Semua event entitas ini".
 - **Kriteria berhasil:** daftar tersaring langsung (tanpa tombol Terapkan); baris tanpa ID entitas;
   panel event menampilkan pelaku, waktu, entitas, ID entitas dengan tombol salin, sebelum/sesudah tanpa
   data sensitif; filter entitas tampil sebagai chip (bukan field ID) dan setiap event yang dibuka punya
   ID entitas yang sama.
 - **Data:** event audit yang ada (termasuk dari journey JRN bila dijalankan sesudahnya).
-- **Ponsel (360×780):** ya
+- **Ponsel (360×780):** ya; panel ruang Organisasi ada di laci navigasi, filter di balik tombol
+  "Filter".
 
 ## J-A5 — Mengarsipkan dan memulihkan divisi
 
 - **Role:** Admin (`admin@palemo.test`)
 - **Tujuan:** Sebagai admin saya ingin mengarsipkan divisi yang tidak dipakai dan memulihkannya bila perlu
   supaya daftar tetap bersih tanpa kehilangan data.
-- **Titik awal:** Beranda (Organisasi).
+- **Titik awal:** Beranda (Organisasi) › Divisi.
 - **Langkah:**
-  1. Buat divisi "JRN arsip ‹waktu›" (atau pakai dari J-A1).
-  2. Aksi baris › "Arsipkan", baca dampak, konfirmasi.
-  3. Filter Status "Diarsipkan", buka divisi (baca saja).
-  4. "Pulihkan".
-- **Kriteria berhasil:** setelah arsip divisi hilang dari filter Aktif dan tampil di Diarsipkan dengan
-  status "Diarsipkan", tanpa aksi ubah; setelah Pulihkan kembali di Aktif; tetap setelah muat ulang.
-- **Data:** divisi JRN baru (bukan Operations/BD).
+  1. "Buat divisi" "JRN arsip ‹waktu›".
+  2. Aksi baris › "Arsipkan divisi", baca dampak, konfirmasi.
+  3. Filter Status "Diarsipkan"; buka divisi (baca saja).
+  4. Panel ruang Organisasi › Divisi › filter "Diarsipkan" › "Pulihkan" di baris divisi.
+  5. Filter "Aktif"; muat ulang.
+- **Kriteria berhasil:**
+  - Dialog arsip menyebut nama divisi dan dampaknya: disembunyikan dari Kinerja, daftar, dan pilihan;
+    data tetap disimpan; bisa dipulihkan.
+  - Setelah arsip divisi hilang dari filter Aktif dan tampil di Diarsipkan dengan aksi "Pulihkan",
+    tanpa menu aksi ubah.
+  - Baris terarsip membuka halaman divisi itu dengan status "Diarsipkan", tanpa aksi ubah, dengan
+    "Pulihkan" ([peta layar](../plans/web-screen-map.md): Organisasi › Divisi).
+  - Setelah Pulihkan divisi kembali di Aktif dan hilang dari Diarsipkan; tetap setelah muat ulang.
+- **Data:** divisi JRN baru tanpa anggota (bukan Operations/BD).
 - **Ponsel (360×780):** tidak
 
 ## J-A8 — Mengatur integrasi Ecopa sebagai pemilik platform
@@ -160,9 +194,9 @@
 - **Role:** Platform owner (`platform-owner@palemo.test`, Admin · Platform admin, UI Inggris)
 - **Tujuan:** Sebagai pemilik platform saya ingin mengatur integrasi Ecopa supaya karyawan bisa masuk
   lewat Ecopa dan akun mereka tersinkron.
-- **Titik awal:** Beranda (Organization) › sidebar Installation.
+- **Titik awal:** Beranda (Organization) › panel ruang Organization › Installation.
 - **Langkah:**
-  1. Sidebar Installation › "Ecopa integration" › Configuration: baca status integrasi.
+  1. Installation › "Ecopa integration" › Configuration: baca status integrasi.
   2. Bila API token berstatus "Set", hapus dulu agar mulai dari "Not set".
   3. API token › "Edit": isi token uji `JRN-fake-token-‹waktu›`, "Save token".
   4. Muat ulang; buka Account sync.

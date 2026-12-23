@@ -1,27 +1,165 @@
 import { useLingui } from "@lingui/react/macro";
+import { PencilIcon, PlusIcon } from "lucide-react";
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { DetailSection } from "@/shared/detail/detail-page";
+import { Button } from "@/components/ui/button";
+import type { EditorStart } from "@/features/tasks/description/rich-editor";
+import { taskFieldAccess } from "@/features/tasks/edit-model";
+import { focusFirst } from "@/features/tasks/inline/focus-first";
+import { LockedValue } from "@/features/tasks/inline/inline-trigger";
+import { onPlainTextClick } from "@/features/tasks/inline/text-click";
+import { TaskAttachments } from "@/features/tasks/attachments/task-attachments";
+import { lazyWithRetry } from "@/shared/lib/lazy";
 import { LazySafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
+
+const DescriptionEditor = lazyWithRetry(
+  () => import("@/features/tasks/description/description-editor"),
+);
+const HEADING_ID = "task-details-heading";
+const preloadEditor = () => void DescriptionEditor.preload();
 
 function estimatedLines(text: string): number {
   return Math.min(6, Math.max(1, text.split("\n").length, Math.ceil(text.length / 80)));
 }
 
+function togglesIn(element: HTMLElement | null): HTMLDetailsElement[] {
+  return [...(element?.querySelectorAll<HTMLDetailsElement>("[data-markdown-toggle]") ?? [])];
+}
+
+type Editing = {
+  task: TaskDetail;
+  start: EditorStart;
+  height: number;
+  openToggles: boolean[];
+};
+
 export function TaskDetailsSection({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
-  return (
-    <DetailSection id="task-details-heading" title={t`Description`}>
-      {task.description ? (
-        <LazySafeMarkdown
-          className="max-w-[65ch] [overflow-wrap:anywhere]"
-          fallbackLines={estimatedLines(task.description)}
+  const access = taskFieldAccess(task);
+  const canEdit = access.fields;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const restore = useRef<{ openToggles: boolean[]; returnFocus: boolean } | null>(null);
+  useLayoutEffect(() => {
+    if (editing || !restore.current) return;
+    const { openToggles, returnFocus } = restore.current;
+    restore.current = null;
+    togglesIn(readerRef.current).forEach((toggle, i) => {
+      toggle.open = openToggles[i] === true;
+    });
+    if (returnFocus) focusFirst(buttonRef.current, document.getElementById(HEADING_ID));
+  }, [editing]);
+
+  const open = (start: EditorStart) =>
+    setEditing({
+      task,
+      start,
+      height: readerRef.current?.offsetHeight ?? 0,
+      openToggles: togglesIn(readerRef.current).map((toggle) => toggle.open),
+    });
+  const onTextClick = useMemo(
+    () =>
+      canEdit
+        ? onPlainTextClick((start, element) =>
+            setEditing({
+              task,
+              start,
+              height: element.offsetHeight,
+              openToggles: togglesIn(element).map((toggle) => toggle.open),
+            }),
+          )
+        : undefined,
+    [canEdit, task],
+  );
+
+  const text = task.description ? (
+    <LazySafeMarkdown
+      className="max-w-none text-sm/6 md:text-sm/6"
+      fallbackLines={estimatedLines(task.description)}
+    >
+      {task.description}
+    </LazySafeMarkdown>
+  ) : null;
+  const reader = canEdit ? (
+    text ? (
+      <div className="relative">
+        <Button
+          ref={buttonRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="absolute end-0 -top-9 z-10 not-focus-visible:sr-only"
+          onFocus={preloadEditor}
+          onClick={() => open("end")}
+          data-task-description-edit=""
         >
-          {task.description}
-        </LazySafeMarkdown>
+          <PencilIcon aria-hidden="true" data-icon="inline-start" />
+          {t`Edit description`}
+        </Button>
+        <div
+          ref={readerRef}
+          onClick={onTextClick}
+          onPointerEnter={preloadEditor}
+          className="cursor-text"
+          data-task-description=""
+        >
+          {text}
+        </div>
+      </div>
+    ) : (
+      <Button
+        ref={buttonRef}
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="-ms-2.5 h-6 w-fit text-muted-foreground pointer-coarse:h-11"
+        onPointerEnter={preloadEditor}
+        onFocus={preloadEditor}
+        onClick={() => open("end")}
+      >
+        <PlusIcon aria-hidden="true" data-icon="inline-start" />
+        {t`Add description`}
+      </Button>
+    )
+  ) : text ? (
+    <LockedValue reason={access.fieldsLock} block>
+      {text}
+    </LockedValue>
+  ) : null;
+
+  return (
+    <section aria-labelledby={HEADING_ID} className="grid min-w-0 grid-cols-1 gap-2">
+      <h2 id={HEADING_ID} tabIndex={-1} className="sr-only">
+        {t`Description`}
+      </h2>
+      {editing ? (
+        <Suspense fallback={reader}>
+          <DescriptionEditor
+            task={task}
+            start={editing.start}
+            height={editing.height}
+            openToggles={editing.openToggles}
+            slot={slot}
+            onLeave={(leave) => {
+              restore.current = leave;
+              setEditing(null);
+            }}
+          />
+        </Suspense>
       ) : (
-        <p className="text-sm text-muted-foreground">{t`No description`}</p>
+        reader
       )}
-    </DetailSection>
+      <TaskAttachments
+        task={task}
+        status={
+          canEdit || editing ? (
+            <div ref={setSlot} className="flex min-h-7 min-w-0 flex-1 items-center" />
+          ) : null
+        }
+      />
+    </section>
   );
 }

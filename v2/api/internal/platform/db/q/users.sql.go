@@ -13,32 +13,33 @@ import (
 )
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (tenant_id, email, display_name, role, locale)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin
+INSERT INTO users (tenant_id, email, display_name, tenant_role, locale)
+VALUES ($1, $2, $3, $4::text, $5)
+RETURNING id, email, display_name, tenant_role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin, active_division_id
 `
 
 type CreateUserParams struct {
 	TenantID    uuid.UUID
 	Email       string
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 	Locale      string
 }
 
 type CreateUserRow struct {
-	ID            uuid.UUID
-	Email         string
-	DisplayName   string
-	Role          string
-	Locale        string
-	Theme         string
-	DeactivatedAt pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Version       int32
-	EcopaSub      pgtype.Text
-	PlatformAdmin bool
+	ID               uuid.UUID
+	Email            string
+	DisplayName      string
+	TenantRole       pgtype.Text
+	Locale           string
+	Theme            string
+	DeactivatedAt    pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Version          int32
+	EcopaSub         pgtype.Text
+	PlatformAdmin    bool
+	ActiveDivisionID *uuid.UUID
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
@@ -46,7 +47,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		arg.TenantID,
 		arg.Email,
 		arg.DisplayName,
-		arg.Role,
+		arg.TenantRole,
 		arg.Locale,
 	)
 	var i CreateUserRow
@@ -54,7 +55,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.ID,
 		&i.Email,
 		&i.DisplayName,
-		&i.Role,
+		&i.TenantRole,
 		&i.Locale,
 		&i.Theme,
 		&i.DeactivatedAt,
@@ -63,12 +64,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.Version,
 		&i.EcopaSub,
 		&i.PlatformAdmin,
+		&i.ActiveDivisionID,
 	)
 	return i, err
 }
 
 const getPrincipal = `-- name: GetPrincipal :one
-SELECT id, tenant_id, email, display_name, role, locale, theme, deactivated_at
+SELECT id, tenant_id, email, display_name, tenant_role, locale, theme, deactivated_at, active_division_id
 FROM users
 WHERE tenant_id = $1 AND id = $2
 `
@@ -79,14 +81,15 @@ type GetPrincipalParams struct {
 }
 
 type GetPrincipalRow struct {
-	ID            uuid.UUID
-	TenantID      uuid.UUID
-	Email         string
-	DisplayName   string
-	Role          string
-	Locale        string
-	Theme         string
-	DeactivatedAt pgtype.Timestamptz
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	Email            string
+	DisplayName      string
+	TenantRole       pgtype.Text
+	Locale           string
+	Theme            string
+	DeactivatedAt    pgtype.Timestamptz
+	ActiveDivisionID *uuid.UUID
 }
 
 func (q *Queries) GetPrincipal(ctx context.Context, arg GetPrincipalParams) (GetPrincipalRow, error) {
@@ -97,16 +100,17 @@ func (q *Queries) GetPrincipal(ctx context.Context, arg GetPrincipalParams) (Get
 		&i.TenantID,
 		&i.Email,
 		&i.DisplayName,
-		&i.Role,
+		&i.TenantRole,
 		&i.Locale,
 		&i.Theme,
 		&i.DeactivatedAt,
+		&i.ActiveDivisionID,
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin
+SELECT id, email, display_name, tenant_role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin, active_division_id
 FROM users
 WHERE tenant_id = $1 AND id = $2
 `
@@ -117,18 +121,19 @@ type GetUserParams struct {
 }
 
 type GetUserRow struct {
-	ID            uuid.UUID
-	Email         string
-	DisplayName   string
-	Role          string
-	Locale        string
-	Theme         string
-	DeactivatedAt pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Version       int32
-	EcopaSub      pgtype.Text
-	PlatformAdmin bool
+	ID               uuid.UUID
+	Email            string
+	DisplayName      string
+	TenantRole       pgtype.Text
+	Locale           string
+	Theme            string
+	DeactivatedAt    pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Version          int32
+	EcopaSub         pgtype.Text
+	PlatformAdmin    bool
+	ActiveDivisionID *uuid.UUID
 }
 
 func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (GetUserRow, error) {
@@ -138,7 +143,7 @@ func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (GetUserRow, e
 		&i.ID,
 		&i.Email,
 		&i.DisplayName,
-		&i.Role,
+		&i.TenantRole,
 		&i.Locale,
 		&i.Theme,
 		&i.DeactivatedAt,
@@ -147,6 +152,7 @@ func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (GetUserRow, e
 		&i.Version,
 		&i.EcopaSub,
 		&i.PlatformAdmin,
+		&i.ActiveDivisionID,
 	)
 	return i, err
 }
@@ -182,34 +188,39 @@ func (q *Queries) GlobalFindActiveUserByEmailForDevLogin(ctx context.Context, em
 	return items, nil
 }
 
-const listMemberDivisionIDs = `-- name: ListMemberDivisionIDs :many
-SELECT DISTINCT t.division_id
-FROM team_members tm
-JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-WHERE tm.tenant_id = $1 AND tm.user_id = $2
-ORDER BY t.division_id
-LIMIT 1000
+const listMembershipsForUsers = `-- name: ListMembershipsForUsers :many
+SELECT dm.user_id, dm.division_id, dm.role
+FROM division_members dm
+JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.user_id = ANY($2::uuid[])
+ORDER BY dm.user_id, d.name, d.id
+LIMIT 10000
 `
 
-type ListMemberDivisionIDsParams struct {
+type ListMembershipsForUsersParams struct {
 	TenantID uuid.UUID
-	UserID   uuid.UUID
+	UserIds  []uuid.UUID
 }
 
-func (q *Queries) ListMemberDivisionIDs(ctx context.Context, arg ListMemberDivisionIDsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listMemberDivisionIDs, arg.TenantID, arg.UserID)
+type ListMembershipsForUsersRow struct {
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+	Role       string
+}
+
+func (q *Queries) ListMembershipsForUsers(ctx context.Context, arg ListMembershipsForUsersParams) ([]ListMembershipsForUsersRow, error) {
+	rows, err := q.db.Query(ctx, listMembershipsForUsers, arg.TenantID, arg.UserIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []ListMembershipsForUsersRow{}
 	for rows.Next() {
-		var division_id uuid.UUID
-		if err := rows.Scan(&division_id); err != nil {
+		var i ListMembershipsForUsersRow
+		if err := rows.Scan(&i.UserID, &i.DivisionID, &i.Role); err != nil {
 			return nil, err
 		}
-		items = append(items, division_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -217,33 +228,38 @@ func (q *Queries) ListMemberDivisionIDs(ctx context.Context, arg ListMemberDivis
 	return items, nil
 }
 
-const listSupervisedDivisionIDs = `-- name: ListSupervisedDivisionIDs :many
-SELECT ds.division_id
-FROM division_supervisors ds
-JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL
-WHERE ds.tenant_id = $1 AND ds.user_id = $2
-ORDER BY ds.division_id
+const listUserMemberships = `-- name: ListUserMemberships :many
+SELECT dm.division_id, dm.role
+FROM division_members dm
+JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.user_id = $2
+ORDER BY d.name, d.id
 LIMIT 1000
 `
 
-type ListSupervisedDivisionIDsParams struct {
+type ListUserMembershipsParams struct {
 	TenantID uuid.UUID
 	UserID   uuid.UUID
 }
 
-func (q *Queries) ListSupervisedDivisionIDs(ctx context.Context, arg ListSupervisedDivisionIDsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listSupervisedDivisionIDs, arg.TenantID, arg.UserID)
+type ListUserMembershipsRow struct {
+	DivisionID uuid.UUID
+	Role       string
+}
+
+func (q *Queries) ListUserMemberships(ctx context.Context, arg ListUserMembershipsParams) ([]ListUserMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, listUserMemberships, arg.TenantID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []ListUserMembershipsRow{}
 	for rows.Next() {
-		var division_id uuid.UUID
-		if err := rows.Scan(&division_id); err != nil {
+		var i ListUserMembershipsRow
+		if err := rows.Scan(&i.DivisionID, &i.Role); err != nil {
 			return nil, err
 		}
-		items = append(items, division_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -252,24 +268,19 @@ func (q *Queries) ListSupervisedDivisionIDs(ctx context.Context, arg ListSupervi
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT u.id, u.email, u.display_name, u.role, u.locale, u.theme, u.deactivated_at, u.created_at, u.updated_at, u.version, u.ecopa_sub, u.platform_admin
+SELECT u.id, u.email, u.display_name, u.tenant_role, u.locale, u.theme, u.deactivated_at, u.created_at, u.updated_at, u.version, u.ecopa_sub, u.platform_admin
 FROM users u
 WHERE u.tenant_id = $1
-  AND u.role = coalesce($2::text, u.role)
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
   AND (u.deactivated_at IS NULL) = coalesce($3::boolean, u.deactivated_at IS NULL)
   AND (u.ecopa_sub IS NOT NULL) = coalesce($4::boolean, u.ecopa_sub IS NOT NULL)
   AND greatest(starts_with(lower(u.display_name), coalesce($5::text, '')),
                starts_with(u.email, coalesce($5::text, '')))
-  AND greatest($6::uuid IS NULL,
-               EXISTS (SELECT 1
-                       FROM team_members tm
-                       JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-                       WHERE tm.tenant_id = u.tenant_id AND tm.user_id = u.id
-                         AND t.division_id = $6::uuid),
-               EXISTS (SELECT 1
-                       FROM division_supervisors ds
-                       WHERE ds.tenant_id = u.tenant_id AND ds.user_id = u.id
-                         AND ds.division_id = $6::uuid))
+  AND NOT ($6::uuid IS NOT NULL
+           AND NOT EXISTS (SELECT 1
+                           FROM division_members dm
+                           WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id
+                             AND dm.division_id = $6::uuid))
   AND (u.display_name, u.id) > ($7::text, $8::uuid)
 ORDER BY u.display_name, u.id
 LIMIT $9
@@ -277,7 +288,7 @@ LIMIT $9
 
 type ListUsersParams struct {
 	TenantID    uuid.UUID
-	Role        pgtype.Text
+	TenantRole  pgtype.Text
 	Active      pgtype.Bool
 	EcopaLinked pgtype.Bool
 	Q           pgtype.Text
@@ -291,7 +302,7 @@ type ListUsersRow struct {
 	ID            uuid.UUID
 	Email         string
 	DisplayName   string
-	Role          string
+	TenantRole    pgtype.Text
 	Locale        string
 	Theme         string
 	DeactivatedAt pgtype.Timestamptz
@@ -305,7 +316,7 @@ type ListUsersRow struct {
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Active,
 		arg.EcopaLinked,
 		arg.Q,
@@ -325,7 +336,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.ID,
 			&i.Email,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
 			&i.Locale,
 			&i.Theme,
 			&i.DeactivatedAt,
@@ -346,24 +357,19 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 }
 
 const listUsersBefore = `-- name: ListUsersBefore :many
-SELECT u.id, u.email, u.display_name, u.role, u.locale, u.theme, u.deactivated_at, u.created_at, u.updated_at, u.version, u.ecopa_sub, u.platform_admin
+SELECT u.id, u.email, u.display_name, u.tenant_role, u.locale, u.theme, u.deactivated_at, u.created_at, u.updated_at, u.version, u.ecopa_sub, u.platform_admin
 FROM users u
 WHERE u.tenant_id = $1
-  AND u.role = coalesce($2::text, u.role)
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
   AND (u.deactivated_at IS NULL) = coalesce($3::boolean, u.deactivated_at IS NULL)
   AND (u.ecopa_sub IS NOT NULL) = coalesce($4::boolean, u.ecopa_sub IS NOT NULL)
   AND greatest(starts_with(lower(u.display_name), coalesce($5::text, '')),
                starts_with(u.email, coalesce($5::text, '')))
-  AND greatest($6::uuid IS NULL,
-               EXISTS (SELECT 1
-                       FROM team_members tm
-                       JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-                       WHERE tm.tenant_id = u.tenant_id AND tm.user_id = u.id
-                         AND t.division_id = $6::uuid),
-               EXISTS (SELECT 1
-                       FROM division_supervisors ds
-                       WHERE ds.tenant_id = u.tenant_id AND ds.user_id = u.id
-                         AND ds.division_id = $6::uuid))
+  AND NOT ($6::uuid IS NOT NULL
+           AND NOT EXISTS (SELECT 1
+                           FROM division_members dm
+                           WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id
+                             AND dm.division_id = $6::uuid))
   AND (u.display_name, u.id) < ($7::text, $8::uuid)
 ORDER BY u.display_name DESC, u.id DESC
 LIMIT $9
@@ -371,7 +377,7 @@ LIMIT $9
 
 type ListUsersBeforeParams struct {
 	TenantID    uuid.UUID
-	Role        pgtype.Text
+	TenantRole  pgtype.Text
 	Active      pgtype.Bool
 	EcopaLinked pgtype.Bool
 	Q           pgtype.Text
@@ -385,7 +391,7 @@ type ListUsersBeforeRow struct {
 	ID            uuid.UUID
 	Email         string
 	DisplayName   string
-	Role          string
+	TenantRole    pgtype.Text
 	Locale        string
 	Theme         string
 	DeactivatedAt pgtype.Timestamptz
@@ -399,7 +405,7 @@ type ListUsersBeforeRow struct {
 func (q *Queries) ListUsersBefore(ctx context.Context, arg ListUsersBeforeParams) ([]ListUsersBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listUsersBefore,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Active,
 		arg.EcopaLinked,
 		arg.Q,
@@ -419,7 +425,7 @@ func (q *Queries) ListUsersBefore(ctx context.Context, arg ListUsersBeforeParams
 			&i.ID,
 			&i.Email,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
 			&i.Locale,
 			&i.Theme,
 			&i.DeactivatedAt,
@@ -442,7 +448,7 @@ func (q *Queries) ListUsersBefore(ctx context.Context, arg ListUsersBeforeParams
 const lockActiveAdmins = `-- name: LockActiveAdmins :many
 SELECT id
 FROM users
-WHERE tenant_id = $1 AND role = 'admin' AND deactivated_at IS NULL
+WHERE tenant_id = $1 AND tenant_role = 'admin' AND deactivated_at IS NULL
 ORDER BY id
 LIMIT 1000
 FOR NO KEY UPDATE
@@ -471,45 +477,48 @@ func (q *Queries) LockActiveAdmins(ctx context.Context, tenantID uuid.UUID) ([]u
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET display_name = coalesce($1::text, display_name),
-    role = coalesce($2::text, role),
+    tenant_role = CASE WHEN $2::boolean THEN $3::text ELSE tenant_role END,
     deactivated_at = CASE
-        WHEN $3::boolean IS NULL THEN deactivated_at
-        WHEN $3::boolean THEN NULL
+        WHEN $4::boolean IS NULL THEN deactivated_at
+        WHEN $4::boolean THEN NULL
         ELSE coalesce(deactivated_at, now())
     END,
     version = version + 1
-WHERE tenant_id = $4 AND id = $5 AND version = $6
-RETURNING id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin
+WHERE tenant_id = $5 AND id = $6 AND version = $7
+RETURNING id, email, display_name, tenant_role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin, active_division_id
 `
 
 type UpdateUserParams struct {
-	DisplayName pgtype.Text
-	Role        pgtype.Text
-	Active      pgtype.Bool
-	TenantID    uuid.UUID
-	ID          uuid.UUID
-	Version     int32
+	DisplayName   pgtype.Text
+	SetTenantRole bool
+	TenantRole    pgtype.Text
+	Active        pgtype.Bool
+	TenantID      uuid.UUID
+	ID            uuid.UUID
+	Version       int32
 }
 
 type UpdateUserRow struct {
-	ID            uuid.UUID
-	Email         string
-	DisplayName   string
-	Role          string
-	Locale        string
-	Theme         string
-	DeactivatedAt pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Version       int32
-	EcopaSub      pgtype.Text
-	PlatformAdmin bool
+	ID               uuid.UUID
+	Email            string
+	DisplayName      string
+	TenantRole       pgtype.Text
+	Locale           string
+	Theme            string
+	DeactivatedAt    pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Version          int32
+	EcopaSub         pgtype.Text
+	PlatformAdmin    bool
+	ActiveDivisionID *uuid.UUID
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateUserRow, error) {
 	row := q.db.QueryRow(ctx, updateUser,
 		arg.DisplayName,
-		arg.Role,
+		arg.SetTenantRole,
+		arg.TenantRole,
 		arg.Active,
 		arg.TenantID,
 		arg.ID,
@@ -520,7 +529,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.ID,
 		&i.Email,
 		&i.DisplayName,
-		&i.Role,
+		&i.TenantRole,
 		&i.Locale,
 		&i.Theme,
 		&i.DeactivatedAt,
@@ -529,6 +538,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (UpdateU
 		&i.Version,
 		&i.EcopaSub,
 		&i.PlatformAdmin,
+		&i.ActiveDivisionID,
 	)
 	return i, err
 }
@@ -549,7 +559,7 @@ SET ecopa_sub = $1::text,
     ecopa_synced_at = CASE WHEN $1::text IS DISTINCT FROM ecopa_sub
         THEN NULL ELSE ecopa_synced_at END
 WHERE tenant_id = $2 AND id = $3
-RETURNING id, email, display_name, role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin
+RETURNING id, email, display_name, tenant_role, locale, theme, deactivated_at, created_at, updated_at, version, ecopa_sub, platform_admin, active_division_id
 `
 
 type UpdateUserEcopaLinkParams struct {
@@ -559,18 +569,19 @@ type UpdateUserEcopaLinkParams struct {
 }
 
 type UpdateUserEcopaLinkRow struct {
-	ID            uuid.UUID
-	Email         string
-	DisplayName   string
-	Role          string
-	Locale        string
-	Theme         string
-	DeactivatedAt pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Version       int32
-	EcopaSub      pgtype.Text
-	PlatformAdmin bool
+	ID               uuid.UUID
+	Email            string
+	DisplayName      string
+	TenantRole       pgtype.Text
+	Locale           string
+	Theme            string
+	DeactivatedAt    pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Version          int32
+	EcopaSub         pgtype.Text
+	PlatformAdmin    bool
+	ActiveDivisionID *uuid.UUID
 }
 
 func (q *Queries) UpdateUserEcopaLink(ctx context.Context, arg UpdateUserEcopaLinkParams) (UpdateUserEcopaLinkRow, error) {
@@ -580,7 +591,7 @@ func (q *Queries) UpdateUserEcopaLink(ctx context.Context, arg UpdateUserEcopaLi
 		&i.ID,
 		&i.Email,
 		&i.DisplayName,
-		&i.Role,
+		&i.TenantRole,
 		&i.Locale,
 		&i.Theme,
 		&i.DeactivatedAt,
@@ -589,6 +600,7 @@ func (q *Queries) UpdateUserEcopaLink(ctx context.Context, arg UpdateUserEcopaLi
 		&i.Version,
 		&i.EcopaSub,
 		&i.PlatformAdmin,
+		&i.ActiveDivisionID,
 	)
 	return i, err
 }
@@ -598,25 +610,25 @@ UPDATE users
 SET locale = coalesce($1::text, locale),
     locale_follow_browser = coalesce($2::boolean, locale_follow_browser),
     theme = coalesce($3::text, theme),
-    workspace_tabs = coalesce($4::boolean, workspace_tabs)
+    active_division_id = coalesce($4::uuid, active_division_id)
 WHERE tenant_id = $5 AND id = $6
-RETURNING locale, locale_follow_browser, theme, workspace_tabs
+RETURNING locale, locale_follow_browser, theme, active_division_id
 `
 
 type UpdateUserPreferencesParams struct {
-	Locale        pgtype.Text
-	FollowBrowser pgtype.Bool
-	Theme         pgtype.Text
-	WorkspaceTabs pgtype.Bool
-	TenantID      uuid.UUID
-	ID            uuid.UUID
+	Locale           pgtype.Text
+	FollowBrowser    pgtype.Bool
+	Theme            pgtype.Text
+	ActiveDivisionID *uuid.UUID
+	TenantID         uuid.UUID
+	ID               uuid.UUID
 }
 
 type UpdateUserPreferencesRow struct {
 	Locale              string
 	LocaleFollowBrowser bool
 	Theme               string
-	WorkspaceTabs       bool
+	ActiveDivisionID    *uuid.UUID
 }
 
 func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPreferencesParams) (UpdateUserPreferencesRow, error) {
@@ -624,7 +636,7 @@ func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPrefe
 		arg.Locale,
 		arg.FollowBrowser,
 		arg.Theme,
-		arg.WorkspaceTabs,
+		arg.ActiveDivisionID,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -633,7 +645,7 @@ func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPrefe
 		&i.Locale,
 		&i.LocaleFollowBrowser,
 		&i.Theme,
-		&i.WorkspaceTabs,
+		&i.ActiveDivisionID,
 	)
 	return i, err
 }

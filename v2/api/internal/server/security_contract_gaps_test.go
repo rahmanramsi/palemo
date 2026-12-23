@@ -176,130 +176,13 @@ func TestActivityRefNamesFollowReadRules(t *testing.T) {
 	}
 }
 
-type wtTitles struct {
-	Titles map[string]*string `json:"titles"`
-}
-
-func TestWorkspaceTabTitlesFollowReadRules(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	h := f.handler(t, handlers.New(f.deps()), server.Options{})
-	divA, divB := f.seedDivision(t, f.tenant, "Ops"), f.seedDivision(t, f.tenant, "Hidden division")
-	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
-	teamA := f.seedTeam(t, f.tenant, divA, "Ops Team", staff)
-	a := f.seedTaskWork(t, f.tenant, divA, f.admin, nil)
-	b := f.seedTaskWork(t, f.tenant, divB, f.admin, nil)
-	bMine := f.seedTaskWork(t, f.tenant, divB, f.admin, &staff)
-	kShared, kHidden, kGone := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	reviewA, reviewB := uuid.NewV7(), uuid.NewV7()
-	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		ctx := context.Background()
-		for _, st := range []struct {
-			sql  string
-			args []any
-		}{
-			{`UPDATE tasks SET title = 'My task in B' WHERE id = $1`, []any{bMine.task}},
-			{`UPDATE kpis SET name = 'My KPI in B', pic_id = $2 WHERE id = $1`, []any{bMine.kpi, staff}},
-			{`UPDATE projects SET name = 'Hidden project' WHERE id = $1`, []any{b.project}},
-			{`INSERT INTO knowledge_items (id, tenant_id, division_id, author_id, kind, title, body_markdown)
-				VALUES ($1, $3, $4, $5, 'guide', 'Shared guide', ''), ($2, $3, $4, $5, 'guide', 'Hidden guide', ''),
-				       ($6, $3, $7, $5, 'guide', 'Deleted guide', '')`,
-				[]any{kShared, kHidden, f.tenant, divB, f.admin, kGone, divA}},
-			{`UPDATE knowledge_items SET deleted_at = now() WHERE id = $1`, []any{kGone}},
-			{`INSERT INTO knowledge_shares (tenant_id, item_id, team_id) VALUES ($1, $2, $3)`, []any{f.tenant, kShared, teamA}},
-			{`INSERT INTO reviews (id, tenant_id, task_id, division_id, submission_no, assignee_id, submitted_by, reviewer_pool, status)
-				VALUES ($1, $3, $4, $5, 1, $7, $7, 'managers', 'pending'), ($2, $3, $6, $8, 1, $7, $7, 'managers', 'pending')`,
-				[]any{reviewA, reviewB, f.tenant, a.task, divA, b.task, f.admin, divB}},
-		} {
-			if _, err := tx.Exec(ctx, st.sql, st.args...); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	other := f.db.SeedTenant(t, "Other")
-	oS := f.seedTaskWork(t, other, f.seedDivision(t, other, "X"), f.addUser(t, other, "admin@other.test", "admin"), nil)
-
-	type tab struct {
-		route, params, want string
-	}
-	p := func(k string, id uuid.UUID) string { return `{"` + k + `":"` + id.String() + `"}` }
-	tabs := map[uuid.UUID]tab{}
-	add := func(route, params, want string) { tabs[uuid.NewV7()] = tab{route, params, want} }
-	add("/_app/objectives/$objectiveId/", p("objectiveId", a.objective), "O")
-	add("/_app/objectives/$objectiveId/kpis/$kpiId/edit", `{"objectiveId":"`+a.objective.String()+`","kpiId":"`+a.kpi.String()+`"}`, "K")
-	add("/_app/projects/$projectId", p("projectId", b.project), "<nil>")
-	add("/_app/tasks/$taskId", p("taskId", bMine.task), "My task in B")
-	add("/_app/knowledge/$id/", p("id", kShared), "Shared guide")
-	add("/_app/knowledge/$id/edit", p("id", kHidden), "<nil>")
-	add("/_app/reviews/$reviewId", p("reviewId", reviewA), "Secret task")
-	add("/_app/org/divisions/$divisionId/", p("divisionId", divB), "<nil>")
-	var parts []string
-	for id, tb := range tabs {
-		parts = append(parts, wtTab(id, tb.route, tb.params, `{}`))
-	}
-	sc := f.login(t, staff)
-	w := do(h, withIfMatch(http.MethodPut, wtPath, sc, wtState("null", parts...), "0"))
-	put := decodeJSON[wtTitles](t, w, http.StatusOK)
-	got := decodeJSON[wtTitles](t, do(h, req(http.MethodGet, wtPath, sc, "")), http.StatusOK)
-	for _, body := range []wtTitles{put, got} {
-		if len(body.Titles) != len(tabs) {
-			t.Fatalf("titles = %v", body.Titles)
-		}
-		for id, tb := range tabs {
-			if g := strOf(body.Titles[id.String()]); g != tb.want {
-				t.Errorf("%s title = %q, want %q", tb.route, g, tb.want)
-			}
-		}
-	}
-	for _, leak := range []string{"Hidden project", "Hidden guide", "Hidden division"} {
-		if strings.Contains(w.Body.String(), leak) {
-			t.Errorf("tabs leak %q", leak)
-		}
-	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM user_workspace_tabs WHERE state::text LIKE '%Shared guide%' OR state::text LIKE '%titles%'`); n != 0 {
-		t.Errorf("titles stored (%d rows)", n)
-	}
-
-	ids := []uuid.UUID{uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()}
-	body := wtState("null",
-		wtTab(ids[0], "/_app/knowledge/$id/", p("id", kGone), `{}`),
-		wtTab(ids[1], "/_app/tasks/$taskId", p("taskId", oS.task), `{}`),
-		wtTab(ids[2], "/_app/reviews/$reviewId", p("reviewId", reviewB), `{}`),
-		wtTab(ids[3], "/_app/tasks/", `{}`, `{}`),
-		wtTab(ids[4], "/_app/objectives/$objectiveId/", p("objectiveId", oS.objective), `{}`),
-		wtTab(uuid.NewV7(), "/_app/objectives/$objectiveId/kpis/$kpiId/edit",
-			`{"objectiveId":"`+bMine.objective.String()+`","kpiId":"`+bMine.kpi.String()+`"}`, `{}`))
-	w = do(h, withIfMatch(http.MethodPut, wtPath, sc, body, "1"))
-	res := decodeJSON[wtTitles](t, w, http.StatusOK)
-	if !strings.Contains(w.Body.String(), `"My KPI in B"`) {
-		t.Errorf("PIC's KPI tab has no title: %s", w.Body)
-	}
-	for _, id := range ids {
-		if v, ok := res.Titles[id.String()]; !ok || v != nil {
-			t.Errorf("tab %s title = %v (present %v), want null", id, strOf(v), ok)
-		}
-	}
-	if strings.Contains(w.Body.String(), "Secret task") || strings.Contains(w.Body.String(), "Deleted guide") {
-		t.Errorf("tabs leak a hidden title: %s", w.Body)
-	}
-	ac := f.cookie
-	w = do(h, withIfMatch(http.MethodPut, wtPath, ac, wtState("null",
-		wtTab(ids[2], "/_app/reviews/$reviewId", p("reviewId", reviewB), `{}`),
-		wtTab(ids[0], "/_app/org/divisions/$divisionId/", p("divisionId", divB), `{}`)), "0"))
-	res = decodeJSON[wtTitles](t, w, http.StatusOK)
-	if strOf(res.Titles[ids[2].String()]) != "Secret task" || strOf(res.Titles[ids[0].String()]) != "Hidden division" {
-		t.Errorf("admin titles = %v", res.Titles)
-	}
-}
-
 func TestNullableFieldsAlwaysSent(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	div := f.seedDivision(t, f.tenant, "Ops")
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, nil)
-	for _, path := range []string{"/api/v1/projects/" + s.project.String(), "/api/v1/projects"} {
+	for _, path := range []string{"/api/v1/projects/" + s.project.String(), "/api/v1/projects?division_id=" + div.String()} {
 		body := do(h, req(http.MethodGet, path, f.cookie, "")).Body.String()
 		for _, k := range []string{`"status_reason":null`, `"status_changed_at":null`, `"status_changed_by":null`, `"created_by_user":{`} {
 			if !strings.Contains(body, k) {
@@ -307,7 +190,7 @@ func TestNullableFieldsAlwaysSent(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/api/v1/objectives/" + s.objective.String(), "/api/v1/objectives"} {
+	for _, path := range []string{"/api/v1/objectives/" + s.objective.String(), "/api/v1/objectives?division_id=" + div.String()} {
 		if body := do(h, req(http.MethodGet, path, f.cookie, "")).Body.String(); !strings.Contains(body, `"created_by_user":`) {
 			t.Errorf("%s lacks created_by_user: %s", path, body)
 		}

@@ -57,7 +57,7 @@ func closedStatus(status string) bool {
 }
 
 func canDeleteAttachment(p authz.Principal, uploader uuid.UUID, taskStatus string) bool {
-	if p.Role == authz.RoleAdmin {
+	if p.IsAdmin() {
 		return true
 	}
 	return uploader == p.UserID && taskStatus != taskStatusDone
@@ -140,15 +140,6 @@ func (s *Service) CommitAttachment(ctx context.Context, taskID uuid.UUID, st fil
 				"sha256": st.SHA256Hex(), "status": status}}); err != nil {
 			return err
 		}
-		followers, err := qq.ActiveTaskFollowerIDs(ctx, q.ActiveTaskFollowerIDsParams{TenantID: p.TenantID, TaskID: taskID})
-		if err != nil {
-			return err
-		}
-		actor := p.UserID
-		if err := Emit(ctx, tx, s.events(), Event{TenantID: p.TenantID, Kind: EventAttachmentAdded, TaskID: taskID,
-			SourceID: st.ID, ActorID: &actor, UserIDs: without(followers, p.UserID)}); err != nil {
-			return err
-		}
 		names, err := qq.CollabUserNames(ctx, q.CollabUserNamesParams{TenantID: p.TenantID, Ids: []uuid.UUID{p.UserID}})
 		if err != nil {
 			return err
@@ -156,7 +147,7 @@ func (s *Service) CommitAttachment(ctx context.Context, taskID uuid.UUID, st fil
 		out = Attachment{ID: st.ID, TaskID: taskID, Name: st.Name, MediaType: st.MediaType, Size: st.Size,
 			SHA256: st.SHA256Hex(), Status: status, UploadedBy: Person{ID: p.UserID}, CreatedAt: time.Now().UTC(), CanDelete: true}
 		if len(names) == 1 {
-			out.UploadedBy.Name, out.UploadedBy.Role = names[0].DisplayName, names[0].Role
+			out.UploadedBy.Name, out.UploadedBy.TenantRole = names[0].DisplayName, names[0].TenantRole.String
 		}
 		return nil
 	})

@@ -58,14 +58,14 @@ func TestReviewSelfReviewForbidden(t *testing.T) {
 	mgr1 := f.addUser(t, f.tenant, "mgr1@example.test", "manager")
 	mgr2 := f.addUser(t, f.tenant, "mgr2@example.test", "manager")
 	f.seedTeam(t, f.tenant, div, "Team A", staff, mgr1)
-	f.seedSupervisor(t, f.tenant, div, sup1, f.admin)
-	f.seedSupervisor(t, f.tenant, div, sup2, f.admin)
+	f.addMember(t, f.tenant, div, sup1, "supervisor")
+	f.addMember(t, f.tenant, div, sup2, "supervisor")
 	staffC, sup1C, sup2C, mgr1C := f.login(t, staff), f.login(t, sup1), f.login(t, sup2), f.login(t, mgr1)
 	approve := `{"decision":"approve"}`
 
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 	rv, scope := submitOK(t, h, s.task, staffC)
-	if scope != string(reviews.PoolDivisionSupervisors) {
+	if scope != string(reviews.PoolSupervisors) {
 		t.Fatalf("scope = %s", scope)
 	}
 	problemOf(t, do(h, decideReq(rv, staffC, approve)), http.StatusForbidden, authz.CodeSelfReviewForbidden)
@@ -115,9 +115,9 @@ func TestReviewNotAReviewer(t *testing.T) {
 	supBMember := f.addUser(t, f.tenant, "supbm@example.test", "supervisor")
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	f.seedTeam(t, f.tenant, divA, "Team A", staff, peer, supBMember)
-	f.seedSupervisor(t, f.tenant, divA, supA, f.admin)
-	f.seedSupervisor(t, f.tenant, divB, supB, f.admin)
-	f.seedSupervisor(t, f.tenant, divB, supBMember, f.admin)
+	f.addMember(t, f.tenant, divA, supA, "supervisor")
+	f.addMember(t, f.tenant, divB, supB, "supervisor")
+	f.addMember(t, f.tenant, divB, supBMember, "supervisor")
 
 	s := f.seedTaskWork(t, f.tenant, divA, f.admin, &staff)
 	rv, _ := submitOK(t, h, s.task, f.login(t, staff))
@@ -128,10 +128,11 @@ func TestReviewNotAReviewer(t *testing.T) {
 	supBC := f.login(t, supB)
 	problemOf(t, do(h, decideReq(rv, supBC, approve)), http.StatusNotFound, "not_found")
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/reviews/"+rv, supBC, "")), http.StatusNotFound, "not_found")
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews", supBC, ""))); len(ids) != 0 {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?division_id="+divB.String(), supBC, ""))); len(ids) != 0 {
 		t.Fatalf("supervisor of B queue = %v", ids)
 	}
-	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews", f.login(t, supA), ""))); !slices.Equal(got, []string{rv}) {
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?division_id="+divA.String(), supBC, "")), http.StatusNotFound, "not_found")
+	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?division_id="+divA.String(), f.login(t, supA), ""))); !slices.Equal(got, []string{rv}) {
 		t.Fatalf("supervisor of A queue = %v, want [%s]", got, rv)
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM reviews WHERE id = $1 AND status = 'pending'`, uuid.MustParse(rv)); n != 1 {
@@ -147,7 +148,7 @@ func TestReviewHistoryAppendOnly(t *testing.T) {
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	f.seedTeam(t, f.tenant, div, "Team A", staff)
-	f.seedSupervisor(t, f.tenant, div, sup, f.admin)
+	f.addMember(t, f.tenant, div, sup, "supervisor")
 	staffC, supC := f.login(t, staff), f.login(t, sup)
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 
@@ -167,8 +168,6 @@ func TestReviewHistoryAppendOnly(t *testing.T) {
 	etag := do(h, req(http.MethodGet, "/api/v1/tasks/"+s.task.String(), supC, "")).Header().Get("ETag")
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/tasks/"+s.task.String(), supC, `{"title":"Changed"}`,
 		strings.Trim(etag, `"`))), http.StatusConflict, tasks.CodeTaskInReview)
-	problemOf(t, do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks/"+s.task.String()+"/checklist", staffC, `{"title":"late"}`))),
-		http.StatusConflict, tasks.CodeTaskInReview)
 	if w := do(h, decideReq(rv2, supC, `{"decision":"approve"}`)); w.Code != http.StatusOK {
 		t.Fatalf("approve = %d %s", w.Code, w.Body)
 	}
@@ -190,7 +189,7 @@ func TestReviewHistoryAppendOnly(t *testing.T) {
 		detail.Reviews[0].ID != rv2 || detail.Reviews[0].Status != "approved" || detail.Reviews[1].SubmissionNo != 1 {
 		t.Fatalf("task history: %v %s", err, w.Body)
 	}
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?status=decided", supC, ""))); !slices.Equal(ids, sortedStrings(uuid.MustParse(rv1), uuid.MustParse(rv2))) {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?status=decided&division_id="+div.String(), supC, ""))); !slices.Equal(ids, sortedStrings(uuid.MustParse(rv1), uuid.MustParse(rv2))) {
 		t.Fatalf("decided queue = %v", ids)
 	}
 
@@ -218,13 +217,13 @@ func TestReviewApprovePastYearKpi(t *testing.T) {
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	f.seedTeam(t, f.tenant, div, "Team A", staff)
-	f.seedSupervisor(t, f.tenant, div, sup, f.admin)
+	f.addMember(t, f.tenant, div, sup, "supervisor")
 	staffC, supC := f.login(t, staff), f.login(t, sup)
 	s := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 	kpiTask := uuid.NewV7()
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO tasks (id, tenant_id, division_id, kpi_id, title, assignee_id, created_by)
-			VALUES ($1, $2, $3, $4, 'KPI task', $5, $6)`, kpiTask, f.tenant, div, s.kpi, staff, sup)
+		_, err := tx.Exec(context.Background(), `INSERT INTO tasks (id, tenant_id, division_id, kpi_id, title, assignee_id, created_by, number)
+			VALUES ($1, $2, $3, $4, 'KPI task', $5, $6, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`, kpiTask, f.tenant, div, s.kpi, staff, sup)
 		return err
 	})
 	rv, _ := submitOK(t, h, kpiTask, staffC)
@@ -258,33 +257,33 @@ func TestReviewRouting(t *testing.T) {
 		pool reviews.Pool
 		want []uuid.UUID
 	}{
-		{"staff → division supervisors", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, DivisionSupervisors: ids(s1, s2), Managers: ids(m1), Admins: ids(ad1)},
-			reviews.PoolDivisionSupervisors, ids(s1, s2)},
-		{"supervisor → managers", reviews.RoutingInput{AssigneeRole: authz.RoleSupervisor, DivisionSupervisors: ids(s1), Managers: ids(m1, m2), Admins: ids(ad1)},
+		{"staff → division supervisors", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Supervisors: ids(s1, s2), Managers: ids(m1), Admins: ids(ad1)},
+			reviews.PoolSupervisors, ids(s1, s2)},
+		{"supervisor → managers", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleSupervisor, Supervisors: ids(s1), Managers: ids(m1, m2), Admins: ids(ad1)},
 			reviews.PoolManagers, ids(m1, m2)},
-		{"manager → admins", reviews.RoutingInput{AssigneeRole: authz.RoleManager, Managers: ids(m1), Admins: ids(ad1)},
+		{"manager → admins", reviews.RoutingInput{AssigneeTenantRole: authz.TenantRoleManager, Managers: ids(m1), Admins: ids(ad1)},
 			reviews.PoolAdmins, ids(ad1)},
-		{"admin → other admins", reviews.RoutingInput{AssigneeRole: authz.RoleAdmin, Admins: ids(a, ad1)},
+		{"admin → other admins", reviews.RoutingInput{AssigneeTenantRole: authz.TenantRoleAdmin, Admins: ids(a, ad1)},
 			reviews.PoolAdmins, ids(ad1)},
-		{"designated wins", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, Designated: ids(d1, m1), DivisionSupervisors: ids(s1), Admins: ids(ad1)},
+		{"designated wins", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Designated: ids(d1, m1), Supervisors: ids(s1), Admins: ids(ad1)},
 			reviews.PoolDesignated, ids(d1, m1)},
-		{"assignee and submitter excluded from designated → falls back", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, Designated: ids(a, sub), DivisionSupervisors: ids(s1)},
-			reviews.PoolDivisionSupervisors, ids(s1)},
-		{"assignee excluded from supervisors", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, DivisionSupervisors: ids(a, s1)},
-			reviews.PoolDivisionSupervisors, ids(s1)},
-		{"submitter excluded from managers", reviews.RoutingInput{AssigneeRole: authz.RoleSupervisor, Managers: ids(sub, m1)},
+		{"assignee and submitter excluded from designated → falls back", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Designated: ids(a, sub), Supervisors: ids(s1)},
+			reviews.PoolSupervisors, ids(s1)},
+		{"assignee excluded from supervisors", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Supervisors: ids(a, s1)},
+			reviews.PoolSupervisors, ids(s1)},
+		{"submitter excluded from managers", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleSupervisor, Managers: ids(sub, m1)},
 			reviews.PoolManagers, ids(m1)},
-		{"empty supervisors → managers", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, DivisionSupervisors: ids(sub), Managers: ids(m1), Admins: ids(ad1)},
+		{"empty supervisors → managers", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Supervisors: ids(sub), Managers: ids(m1), Admins: ids(ad1)},
 			reviews.PoolManagers, ids(m1)},
-		{"empty supervisors and managers → admins", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, Managers: ids(a), Admins: ids(ad1)},
+		{"empty supervisors and managers → admins", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Managers: ids(a), Admins: ids(ad1)},
 			reviews.PoolAdmins, ids(ad1)},
-		{"supervisor with no managers → admins", reviews.RoutingInput{AssigneeRole: authz.RoleSupervisor, DivisionSupervisors: ids(s1), Admins: ids(ad1)},
+		{"supervisor with no managers → admins", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleSupervisor, Supervisors: ids(s1), Admins: ids(ad1)},
 			reviews.PoolAdmins, ids(ad1)},
-		{"no eligible reviewer", reviews.RoutingInput{AssigneeRole: authz.RoleStaff, DivisionSupervisors: ids(a), Managers: ids(sub), Admins: ids()},
+		{"no eligible reviewer", reviews.RoutingInput{AssigneeDivisionRole: authz.DivisionRoleStaff, Supervisors: ids(a), Managers: ids(sub), Admins: ids()},
 			"", nil},
-		{"sole admin assignee", reviews.RoutingInput{AssigneeRole: authz.RoleAdmin, Admins: ids(a), Managers: ids(m1)},
+		{"sole admin assignee", reviews.RoutingInput{AssigneeTenantRole: authz.TenantRoleAdmin, Admins: ids(a), Managers: ids(m1)},
 			"", nil},
-		{"unknown role", reviews.RoutingInput{AssigneeRole: "", Admins: ids(ad1)}, "", nil},
+		{"no role follows the staff chain", reviews.RoutingInput{Admins: ids(ad1)}, reviews.PoolAdmins, ids(ad1)},
 	} {
 		tc.in.AssigneeID, tc.in.SubmitterID = a, sub
 		got, ok := reviews.RouteReview(tc.in)

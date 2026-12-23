@@ -4,7 +4,6 @@ import type { MessageDescriptor } from "@lingui/core";
 import type { AuditEntityType } from "@/api/generated/model/auditEntityType";
 
 export const entityTypeLabels = {
-  checklist_item: msg`Checklist item`,
   division: msg`Division`,
   knowledge_item: msg`Knowledge`,
   kpi: msg`KPI`,
@@ -21,6 +20,10 @@ export const entityTypeLabels = {
   user: msg`User`,
 } satisfies Record<AuditEntityType, MessageDescriptor>;
 
+const legacyEntityTypeLabels: Record<string, MessageDescriptor> = {
+  checklist_item: msg`Checklist item`,
+};
+
 export const knownEntityTypes = Object.keys(entityTypeLabels) as AuditEntityType[];
 
 export function normalizeEntityType(value: string): string {
@@ -36,7 +39,9 @@ export function entityTypeLabel(
   value: string,
 ): string {
   const type = normalizeEntityType(value);
-  return isKnownEntityType(type) ? i18n._(entityTypeLabels[type]) : value;
+  if (isKnownEntityType(type)) return i18n._(entityTypeLabels[type]);
+  const legacy = legacyEntityTypeLabels[type];
+  return legacy ? i18n._(legacy) : value;
 }
 
 const actionLabels: Record<string, MessageDescriptor> = {
@@ -48,6 +53,10 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "division.archive": msg`Division archived`,
   "division.unarchive": msg`Division restored`,
   "division.set_supervisors": msg`Division supervisors changed`,
+  "division.member_add": msg`Division member added`,
+  "division.member_role": msg`Division member role changed`,
+  "division.member_remove": msg`Division member removed`,
+  "division.member_release": msg`Division member released from work`,
   "division.import_objectives": msg`Objectives imported from Excel`,
   "ecopa.pending_onboarding_invalidated": msg`Ecopa onboarding cancelled`,
   "ecopa.registration_approved": msg`Ecopa registration approved`,
@@ -72,6 +81,9 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "kpi.checkin_update": msg`Actual changed`,
   "kpi.checkin_delete": msg`Actual deleted`,
   "kpi.checkin_feedback_add": msg`Actual feedback given`,
+  "label.create": msg`Label created`,
+  "label.update": msg`Label changed`,
+  "label.delete": msg`Label deleted`,
   "objective.create": msg`Objective created`,
   "objective.update": msg`Objective changed`,
   "objective.delete": msg`Objective deleted`,
@@ -80,18 +92,27 @@ const actionLabels: Record<string, MessageDescriptor> = {
   "project.create": msg`Project created`,
   "project.update": msg`Project changed`,
   "project.delete": msg`Project deleted`,
+  "project.board_columns": msg`Board columns changed`,
   "project.set_people": msg`Project people changed`,
   "project_template.create": msg`Project template created`,
   "project_template.update": msg`Project template changed`,
   "project_template.delete": msg`Project template deleted`,
   "review.submit": msg`Submitted for review`,
   "review.decide": msg`Review decided`,
+  "review.reroute": msg`Reviewers changed`,
+  "review.update_notes": msg`Review note changed`,
+  "review.withdraw": msg`Review withdrawn`,
   "recurring_series.create": msg`Recurring series created`,
   "recurring_series.update": msg`Recurring series changed`,
   "recurring_series.end": msg`Recurring series stopped`,
   "task.create": msg`Task created`,
   "task.update": msg`Task changed`,
   "task.delete": msg`Task deleted`,
+  "task.column": msg`Task board column changed`,
+  "task.labels": msg`Task labels changed`,
+  "task.move": msg`Task moved`,
+  "task.parent": msg`Parent task changed`,
+  "task.reorder": msg`Task reordered`,
   "task.submit": msg`Task submitted`,
   "task.review_decision": msg`Review decision applied to task`,
   "task.follower_add": msg`Follower added`,

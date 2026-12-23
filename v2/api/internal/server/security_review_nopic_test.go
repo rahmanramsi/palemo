@@ -47,7 +47,7 @@ func TestSubmitWithoutPICThroughMove(t *testing.T) {
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	f.seedTeam(t, f.tenant, div, "Team A", staff)
-	f.seedSupervisor(t, f.tenant, div, sup, f.admin)
+	f.addMember(t, f.tenant, div, sup, "supervisor")
 	staffC, supC := f.login(t, staff), f.login(t, sup)
 
 	task := createTask(t, h, staffC, `{"division_id":"`+div.String()+`","title":"No PIC"}`)
@@ -63,7 +63,7 @@ func TestSubmitWithoutPICThroughMove(t *testing.T) {
 	}
 	rv := got.Reviews[0].ID
 	assignee, submitter, pool := reviewSubject(t, f, rv)
-	if assignee != staff || submitter != staff || pool != string(reviews.PoolDivisionSupervisors) {
+	if assignee != staff || submitter != staff || pool != string(reviews.PoolSupervisors) {
 		t.Fatalf("review subject = %s by %s via %s", assignee, submitter, pool)
 	}
 	problemOf(t, do(h, decideReq(rv, staffC, `{"decision":"approve"}`)), http.StatusForbidden, authz.CodeSelfReviewForbidden)
@@ -80,7 +80,7 @@ func TestSubmitWithoutPICThroughMove(t *testing.T) {
 		t.Fatalf("task.submit audit rows = %d", n)
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND action = 'review.submit' AND actor_id = $2
-		AND after->>'assignee_id' = $3 AND after->>'reviewer_pool' = 'division_supervisors'`, uuid.MustParse(rv), staff, staff.String()); n != 1 {
+		AND after->>'assignee_id' = $3 AND after->>'reviewer_pool' = 'supervisors'`, uuid.MustParse(rv), staff, staff.String()); n != 1 {
 		t.Fatalf("review.submit audit rows = %d", n)
 	}
 }
@@ -95,12 +95,12 @@ func TestSubmitWithoutPICThroughSubmit(t *testing.T) {
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	mgr := f.addUser(t, f.tenant, "mgr@example.test", "manager")
 	f.seedTeam(t, f.tenant, div, "Team A", staff, peer)
-	f.seedSupervisor(t, f.tenant, div, sup, f.admin)
+	f.addMember(t, f.tenant, div, sup, "supervisor")
 	staffC, peerC, supC := f.login(t, staff), f.login(t, peer), f.login(t, sup)
 
 	loose := createTask(t, h, staffC, `{"division_id":"`+div.String()+`","title":"Loose"}`)
 	rv, scope := submitOK(t, h, uuid.MustParse(loose.ID), peerC)
-	if scope != string(reviews.PoolDivisionSupervisors) {
+	if scope != string(reviews.PoolSupervisors) {
 		t.Fatalf("scope = %s", scope)
 	}
 	if assignee, submitter, _ := reviewSubject(t, f, rv); assignee != peer || submitter != peer {
@@ -124,7 +124,7 @@ func TestSubmitWithoutPICThroughSubmit(t *testing.T) {
 	}
 }
 
-func TestSubmitWithoutPICRefusedOutsideTeam(t *testing.T) {
+func TestSubmitWithoutPICRefusedOutsideDivision(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
@@ -135,15 +135,13 @@ func TestSubmitWithoutPICRefusedOutsideTeam(t *testing.T) {
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	f.seedTeam(t, f.tenant, divA, "Team A", staff, peer)
 	f.seedTeam(t, f.tenant, divB, "Team B", outsider)
-	f.seedSupervisor(t, f.tenant, divA, sup, f.admin)
+	f.addMember(t, f.tenant, divA, sup, "supervisor")
 	peerC, outC := f.login(t, peer), f.login(t, outsider)
 
 	s := f.seedTaskWork(t, f.tenant, divA, f.admin, nil)
-	if perms := noPicPermsOf(t, h, s.task, peerC); perms.CanSubmit || len(perms.MoveTargets) != 0 {
+	if perms := noPicPermsOf(t, h, s.task, peerC); !perms.CanSubmit || len(perms.MoveTargets) == 0 {
 		t.Fatalf("division member outside the project permissions = %+v", perms)
 	}
-	problemOf(t, do(h, submitReq(s.task, peerC)), http.StatusForbidden, authz.CodeForbidden)
-	problemOf(t, do(h, moveReq(s.task, peerC, `{"status":"review"}`)), http.StatusForbidden, authz.CodeForbidden)
 	problemOf(t, do(h, submitReq(s.task, outC)), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, moveReq(s.task, outC, `{"status":"review"}`)), http.StatusNotFound, httpx.CodeNotFound)
 
@@ -161,9 +159,8 @@ func TestSubmitWithoutPICRefusedOutsideTeam(t *testing.T) {
 		t.Fatal("other tenant task was submitted")
 	}
 
-	addProjectPerson(t, f, s.project, peer, "member")
 	rv, _ := submitOK(t, h, s.task, peerC)
 	if assignee, _, _ := reviewSubject(t, f, rv); assignee != peer {
-		t.Fatalf("review subject = %s, want the submitting project member", assignee)
+		t.Fatalf("review subject = %s, want the submitting division member", assignee)
 	}
 }

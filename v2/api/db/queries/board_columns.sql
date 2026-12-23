@@ -44,6 +44,7 @@ WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 UPDATE tasks
 SET archived_at = CASE WHEN @archive::boolean THEN now() END,
     archived_by = CASE WHEN @archive::boolean THEN @actor_id::uuid END,
+    archived_with_parent = false,
     version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id AND version = @version AND deleted_at IS NULL
 RETURNING version;

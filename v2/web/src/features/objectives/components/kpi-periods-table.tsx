@@ -3,11 +3,15 @@ import { ChevronDownIcon, ChevronUpIcon, PencilIcon, PlusIcon } from "lucide-rea
 import { useState } from "react";
 
 import type { Kpi } from "@/api/generated/model/kpi";
+import type { KpiCheckin } from "@/api/generated/model/kpiCheckin";
 import type { KpiPeriodValue } from "@/api/generated/model/kpiPeriodValue";
 import { Button } from "@/components/ui/button";
 import { KpiValue } from "@/features/objectives/components/kpi-cells";
 import { PeriodEvidence } from "@/features/objectives/components/period-evidence";
-import { GiveFeedbackButton, PeriodFeedback } from "@/features/objectives/components/period-feedback";
+import {
+  GiveFeedbackButton,
+  PeriodFeedback,
+} from "@/features/objectives/components/period-feedback";
 import { usePeriodText } from "@/features/objectives/kpi-list-queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { DataTable } from "@/shared/data-table/data-table";
@@ -21,6 +25,32 @@ const PHONE_PERIODS = 3;
 function recentPeriods(periods: KpiPeriodValue[], today: string): KpiPeriodValue[] {
   const started = periods.filter((p) => p.period.start <= today);
   return started.length > 0 ? started.slice(-PHONE_PERIODS) : periods.slice(0, PHONE_PERIODS);
+}
+
+export function startedPeriods(periods: KpiPeriodValue[], today: string): KpiPeriodValue[] {
+  const shown = periods.filter((p) => p.period.start <= today || p.checkin !== null);
+  return shown.length > 0 ? shown : periods.slice(0, PHONE_PERIODS);
+}
+
+export function expectedMatchesTarget(kpi: Kpi): boolean {
+  return (kpi.periods ?? []).every((p) => p.expected === kpi.target_value);
+}
+
+function isPic(kpi: Kpi, userId: string): boolean {
+  return kpi.pics.some((p) => p.id === userId);
+}
+
+export function recordedByPic(kpi: Kpi, checkin: KpiCheckin): boolean {
+  return (
+    checkin.created_by_user !== null &&
+    isPic(kpi, checkin.created_by) &&
+    isPic(kpi, checkin.updated_by)
+  );
+}
+
+export function recorderName(kpi: Kpi, checkin: KpiCheckin): string | undefined {
+  const correctedByOther = isPic(kpi, checkin.created_by) && !isPic(kpi, checkin.updated_by);
+  return correctedByOther ? undefined : checkin.created_by_user?.name;
 }
 
 export function KpiPeriodsTable({
@@ -40,8 +70,12 @@ export function KpiPeriodsTable({
   const isMobile = useIsMobile();
   const canGiveFeedback = kpi.permissions?.can_give_feedback === true;
   const [showAll, setShowAll] = useState(false);
-  const collapsible = isMobile && allPeriods.length > PHONE_PERIODS;
-  const periods = collapsible && !showAll ? recentPeriods(allPeriods, today) : allPeriods;
+  const phoneCollapsed =
+    allPeriods.length > PHONE_PERIODS ? recentPeriods(allPeriods, today) : allPeriods;
+  const collapsed = isMobile ? phoneCollapsed : startedPeriods(allPeriods, today);
+  const collapsible = collapsed.length < allPeriods.length;
+  const periods = showAll ? allPeriods : collapsed;
+  const showExpected = !expectedMatchesTarget(kpi);
   const query = {
     data: { items: periods, next_cursor: null, prev_cursor: null },
     error: null,
@@ -53,8 +87,8 @@ export function KpiPeriodsTable({
   const value = (v: number | null) => <KpiValue kpi={kpi} value={v} />;
   const by = (p: KpiPeriodValue) => {
     const c = p.checkin;
-    if (!c) return null;
-    const name = c.created_by_user?.name;
+    if (!c || recordedByPic(kpi, c)) return null;
+    const name = recorderName(kpi, c);
     const date = format.timestampDate(c.updated_at);
     return (
       <span className="[overflow-wrap:anywhere]">
@@ -125,24 +159,33 @@ export function KpiPeriodsTable({
         </span>
       ),
     },
-    {
-      id: "expected",
-      header: t`Expected`,
-      align: "end",
-      width: "6rem",
-      cell: (p) => value(p.expected),
-    },
+    ...(showExpected
+      ? [
+          {
+            id: "expected",
+            header: t`Expected`,
+            align: "end" as const,
+            width: "6rem",
+            cell: (p: KpiPeriodValue) => value(p.expected),
+          },
+        ]
+      : []),
     {
       id: "value",
       header: t`Actual`,
       align: "end",
       width: "8rem",
-      cell: (p) => (
-        <span className="grid justify-items-end gap-0.5">
-          {value(p.checkin?.value ?? null)}
-          {p.checkin ? <span className="text-xs text-muted-foreground">{by(p)}</span> : null}
-        </span>
-      ),
+      cell: (p) => {
+        const recordedBy = by(p);
+        return (
+          <span className="grid justify-items-end gap-0.5">
+            {value(p.checkin?.value ?? null)}
+            {recordedBy ? (
+              <span className="text-xs text-muted-foreground">{recordedBy}</span>
+            ) : null}
+          </span>
+        );
+      },
     },
     {
       id: "actual",
@@ -182,13 +225,17 @@ export function KpiPeriodsTable({
               {action(p)}
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-muted-foreground">{t`Expected`}</dt>
-              <dd className="min-w-0 text-right">{value(p.expected)}</dd>
+              {showExpected ? (
+                <>
+                  <dt className="text-muted-foreground">{t`Expected`}</dt>
+                  <dd className="min-w-0 text-right">{value(p.expected)}</dd>
+                </>
+              ) : null}
               <dt className="text-muted-foreground">{t`Actual`}</dt>
               <dd className="min-w-0 text-right">{value(p.checkin?.value ?? null)}</dd>
               <dt className="text-muted-foreground">{t`Actual to date`}</dt>
               <dd className="min-w-0 text-right">{value(p.actual_to_date)}</dd>
-              {p.checkin ? (
+              {by(p) ? (
                 <>
                   <dt className="text-muted-foreground">{t`Recorded by`}</dt>
                   <dd className="min-w-0 text-right text-sm">{by(p)}</dd>

@@ -14,6 +14,5 @@ export function useProjectAccess() {
     canDelete: (project: ProjectLike) => project.permissions?.can_delete === true,
     canManagePeople: (project: ProjectLike) => project.permissions?.can_manage_people === true,
     canCreateTasks: (project: ProjectLike) => project.permissions?.can_create_tasks === true,
-    canManageTemplates: me ? me.permissions.manage_templates : true,
   };
 }

@@ -45,15 +45,17 @@ func legacyRisk(r progress.Risk) gen.Risk {
 	return gen.Risk(r)
 }
 
+func objTenantRoleOut(r string) nullable.Nullable[gen.TenantRole] {
+	if r == "" {
+		return nullable.NewNullNullable[gen.TenantRole]()
+	}
+	return nullable.NewNullableWithValue(gen.TenantRole(r))
+}
+
 func objKpiPicsOut(k objectives.KPI) []gen.TaskAssignee {
 	out := make([]gen.TaskAssignee, 0, len(k.PICs))
 	for _, x := range k.PICs {
-		a := gen.TaskAssignee{Id: x.ID, Name: x.Name, IsPrimary: x.Primary}
-		if x.Role != "" {
-			r := gen.Role(x.Role)
-			a.Role = &r
-		}
-		out = append(out, a)
+		out = append(out, gen.TaskAssignee{Id: x.ID, Name: x.Name, IsPrimary: x.Primary})
 	}
 	if len(out) == 0 && k.PicID != nil {
 		out = append(out, gen.TaskAssignee{Id: *k.PicID, Name: k.PicName, IsPrimary: true})
@@ -177,11 +179,6 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 	if p, ok := caller(ctx); ok {
 		perms = kpiPerms(p, k)
 	}
-	var links *[]gen.KnowledgeLinkItem
-	if k.KnowledgeLinks != nil {
-		l := knowledgeLinksOut(*k.KnowledgeLinks)
-		links = &l
-	}
 	var due nullable.Nullable[openapi_types.Date]
 	if k.Checkin.DuePeriod != nil {
 		due = nullable.NewNullableWithValue(dateOut(k.Checkin.DuePeriod.Start))
@@ -198,7 +195,7 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 		PicId: nullableOf(k.PicID), Pic: pic, Pics: objKpiPicsOut(k), ActualSource: objLegacySource(k.Source),
 		Actual: objFloat(k.Actual), Achievement: pctOut(k.Achievement), Risk: legacyRisk(k.Risk), RiskStatus: gen.RiskStatus(k.Risk),
 		TasksTotal: k.TasksTotal, TasksDone: k.TasksDone, Position: k.Position, Version: k.Version,
-		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt, Permissions: perms, KnowledgeLinks: links,
+		CreatedAt: k.CreatedAt, UpdatedAt: k.UpdatedAt, Permissions: perms,
 		ActualSourceV2: gen.KpiActualSourceV2(k.Source), Frequency: gen.KpiFrequency(k.Frequency),
 		Aggregation: gen.KpiAggregation(k.Aggregation), Definition: nullableStr(k.Definition),
 		TrackingOnly: k.TrackingOnly, EvidenceRequired: k.EvidenceRequired, Monitoring: k.Monitoring,
@@ -207,6 +204,7 @@ func objKpiOut(ctx context.Context, k objectives.KPI) gen.Kpi {
 		NeedsCheckin: k.Checkin.Needs(), MissingCheckinCount: intconv.SaturateInt32(k.Checkin.MissingCount),
 		DuePeriodStart: due, CheckinTrackedFrom: trackedFrom, Periods: objPeriodsOut(k.Periods),
 		LastCheckinPeriod: objNullablePeriod(k.LastCheckinPeriod), Trend: objTrendOut(k.Trend),
+		HasTasks: k.HasTasks,
 	}
 }
 
@@ -233,11 +231,7 @@ func objOut(ctx context.Context, today time.Time) func(objectives.Objective) gen
 func objDetailOut(ctx context.Context, o objectives.Objective, today time.Time) gen.ObjectiveDetail {
 	people := make([]gen.PersonAssignment, 0, len(o.People))
 	for _, a := range o.People {
-		u := gen.UserSummary{Id: a.User.ID, Name: a.User.Name}
-		if a.User.Role != "" {
-			r := gen.Role(a.User.Role)
-			u.Role = &r
-		}
+		u := gen.UserSummary{Id: a.User.ID, Name: a.User.Name, TenantRole: objTenantRoleOut(a.User.TenantRole)}
 		people = append(people, gen.PersonAssignment{User: u, Role: gen.PeopleRole(a.Role)})
 	}
 	d := gen.ObjectiveDetail{
@@ -246,7 +240,7 @@ func objDetailOut(ctx context.Context, o objectives.Objective, today time.Time) 
 		Achievement: pctOut(o.Achievement), Risk: legacyRisk(o.Risk), RiskStatus: gen.RiskStatus(o.Risk), Kpis: objKpiSummariesOut(ctx, o.KPIs),
 		Version: o.Version, CreatedBy: o.CreatedBy, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt, People: people,
 		CreatedByUser: userRefOut(&o.CreatedBy, o.CreatedByName), DivisionName: o.DivisionName,
-		ActivityVersion: o.ActivityVersion, KnowledgeLinks: knowledgeLinksOut(o.KnowledgeLinks), ReviewRequired: o.ReviewRequired,
+		ActivityVersion:  o.ActivityVersion,
 		MeasuredKpiCount: intconv.SaturateInt32(o.Coverage.Measured), ScoredKpiCount: intconv.SaturateInt32(o.Coverage.Scored),
 		MeasuredWeight: intconv.SaturateInt32(o.Coverage.MeasuredWeight),
 	}
@@ -353,10 +347,6 @@ func (h *ObjectiveHandlers) ListObjectives(ctx context.Context, req gen.ListObje
 		return nil, err
 	}
 	lp := objectives.ListParams{Cursor: lq.Cursor, Limit: lq.Limit, Year: req.Params.Year, MissionID: req.Params.MissionId}
-	if req.Params.DivisionId != nil {
-		d := *req.Params.DivisionId
-		lp.DivisionID = &d
-	}
 	if lp.Year != nil && (*lp.Year < objMinYear || *lp.Year > objMaxYear) {
 		return nil, errParam("year", "year must be between 2000 and 2100.")
 	}
@@ -384,10 +374,6 @@ func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisReques
 	}
 	pr := req.Params
 	lp := objectives.KPIListParams{Cursor: lq.Cursor, Limit: lq.Limit, Year: pr.Year, ObjectiveID: pr.ObjectiveId}
-	if pr.DivisionId != nil {
-		d := *pr.DivisionId
-		lp.DivisionID = &d
-	}
 	if lp.Year != nil && (*lp.Year < objMinYear || *lp.Year > objMaxYear) {
 		return nil, errParam("year", "year must be between 2000 and 2100.")
 	}
@@ -407,8 +393,10 @@ func (h *ObjectiveHandlers) ListKpis(ctx context.Context, req gen.ListKpisReques
 			return nil, errParam("pic_id", "pic_id must be me or a user id.")
 		}
 	}
+	if lp.Q, err = nameQuery(pr.Q); err != nil {
+		return nil, err
+	}
 	lp.NeedsCheckin = pr.NeedsCheckin
-	lp.IncludePeriods = pr.IncludePeriods != nil && *pr.IncludePeriods
 	page, err := h.objSvc(ctx).ListKPIsAcross(ctx, lp)
 	if err != nil {
 		return nil, err
@@ -429,7 +417,6 @@ func (h *ObjectiveHandlers) CreateObjective(ctx context.Context, req gen.CreateO
 	b := req.Body
 	v := &apperr.ValidationError{}
 	in := objectives.ObjectiveInput{DivisionID: b.DivisionId, MissionID: b.MissionId, Year: b.Year, Name: requiredName(v, "name", b.Name, maxNameLen)}
-	in.ReviewRequired = b.ReviewRequired != nil && *b.ReviewRequired
 	if b.DivisionId == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
@@ -467,12 +454,11 @@ func (h *ObjectiveHandlers) UpdateObjective(ctx context.Context, req gen.UpdateO
 		return nil, errEmptyBody
 	}
 	b := req.Body
-	if b.Name == nil && b.Year == nil && !b.Description.IsSpecified() && b.MissionId == nil && b.ReviewRequired == nil {
+	if b.Name == nil && b.Year == nil && !b.Description.IsSpecified() && b.MissionId == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
 	var in objectives.ObjectivePatch
-	in.ReviewRequired = b.ReviewRequired
 	if b.Name != nil {
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n

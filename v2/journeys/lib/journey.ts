@@ -98,7 +98,7 @@ function parseTitle(testInfo: TestInfo): { id: string; rest: string } {
 }
 
 const anchored = (label: string | RegExp) =>
-  typeof label === "string" ? new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|,|$)`) : label;
+  typeof label === "string" ? new RegExp(`(^|\\s)${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|,|$)`) : label;
 
 export const test = base.extend<{ j: Journey }>({
   baseURL: async ({ baseURL }, use, testInfo) => {
@@ -195,13 +195,34 @@ export const test = base.extend<{ j: Journey }>({
       await page.waitForTimeout(ms);
     };
 
-    const mainNav = () => page.getByRole("navigation", { name: /^(Main|Utama)$/ });
+    const sidebar = () => page.getByRole("complementary", { name: /^(Sidebar|Bilah samping)$/ });
+    const drawer = () => page.getByRole("dialog", { name: /^(Navigation|Navigasi)$/ });
+    const HUBS = [/^(Tasks|Tugas)$/, /^(Organization|Organisasi)$/];
 
-    const openMoreSheet = async () => {
-      await mainNav().getByRole("button", { name: /^(More|Lainnya)$/ }).click();
-      const sheet = page.getByRole("dialog", { name: /^(More|Lainnya)$/ });
-      await expect(sheet).toBeVisible();
-      return sheet;
+    const openDrawer = async () => {
+      if (await drawer().isVisible().catch(() => false)) return drawer();
+      await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)$/ }).first().click();
+      await expect(drawer()).toBeVisible();
+      return drawer();
+    };
+
+    const shellRoot = async () => (isMobile ? openDrawer() : sidebar());
+
+    const clickShellLink = async (name: RegExp) => {
+      let root = await shellRoot();
+      let link = root.getByRole("navigation").getByRole("link", { name });
+      if (!(await link.count())) {
+        for (const hub of HUBS) {
+          const hubLink = root.getByRole("navigation", { name: /^(Main|Utama)$/ }).getByRole("link", { name: hub });
+          if (!(await hubLink.count())) continue;
+          await hubLink.first().click();
+          await settle();
+          root = await shellRoot();
+          link = root.getByRole("navigation").getByRole("link", { name });
+          if (await link.count()) break;
+        }
+      }
+      await link.first().click();
     };
 
     const j: Journey = {
@@ -245,26 +266,19 @@ export const test = base.extend<{ j: Journey }>({
       },
       step: (n, text, fn) => runStep(n, `langkah ${n}`, text, fn),
       async nav(label) {
-        const name = anchored(label);
-        if (!isMobile) {
-          await mainNav().getByRole("link", { name }).first().click();
-        } else {
-          const direct = mainNav().getByRole("link", { name });
-          if (await direct.count()) await direct.first().click();
-          else await (await openMoreSheet()).getByRole("navigation").first().getByRole("link", { name }).first().click();
-        }
+        const before = page.url();
+        await clickShellLink(anchored(label));
         await settle();
+        if (isMobile && page.url() === before && (await drawer().isVisible().catch(() => false))) {
+          await page.keyboard.press("Escape");
+          await expect(drawer()).toBeHidden();
+        }
       },
       async account(item) {
         const opt = typeof item === "string" ? { name: item, exact: true } : { name: item };
-        if (!isMobile) {
-          await page.getByRole("button", { name: /(Account menu|Menu akun)$/ }).click();
-          await page.getByRole("menuitem", opt).click();
-        } else {
-          const sheet = await openMoreSheet();
-          const region = sheet.getByRole("region", { name: /^(Account|Akun)$/ });
-          await region.getByRole("link", opt).or(region.getByRole("button", opt)).first().click();
-        }
+        const root = await shellRoot();
+        await root.getByRole("button", { name: /(account menu for|menu akun) / }).click();
+        await page.getByRole("menuitem", opt).click();
         await settle();
       },
       async reload() {

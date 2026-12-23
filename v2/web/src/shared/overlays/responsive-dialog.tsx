@@ -20,7 +20,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { cn } from "@/shared/lib/utils";
-import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
+import { DiscardChangesGuard, type DiscardCancelRequest } from "@/shared/overlays/discard-guard";
 import { OverlayFormReadyContext } from "@/shared/overlays/form-ready";
 import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
 import { UnsavedTextProvider, useUnsavedTextTracker } from "@/shared/overlays/unsaved-text";
@@ -32,6 +32,7 @@ export type ResponsiveDialogProps = {
   title: ReactNode;
   description?: ReactNode;
   dirty?: boolean;
+  cancel?: DiscardCancelRequest;
   children: ReactNode;
   finalFocus?: RefObject<HTMLElement | null>;
   initialFocus?: RefObject<HTMLElement | null>;
@@ -45,6 +46,7 @@ export function ResponsiveDialog({
   title,
   description,
   dirty = false,
+  cancel,
   children,
   finalFocus,
   initialFocus,
@@ -139,7 +141,7 @@ export function ResponsiveDialog({
           </Drawer>
         )}
       </OverlayFormReadyContext>
-      <DiscardChangesGuard dirty={(dirty || unsavedText) && open} />
+      <DiscardChangesGuard dirty={(dirty || unsavedText) && open} {...(cancel ? { cancel } : {})} />
     </UnsavedTextProvider>
   );
 }

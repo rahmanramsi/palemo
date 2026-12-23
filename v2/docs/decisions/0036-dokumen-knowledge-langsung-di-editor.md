@@ -1,6 +1,10 @@
 # 0036. Dokumen knowledge langsung terbuka di editor
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti: **Link to work** di bar atas dan menu ⋯, serta chip **Used in** di panel **Info**.
+Bar atas penulis berisi judul, status simpan, Undo, dan Redo. Aturan membuka tautan di dalam dokumen
+tetap berlaku.
 
 ## Konteks
 

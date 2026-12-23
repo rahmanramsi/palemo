@@ -252,23 +252,3 @@ func (q *Queries) SoftDeleteTaskAttachment(ctx context.Context, arg SoftDeleteTa
 	_, err := q.db.Exec(ctx, softDeleteTaskAttachment, arg.DeletedBy, arg.TenantID, arg.ID)
 	return err
 }
-
-const taskAttachmentLive = `-- name: TaskAttachmentLive :one
-SELECT EXISTS (SELECT 1 FROM task_attachments a
-               JOIN stored_files f ON f.tenant_id = a.tenant_id AND f.id = a.id
-               WHERE a.tenant_id = $1 AND a.task_id = $2 AND a.id = $3
-                 AND a.deleted_at IS NULL AND f.deleted_at IS NULL)::boolean
-`
-
-type TaskAttachmentLiveParams struct {
-	TenantID uuid.UUID
-	TaskID   uuid.UUID
-	ID       uuid.UUID
-}
-
-func (q *Queries) TaskAttachmentLive(ctx context.Context, arg TaskAttachmentLiveParams) (bool, error) {
-	row := q.db.QueryRow(ctx, taskAttachmentLive, arg.TenantID, arg.TaskID, arg.ID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}

@@ -49,8 +49,8 @@ aksi. Kapan memakai konfirmasi atau Urungkan diatur di
 
 ### Pesan sukses hemat
 
-- **Lakukan**: toast berisi satu fakta, ditambah **Urungkan** bila aksinya bisa dibalik: `Checklist
-  item deleted · Undo` / `Item checklist dihapus · Urungkan`. Lewati pesan bila hasilnya sudah terlihat (inline
+- **Lakukan**: toast berisi satu fakta, ditambah **Urungkan** bila aksinya bisa dibalik: `Unlinked
+  ‹name› · Undo` / `Tautan ‹name› dilepas · Urungkan`. Lewati pesan bila hasilnya sudah terlihat (inline
   edit yang langsung menampilkan nilai baru, atau redirect ke objek baru).
 - **Jangan**: `Success! Your task was deleted successfully.` / `Berhasil! Task Anda sudah berhasil
   dihapus.`; toast setelah perubahan yang sudah terlihat di layar.
@@ -77,8 +77,8 @@ aksi. Kapan memakai konfirmasi atau Urungkan diatur di
 
 ### Sentence case
 
-- **Lakukan**: `Add checklist item` / `Tambah item checklist`; `Audit log` / `Log audit`.
-- **Jangan**: `Add Checklist Item` / `Tambah Item Checklist`.
+- **Lakukan**: `Add sub-task` / `Tambah sub-tugas`; `Audit log` / `Log audit`.
+- **Jangan**: `Add Sub-Task` / `Tambah Sub-Tugas`.
 - **Cek**: judul, heading, label, item menu, navigasi, dan tombol.
 - **Sumber**: M3 UX writing.
 - **Status**: V

@@ -10,9 +10,9 @@ import { devLogin } from "@/api/generated/endpoints/session/session";
 import type { Me } from "@/api/generated/model/me";
 import { fieldErrorMessage } from "@/api/field-messages";
 import { problemMessage } from "@/api/problem-messages";
-import { homeFor } from "@/app/navigation";
+import { homeFor } from "@/app/shell/shell-model";
 import { safeRedirectPath } from "@/app/redirect";
-import { meQueryOptions } from "@/app/session";
+import { meQueryOptions, viewRole } from "@/app/session";
 import { removeUserQueries } from "@/app/session-cache";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,7 @@ export default function DevLoginForm({ redirectTo }: { redirectTo: string | unde
       queryClient.setQueryData(meQueryOptions.queryKey, me);
       const target = safeRedirectPath(redirectTo);
       if (target) await router.navigate({ href: target, replace: true });
-      else await router.navigate({ ...homeFor(me.role), replace: true });
+      else await router.navigate({ ...homeFor(viewRole(me)), replace: true });
     },
   });
 

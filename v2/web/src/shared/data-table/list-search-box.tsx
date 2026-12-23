@@ -45,38 +45,38 @@ export function ListSearchBox({
 
   return (
     <div className={className ?? "grid gap-1.5"}>
-      {hint ? (
-        <div className="flex items-center gap-1">
-          <Label htmlFor={id}>{t`Search`}</Label>
-          <HelpPopover label={t`Search`} className="-my-1">
+      <Label htmlFor={id} className="sr-only">
+        {t`Search`}
+      </Label>
+      <div className="flex min-w-0 items-center gap-1">
+        <div className="relative min-w-0 flex-1">
+          <SearchIcon
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            id={id}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            maxLength={maxLength}
+            placeholder={placeholder}
+            aria-describedby={hint ? hintId : undefined}
+            className="pl-8"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        </div>
+        {hint ? (
+          <HelpPopover label={t`Search`}>
             <ul className="grid gap-1">
               {hint.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
           </HelpPopover>
-        </div>
-      ) : (
-        <Label htmlFor={id}>{t`Search`}</Label>
-      )}
-      <div className="relative">
-        <SearchIcon
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          id={id}
-          type="search"
-          inputMode="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          maxLength={maxLength}
-          placeholder={placeholder}
-          aria-describedby={hint ? hintId : undefined}
-          className="pl-8"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+        ) : null}
       </div>
       {hint ? (
         <p id={hintId} className="sr-only">

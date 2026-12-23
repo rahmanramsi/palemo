@@ -1,4 +1,5 @@
 import { expect, test, type Role } from "../lib/journey";
+import { switchDivision } from "../lib/division";
 import { dropPeople, pickPeople, picSummary } from "../lib/people";
 import { findMyTask, laneCard, openTasks } from "../lib/tasks";
 
@@ -43,19 +44,15 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     }
   });
 
-  await j.step(2, "My division › Operations › KPIs: Risk \"At risk\" dan Period actual \"Needs actual\"", async () => {
+  await j.step(2, "Rail › My division (Switch division › Operations bila perlu) › KPIs: Risk \"At risk\" dan Period actual \"Needs actual\"", async () => {
     await j.nav("My division");
     const operations = main.getByRole("heading", { level: 1, name: "Operations", exact: true });
-    const switcher = main.getByRole("combobox", { name: "Switch division" });
-    await expect(operations.or(switcher).first()).toBeVisible();
-    if (!(await operations.isVisible())) {
-      await switcher.click();
-      await page.getByRole("option", { name: "Operations", exact: true }).click();
-    }
+    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+    if (!(await operations.isVisible())) await switchDivision(j, "Operations");
     await expect(operations).toBeVisible();
     await page.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
     await expect(operations).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "KPIs 2026" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "KPIs 2026" })).toBeVisible();
     await page.getByRole("combobox", { name: "Risk" }).click();
     await page.getByRole("option", { name: "At risk" }).click();
     await page.getByRole("combobox", { name: "Period actual" }).click();
@@ -64,11 +61,12 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     await expect(page.getByRole("combobox", { name: "Period actual" })).toHaveText(/Needs actual/);
     const rows = page.getByRole("table", { name: "KPIs 2026" }).getByRole("rowgroup").nth(1).getByRole("row");
     await expect(rows.first()).toBeVisible();
-    const n = await rows.count();
-    for (let i = 0; i < n; i++) {
-      await expect(rows.nth(i).getByRole("cell").last()).toHaveText("At risk");
-      await expect(rows.nth(i).getByRole("rowheader")).toContainText(/Actual (overdue|due)/);
-    }
+    await expect(async () => {
+      for (const row of await rows.all()) {
+        expect((await row.getByRole("cell").last().innerText()).trim()).toBe("At risk");
+        expect(await row.getByRole("rowheader").innerText()).toMatch(/Actual (overdue|due)/);
+      }
+    }).toPass({ timeout: 15_000 });
     await expect(rows.getByRole("rowheader").getByRole("link", { name: PREPARED_KPI, exact: true })).toBeVisible();
     kpiName = PREPARED_KPI;
   });
@@ -97,13 +95,15 @@ test("J-V4 Menindaklanjuti KPI berisiko yang belum diisi dengan task untuk PIC-n
     await expect(dialog).toBeHidden();
   });
 
-  await j.step(5, "Muat ulang: task tercatat di KPI dengan penerima PIC dan tenggatnya", async () => {
+  await j.step(5, "Muat ulang: task tercatat di KPI dengan penerima PIC dan tenggatnya, lalu buka task itu dari KPI", async () => {
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: kpiName })).toBeVisible();
     const item = main.getByRole("region", { name: "Tasks" }).getByRole("listitem").filter({ hasText: title });
     await expect(item).toBeVisible();
     await expect(item).toContainText(pic);
     await expect(item).toContainText(`Due ${due.shown}`);
+    await item.getByRole("link", { name: title }).click();
+    await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
   });
 
   const picIsSupervisor = pic === "Dev Supervisor";

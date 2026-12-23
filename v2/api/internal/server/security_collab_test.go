@@ -50,8 +50,8 @@ func (e *collabEnv) standaloneTask(t *testing.T, division uuid.UUID, pic *uuid.U
 	t.Helper()
 	id := uuid.NewV7()
 	e.f.db.Seed(t, e.f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO tasks (id, tenant_id, division_id, title, assignee_id, created_by)
-			VALUES ($1, $2, $3, 'Collab task', $4, $5)`, id, e.f.tenant, division, pic, e.f.admin)
+		_, err := tx.Exec(context.Background(), `INSERT INTO tasks (id, tenant_id, division_id, title, assignee_id, created_by, number)
+			VALUES ($1, $2, $3, 'Collab task', $4, $5, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`, id, e.f.tenant, division, pic, e.f.admin)
 		return err
 	})
 	return id
@@ -107,9 +107,13 @@ type inboxOut struct {
 	} `json:"items"`
 }
 
-func inbox(t *testing.T, h http.Handler, cookie, query string) inboxOut {
+func inboxPath(path string, division uuid.UUID, query string) string {
+	return path + "?division_id=" + division.String() + strings.Replace(query, "?", "&", 1)
+}
+
+func inbox(t *testing.T, h http.Handler, cookie string, division uuid.UUID, query string) inboxOut {
 	t.Helper()
-	w := do(h, req(http.MethodGet, "/api/v1/me/notifications"+query, cookie, ""))
+	w := do(h, req(http.MethodGet, inboxPath("/api/v1/me/notifications", division, query), cookie, ""))
 	if w.Code != http.StatusOK {
 		t.Fatalf("inbox = %d %s", w.Code, w.Body)
 	}
@@ -120,9 +124,9 @@ func inbox(t *testing.T, h http.Handler, cookie, query string) inboxOut {
 	return out
 }
 
-func unreadCount(t *testing.T, h http.Handler, cookie string) (int, string) {
+func unreadCount(t *testing.T, h http.Handler, cookie string, division uuid.UUID) (int, string) {
 	t.Helper()
-	w := do(h, req(http.MethodGet, "/api/v1/me/notifications/unread-count", cookie, ""))
+	w := do(h, req(http.MethodGet, inboxPath("/api/v1/me/notifications/unread-count", division, ""), cookie, ""))
 	if w.Code != http.StatusOK {
 		t.Fatalf("unread-count = %d %s", w.Code, w.Body)
 	}
@@ -270,20 +274,20 @@ func TestCollabNotificationsFollowsAndInbox(t *testing.T) {
 		t.Fatalf("outsider notified: %v", got)
 	}
 
-	box := inbox(t, h, e.cCookie, "?filter=unread")
+	box := inbox(t, h, e.cCookie, e.divA, "?filter=unread")
 	if len(box.Items) != 1 || box.Items[0].Task == nil || box.Items[0].Latest.CommentID == nil || *box.Items[0].Latest.CommentID != c.ID {
 		t.Fatalf("inbox = %+v", box)
 	}
-	n, etag := unreadCount(t, h, e.cCookie)
+	n, etag := unreadCount(t, h, e.cCookie, e.divA)
 	if n != 1 || etag == "" {
 		t.Fatalf("unread = %d etag %q", n, etag)
 	}
-	r := req(http.MethodGet, "/api/v1/me/notifications/unread-count", e.cCookie, "")
+	r := req(http.MethodGet, inboxPath("/api/v1/me/notifications/unread-count", e.divA, ""), e.cCookie, "")
 	r.Header.Set("If-None-Match", etag)
 	if w := do(h, r); w.Code != http.StatusNotModified {
 		t.Fatalf("If-None-Match = %d", w.Code)
 	}
-	if len(inbox(t, h, e.bCookie, "").Items) != 0 {
+	if len(inbox(t, h, e.bCookie, e.divB, "").Items) != 0 {
 		t.Fatal("other user's inbox shows notifications")
 	}
 
@@ -291,16 +295,16 @@ func TestCollabNotificationsFollowsAndInbox(t *testing.T) {
 	if w := do(h, req(http.MethodPost, "/api/v1/me/notifications/read", e.bCookie, readBody)); w.Code != http.StatusNoContent {
 		t.Fatalf("mark read by other = %d", w.Code)
 	}
-	if n, _ := unreadCount(t, h, e.cCookie); n != 1 {
+	if n, _ := unreadCount(t, h, e.cCookie, e.divA); n != 1 {
 		t.Fatal("another user marked my notifications read")
 	}
 	if w := do(h, req(http.MethodPost, "/api/v1/me/notifications/read", e.cCookie, readBody)); w.Code != http.StatusNoContent {
 		t.Fatalf("mark read = %d", w.Code)
 	}
-	if n, _ := unreadCount(t, h, e.cCookie); n != 0 {
+	if n, _ := unreadCount(t, h, e.cCookie, e.divA); n != 0 {
 		t.Fatal("mark read did not apply")
 	}
-	if len(inbox(t, h, e.cCookie, "?filter=unread").Items) != 0 || len(inbox(t, h, e.cCookie, "?filter=all").Items) != 1 {
+	if len(inbox(t, h, e.cCookie, e.divA, "?filter=unread").Items) != 0 || len(inbox(t, h, e.cCookie, e.divA, "?filter=all").Items) != 1 {
 		t.Fatal("unread filter")
 	}
 
@@ -324,27 +328,30 @@ func TestCollabNotificationsFollowsAndInbox(t *testing.T) {
 		t.Fatalf("edit mention: %v", got)
 	}
 
-	if w := do(h, req(http.MethodPost, "/api/v1/me/notifications/read-all", f.cookie, "")); w.Code != http.StatusNoContent {
-		t.Fatalf("read-all = %d", w.Code)
+	if c, _, _ := bulk(t, h, f.cookie, e.divA, "read", "k-all-"+uuid.NewV7().String()); c != http.StatusOK {
+		t.Fatalf("bulk read = %d", c)
 	}
-	if n, _ := unreadCount(t, h, f.cookie); n != 0 {
-		t.Fatal("read-all")
+	if n, _ := unreadCount(t, h, f.cookie, e.divA); n != 0 {
+		t.Fatal("bulk read left unread notifications")
 	}
 
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `DELETE FROM team_members WHERE user_id = $1`, e.staffC)
+		_, err := tx.Exec(context.Background(), `DELETE FROM division_members WHERE user_id = $1`, e.staffC)
 		return err
 	})
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `UPDATE notifications SET read_at = NULL WHERE recipient_id = $1`, e.staffC)
 		return err
 	})
-	box = inbox(t, h, e.cCookie, "")
-	if len(box.Items) != 1 || box.Items[0].Task != nil || box.Items[0].Latest.CommentID != nil {
-		t.Fatalf("revoked access still shows the task: %+v", box)
+	for _, r := range []*http.Request{
+		req(http.MethodGet, inboxPath("/api/v1/me/notifications", e.divA, ""), e.cCookie, ""),
+		req(http.MethodGet, inboxPath("/api/v1/me/notifications/unread-count", e.divA, ""), e.cCookie, ""),
+		withIdemKey(req(http.MethodPost, inboxPath("/api/v1/me/notifications/bulk", e.divA, ""), e.cCookie, `{"action":"read"}`)),
+	} {
+		problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound)
 	}
-	if n, _ := unreadCount(t, h, e.cCookie); n != 0 {
-		t.Fatalf("revoked access still counted: %d", n)
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND read_at IS NULL`, e.staffC); n == 0 {
+		t.Fatal("bulk read of an unreadable division marked notifications read")
 	}
 	mustComment(t, postComment(h, e.task, e.aCookie, "after revoke"))
 	if got := e.kinds(t, e.staffC); len(got) != 2 {
@@ -457,8 +464,8 @@ func TestCollabRLSForcesTenant(t *testing.T) {
 	}
 	other := f.db.SeedTenant(t, "Other")
 	err := db.InTenantTx(ctx, f.db.App, other, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, source_id) VALUES ($1, $2, 'mentioned', $3, $4)`,
-			f.tenant, e.staffC, e.task, uuid.NewV7())
+		_, err := tx.Exec(ctx, `INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, division_id, source_id) VALUES ($1, $2, 'mentioned', $3, $4, $5)`,
+			f.tenant, e.staffC, e.task, e.divA, uuid.NewV7())
 		return err
 	})
 	if err == nil {

@@ -94,12 +94,14 @@ export function UploadButton({
   label,
   icon,
   disabled,
+  iconOnly = false,
   onFiles,
 }: {
   rules: UploadRules;
   label: string;
   icon: ReactNode;
   disabled?: boolean;
+  iconOnly?: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -128,9 +130,14 @@ export function UploadButton({
           render={
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="pointer-coarse:h-11"
+              variant={iconOnly ? "ghost" : "outline"}
+              size={iconOnly ? "icon-sm" : "sm"}
+              className={
+                iconOnly
+                  ? "-ms-1.5 text-muted-foreground pointer-coarse:size-11"
+                  : "pointer-coarse:h-11"
+              }
+              aria-label={iconOnly ? label : undefined}
               aria-disabled={disabled || undefined}
               aria-describedby={`${inputId}-rule`}
               onClick={() => {
@@ -140,9 +147,12 @@ export function UploadButton({
           }
         >
           {icon}
-          {label}
+          {iconOnly ? null : label}
         </TooltipTrigger>
-        <TooltipContent>{ruleText}</TooltipContent>
+        <TooltipContent className={iconOnly ? "grid gap-0.5 text-start" : undefined}>
+          {iconOnly ? <span className="font-medium">{label}</span> : null}
+          <span>{ruleText}</span>
+        </TooltipContent>
       </Tooltip>
       <span id={`${inputId}-rule`} className="sr-only">
         {ruleText}
@@ -153,7 +163,12 @@ export function UploadButton({
 
 function retryable(problem: unknown): boolean {
   if (!isApiError(problem)) return true;
-  return problem.status === 0 || problem.status === 408 || problem.status === 429 || problem.status >= 500;
+  return (
+    problem.status === 0 ||
+    problem.status === 408 ||
+    problem.status === 429 ||
+    problem.status >= 500
+  );
 }
 
 function UploadEntryRow({
@@ -172,7 +187,8 @@ function UploadEntryRow({
   const size = useFileSize();
   const name = entry.name;
   const failed = entry.status === "failed";
-  const canRetry = failed && entry.error !== null && "problem" in entry.error && retryable(entry.error.problem);
+  const canRetry =
+    failed && entry.error !== null && "problem" in entry.error && retryable(entry.error.problem);
   const percent = entry.percent;
   return (
     <li className="grid gap-1.5 rounded-lg border p-2 text-sm" data-upload-status={entry.status}>

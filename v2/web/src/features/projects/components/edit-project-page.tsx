@@ -14,8 +14,6 @@ import {
   ProjectDateField,
   ProjectDescriptionField,
   ProjectNameField,
-  ProjectReviewField,
-  ProjectTypeField,
 } from "@/features/projects/components/project-fields";
 import { useUpdateProject } from "@/features/projects/mutations";
 import { fetchLatestProject, useProject } from "@/features/projects/queries";
@@ -48,20 +46,16 @@ const routeApi = getRouteApi("/_app/projects/$projectId_/edit");
 type Values = {
   name: string;
   description: string;
-  project_type: string;
   start_date: string;
   finish_date: string;
-  review_required: boolean;
 };
 
 function toValues(p: ProjectDetail): Values {
   return {
     name: p.name,
     description: p.description ?? "",
-    project_type: p.project_type ?? "",
     start_date: p.start_date,
     finish_date: p.finish_date,
-    review_required: p.review_required,
   };
 }
 
@@ -71,13 +65,8 @@ function diff(project: ProjectDetail, v: Values): Partial<ProjectUpdate> {
   if (name !== project.name) out.name = name;
   const description = textOrNull(v.description);
   if (description !== project.description) out.description = description;
-  const type = textOrNull(v.project_type);
-  if (type !== project.project_type) out.project_type = type;
   if (v.start_date !== project.start_date) out.start_date = v.start_date;
   if (v.finish_date !== project.finish_date) out.finish_date = v.finish_date;
-  if (v.review_required !== project.review_required && project.permissions?.can_manage_people) {
-    out.review_required = v.review_required;
-  }
   return out;
 }
 
@@ -143,7 +132,6 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
       <form.Field name="description">
         {(field) => <ProjectDescriptionField field={field} />}
       </form.Field>
-      <form.Field name="project_type">{(field) => <ProjectTypeField field={field} />}</form.Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <form.Field name="start_date">
           {(field) => <ProjectDateField field={field} label={t`Start date`} />}
@@ -159,15 +147,6 @@ function ProjectForm({ project }: { project: ProjectDetail }) {
           )}
         </form.Field>
       </div>
-      <form.Field name="review_required">
-        {(field) => (
-          <ProjectReviewField
-            field={field}
-            editing
-            disabled={project.permissions?.can_manage_people !== true}
-          />
-        )}
-      </form.Field>
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <CancelLink
           to="/projects/$projectId"

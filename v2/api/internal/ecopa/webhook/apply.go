@@ -238,7 +238,7 @@ func (r *run) record(ctx context.Context, action string, userID uuid.UUID, befor
 		Before: before, After: after, System: true})
 }
 
-func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, email, name, role string, accessClock bool) (bool, error) {
+func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, email, name string, tenantRole pgtype.Text, accessClock bool) (bool, error) {
 	email = normEmail(email)
 	name = normName(name)
 	if email == "" {
@@ -247,7 +247,7 @@ func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, emai
 	if name == "" {
 		name = email[:strings.Index(email, "@")]
 	}
-	p := q.EcopaEventInsertUserParams{TenantID: tenant, Email: email, DisplayName: name, Role: role,
+	p := q.EcopaEventInsertUserParams{TenantID: tenant, Email: email, DisplayName: name, TenantRole: tenantRole,
 		EcopaSub: pgtype.Text{String: string(sub), Valid: true}}
 	if accessClock {
 		p.EcopaAccessEventAt = pgtype.Timestamptz{Time: r.ev.occurred, Valid: true}
@@ -261,7 +261,7 @@ func (r *run) createUser(ctx context.Context, tenant uuid.UUID, sub flexID, emai
 	}
 	r.applied++
 	return true, r.record(ctx, "user.ecopa_created", id, nil,
-		audit.Fields{"role": role, "app_access_status": "active", "source": r.ev.name})
+		audit.Fields{"tenant_role": textOrNil(tenantRole), "app_access_status": "active", "source": r.ev.name})
 }
 
 const (
@@ -331,12 +331,12 @@ func (r *run) adminBootstrap() (*Response, error) {
 			return nil, err
 		}
 		if !found {
-			if _, err := r.createUser(ctx, tenant, a.ID, a.Email, a.Name, "admin", false); err != nil {
+			if _, err := r.createUser(ctx, tenant, a.ID, a.Email, a.Name, pgtype.Text{String: "admin", Valid: true}, false); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		if u.Role == "admin" {
+		if u.TenantRole.String == "admin" {
 			continue
 		}
 		if err := r.qs().EcopaEventPromoteAdmin(ctx, q.EcopaEventPromoteAdminParams{TenantID: tenant, ID: u.ID}); err != nil {
@@ -344,7 +344,7 @@ func (r *run) adminBootstrap() (*Response, error) {
 		}
 		r.applied++
 		if err := r.record(ctx, "user.ecopa_bootstrap_admin", u.ID,
-			audit.Fields{"role": u.Role}, audit.Fields{"role": "admin"}); err != nil {
+			audit.Fields{"tenant_role": textOrNil(u.TenantRole)}, audit.Fields{"tenant_role": "admin"}); err != nil {
 			return nil, err
 		}
 	}
@@ -398,7 +398,7 @@ func (r *run) accessGranted() (*Response, error) {
 			return nil, err
 		}
 		if !found {
-			_, err := r.createUser(ctx, tenant, sub, email, name, "staff", true)
+			_, err := r.createUser(ctx, tenant, sub, email, name, pgtype.Text{}, true)
 			return nil, err
 		}
 		return nil, r.grant(ctx, tenant, u, email, name)
@@ -646,4 +646,11 @@ func (r *run) userLifecycle() (*Response, error) {
 		}
 	}
 	return nil, nil
+}
+
+func textOrNil(t pgtype.Text) any {
+	if !t.Valid {
+		return nil
+	}
+	return t.String
 }

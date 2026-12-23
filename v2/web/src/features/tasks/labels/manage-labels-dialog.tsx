@@ -201,7 +201,7 @@ function EditLabelRow({
         <Button
           type="button"
           size="sm"
-          variant="ghost"
+          variant="outline"
           className="pointer-coarse:h-11"
           onClick={onDone}
         >

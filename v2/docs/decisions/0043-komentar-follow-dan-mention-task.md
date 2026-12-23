@@ -1,6 +1,6 @@
 # 0043. Komentar, follow, dan @mention di task
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0052](0052-sematkan-ikuti-tunda-dan-urungkan.md)
 
 ## Konteks
 

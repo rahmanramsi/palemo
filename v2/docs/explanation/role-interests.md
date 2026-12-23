@@ -15,14 +15,15 @@ dan Manager dipenuhi lewat Review queue, umpan balik realisasi, bukti wajib per 
 progres dihitung, bukan lewat larangan di papan.
 
 Otorisasi tetap di backend: siapa yang boleh memindahkan atau mengubah task dibatasi oleh tenant,
-divisi, tim, dan status project. Setiap perubahan tetap tercatat di audit.
+divisi, status task, dan status project; task yang sudah ditutup hanya dipindahkan tim task,
+supervisor divisi, manager, dan admin. Setiap perubahan tetap tercatat di audit.
 
 ## Staff
 
 | Aspek | Isi |
 |---|---|
 | Tujuan | Menyelesaikan pekerjaan harian tanpa tertahan, lalu lanjut ke pekerjaan berikutnya. |
-| Dari task | Tahu yang harus dikerjakan hari ini dan minggu ini, memindahkan kartu dengan bebas, meminta bantuan lewat komentar dan @mention, serta melampirkan hasil kerja. |
+| Dari task | Tahu yang harus dikerjakan hari ini dan minggu ini, memindahkan kartu dengan bebas, memperbaiki isi task dan PIC-nya sendiri, meminta bantuan lewat komentar dan @mention, serta melampirkan hasil kerja. |
 | Dari KPI | Mengisi realisasi dengan cepat, melampirkan bukti, dan melihat kontribusinya. |
 | Yang mengganggu | Menunggu reviewer, aturan status yang tidak dimengerti, dan langkah tambahan sebelum bisa lanjut. |
 | Journey | J-S1, J-S7, J-S10 sampai J-S15, J-K3, J-K8, J-K10 |
@@ -45,7 +46,7 @@ divisi, tim, dan status project. Setiap perubahan tetap tercatat di audit.
 | Dari task | Tidak mengurus task harian; hanya menindaklanjuti yang terlambat atau berisiko. |
 | Dari KPI | Angka capaian yang bisa dipercaya dan dibandingkan antardivisi dan antartahun, serta impor atau revisi target secara massal. |
 | Yang mengganggu | Angka yang bisa naik tanpa verifikasi, dan notifikasi yang terlalu banyak. |
-| Journey | J-M1 sampai J-M6, J-R1, J-R2, J-K2, J-K9 |
+| Journey | J-M1 sampai J-M3, J-M6, J-R1, J-R2, J-K2, J-K9 |
 
 ## Admin
 
@@ -62,7 +63,8 @@ divisi, tim, dan status project. Setiap perubahan tetap tercatat di audit.
 | Topik | Staff ingin | Supervisor dan Manager ingin | Pemisahan yang dipakai |
 |---|---|---|---|
 | Selesai | Langsung Done lalu lanjut. | Done yang terverifikasi. | Papan bebas. Task wajib review yang belum disetujui tetap di Done tanpa tanda, dan belum dihitung dalam progres KPI. |
-| Review | Tidak menahan pekerjaan. | Hasil penting diperiksa. | Review berjalan di belakang. Reviewer memutuskan dari Review queue; permintaan revisi mengembalikan kartu ke In progress. |
+| Review | Tidak menahan pekerjaan. | Hasil penting diperiksa. | Review berjalan di belakang. Reviewer memutuskan di Detail task, yang dibuka dari Review queue; permintaan revisi mengembalikan kartu ke In progress. |
+| Isi task | Memperbaiki task tanpa menunggu pembuat atau supervisor. | Tahu siapa yang mengubah tenggat, PIC, atau reviewer. | Setiap anggota divisi boleh mengubah task terbuka, dan perubahannya tercatat di Aktivitas. Menghapus task dan mematikan review wajib tetap terbatas ([0059](../decisions/0059-anggota-divisi-boleh-mengubah-task.md)). |
 | Bukti KPI | Cepat dan opsional. | Ada saat dibutuhkan. | Bukti wajib hanya untuk KPI yang dipilih supervisor. |
 | Notifikasi | Hanya yang menyangkut dirinya. | Ringkasan, bukan rincian. | Inbox per orang dan ringkasan harian tim. |
 

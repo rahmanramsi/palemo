@@ -115,24 +115,28 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 	get := func(path, cookie string) *httptest.ResponseRecorder {
 		return do(h, req(http.MethodGet, path, cookie, ""))
 	}
-	all, onlyA := sortedStrings(kpiA1, kpiA2, kpiB), sortedStrings(kpiA1, kpiA2)
+	onlyA, onlyB := sortedStrings(kpiA1, kpiA2), sortedStrings(kpiB)
+	inA, inB := "/api/v1/kpis?division_id="+divA.String(), "/api/v1/kpis?division_id="+divB.String()
 	cases := []struct {
 		name, path, cookie string
 		want               []string
 	}{
-		{"admin all", "/api/v1/kpis", f.cookie, all},
-		{"manager all", "/api/v1/kpis", managerC, all},
-		{"supervisor own division", "/api/v1/kpis", supAC, onlyA},
-		{"staff own division", "/api/v1/kpis", staffC, onlyA},
-		{"staff other division objective", "/api/v1/kpis?objective_id=" + objB.String(), staffC, []string{}},
-		{"admin other tenant objective", "/api/v1/kpis?objective_id=" + otherObj.String(), f.cookie, []string{}},
-		{"admin division filter", "/api/v1/kpis?division_id=" + divB.String(), f.cookie, sortedStrings(kpiB)},
-		{"admin objective filter", "/api/v1/kpis?objective_id=" + objA.String(), f.cookie, onlyA},
-		{"admin year filter", "/api/v1/kpis?year=" + strconv.Itoa(year-1), f.cookie, []string{}},
-		{"not_measured", "/api/v1/kpis?risk=not_measured", f.cookie, sortedStrings(kpiA1, kpiB)},
-		{"on_track", "/api/v1/kpis?risk=on_track", f.cookie, sortedStrings(kpiA2)},
-		{"at_risk excludes unmeasured", "/api/v1/kpis?risk=at_risk", f.cookie, []string{}},
-		{"staff not_measured", "/api/v1/kpis?risk=not_measured", staffC, sortedStrings(kpiA1)},
+		{"admin division A", inA, f.cookie, onlyA},
+		{"admin division B", inB, f.cookie, onlyB},
+		{"manager division A", inA, managerC, onlyA},
+		{"manager division B", inB, managerC, onlyB},
+		{"supervisor own division", inA, supAC, onlyA},
+		{"staff own division", inA, staffC, onlyA},
+		{"staff other division objective", inA + "&objective_id=" + objB.String(), staffC, []string{}},
+		{"admin other tenant objective", inA + "&objective_id=" + otherObj.String(), f.cookie, []string{}},
+		{"admin objective filter", inA + "&objective_id=" + objA.String(), f.cookie, onlyA},
+		{"admin objective of another division", inB + "&objective_id=" + objA.String(), f.cookie, []string{}},
+		{"admin year filter", inA + "&year=" + strconv.Itoa(year-1), f.cookie, []string{}},
+		{"not_measured A", inA + "&risk=not_measured", f.cookie, sortedStrings(kpiA1)},
+		{"not_measured B", inB + "&risk=not_measured", f.cookie, sortedStrings(kpiB)},
+		{"on_track", inA + "&risk=on_track", f.cookie, sortedStrings(kpiA2)},
+		{"at_risk excludes unmeasured", inA + "&risk=at_risk", f.cookie, []string{}},
+		{"staff not_measured", inA + "&risk=not_measured", staffC, sortedStrings(kpiA1)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,19 +149,27 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 			}
 		})
 	}
-	problemOf(t, get("/api/v1/kpis?risk=bogus", f.cookie), http.StatusBadRequest, httpx.CodeInvalidParameter)
-	problemOf(t, get("/api/v1/kpis?division_id="+divB.String(), staffC), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, get(inA+"&risk=bogus", f.cookie), http.StatusBadRequest, httpx.CodeInvalidParameter)
+	for _, c := range []string{f.cookie, managerC, staffC} {
+		problemOf(t, get("/api/v1/kpis", c), http.StatusBadRequest, httpx.CodeInvalidParameter)
+	}
+	problemOf(t, get(inB, staffC), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, get(inB, supAC), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, get("/api/v1/kpis?division_id="+otherDiv.String(), f.cookie), http.StatusNotFound, httpx.CodeNotFound)
 
-	p := kpiPage(t, get("/api/v1/kpis", f.cookie))
-	if len(p.Items) != 3 || p.Items[0].Kpi.ID != kpiA1.String() || p.Items[1].Kpi.ID != kpiA2.String() || p.Items[2].Kpi.ID != kpiB.String() {
+	p := kpiPage(t, get(inA, f.cookie))
+	if len(p.Items) != 2 || p.Items[0].Kpi.ID != kpiA1.String() || p.Items[1].Kpi.ID != kpiA2.String() {
 		t.Fatalf("order = %+v", p.Items)
 	}
-	if o := p.Items[2].Objective; o.ID != objB.String() || o.Name != "Grow B" || o.Year != year || o.DivisionID != divB.String() {
+	pb := kpiPage(t, get(inB, f.cookie))
+	if len(pb.Items) != 1 {
+		t.Fatalf("division B = %+v", pb.Items)
+	}
+	if o := pb.Items[0].Objective; o.ID != objB.String() || o.Name != "Grow B" || o.Year != year || o.DivisionID != divB.String() {
 		t.Errorf("objective summary = %+v", o)
 	}
 	var walked []string
-	path := "/api/v1/kpis?limit=1"
+	path := inA + "&limit=1"
 	for range 4 {
 		pg := kpiPage(t, get(path, f.cookie))
 		for _, it := range pg.Items {
@@ -166,13 +178,15 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 		if pg.NextCursor == nil {
 			break
 		}
-		path = "/api/v1/kpis?limit=1&cursor=" + url.QueryEscape(*pg.NextCursor)
+		path = inA + "&limit=1&cursor=" + url.QueryEscape(*pg.NextCursor)
 	}
-	if want := []string{kpiA1.String(), kpiA2.String(), kpiB.String()}; !slices.Equal(walked, want) {
+	if want := []string{kpiA1.String(), kpiA2.String()}; !slices.Equal(walked, want) {
 		t.Errorf("walk = %v, want %v", walked, want)
 	}
-	first := kpiPage(t, get("/api/v1/kpis?limit=1", f.cookie))
-	problemOf(t, get("/api/v1/kpis?limit=1&risk=on_track&cursor="+url.QueryEscape(*first.NextCursor), f.cookie),
+	first := kpiPage(t, get(inA+"&limit=1", f.cookie))
+	problemOf(t, get(inA+"&limit=1&risk=on_track&cursor="+url.QueryEscape(*first.NextCursor), f.cookie),
+		http.StatusBadRequest, httpx.CodeInvalidCursor)
+	problemOf(t, get(inB+"&limit=1&cursor="+url.QueryEscape(*first.NextCursor), f.cookie),
 		http.StatusBadRequest, httpx.CodeInvalidCursor)
 
 	var obj struct {
@@ -188,7 +202,7 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 		obj.Kpis[0].RiskStatus != "not_measured" || obj.Kpis[0].Risk != "on_track" {
 		t.Errorf("objective B = %d %s", w.Code, w.Body)
 	}
-	for _, it := range p.Items {
+	for _, it := range append(p.Items, pb.Items...) {
 		want := "on_track"
 		if it.Kpi.ID != kpiA2.String() {
 			want = "not_measured"
@@ -197,8 +211,11 @@ func TestListKpisVisibilityRiskAndNotMeasured(t *testing.T) {
 			t.Errorf("KPI %s risk = %q, risk_status = %q", it.Kpi.ID, it.Kpi.Risk, it.Kpi.RiskStatus)
 		}
 	}
-	if ids := listIDs(t, get("/api/v1/objectives?risk=not_measured", f.cookie)); !slices.Equal(ids, sortedStrings(objB)) {
-		t.Errorf("objectives ?risk=not_measured = %v, want [objB]", ids)
+	if ids := listIDs(t, get("/api/v1/objectives?risk=not_measured&division_id="+divB.String(), f.cookie)); !slices.Equal(ids, sortedStrings(objB)) {
+		t.Errorf("objectives B ?risk=not_measured = %v, want [objB]", ids)
+	}
+	if ids := listIDs(t, get("/api/v1/objectives?risk=not_measured&division_id="+divA.String(), f.cookie)); len(ids) != 0 {
+		t.Errorf("objectives A ?risk=not_measured = %v, want none", ids)
 	}
 	type counts struct {
 		OnTrack     int `json:"on_track"`
@@ -278,8 +295,8 @@ func TestListTasksOverdue(t *testing.T) {
 					n := time.Now()
 					done = &n
 				}
-				if _, err := tx.Exec(context.Background(), `INSERT INTO tasks (id, tenant_id, division_id, title, status, due_date, completed_at, created_by)
-					VALUES ($1, $2, $3, 'T', $4, $5, $6, $7)`, ids[i], tenant, x.div, x.status, x.due, done, by); err != nil {
+				if _, err := tx.Exec(context.Background(), `INSERT INTO tasks (id, tenant_id, division_id, title, status, due_date, completed_at, created_by, number)
+					VALUES ($1, $2, $3, 'T', $4, $5, $6, $7, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`, ids[i], tenant, x.div, x.status, x.due, done, by); err != nil {
 					return err
 				}
 			}
@@ -307,16 +324,18 @@ func TestListTasksOverdue(t *testing.T) {
 		return out
 	}
 	staffC := f.login(t, staff)
+	inA, inB := "&division_id="+divA.String(), "&division_id="+divB.String()
 	cases := []struct {
 		name, path, cookie string
 		want               []string
 	}{
-		{"admin all divisions, oldest first", "/api/v1/tasks?overdue=true", f.cookie, s(1, 0, 5)},
-		{"admin division A", "/api/v1/tasks?overdue=true&division_id=" + divA.String(), f.cookie, s(1, 0)},
-		{"staff own division only", "/api/v1/tasks?overdue=true", staffC, s(1, 0)},
-		{"status todo", "/api/v1/tasks?overdue=true&status=todo", f.cookie, s(0, 5)},
-		{"status done is never overdue", "/api/v1/tasks?overdue=true&status=done", f.cookie, []string{}},
-		{"overdue=false is no filter", "/api/v1/tasks?overdue=false&division_id=" + divA.String(), f.cookie, s(1, 0, 2, 3, 4)},
+		{"admin division A, oldest first", "/api/v1/tasks?overdue=true" + inA, f.cookie, s(1, 0)},
+		{"admin division B", "/api/v1/tasks?overdue=true" + inB, f.cookie, s(5)},
+		{"staff own division", "/api/v1/tasks?overdue=true" + inA, staffC, s(1, 0)},
+		{"status todo A", "/api/v1/tasks?overdue=true&status=todo" + inA, f.cookie, s(0)},
+		{"status todo B", "/api/v1/tasks?overdue=true&status=todo" + inB, f.cookie, s(5)},
+		{"status done is never overdue", "/api/v1/tasks?overdue=true&status=done" + inA, f.cookie, []string{}},
+		{"overdue=false is no filter", "/api/v1/tasks?overdue=false" + inA, f.cookie, s(1, 0, 2, 3, 4)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -331,20 +350,23 @@ func TestListTasksOverdue(t *testing.T) {
 	}
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&division_id="+divB.String(), staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&division_id="+otherDiv.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&kpi_id="+uuid.NewV7().String(), f.cookie, "")),
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true&kpi_id="+uuid.NewV7().String()+inA, f.cookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidParameter)
+	for _, c := range []string{f.cookie, staffC} {
+		problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?overdue=true", c, "")), http.StatusBadRequest, httpx.CodeInvalidParameter)
+	}
 
 	var walked []string
-	path := "/api/v1/tasks?overdue=true&limit=1"
+	path := "/api/v1/tasks?overdue=true&limit=1" + inA
 	for range 4 {
 		got, next := orderedIDs(t, do(h, req(http.MethodGet, path, f.cookie, "")))
 		walked = append(walked, got...)
 		if next == nil {
 			break
 		}
-		path = "/api/v1/tasks?overdue=true&limit=1&cursor=" + url.QueryEscape(*next)
+		path = "/api/v1/tasks?overdue=true&limit=1" + inA + "&cursor=" + url.QueryEscape(*next)
 	}
-	if want := s(1, 0, 5); !slices.Equal(walked, want) {
+	if want := s(1, 0); !slices.Equal(walked, want) {
 		t.Errorf("walk = %v, want %v", walked, want)
 	}
 }

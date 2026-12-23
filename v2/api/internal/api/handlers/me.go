@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -48,7 +49,7 @@ func (h *MeHandlers) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject
 	}
 	var v apperr.ValidationError
 	var locale, theme pgtype.Text
-	var followBrowserLanguage, workspaceTabs pgtype.Bool
+	var followBrowserLanguage pgtype.Bool
 	if b := req.Body.Locale; b.IsSpecified() {
 		if b.IsNull() {
 			if !id.LocaleFollowBrowser {
@@ -68,8 +69,9 @@ func (h *MeHandlers) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject
 			theme = pgtype.Text{String: string(*b), Valid: true}
 		}
 	}
-	if b := req.Body.WorkspaceTabs; b != nil && *b != id.WorkspaceTabs {
-		workspaceTabs = pgtype.Bool{Bool: *b, Valid: true}
+	activeDivision := req.Body.ActiveDivisionId
+	if activeDivision != nil && !id.Principal.CanReadDivision(*activeDivision) {
+		v.Add("active_division_id", "not_found", "No division you can open has this id.")
 	}
 	if err := v.OrNil(); err != nil {
 		return nil, err
@@ -77,9 +79,14 @@ func (h *MeHandlers) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject
 
 	var me gen.Me
 	err := h.InTx(ctx, func(tx pgx.Tx) error {
-		if locale.Valid || theme.Valid || followBrowserLanguage.Valid || workspaceTabs.Valid {
+		if activeDivision != nil {
+			if err := setActiveDivision(ctx, tx, id, *activeDivision); err != nil {
+				return err
+			}
+		}
+		if locale.Valid || theme.Valid || followBrowserLanguage.Valid {
 			row, err := q.New(tx).UpdateUserPreferences(ctx, q.UpdateUserPreferencesParams{
-				Locale: locale, FollowBrowser: followBrowserLanguage, Theme: theme, WorkspaceTabs: workspaceTabs,
+				Locale: locale, FollowBrowser: followBrowserLanguage, Theme: theme,
 				TenantID: id.Principal.TenantID, ID: id.Principal.UserID,
 			})
 			if userGoneSinceSessionLoad := errors.Is(err, pgx.ErrNoRows); userGoneSinceSessionLoad {
@@ -92,12 +99,12 @@ func (h *MeHandlers) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject
 				Action:     AuditActionPreferencesUpdated,
 				EntityType: audit.EntityUser,
 				EntityID:   id.Principal.UserID,
-				Before:     preferenceFields(localePref(id.Locale, id.LocaleFollowBrowser), id.Theme, id.WorkspaceTabs),
-				After:      preferenceFields(localePref(row.Locale, row.LocaleFollowBrowser), row.Theme, row.WorkspaceTabs),
+				Before:     preferenceFields(localePref(id.Locale, id.LocaleFollowBrowser), id.Theme),
+				After:      preferenceFields(localePref(row.Locale, row.LocaleFollowBrowser), row.Theme),
 			}); err != nil {
 				return err
 			}
-			id.Locale, id.LocaleFollowBrowser, id.Theme, id.WorkspaceTabs = row.Locale, row.LocaleFollowBrowser, row.Theme, row.WorkspaceTabs
+			id.Locale, id.LocaleFollowBrowser, id.Theme = row.Locale, row.LocaleFollowBrowser, row.Theme
 		}
 		var err error
 		me, err = h.Me(ctx, tx, id)
@@ -116,6 +123,29 @@ func localePref(locale string, followBrowser bool) any {
 	return locale
 }
 
-func preferenceFields(locale any, theme string, workspaceTabs bool) audit.Fields {
-	return audit.Fields{"locale": locale, "theme": theme, "workspace_tabs": workspaceTabs}
+func preferenceFields(locale any, theme string) audit.Fields {
+	return audit.Fields{"locale": locale, "theme": theme}
+}
+
+func setActiveDivision(ctx context.Context, tx pgx.Tx, id auth.Identity, divisionID uuid.UUID) error {
+	qq := q.New(tx)
+	ok, err := qq.DivisionSelectable(ctx, q.DivisionSelectableParams{TenantID: id.Principal.TenantID, ID: divisionID})
+	if err != nil {
+		return fmt.Errorf("check active division: %w", err)
+	}
+	if !ok {
+		v := &apperr.ValidationError{}
+		v.Add("active_division_id", "not_found", "No division you can open has this id.")
+		return v
+	}
+	_, err = qq.UpdateUserPreferences(ctx, q.UpdateUserPreferencesParams{
+		ActiveDivisionID: &divisionID, TenantID: id.Principal.TenantID, ID: id.Principal.UserID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return apperr.ErrUnauthenticated
+	}
+	if err != nil {
+		return fmt.Errorf("update active division: %w", err)
+	}
+	return nil
 }

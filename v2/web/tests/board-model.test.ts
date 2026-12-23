@@ -7,28 +7,30 @@ import {
   boardLanes,
   canArchive,
   columnProblems,
+  edgeScrollDelta,
   insertAt,
   laneOf,
   laneParams,
-  laneTargets,
   moveBody,
   placementAt,
   planLaneMove,
   planMove,
   quickAddTarget,
-  reorderMoves,
-  reviewMarkKind,
   samePlace,
   standardLanes,
   withSessionCards,
   type BoardLane,
-  type ReviewMarkTask,
 } from "../src/features/tasks/board/board-model";
 
 const task = (
   status: TaskStatus,
   targets: TaskStatus[],
-  over: { can_move?: boolean; review_required?: boolean; assignee_id?: string | null } = {},
+  over: {
+    can_move?: boolean;
+    can_archive?: boolean;
+    review_required?: boolean;
+    assignee_id?: string | null;
+  } = {},
 ) => ({
   status,
   review_required: over.review_required ?? false,
@@ -38,12 +40,12 @@ const task = (
     can_change_status: true,
     can_submit: true,
     can_delete: false,
-    can_manage_checklist: true,
     can_track_time: true,
-    can_link_knowledge: false,
     can_set_reviewers: false,
     can_change_review_required: false,
     can_move: over.can_move ?? true,
+    can_label: true,
+    can_archive: over.can_archive ?? true,
     move_targets: targets,
   },
 });
@@ -79,7 +81,7 @@ describe("planMove", () => {
     }
   });
 
-  test("a reviewer without move rights decides by dropping", () => {
+  test("a reviewer without move rights decides from the status control", () => {
     const t = task("review", [], { can_move: false });
     expect(planMove(t, "done")).toEqual({ kind: "decide", decision: "approve" });
     expect(planMove(t, "rejected")).toEqual({ kind: "decide", decision: "reject" });
@@ -91,26 +93,6 @@ describe("planMove", () => {
       kind: "refuse",
       reason: "no_permission",
     });
-  });
-});
-
-describe("review marks", () => {
-  const mark = (over: Partial<ReviewMarkTask>) =>
-    reviewMarkKind({
-      status: "in_progress",
-      review_required: false,
-      revision_requested: false,
-      awaiting_approval: false,
-      ...over,
-    });
-
-  test("revision request and requested review show as text; missing approval shows nothing", () => {
-    expect(mark({ revision_requested: true, review_required: true })).toBe("revision");
-    expect(mark({ status: "done", review_required: true, awaiting_approval: true })).toBeNull();
-    expect(mark({ review_required: true })).toBe("requested");
-    expect(mark({ status: "done", review_required: true })).toBeNull();
-    expect(mark({ status: "review", review_required: true })).toBeNull();
-    expect(mark({})).toBeNull();
   });
 });
 
@@ -129,20 +111,6 @@ describe("placement", () => {
     expect(samePlace(ids, "b", placementAt(ids, "b", 1))).toBe(true);
     expect(samePlace(ids, "b", placementAt(ids, "b", 2))).toBe(true);
     expect(samePlace(ids, "b", placementAt(ids, "b", 3))).toBe(false);
-  });
-
-  test("reorderMoves offers up, down, top and bottom", () => {
-    expect(reorderMoves(ids, "a")).toEqual({
-      down: { after_id: "b", before_id: "c" },
-      bottom: { after_id: "d" },
-    });
-    expect(reorderMoves(ids, "c")).toEqual({
-      up: { after_id: "a", before_id: "b" },
-      top: { before_id: "a" },
-      down: { after_id: "d" },
-      bottom: { after_id: "d" },
-    });
-    expect(reorderMoves(["a"], "a")).toEqual({});
   });
 
   test("insertAt places the card by its neighbours", () => {
@@ -182,21 +150,34 @@ const lane = (key: string, lanes: readonly BoardLane[] = lanesOf()) => {
 describe("board lanes", () => {
   test("standard columns when the board is not customized", () => {
     const standard = standardLanes(false).map((l) => l.key);
-    expect(standard).toEqual(["todo", "in_progress", "review", "done"]);
+    expect(standard).toEqual(["backlog", "todo", "in_progress", "review", "blocked", "done"]);
     expect(boardLanes(null, false).map((l) => l.key)).toEqual(standard);
     expect(
       boardLanes([{ id: null, name: "To do", category: "todo" }], true).map((l) => l.key),
     ).toEqual([...standard, "rejected"]);
   });
 
-  test("custom columns keep their order", () => {
+  test("custom columns keep their order between the standard columns", () => {
     expect(lanesOf().map((l) => l.key)).toEqual([
+      "backlog",
       "c-backlog",
       "c-next",
       "c-doing",
       "c-check",
+      "blocked",
       "c-shipped",
     ]);
+    expect(
+      boardLanes(
+        [
+          { id: "a", name: "A", category: "todo" },
+          { id: "b", name: "B", category: "done" },
+          { id: "c", name: "C", category: "review" },
+          { id: "d", name: "D", category: "done" },
+        ],
+        true,
+      ).map((l) => l.key),
+    ).toEqual(["backlog", "a", "blocked", "b", "c", "d", "rejected"]);
     expect(lanesOf(true).at(-1)).toEqual({
       key: "rejected",
       status: "rejected",
@@ -209,6 +190,8 @@ describe("board lanes", () => {
     const lanes = lanesOf();
     expect(laneOf({ status: "todo", board_column_id: "c-next" }, lanes)?.key).toBe("c-next");
     expect(laneOf({ status: "todo", board_column_id: null }, lanes)?.key).toBe("c-backlog");
+    expect(laneOf({ status: "backlog", board_column_id: null }, lanes)?.key).toBe("backlog");
+    expect(laneOf({ status: "blocked", board_column_id: null }, lanes)?.key).toBe("blocked");
   });
 });
 
@@ -223,34 +206,6 @@ describe("column moves", () => {
     expect(
       planLaneMove(task("todo", [], { can_move: false }), lane("c-backlog"), lane("c-next")),
     ).toEqual({ kind: "refuse", reason: "no_permission" });
-  });
-
-  test("targets follow the column category and move_targets", () => {
-    const t = task("todo", ["in_progress", "review", "done", "rejected"], {
-      review_required: true,
-    });
-    expect(laneTargets(t, lane("c-backlog"), lanesOf(true)).map((l) => l.key)).toEqual([
-      "c-next",
-      "c-doing",
-      "c-check",
-      "c-shipped",
-      "rejected",
-    ]);
-    const inReview = task("review", [], { can_move: false });
-    expect(laneTargets(inReview, lane("c-check"), lanesOf(true)).map((l) => l.key)).toEqual([
-      "c-shipped",
-      "rejected",
-    ]);
-  });
-
-  test("standard board targets match the status columns", () => {
-    const lanes = standardLanes(false);
-    const t = task("todo", ["in_progress", "review", "done"]);
-    expect(laneTargets(t, lane("todo", lanes), lanes).map((l) => l.key)).toEqual([
-      "in_progress",
-      "review",
-      "done",
-    ]);
   });
 
   test("moveBody sends column_id for custom columns and status otherwise", () => {
@@ -269,7 +224,10 @@ describe("column moves", () => {
 
 describe("column queries", () => {
   test("custom columns query by column, closed columns hide archived cards", () => {
-    expect(laneParams({ project_id: "p" }, lane("c-shipped"), { label: "l1" })).toEqual({
+    expect(
+      laneParams({ division_id: "d", project_id: "p" }, lane("c-shipped"), { label: "l1" }),
+    ).toEqual({
+      division_id: "d",
       project_id: "p",
       label_id: "l1",
       board_column_id: "c-shipped",
@@ -279,15 +237,19 @@ describe("column queries", () => {
     });
     expect(laneParams({ division_id: "d" }, lane("todo", standardLanes(false)))).toEqual({
       division_id: "d",
-      status: "todo",
+      status: ["todo"],
       open: true,
       sort: "board",
       limit: 50,
     });
-    expect(laneParams({}, lane("rejected", standardLanes(true))).archived).toBe(false);
-    expect(laneParams({}, lane("rejected", standardLanes(true))).open).toBeUndefined();
-    expect(laneParams({}, lane("review", standardLanes(false))).open).toBe(true);
-    expect(archiveParams({ assignee_id: "u" })).toEqual({
+    const division = { division_id: "d" };
+    expect(laneParams(division, lane("rejected", standardLanes(true))).archived).toBe(false);
+    expect(laneParams(division, lane("rejected", standardLanes(true))).open).toBeUndefined();
+    expect(laneParams(division, lane("review", standardLanes(false))).open).toBe(true);
+    expect(laneParams(division, lane("backlog", standardLanes(false))).open).toBe(true);
+    expect(laneParams(division, lane("blocked", standardLanes(false))).status).toEqual(["blocked"]);
+    expect(archiveParams({ division_id: "d", assignee_id: "u" })).toEqual({
+      division_id: "d",
       assignee_id: "u",
       archived: true,
       sort: "board",
@@ -299,14 +261,21 @@ describe("column queries", () => {
 describe("quick add", () => {
   const lanes = standardLanes(true);
 
-  test("only to do, in progress and done columns take new cards", () => {
-    expect(quickAddTarget(lane("todo", lanes))).toEqual({ status: "todo" });
-    expect(quickAddTarget(lane("in_progress", lanes))).toEqual({ status: "in_progress" });
-    expect(quickAddTarget(lane("done", lanes))).toEqual({ status: "done" });
-    expect(quickAddTarget(lane("review", lanes))).toBeNull();
-    expect(quickAddTarget(lane("rejected", lanes))).toBeNull();
+  test("every column takes new cards with its status or column", () => {
+    for (const status of [
+      "backlog",
+      "todo",
+      "in_progress",
+      "review",
+      "blocked",
+      "done",
+      "rejected",
+    ] as const) {
+      expect(quickAddTarget(lane(status, lanes))).toEqual({ status });
+    }
     expect(quickAddTarget(lane("c-next"))).toEqual({ board_column_id: "c-next" });
-    expect(quickAddTarget(lane("c-check"))).toBeNull();
+    expect(quickAddTarget(lane("c-check"))).toEqual({ board_column_id: "c-check" });
+    expect(quickAddTarget(lane("blocked"))).toEqual({ status: "blocked" });
   });
 
   test("appendToPages puts the card at the end of the last loaded page", () => {
@@ -331,12 +300,16 @@ describe("quick add", () => {
 });
 
 describe("archive", () => {
-  const archivable = (status: TaskStatus, can_move = true, archived_at: string | null = null) => ({
-    ...task(status, [], { can_move }),
+  const archivable = (
+    status: TaskStatus,
+    can_archive = true,
+    archived_at: string | null = null,
+  ) => ({
+    ...task(status, [], { can_move: !can_archive, can_archive }),
     archived_at,
   });
 
-  test("only movable done or rejected cards that are not archived", () => {
+  test("only archivable done or rejected cards that are not archived", () => {
     expect(canArchive(archivable("done"))).toBe(true);
     expect(canArchive(archivable("rejected"))).toBe(true);
     expect(canArchive(archivable("in_progress"))).toBe(false);
@@ -360,5 +333,13 @@ describe("columnProblems", () => {
       category: (["todo", "in_progress", "review", "done"] as const)[i % 4]!,
     }));
     expect(columnProblems(many)?.tooMany).toBe(true);
+  });
+});
+
+describe("edgeScrollDelta", () => {
+  test("scrolls toward the edge the pointer is near", () => {
+    expect(edgeScrollDelta(110, 100, 600)).toBeLessThan(0);
+    expect(edgeScrollDelta(590, 100, 600)).toBeGreaterThan(0);
+    expect(edgeScrollDelta(350, 100, 600)).toBe(0);
   });
 });

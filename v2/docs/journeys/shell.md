@@ -10,19 +10,17 @@
 - **Langkah:**
   1. Buat objective "JRN objective N1 ‹waktu›" di misi "Layanan andal" dengan satu KPI (baseline 0,
      target 100), lalu buka Detail KPI dari daftar KPI objective.
-  2. Buka Review queue dari navigasi utama, lalu buka review teratas.
-  3. Kembali ke KPI lewat menu akun › "Recently opened".
+  2. Buka Review queue dari navigasi utama, lalu buka task teratas untuk diperiksa.
+  3. Kembali ke KPI lewat menu akun di rail (ponsel: di laci Navigation lewat "Open navigation") ›
+     "Recently opened".
   4. "Record actual": isi nilai untuk periode yang diusulkan, simpan.
-  5. My settings: nyalakan "Open pages bar", kembali ke KPI, lalu tutup tab review di strip
-     (desktop).
-  6. Muat ulang.
-  7. My settings: matikan "Open pages bar".
-- **Kriteria berhasil:** tanpa bar, strip tidak tampil dan "Recently opened" berisi paling banyak 6
-  halaman; KPI membuka Detail KPI yang sama (h1 nama KPI) dengan nav "My division" tetap aktif; setelah
-  muat ulang nilai realisasi tampil di baris periodenya di tabel Periods, tab KPI masih ada di strip,
-  dan tab review tidak kembali (desktop); setelah bar dimatikan, strip hilang.
-- **Data:** objective dan KPI JRN baru di Operations; review pending yang ada. Memakai akun supervisor
-  kedua agar tab "Open pages" tidak terdesak journey lain yang memakai `supervisor@palemo.test`.
+  5. Muat ulang, lalu buka lagi menu akun › "Recently opened".
+- **Kriteria berhasil:** task dari antrean terbuka dengan bagian "Decision"; "Recently opened" berisi
+  paling banyak 6 halaman; KPI membuka Detail KPI yang sama (h1 nama KPI) dengan item "My division" di
+  rail tetap aktif; setelah muat ulang nilai realisasi tampil di baris periodenya di tabel Periods, dan
+  "Recently opened" memuat task yang tadi diperiksa tanpa KPI yang sedang dibuka.
+- **Data:** objective dan KPI JRN baru di Operations; review pending yang ada. "Recently opened"
+  tersimpan di browser per user dan divisi aktif. Memakai akun supervisor kedua.
 - **Ponsel (360×780):** ya
 
 ## J-N2 — Keluar dari aplikasi di perangkat bersama
@@ -32,13 +30,14 @@
   tidak bisa membuka akun atau data pekerjaan saya.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. "Assigned to me", buka kartu task pertama di papan, lalu "Open full page".
-  2. Menu akun di bawah sidebar (desktop) / "More › Account" (ponsel) › Sign out.
+  1. View "Assigned to me", buka kartu task pertama di papan.
+  2. Menu akun di bawah rail (desktop) / di laci Navigation lewat "Open navigation" (ponsel) › Sign out.
   3. Muat ulang halaman.
   4. Tekan tombol Back browser (tombol Back mouse).
 - **Kriteria berhasil:** setelah Sign out tampil "Sign in" dan "You’re signed out."; setelah muat ulang
   dan setelah Back (alamat halaman berubah) tetap tampil halaman masuk dengan "Sign in as…", tanpa
-  navigasi aplikasi, tanpa judul "Tasks", dan tanpa judul task yang tadi dibuka. Penolakan API (401)
+  navigasi aplikasi (rail, laci, tombol "Open navigation", menu akun), tanpa judul "Tasks", dan tanpa
+  judul task yang tadi dibuka. Penolakan API (401)
   diperiksa dari sisi user: tidak ada data aplikasi yang tampil.
 - **Data:** task staff yang sudah ada di Operations (hanya dibaca).
 - **Ponsel (360×780):** ya
@@ -51,7 +50,7 @@
   dibaca di setiap sesi.
 - **Titik awal:** Beranda (Tasks).
 - **Langkah:**
-  1. Menu akun › My settings; periksa Language "English" dan Theme "System".
+  1. Menu akun di rail › My settings; periksa Language "English" dan Theme "System".
   2. Language › "Bahasa Indonesia", lalu Tema › "Gelap".
   3. Muat ulang.
   4. Menu akun › Keluar, lalu masuk lagi dengan akun yang sama.
@@ -60,9 +59,34 @@
      sebelumnya gagal).
 - **Kriteria berhasil:** setelah memilih bahasa, UI langsung berbahasa Indonesia ("Pengaturan saya",
   "Preferensi"); setelah muat ulang serta setelah keluar dan masuk lagi beranda berjudul "Tugas" dan
-  item navigasi "Tugas", navigasi berbahasa Indonesia, tema gelap aktif, dan Pengaturan saya menampilkan Bahasa "Bahasa
+  item rail "Tugas", navigasi berbahasa Indonesia, tema gelap aktif, dan Pengaturan saya menampilkan Bahasa "Bahasa
   Indonesia" dan Tema "Gelap"; setelah dikembalikan dan dimuat ulang, Language "English" dan Theme
   "System".
 - **Data:** akun staff Operations yang tidak dipakai journey lain, agar perubahan preferensi tidak
   mengubah bahasa UI journey yang berjalan bersamaan.
 - **Ponsel (360×780):** tidak
+
+## J-N4 — Berpindah divisi aktif lewat pemilih divisi di rail
+
+- **Role:** Supervisor (`supervisor@palemo.test`, supervisor Operations dan staff Finance); berlaku
+  untuk setiap user dengan keanggotaan di beberapa divisi
+- **Tujuan:** Sebagai anggota dua divisi saya ingin berpindah divisi aktif supaya Tasks, My KPIs, dan
+  Inbox hanya menampilkan pekerjaan divisi yang sedang saya kerjakan
+  ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md#aplikasi-web),
+  [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md#divisi-aktif)).
+- **Titik awal:** Beranda (Divisi saya › Operations).
+- **Langkah:**
+  1. Buka "Switch division" di rail (di ponsel lewat "Open navigation"); buka Tasks ("All tasks"), My
+     KPIs, dan Inbox.
+  2. "Switch division" › "Finance"; buka lagi Tasks, My KPIs, dan Inbox.
+  3. Muat ulang.
+  4. "Switch division" › "Operations"; buka lagi Tasks, My KPIs, dan Inbox.
+- **Kriteria berhasil:** pemilih menampilkan "Operations" terpilih dan "Finance" sebagai pilihan; dengan
+  Operations aktif Tasks berisi kartu `OPE-n`, My KPIs memuat "Laporan audit internal selesai", dan
+  Inbox memuat baris `OPE-n`; dengan Finance aktif ketiganya tidak memuat task `OPE-n` maupun KPI
+  Operations; setelah muat ulang "Finance" tetap terpilih dan Tasks tetap tanpa kartu `OPE-n`; setelah
+  kembali ke Operations isi Operations tampil lagi.
+- **Data:** keanggotaan seed `supervisor@palemo.test` di Operations (supervisor) dan Finance (staff) dari
+  devseed. Journey mengembalikan divisi aktif ke Operations, karena divisi aktif tersimpan di server
+  dan dipakai journey supervisor lain.
+- **Ponsel (360×780):** ya

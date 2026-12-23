@@ -4,6 +4,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
   ArchiveIcon,
+  ChevronRightIcon,
   ClockIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
@@ -29,13 +30,16 @@ import { useExportObjectivesFile } from "@/features/objective-import/export";
 import { toast } from "@/components/ui/toast-manager";
 import {
   Achievement,
-  KpiCount,
+  KpiCountNumber,
   ObjectiveCard,
   ObjectiveLink,
   ObjectiveRisk,
 } from "@/features/objectives/components/objective-cells";
+import { DivisionViewSwitch } from "@/features/objectives/components/division-view-switch";
 import { ObjectiveRowActions } from "@/features/objectives/components/objective-row-actions";
 import { ReadingGuide } from "@/features/objectives/components/reading-guide";
+import { DivisionGoalMapEntry } from "@/features/objectives/goal-map/lazy";
+import { useCollapsedMissionGroups } from "@/features/objectives/mission-groups";
 import { isArchivedMission, missionLabel, useMissionSummary } from "@/features/objectives/missions";
 import { useDeleteObjective } from "@/features/objectives/mutations";
 import { useDivisionObjectivesByMission } from "@/features/objectives/queries";
@@ -49,6 +53,7 @@ import { flattenPages, LoadMoreButton } from "@/shared/data-table/load-more";
 import type { DataTableColumn, ListQueryState } from "@/shared/data-table/types";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { riskStatusLabels, StatusBadge } from "@/shared/display/status-badge";
+import { FilterLabels } from "@/shared/forms/filter-labels";
 import { SelectField } from "@/shared/forms/select-field";
 import { useFormat } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -62,6 +67,7 @@ const DeleteDialog = lazyWithRetry(() => import("@/features/objectives/component
 
 const routeApi = getRouteApi("/_app/division/");
 const riskOptions = ["late", "at_risk", "on_track", "not_measured"] as const;
+const mapHeightClass = "h-[min(72svh,44rem)] min-h-80";
 
 type MissionGroup = {
   mission: Mission;
@@ -138,13 +144,16 @@ export function DivisionObjectives({
   const { i18n } = useLinguiRuntime();
   const list = useListSearch();
   const navigate = useNavigate({ from: "/division/" });
+  const view = search.view === "map" ? "map" : "list";
+  const onMap = view === "map";
   const objectivesQuery = useDivisionObjectivesByMission({
     divisionId,
     year,
-    risk: search.risk,
-    missionId: search.mission,
+    risk: onMap ? undefined : search.risk,
+    missionId: onMap ? undefined : search.mission,
   });
-  const summaryQuery = useMissionSummary(divisionId, year);
+  const summaryQuery = useMissionSummary(onMap ? undefined : divisionId, year);
+  const groupFolds = useCollapsedMissionGroups(divisionId, year);
   const newOverlay = useOverlayParam("new");
   const editOverlay = useOverlayParam("edit");
   const aboutOverlay = useOverlayParam("about");
@@ -217,7 +226,7 @@ export function DivisionObjectives({
           <Button
             variant="outline"
             size="icon"
-            aria-label={t`More objective actions`}
+            aria-label={t`More`}
             aria-busy={exportFile.pending || undefined}
             className="pointer-coarse:size-11"
           />
@@ -229,10 +238,7 @@ export function DivisionObjectives({
         {canManage === true ? (
           <DropdownMenuItem
             render={
-              <Link
-                to="/division/import"
-                search={{ division: divisionId, year: year === thisYear ? undefined : year }}
-              />
+              <Link to="/division/import" search={{ year: year === thisYear ? undefined : year }} />
             }
           >
             <FileSpreadsheetIcon aria-hidden="true" />
@@ -277,7 +283,7 @@ export function DivisionObjectives({
       header: t`KPIs`,
       width: "6rem",
       skeletonWidth: "4rem",
-      cell: (o) => <KpiCount objective={o} />,
+      cell: (o) => <KpiCountNumber objective={o} />,
     },
     ...(canManage !== false
       ? [
@@ -303,6 +309,7 @@ export function DivisionObjectives({
       skeletonRows={2}
       cardSkeletonClassName="h-[7.5rem]"
       columns={columns}
+      cardsBelow="container"
       renderCard={(o) => <ObjectiveCard objective={o} actions={actions(o)} />}
       empty={null}
     />
@@ -310,8 +317,63 @@ export function DivisionObjectives({
 
   const filtered = Boolean(search.risk || search.mission);
   const failed = objectivesQuery.error ?? summaryQuery.error;
+  const noMissionsYet = (
+    <EmptyState
+      kind="no-data"
+      title={t`No missions yet`}
+      action={
+        canCreate && canEditMissions ? (
+          <Button
+            variant="outline"
+            onClick={() => aboutOverlay.open("mission")}
+            className="pointer-coarse:h-11"
+          >
+            <PlusIcon aria-hidden="true" data-icon="inline-start" />
+            {t`Add mission`}
+          </Button>
+        ) : undefined
+      }
+    />
+  );
   let body: ReactNode;
-  if (failed && !(objectivesQuery.data && summaryQuery.data)) {
+  if (onMap) {
+    const objectives = objectivesQuery.data ? flattenPages(objectivesQuery.data) : undefined;
+    body =
+      objectivesQuery.error && !objectivesQuery.data ? (
+        <ErrorState
+          error={objectivesQuery.error}
+          title={t`Objectives couldn’t be loaded`}
+          onRetry={() => void objectivesQuery.refetch()}
+        />
+      ) : !division || !objectives ? (
+        <div aria-hidden="true" className={mapHeightClass}>
+          <SkeletonBlock className="size-full rounded-xl" />
+          <LoadingStatus />
+        </div>
+      ) : division.missions.length === 0 && objectives.length === 0 ? (
+        noMissionsYet
+      ) : (
+        <>
+          <DivisionGoalMapEntry
+            division={division}
+            year={year}
+            objectives={objectives}
+            canAddMission={canEditMissions}
+            canAddObjective={canCreate === true}
+            onAddMission={() => aboutOverlay.open("mission")}
+            onAddObjective={openCreate}
+            className={mapHeightClass}
+          />
+          <LoadMoreButton
+            hasNextPage={objectivesQuery.hasNextPage}
+            isFetchingNextPage={objectivesQuery.isFetchingNextPage}
+            fetchNextPage={objectivesQuery.fetchNextPage}
+          >
+            {t`Load more objectives`}
+          </LoadMoreButton>
+        </>
+      );
+  } else if (failed && !(objectivesQuery.data && summaryQuery.data)) {
     body = (
       <ErrorState
         error={failed}
@@ -348,22 +410,7 @@ export function DivisionObjectives({
             onClearFilters={() => list.clearFilters(["risk", "mission"])}
           />
         ) : (
-          <EmptyState
-            kind="no-data"
-            title={t`No missions yet`}
-            action={
-              canCreate && canEditMissions ? (
-                <Button
-                  variant="outline"
-                  onClick={() => aboutOverlay.open("mission")}
-                  className="pointer-coarse:h-11"
-                >
-                  <PlusIcon aria-hidden="true" data-icon="inline-start" />
-                  {t`Add mission`}
-                </Button>
-              ) : undefined
-            }
-          />
+          noMissionsYet
         )
       ) : (
         <>
@@ -372,6 +419,9 @@ export function DivisionObjectives({
               key={g.mission.id}
               group={g}
               riskFilter={search.risk}
+              filtered={filtered}
+              collapsed={groupFolds.isCollapsed(g.mission.id)}
+              onToggle={() => groupFolds.toggle(g.mission.id)}
               table={(caption) => table(caption, staticQuery(g.objectives))}
             />
           ))}
@@ -386,63 +436,74 @@ export function DivisionObjectives({
       );
   }
 
+  const yearField = (
+    <SelectField
+      label={t`Year`}
+      numeric
+      className="w-28"
+      value={String(year)}
+      options={yearOptions(year).map((y) => ({ value: String(y), label: String(y) }))}
+      onChange={(value) => {
+        const next = value ? Number(value) : thisYear;
+        void navigate({
+          search: (prev) => ({
+            ...prev,
+            year: next === thisYear ? undefined : next,
+            mission: undefined,
+            cursor: undefined,
+          }),
+        });
+      }}
+    />
+  );
+
   return (
-    <section aria-labelledby="objectives-heading" className="grid gap-4">
+    <section aria-labelledby="objectives-heading" className="grid grid-cols-1 gap-4">
       <h2 id="objectives-heading" className="sr-only">
         <Trans>
           Objectives <span className="font-numeric tabular-nums">{year}</span>
         </Trans>
       </h2>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <CollapsibleFilters
-          label={t`Filter objectives`}
-          activeCount={[search.mission, search.risk].filter(Boolean).length}
-          className="max-md:w-full md:flex md:flex-wrap md:items-end"
-          search={
-            <SelectField
-              label={t`Year`}
-              numeric
-              className="w-28"
-              value={String(year)}
-              options={yearOptions(year).map((y) => ({ value: String(y), label: String(y) }))}
-              onChange={(value) => {
-                const next = value ? Number(value) : thisYear;
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    year: next === thisYear ? undefined : next,
-                    mission: undefined,
-                    cursor: undefined,
-                  }),
-                });
-              }}
-            />
-          }
-        >
-          {!division || missionOptions.length > 0 || search.mission ? (
-            <SelectField
-              label={t`Mission`}
-              searchable
-              className="md:w-56 md:max-w-full"
-              value={search.mission}
-              allLabel={t`All missions`}
-              loading={!division || summaryQuery.isPending}
-              options={missionOptions}
-              onChange={(value) => list.setFilters({ mission: value })}
-            />
-          ) : null}
-          <SelectField
-            label={t`Risk`}
-            className="md:w-40 md:max-w-full"
-            value={search.risk}
-            allLabel={t`All risks`}
-            options={riskOptions.map((value) => ({
-              value,
-              label: i18n._(riskStatusLabels[value]),
-            }))}
-            onChange={(value) => list.setFilters({ risk: value })}
-          />
-        </CollapsibleFilters>
+        <FilterLabels hidden>
+          <div className="flex flex-wrap items-end gap-3 max-md:w-full">
+            <DivisionViewSwitch view={view} />
+            {onMap ? (
+              yearField
+            ) : (
+              <CollapsibleFilters
+                label={t`Filter objectives`}
+                activeCount={[search.mission, search.risk].filter(Boolean).length}
+                className="max-md:w-full md:flex md:flex-wrap md:items-end"
+                search={yearField}
+              >
+                {!division || missionOptions.length > 0 || search.mission ? (
+                  <SelectField
+                    label={t`Mission`}
+                    searchable
+                    className="md:w-56 md:max-w-full"
+                    value={search.mission}
+                    allLabel={t`All missions`}
+                    loading={!division || summaryQuery.isPending}
+                    options={missionOptions}
+                    onChange={(value) => list.setFilters({ mission: value })}
+                  />
+                ) : null}
+                <SelectField
+                  label={t`Risk`}
+                  className="md:w-40 md:max-w-full"
+                  value={search.risk}
+                  allLabel={t`All risks`}
+                  options={riskOptions.map((value) => ({
+                    value,
+                    label: i18n._(riskStatusLabels[value]),
+                  }))}
+                  onChange={(value) => list.setFilters({ risk: value })}
+                />
+              </CollapsibleFilters>
+            )}
+          </div>
+        </FilterLabels>
         <div className="flex flex-wrap items-center gap-2">
           {canCreate === false ? (
             <StatusBadge tone="neutral" icon={LockIcon}>
@@ -458,7 +519,7 @@ export function DivisionObjectives({
           {moreMenu}
         </div>
       </div>
-      <div className="grid gap-8">{body}</div>
+      <div className="grid grid-cols-1 gap-6">{body}</div>
       {dialogMounted ? (
         <Suspense fallback={null}>
           <ObjectiveDialog
@@ -469,7 +530,7 @@ export function DivisionObjectives({
             objectiveId={shownCreate ? undefined : shownEditId}
             divisionId={divisionId}
             year={year}
-            missionId={createMissionId ?? search.mission}
+            missionId={createMissionId ?? (onMap ? undefined : search.mission)}
           />
         </Suspense>
       ) : null}
@@ -500,16 +561,24 @@ export function DivisionObjectives({
 function MissionGroupSection({
   group,
   riskFilter,
+  filtered,
+  collapsed,
+  onToggle,
   table,
 }: {
   group: MissionGroup;
   riskFilter: RiskStatus | undefined;
+  filtered: boolean;
+  collapsed: boolean;
+  onToggle: () => void;
   table: (caption: string) => ReactNode;
 }) {
   const { t } = useLingui();
   const format = useFormat();
   const { mission, summary } = group;
   const headingId = `mission-${mission.id}-heading`;
+  const panelId = `mission-${mission.id}-objectives`;
+  const hasObjectives = group.objectives.length > 0;
   const number = mission.number;
   const text = mission.text;
   const count = summary?.objective_count ?? group.objectives.length;
@@ -524,6 +593,16 @@ function MissionGroupSection({
   const scored = summary?.scored_kpi_count ?? 0;
   const achievement = summary?.achievement ?? null;
   const caption = number === null ? t`Objectives of ${text}` : t`Objectives of mission ${number}`;
+  const missionTitle =
+    number === null ? (
+      text
+    ) : (
+      <>
+        <span className="font-numeric tabular-nums">{t`Mission ${number}`}</span>
+        {" · "}
+        {text}
+      </>
+    );
   const late = riskFilter === undefined ? (risk?.late ?? 0) : 0;
   const atRisk = riskFilter === undefined ? (risk?.at_risk ?? 0) : 0;
   const countText = format.number(count);
@@ -546,20 +625,31 @@ function MissionGroupSection({
     <span className="font-numeric font-medium text-foreground tabular-nums">{v}</span>
   );
   return (
-    <section aria-labelledby={headingId} className="grid gap-2">
+    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h3
           id={headingId}
           className="font-heading text-base font-semibold [overflow-wrap:anywhere]"
         >
-          {number === null ? (
-            text
+          {hasObjectives ? (
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              aria-controls={panelId}
+              onClick={onToggle}
+              className="-ms-1 inline-flex min-h-6 items-start gap-1 rounded-md px-1 text-start hover:bg-muted pointer-coarse:min-h-11 pointer-coarse:items-center"
+            >
+              <ChevronRightIcon
+                aria-hidden="true"
+                className={cn(
+                  "mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none pointer-coarse:mt-0",
+                  !collapsed && "rotate-90",
+                )}
+              />
+              <span>{missionTitle}</span>
+            </button>
           ) : (
-            <>
-              <span className="font-numeric tabular-nums">{t`Mission ${number}`}</span>
-              {" · "}
-              {text}
-            </>
+            missionTitle
           )}
         </h3>
         {number === null ? (
@@ -569,10 +659,12 @@ function MissionGroupSection({
         ) : null}
       </div>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span>
-          {t`Objectives`}{" "}
-          {value(matching === undefined ? format.number(count) : partOfWhole(matching, count))}
-        </span>
+        {filtered || (late === 0 && atRisk === 0) ? (
+          <span>
+            {t`Objectives`}{" "}
+            {value(matching === undefined ? format.number(count) : partOfWhole(matching, count))}
+          </span>
+        ) : null}
         {count > 0 ? (
           <span>
             {t`Achievement`} {value(achievement === null ? "–" : format.percent(achievement))}
@@ -599,7 +691,7 @@ function MissionGroupSection({
           </Link>
         ) : null}
       </p>
-      {group.objectives.length > 0 ? table(caption) : null}
+      {hasObjectives && !collapsed ? <div id={panelId}>{table(caption)}</div> : null}
     </section>
   );
 }

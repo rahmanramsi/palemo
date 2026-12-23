@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -52,7 +52,7 @@ export interface AuditEvent {
   /** @nullable */
   entity_id: string | null;
   /**
-     * Current display name of the audited record (`entity_type` + `entity_id`): division, team, objective, KPI, project, project template and user name, task title, knowledge item title. Resolved in the same query as `refs` (within the caller's organization, soft-deleted records included). Null for entity types without a name, without `entity_id`, or when the record no longer exists.
+     * Current display name of the audited record (`entity_type` + `entity_id`): division, team, objective, KPI, project and user name, task title, knowledge item title. Resolved in the same query as `refs` (within the caller's organization, soft-deleted records included). Null for entity types without a name (`project_template` entries predate the removal of project templates), without `entity_id`, or when the record no longer exists.
      * @maxLength 1000
      * @nullable
      */
@@ -72,6 +72,6 @@ export interface AuditEvent {
      * @nullable
      */
   after: AuditEventAfter;
-  /** Names of records referenced by id in `before`/`after` (any string value that is a UUID, or starts with a UUID followed by `:` such as `people` entries `"<user id>:<role>"`, at any depth), keyed by that id. Resolved at read time in one query per page, within the caller's organization, including soft-deleted records. Ids that match no record (hard-deleted rows such as checklist items, or unknown ids) are omitted; at most the first 50 distinct ids of an event (in `before`, then `after`) are resolved. Users carry only their display name (never email). Empty object when nothing resolves. */
+  /** Names of records referenced by id in `before`/`after` (any string value that is a UUID, or starts with a UUID followed by `:` such as `people` entries `"<user id>:<role>"`, at any depth), keyed by that id. Resolved at read time in one query per page, within the caller's organization, including soft-deleted records. Ids that match no record (hard-deleted rows, or unknown ids) are omitted; at most the first 50 distinct ids of an event (in `before`, then `after`) are resolved. Users carry only their display name (never email). Empty object when nothing resolves. */
   refs: AuditEventRefs;
 }

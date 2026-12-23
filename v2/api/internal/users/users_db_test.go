@@ -25,7 +25,7 @@ func seedAdmins(t *testing.T, d *testdb.DB, tenant uuid.UUID, n int) []uuid.UUID
 	d.Seed(t, tenant, func(tx pgx.Tx) error {
 		for i := range n {
 			var id uuid.UUID
-			if err := tx.QueryRow(t.Context(), `INSERT INTO users (tenant_id, email, display_name, role, locale)
+			if err := tx.QueryRow(t.Context(), `INSERT INTO users (tenant_id, email, display_name, tenant_role, locale)
 				VALUES ($1, $2, $3, 'admin', 'en') RETURNING id`,
 				tenant, "admin"+string(rune('a'+i))+"@example.test", "Admin "+string(rune('A'+i))).Scan(&id); err != nil {
 				return err
@@ -38,7 +38,7 @@ func seedAdmins(t *testing.T, d *testdb.DB, tenant uuid.UUID, n int) []uuid.UUID
 }
 
 func adminCtx(tenant, user uuid.UUID) context.Context {
-	ctx := authz.WithPrincipal(context.Background(), authz.Principal{TenantID: tenant, UserID: user, Role: authz.RoleAdmin})
+	ctx := authz.WithPrincipal(context.Background(), authz.Principal{TenantID: tenant, UserID: user, TenantRole: authz.TenantRoleAdmin})
 	return reqctx.WithActorID(reqctx.WithTenantID(ctx, tenant), user)
 }
 
@@ -50,12 +50,12 @@ func TestUpdateConcurrentAdminDemotionKeepsAnAdmin(t *testing.T) {
 	svc := &users.Service{InTx: func(ctx context.Context, fn func(pgx.Tx) error) error {
 		return db.InTenantTx(ctx, d.App, tenant, fn)
 	}}
-	staff := string(authz.RoleStaff)
+	manager := string(authz.TenantRoleManager)
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	for i := range 2 {
 		wg.Go(func() {
-			_, errs[i] = svc.Update(adminCtx(tenant, ids[i]), ids[1-i], 1, users.Patch{Role: &staff})
+			_, errs[i] = svc.Update(adminCtx(tenant, ids[i]), ids[1-i], 1, users.Patch{SetRole: true, TenantRole: &manager})
 		})
 	}
 	wg.Wait()
@@ -74,7 +74,7 @@ func TestUpdateConcurrentAdminDemotionKeepsAnAdmin(t *testing.T) {
 	}
 	var active int
 	if err := db.InTenantTx(t.Context(), d.App, tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE tenant_id = $1 AND role = 'admin' AND deactivated_at IS NULL`,
+		return tx.QueryRow(t.Context(), `SELECT count(*) FROM users WHERE tenant_id = $1 AND tenant_role = 'admin' AND deactivated_at IS NULL`,
 			tenant).Scan(&active)
 	}); err != nil {
 		t.Fatal(err)
@@ -98,8 +98,8 @@ func TestUpdateUserDoesNotBlockFKReferences(t *testing.T) {
 	if _, err := tx1.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenant.String()); err != nil {
 		t.Fatal(err)
 	}
-	role := string(authz.RoleStaff)
-	if _, err := q.New(tx1).UpdateUser(ctx, q.UpdateUserParams{Role: pgtypeText(role), TenantID: tenant, ID: ids[0], Version: 1}); err != nil {
+	role := string(authz.TenantRoleManager)
+	if _, err := q.New(tx1).UpdateUser(ctx, q.UpdateUserParams{SetTenantRole: true, TenantRole: pgtypeText(role), TenantID: tenant, ID: ids[0], Version: 1}); err != nil {
 		t.Fatal(err)
 	}
 	err = db.InTenantTx(ctx, d.App, tenant, func(tx pgx.Tx) error {

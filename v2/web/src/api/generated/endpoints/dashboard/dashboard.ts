@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -44,10 +44,6 @@ import type {
 } from '../../model/dashboardDivision.ts';
 
 import type {
-  DashboardDurations
-} from '../../model/dashboardDurations.ts';
-
-import type {
   DashboardOverview
 } from '../../model/dashboardOverview.ts';
 
@@ -62,10 +58,6 @@ import type {
 import type {
   GetDashboardDivisionParams
 } from '../../model/getDashboardDivisionParams.ts';
-
-import type {
-  GetDashboardDurationsParams
-} from '../../model/getDashboardDurationsParams.ts';
 
 import type {
   GetDashboardOverviewParams
@@ -84,16 +76,8 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
-  ListProjectTypesParams
-} from '../../model/listProjectTypesParams.ts';
-
-import type {
   NotFoundResponse
 } from '../../model/notFoundResponse.ts';
-
-import type {
-  ProjectTypeList
-} from '../../model/projectTypeList.ts';
 
 import type {
   TimeoutResponse
@@ -130,131 +114,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getListProjectTypesUrl = (params?: ListProjectTypesParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/project-types?${stringifiedParams}` : `/api/v1/project-types`
-}
-
-/**
- * Distinct non-null `type` values of the projects the caller can read (admin/manager: every division; others: the divisions they supervise or belong to, the same visibility as `GET /projects`) and `project_type` values of the tenant's project templates (readable by every user), sorted case-insensitively, at most `limit` (default 50, max 100). No cursor: narrow with `q`.
- * Allowed for admins, managers and supervisors (the dashboard role rule) and for any user who may create a project in at least one division (`/me.permissions.create_projects`); others → 403 `forbidden`. `/me.permissions.suggest_project_types` reports the same decision. A user who can edit a project only as its creator after leaving every division is not covered (403).
- * @summary Distinct project types (durations filter values and project type suggestions)
- */
-export const listProjectTypes = async (params?: ListProjectTypesParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTypeList> => {
-
-  return apiFetch<ProjectTypeList>(getListProjectTypesUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getListProjectTypesQueryKey = (params?: ListProjectTypesParams,) => {
-    return [
-    `/api/v1/project-types`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListProjectTypesQueryOptions = <TData = Awaited<ReturnType<typeof listProjectTypes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListProjectTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getListProjectTypesQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjectTypes>>> = ({ signal }) => listProjectTypes(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProjectTypes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListProjectTypesQueryResult = NonNullable<Awaited<ReturnType<typeof listProjectTypes>>>
-export type ListProjectTypesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
-
-/**
- * Distinct non-null `type` values of the projects the caller can read (admin/manager: every division; others: the divisions they supervise or belong to, the same visibility as `GET /projects`) and `project_type` values of the tenant's project templates (readable by every user), sorted case-insensitively, at most `limit` (default 50, max 100). No cursor: narrow with `q`.
- * Allowed for admins, managers and supervisors (the dashboard role rule) and for any user who may create a project in at least one division (`/me.permissions.create_projects`); others → 403 `forbidden`. `/me.permissions.suggest_project_types` reports the same decision. A user who can edit a project only as its creator after leaving every division is not covered (403).
- * @summary Distinct project types (durations filter values and project type suggestions)
- */
-export function useListProjectTypes<TData = Awaited<ReturnType<typeof listProjectTypes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListProjectTypesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTypes>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProjectTypes>>,
-          TError,
-          Awaited<ReturnType<typeof listProjectTypes>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Distinct non-null `type` values of the projects the caller can read (admin/manager: every division; others: the divisions they supervise or belong to, the same visibility as `GET /projects`) and `project_type` values of the tenant's project templates (readable by every user), sorted case-insensitively, at most `limit` (default 50, max 100). No cursor: narrow with `q`.
- * Allowed for admins, managers and supervisors (the dashboard role rule) and for any user who may create a project in at least one division (`/me.permissions.create_projects`); others → 403 `forbidden`. `/me.permissions.suggest_project_types` reports the same decision. A user who can edit a project only as its creator after leaving every division is not covered (403).
- * @summary Distinct project types (durations filter values and project type suggestions)
- */
-export function useListProjectTypes<TData = Awaited<ReturnType<typeof listProjectTypes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTypes>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProjectTypes>>,
-          TError,
-          Awaited<ReturnType<typeof listProjectTypes>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Distinct non-null `type` values of the projects the caller can read (admin/manager: every division; others: the divisions they supervise or belong to, the same visibility as `GET /projects`) and `project_type` values of the tenant's project templates (readable by every user), sorted case-insensitively, at most `limit` (default 50, max 100). No cursor: narrow with `q`.
- * Allowed for admins, managers and supervisors (the dashboard role rule) and for any user who may create a project in at least one division (`/me.permissions.create_projects`); others → 403 `forbidden`. `/me.permissions.suggest_project_types` reports the same decision. A user who can edit a project only as its creator after leaving every division is not covered (403).
- * @summary Distinct project types (durations filter values and project type suggestions)
- */
-export function useListProjectTypes<TData = Awaited<ReturnType<typeof listProjectTypes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Distinct non-null `type` values of the projects the caller can read (admin/manager: every division; others: the divisions they supervise or belong to, the same visibility as `GET /projects`) and `project_type` values of the tenant's project templates (readable by every user), sorted case-insensitively, at most `limit` (default 50, max 100). No cursor: narrow with `q`.
- * Allowed for admins, managers and supervisors (the dashboard role rule) and for any user who may create a project in at least one division (`/me.permissions.create_projects`); others → 403 `forbidden`. `/me.permissions.suggest_project_types` reports the same decision. A user who can edit a project only as its creator after leaving every division is not covered (403).
- * @summary Distinct project types (durations filter values and project type suggestions)
- */
-export function useListProjectTypes<TData = Awaited<ReturnType<typeof listProjectTypes>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectTypesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTypes>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListProjectTypesQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
 export const getGetDashboardOverviewUrl = (params?: GetDashboardOverviewParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -272,7 +131,7 @@ export const getGetDashboardOverviewUrl = (params?: GetDashboardOverviewParams,)
 
 /**
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
- * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
+ * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
@@ -323,7 +182,7 @@ export type GetDashboardOverviewQueryError = ErrorType<InvalidCursorResponse | U
 
 /**
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
- * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
+ * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
@@ -340,7 +199,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
- * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
+ * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
@@ -357,7 +216,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
- * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
+ * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
@@ -368,7 +227,7 @@ export function useGetDashboardOverview<TData = Awaited<ReturnType<typeof getDas
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Per visible division: objective and KPI achievement and on_track/at_risk/late counts of KPIs, objectives (of `year`) and active projects. Aggregated achievements cap each KPI at 120 (min(KPI achievement, 120)); `top_kpis[].achievement` is the KPI's own uncapped value.
- * Visibility: admin and manager see every division; a supervisor sees only the divisions they supervise; staff → 403 `forbidden`.
+ * Visibility: admin and manager see every division; a division role `supervisor` sees only the divisions they supervise; everyone else → 403 `forbidden`.
  * Numbers are aggregated from raw data with the built-in risk rule (`Risk`) in the organization time zone. Rate limited in the `expensive` class (429).
  * Archived divisions are left out of the rows, totals, risk counts and top lists; `getDashboardDivision` still reports an archived division.
  * @summary Division overview for a year (J-M1)
@@ -408,7 +267,7 @@ export const getGetDashboardDivisionUrl = (divisionId: string,
 
 /**
  * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
- * Visibility: admin and manager any division; supervisor only divisions they supervise; a division the caller cannot read → 404; readable but not allowed (e.g. staff member) → 403 `forbidden`.
+ * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
  */
@@ -461,7 +320,7 @@ export type GetDashboardDivisionQueryError = ErrorType<InvalidCursorResponse | U
 
 /**
  * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
- * Visibility: admin and manager any division; supervisor only divisions they supervise; a division the caller cannot read → 404; readable but not allowed (e.g. staff member) → 403 `forbidden`.
+ * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
  */
@@ -478,7 +337,7 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
- * Visibility: admin and manager any division; supervisor only divisions they supervise; a division the caller cannot read → 404; readable but not allowed (e.g. staff member) → 403 `forbidden`.
+ * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
  */
@@ -495,7 +354,7 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
- * Visibility: admin and manager any division; supervisor only divisions they supervise; a division the caller cannot read → 404; readable but not allowed (e.g. staff member) → 403 `forbidden`.
+ * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
  */
@@ -506,7 +365,7 @@ export function useGetDashboardDivision<TData = Awaited<ReturnType<typeof getDas
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * Achievement, risk counts and the top (at most 10 each) late/at-risk KPIs, objectives and active projects, plus the most overdue open tasks.
- * Visibility: admin and manager any division; supervisor only divisions they supervise; a division the caller cannot read → 404; readable but not allowed (e.g. staff member) → 403 `forbidden`.
+ * Visibility: admin and manager any division; a member with division role `supervisor` in this division; a division the caller cannot read → 404; readable but not allowed (e.g. a `staff` member) → 403 `forbidden`.
  * Rate limited in the `expensive` class.
  * @summary One division's achievement and risk with the top items (J-V4)
  */
@@ -544,9 +403,9 @@ export const getGetDashboardWorkloadUrl = (params: GetDashboardWorkloadParams,) 
 }
 
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
+ * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
- * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
+ * Visibility: same as `getDashboardDivision` (admin, manager, supervisor of the division; 404 unreadable division, 403 otherwise). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
  */
 export const getDashboardWorkload = async (params: GetDashboardWorkloadParams, options?: Parameters<typeof apiFetch>[1]): Promise<DashboardWorkload> => {
@@ -594,9 +453,9 @@ export type GetDashboardWorkloadQueryError = ErrorType<InvalidCursorResponse | U
 
 
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
+ * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
- * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
+ * Visibility: same as `getDashboardDivision` (admin, manager, supervisor of the division; 404 unreadable division, 403 otherwise). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
  */
 export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDashboardWorkload>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -610,9 +469,9 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
+ * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
- * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
+ * Visibility: same as `getDashboardDivision` (admin, manager, supervisor of the division; 404 unreadable division, 403 otherwise). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
  */
 export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDashboardWorkload>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -626,9 +485,9 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
+ * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
- * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
+ * Visibility: same as `getDashboardDivision` (admin, manager, supervisor of the division; 404 unreadable division, 403 otherwise). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
  */
 export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDashboardWorkload>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -636,9 +495,9 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Per person (division team members and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
+ * Per person (members of the division and anyone with tasks of the division): tasks done in the week, open tasks due in the week, and overdue open tasks. Open tasks of projects that are not active (cancelled or completed) are not counted. Numbers only, no red flags (Q3). A person's open tasks: `listTasks` with `division_id`, `assignee_id` and `open=true`.
  * Week boundaries (Monday 00:00 to next Monday 00:00) use the organization time zone.
- * Visibility: same as `getDashboardDivision` (404 unreadable division, 403 staff). Rate limited in the `expensive` class.
+ * Visibility: same as `getDashboardDivision` (admin, manager, supervisor of the division; 404 unreadable division, 403 otherwise). Rate limited in the `expensive` class.
  * @summary Weekly workload per person in a division (J-V3)
  */
 export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDashboardWorkload>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -647,146 +506,6 @@ export function useGetDashboardWorkload<TData = Awaited<ReturnType<typeof getDas
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetDashboardWorkloadQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-export const getGetDashboardDurationsUrl = (params?: GetDashboardDurationsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/dashboard/durations?${stringifiedParams}` : `/api/v1/dashboard/durations`
-}
-
-/**
- * Completed projects of the visible divisions whose completion date (organization time zone) is within [`from`, `to`], grouped by `type` (null = untyped).
- * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
- * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
- * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
- * Projects of archived divisions are left out unless `division_id` is given.
- * @summary Project durations per project type (J-M4)
- */
-export const getDashboardDurations = async (params?: GetDashboardDurationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<DashboardDurations> => {
-
-  return apiFetch<DashboardDurations>(getGetDashboardDurationsUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetDashboardDurationsQueryKey = (params?: GetDashboardDurationsParams,) => {
-    return [
-    `/api/v1/dashboard/durations`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getGetDashboardDurationsQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: GetDashboardDurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardDurations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetDashboardDurationsQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardDurations>>> = ({ signal }) => getDashboardDurations(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardDurations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetDashboardDurationsQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardDurations>>>
-export type GetDashboardDurationsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
-
-/**
- * Completed projects of the visible divisions whose completion date (organization time zone) is within [`from`, `to`], grouped by `type` (null = untyped).
- * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
- * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
- * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
- * Projects of archived divisions are left out unless `division_id` is given.
- * @summary Project durations per project type (J-M4)
- */
-export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  GetDashboardDurationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardDurations>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getDashboardDurations>>,
-          TError,
-          Awaited<ReturnType<typeof getDashboardDurations>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Completed projects of the visible divisions whose completion date (organization time zone) is within [`from`, `to`], grouped by `type` (null = untyped).
- * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
- * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
- * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
- * Projects of archived divisions are left out unless `division_id` is given.
- * @summary Project durations per project type (J-M4)
- */
-export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: GetDashboardDurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardDurations>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getDashboardDurations>>,
-          TError,
-          Awaited<ReturnType<typeof getDashboardDurations>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Completed projects of the visible divisions whose completion date (organization time zone) is within [`from`, `to`], grouped by `type` (null = untyped).
- * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
- * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
- * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
- * Projects of archived divisions are left out unless `division_id` is given.
- * @summary Project durations per project type (J-M4)
- */
-export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: GetDashboardDurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardDurations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Completed projects of the visible divisions whose completion date (organization time zone) is within [`from`, `to`], grouped by `type` (null = untyped).
- * Duration = completion date − `start_date` in calendar days (0 when completed on the start day); planned = `finish_date` − `start_date`.
- * Defaults: `from` = January 1 of the current year, `to` = today. `to` before `from` or a range over 1830 days → 400 `invalid_parameter`.
- * Visibility: same as `getDashboardOverview` (staff → 403). Rate limited in the `expensive` class.
- * Projects of archived divisions are left out unless `division_id` is given.
- * @summary Project durations per project type (J-M4)
- */
-export function useGetDashboardDurations<TData = Awaited<ReturnType<typeof getDashboardDurations>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: GetDashboardDurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardDurations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetDashboardDurationsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -17,10 +17,12 @@ export function PicAvatars({
   people,
   className,
   withName = false,
+  kind = "pic",
 }: {
   people: readonly PicPerson[];
   className?: string;
   withName?: boolean;
+  kind?: "pic" | "reviewer";
 }) {
   const { t } = useLingui();
   if (people.length === 0) return null;
@@ -60,7 +62,7 @@ export function PicAvatars({
           </span>
         ) : null}
         <span className="sr-only">
-          <Trans>PIC: {names}</Trans>
+          {kind === "reviewer" ? <Trans>Reviewer: {names}</Trans> : <Trans>PIC: {names}</Trans>}
         </span>
       </TooltipTrigger>
       <TooltipContent className="grid gap-0.5 text-start">

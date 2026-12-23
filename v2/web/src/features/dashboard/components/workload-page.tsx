@@ -16,13 +16,14 @@ import {
 import { StatTile } from "@/features/dashboard/components/stat-tile";
 import { WeekPicker } from "@/features/dashboard/components/week-picker";
 import { asListQuery } from "@/features/dashboard/list-adapter";
-import { pickWorkloadDivision } from "@/features/dashboard/workload-division";
+import { canOpenWorkload, pickWorkloadDivision } from "@/features/dashboard/workload-division";
 import { useDashboardWorkload } from "@/features/dashboard/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { PageHeader } from "@/shared/components/page";
 import { DataTable } from "@/shared/data-table/data-table";
 import { useListSearch } from "@/shared/data-table/use-list-search";
+import { FilterLabels } from "@/shared/forms/filter-labels";
 import { useFormat } from "@/shared/lib/format";
 import { todayInZone } from "@/shared/lib/org-date";
 import { divisionsWhere, LOOKUP_LIMIT, useDivisionLookup } from "@/shared/lookups/divisions";
@@ -63,15 +64,16 @@ export function DashboardWorkloadPage() {
   const search = routeApi.useSearch();
   const list = useListSearch();
   const { me } = useSession();
-  const allowed = me ? me.permissions.view_dashboard : true;
+  const allowed = me ? canOpenWorkload(me) : true;
   const lookup = useDivisionLookup({ enabled: allowed });
   const options = divisionsWhere(lookup.data?.options ?? [], "can_view_dashboard");
   const userId = me?.user.id;
   const remembered = readLastDivision(userId);
+  const memberships = me?.memberships ?? [];
   const ownInPriority = [
-    me?.default_division_id,
-    ...(me?.supervised_division_ids ?? []),
-    ...(me?.member_division_ids ?? []),
+    me?.active_division_id,
+    ...memberships.filter((m) => m.role === "supervisor").map((m) => m.division_id),
+    ...memberships.map((m) => m.division_id),
   ];
   const memberCounts = useListDivisions(
     { limit: LOOKUP_LIMIT },
@@ -108,25 +110,27 @@ export function DashboardWorkloadPage() {
     : undefined;
 
   const filters = (
-    <div className="grid gap-4 md:grid-cols-[minmax(0,18rem)_auto] md:items-end">
-      <DivisionSelectField
-        label={t`Division`}
-        value={divisionId}
-        knownLabel={shownName}
-        permission="can_view_dashboard"
-        required
-        onValueChange={(id) => {
-          if (!id) return;
-          rememberDivision(userId, id);
-          list.setFilters({ division_id: id });
-        }}
-      />
-      <WeekPicker
-        week={week}
-        currentWeek={currentWeek}
-        onChange={(w) => list.setFilters({ week: w })}
-      />
-    </div>
+    <FilterLabels hidden>
+      <div className="grid gap-4 md:grid-cols-[minmax(0,18rem)_auto] md:items-end">
+        <DivisionSelectField
+          label={t`Division`}
+          value={divisionId}
+          knownLabel={shownName}
+          permission="can_view_dashboard"
+          required
+          onValueChange={(id) => {
+            if (!id) return;
+            rememberDivision(userId, id);
+            list.setFilters({ division_id: id });
+          }}
+        />
+        <WeekPicker
+          week={week}
+          currentWeek={currentWeek}
+          onChange={(w) => list.setFilters({ week: w })}
+        />
+      </div>
+    </FilterLabels>
   );
 
   if (!allowed) return <Forbidden embedded />;
@@ -175,14 +179,12 @@ export function DashboardWorkloadPage() {
                 compactOnPhone
                 label={t`Done`}
                 value={count(data?.totals.done)}
-                help={t`Tasks completed this week`}
                 busy={busy}
               />
               <StatTile
                 compactOnPhone
                 label={t`Due this week`}
                 value={count(data?.totals.open)}
-                help={t`Open tasks due this week`}
                 busy={busy}
               />
               <StatTile

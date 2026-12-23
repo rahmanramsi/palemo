@@ -14,7 +14,8 @@ sebagai paragraf permanen di layar utama.
 ### Label dan nilai
 
 - **Lakukan**: `Year to date 95%` / `Tahun berjalan 95%`; chip `As of Dec 12` / `Per 12 Des`;
-  `Due Mar 14` / `Tenggat 14 Mar`.
+  `Due Mar 14` / `Tenggat 14 Mar`. Chip `As of` / `Per` hanya tampil bila datanya bukan per hari ini
+  ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)).
 - **Jangan**:
   - `This division has reached 95% so far this year.` / `Divisi ini telah mencapai 95% sejauh ini
     pada tahun berjalan.`;
@@ -59,8 +60,10 @@ sebagai paragraf permanen di layar utama.
 ### Aturan sistem di tooltip, popover, atau halaman bantuan
 
 - **Lakukan**: satu **?** per konsep per layar, di tempat konsep itu pertama tampil. Layar dengan
-  lebih dari satu aturan memakai satu **Cara membaca** di header, bukan **?** di setiap kolom atau
-  tile. Popover berisi aturan hitungnya. Popover bisa dibuka dengan tap dan keyboard (tooltip yang hanya muncul saat hover tidak
+  lebih dari satu aturan memakai satu ikon **?** dengan nama aksesibel **Cara membaca** di header, bukan
+  **?** di setiap kolom atau tile. Teks "Cara membaca" tidak tampil di samping ikonnya. Bantuan ini memakai
+  satu komponen (`ReadingGuide`, dengan tampilan pemicu yang sama seperti `HelpPopover`) di ujung kanan
+  toolbar filter tahun di semua layar ([temuan UI #8](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). Popover berisi aturan hitungnya. Popover bisa dibuka dengan tap dan keyboard (tooltip yang hanya muncul saat hover tidak
   cukup, lihat [Tooltip](interaction-and-motion.md#tooltip)).
 - **Jangan**: paragraf permanen di bawah judul, seperti `The objective’s achievement is the weighted
   average of its KPIs…` / `Capaian objective adalah rata-rata tertimbang dari KPI-nya…`.
@@ -156,13 +159,13 @@ sebagai paragraf permanen di layar utama.
 ### Tenggat absolut, aktivitas lampau relatif
 
 - **Lakukan**: `Due Dec 12, 2026` / `Tenggat 12 Des 2026`, boleh ditambah konteks seperti `Overdue
-  by 2 days` / `Terlambat 2 hari`. Aktivitas `3 hours ago` / `3 jam lalu`, dengan waktu persis
-  yang bisa dibuka. Format dan ambangnya ada di
+  by 2 days` / `Terlambat 2 hari`. Aktivitas `3 hours ago` / `3 jam lalu` sebagai teks biasa
+  tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Format dan ambangnya ada di
   [Bahasa, tanggal, dan angka](#bahasa-tanggal-dan-angka).
 - **Jangan**: tenggat yang hanya relatif tanpa tanggal; `2026-12-09 14:05:37` di baris daftar;
   `12/10/2026`.
-- **Cek**: setiap tenggat di layar memuat tanggal. Setiap waktu relatif punya waktu persis yang bisa
-  dibuka dengan tap atau keyboard.
+- **Cek**: setiap tenggat di layar memuat tanggal. Waktu relatif tidak membuka popover tanggal-jam
+  ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)).
 - **Sumber**: [Primer RelativeTime](https://primer.style/product/components/relative-time/guidelines/),
   [Atlassian date and time](https://atlassian.design/foundations/content/date-time). Atlassian
   memakai ambang 7 hari dan Primer ±1 bulan; Palemo memakai 7 hari.
@@ -252,7 +255,7 @@ memakai "Anda". Karena itu, nama item navigasi dikecualikan dari aturan ini.
 | `i18n.date()` dan `i18n.number()` Lingui sudah deprecated. Panggil `Intl` langsung dengan `i18n.locale`. | `useFormat()` di `src/shared/lib/format.ts`: `number`, `percent`, `date`, `dateTime`, `relative`, dan lainnya, dengan formatter di-cache per locale dan zona. | [Lingui core reference](https://lingui.dev/ref/core) | V |
 | Tanggal dan jam ditampilkan di zona waktu organisasi (`/me.tenant.timezone`), bukan zona browser. | `src/shared/lib/org-date.ts` (`useOrgTimeZone`, `todayInZone`). Tanggal bisnis (`YYYY-MM-DD`) ditampilkan tanpa pergeseran zona. | — | Aturan proyek |
 | Jangan menulis format tanggal dan angka dengan tangan. Jam `id` memakai 24 jam (h23), `en` 12 jam. | Lihat contoh di bawah tabel. | Intl (uji lokal di Bun) | V |
-| Tanggal relatif untuk peristiwa yang baru terjadi; absolut untuk yang perlu tepat atau sudah lebih dari 7 hari. Pakai `<time datetime>`. | Tenggat selalu absolut, ditambah konteks ("hari ini", "terlambat 2 hari"). Lama menunggu review relatif. Log audit selalu absolut. `RelativeTime` (`src/shared/lib/relative-age.ts`, diuji di `tests/`) hanya memakai bentuk numerik di bawah 7 hari kalender (zona organisasi): < 1 menit "baru saja" / "just now", lalu "5 menit lalu", "3 jam lalu", "kemarin", "2 hari lalu". Mulai 7 hari: tanggal ("8 Des"; tahun hanya bila beda tahun: "13 Des 2025"). Tidak pernah "kemarin dulu" atau "lusa" (`Intl.RelativeTimeFormat` `numeric: "auto"` menghasilkannya di `id`). Popover tetap berisi tanggal dan jam lengkap. | [Cloudscape timestamps](https://cloudscape.design/patterns/general/timestamps/). Ambang 7 hari: P | S |
+| Tanggal relatif untuk peristiwa yang baru terjadi; absolut untuk yang perlu tepat atau sudah lebih dari 7 hari. Pakai `<time datetime>`. | Tenggat selalu absolut, ditambah konteks ("hari ini", "terlambat 2 hari"). Lama menunggu review relatif. Log audit selalu absolut. `RelativeTime` (`src/shared/lib/relative-age.ts`, diuji di `tests/`) hanya memakai bentuk numerik di bawah 7 hari kalender (zona organisasi): < 1 menit "baru saja" / "just now", lalu "5 menit lalu", "3 jam lalu", "kemarin", "2 hari lalu". Mulai 7 hari: tanggal ("8 Des"; tahun hanya bila beda tahun: "13 Des 2025"). Tidak pernah "kemarin dulu" atau "lusa" (`Intl.RelativeTimeFormat` `numeric: "auto"` menghasilkannya di `id`). `RelativeTime` adalah teks biasa tanpa popover tanggal-jam ([0056](../decisions/0056-papan-dan-kartu.md#waktu-relatif)). Lama menunggu review memakai satuan yang sama dengan waktu relatif lain, dari satu fungsi ([temuan UI #7](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). | [Cloudscape timestamps](https://cloudscape.design/patterns/general/timestamps/). Ambang 7 hari: P | S |
 | Waktu absolut lewat `title` tidak cukup, karena tidak bisa dibuka di layar sentuh atau dengan keyboard. | Di detail dan riwayat, tampilkan waktu absolut sebagai teks kecil di samping teks relatif. `title` hanya tambahan. | NN/g tooltip, WCAG 1.4.13 | V |
 | Konten dari API (nama, catatan) tidak diterjemahkan. Kode error dipetakan ke pesan. | Pemetaan kode problem hanya di `src/api/problem-messages.ts`. | — | Aturan proyek |
 | `lang` di `<html>` mengikuti locale aktif. | Diatur oleh `public/theme-init.js` sebelum render pertama dan oleh `src/app/i18n.ts` saat bahasa berganti. Pembaca layar dan `hyphens: auto` membutuhkannya. | — | V |

@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -28,7 +28,7 @@ import * as zod from 'zod';
 
 
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
 export const listKnowledgeQueryDivisionIdMax = 36;
@@ -46,7 +46,7 @@ export const listKnowledgeQueryLimitMax = 100;
 
 
 export const ListKnowledgeQueryParams = zod.object({
-  "division_id": zod.uuid().max(listKnowledgeQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
+  "division_id": zod.uuid().max(listKnowledgeQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
   "status": zod.enum(['draft', 'published']).optional().describe('Only items with this status. `draft` lists the caller\'s own drafts (drafts are readable by their author only).'),
   "kind": zod.enum(['sop', 'guide', 'reference', 'note']).optional().describe('Only items of this kind.'),
   "q": zod.string().min(listKnowledgeQueryQMin).max(listKnowledgeQueryQMax).optional().describe('Full-text search (1–200 characters).'),
@@ -94,7 +94,7 @@ export const listKnowledgeResponsePrevCursorMax = 512;
 export const ListKnowledgeResponse = zod.object({
   "items": zod.array(zod.object({
   "open_comment_count": zod.int().min(listKnowledgeResponseItemsItemOpenCommentCountMin).max(listKnowledgeResponseItemsItemOpenCommentCountMax).describe('Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word\'s `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(listKnowledgeResponseItemsItemDivisionNameMax),
@@ -103,13 +103,13 @@ export const ListKnowledgeResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeResponseItemsItemAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeResponseItemsItemAuthorTeamsItemNameMax)
 })).max(listKnowledgeResponseItemsItemAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(listKnowledgeResponseItemsItemVersionMin).max(listKnowledgeResponseItemsItemVersionMax).describe('Concurrency version (the item `ETag` of `GET /knowledge/{knowledge_id}`); not for display. Show `display_version` instead.'),
   "display_version": zod.int().min(listKnowledgeResponseItemsItemDisplayVersionMin).max(listKnowledgeResponseItemsItemDisplayVersionMax).describe('Version number to show to people; same value and rule as `KnowledgeDetail.display_version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listKnowledgeResponseItemsItemCreatedAtMax),
@@ -122,7 +122,7 @@ export const ListKnowledgeResponse = zod.object({
 })
 
 /**
- * Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
+ * Any member of the owning division (any division role), managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
  * @summary Create a knowledge item
  */
 export const createKnowledgeHeaderIdempotencyKeyMin = 8;
@@ -150,16 +150,16 @@ export const createKnowledgeBodySharesMax = 50;
 
 
 export const CreateKnowledgeBody = zod.object({
-  "division_id": zod.uuid().max(createKnowledgeBodyDivisionIdMax).optional().describe('Owning division (immutable). Default: the caller\'s first active member division, then the first supervised division; none → 422 `required`.'),
+  "division_id": zod.uuid().max(createKnowledgeBodyDivisionIdMax).describe('Owning division (immutable): the active division of the request. A division the caller cannot read → 404 `not_found`.'),
   "kind": zod.enum(['sop', 'guide', 'reference', 'note']).optional().describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
   "title": zod.string().min(createKnowledgeBodyTitleMin).max(createKnowledgeBodyTitleMax).optional().describe('Trimmed; blank → 422 `required`. Default: "Untitled document" (`en`) or "Dokumen tanpa judul" (`id`), from the caller\'s language.'),
-  "status": zod.enum(['draft', 'published']).optional().describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).optional().describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "body_markdown": zod.string().max(createKnowledgeBodyBodyMarkdownMax).optional().describe('Legacy raw Markdown. Optional (default empty): new items get their content through `PUT /knowledge/{id}/document`. At most 65536 bytes of valid UTF-8 without NUL characters (422 field `body_markdown`, codes `too_long` / `invalid_format`).'),
   "shares": zod.array(zod.object({
   "type": zod.enum(['division', 'team']),
   "id": zod.uuid().max(createKnowledgeBodySharesItemIdMax).describe('Division or team id (same tenant; unknown or deleted → 422 field `shares[i].id` code `not_found`).')
 })).max(createKnowledgeBodySharesMax).optional().describe('Divisions/teams to share with. Duplicates or the owning division → 422 `not_allowed`.')
-}).describe('Every field is optional, so `{}` creates an untitled item in the caller\'s home division.')
+}).describe('Only `division_id` is required, so `{"division_id": …}` creates an untitled item in that division.')
 
 export const createKnowledgeResponseOpenCommentCountMin = 0;
 export const createKnowledgeResponseOpenCommentCountMax = 500;
@@ -259,12 +259,6 @@ export const createKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
 
 export const createKnowledgeResponseReadingOneBlocksMax = 5000;
 
-export const createKnowledgeResponseLinkedTargetsItemNameMax = 200;
-
-export const createKnowledgeResponseLinkedTargetsItemLinkedAtMax = 35;
-
-export const createKnowledgeResponseLinkedTargetsMax = 50;
-
 
 
 export const CreateKnowledgeResponse = zod.object({
@@ -272,14 +266,14 @@ export const CreateKnowledgeResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeResponseUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKnowledgeResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createKnowledgeResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeResponseUpdatedByTeamsItemNameMax)
 })).max(createKnowledgeResponseUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(createKnowledgeResponsePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -298,13 +292,13 @@ export const CreateKnowledgeResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeResponseAuthorTeamsItemNameMax)
 })).max(createKnowledgeResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(createKnowledgeResponseVersionMin).max(createKnowledgeResponseVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(createKnowledgeResponseDisplayVersionMin).max(createKnowledgeResponseDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(createKnowledgeResponseCreatedAtMax),
@@ -350,15 +344,7 @@ export const CreateKnowledgeResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(createKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(createKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(createKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(createKnowledgeResponseReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(createKnowledgeResponseLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(createKnowledgeResponseLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(createKnowledgeResponseLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 })
 
 /**
@@ -471,12 +457,6 @@ export const getKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
 
 export const getKnowledgeResponseReadingOneBlocksMax = 5000;
 
-export const getKnowledgeResponseLinkedTargetsItemNameMax = 200;
-
-export const getKnowledgeResponseLinkedTargetsItemLinkedAtMax = 35;
-
-export const getKnowledgeResponseLinkedTargetsMax = 50;
-
 
 
 export const GetKnowledgeResponse = zod.object({
@@ -484,14 +464,14 @@ export const GetKnowledgeResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeResponseUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getKnowledgeResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getKnowledgeResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeResponseUpdatedByTeamsItemNameMax)
 })).max(getKnowledgeResponseUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(getKnowledgeResponsePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -510,13 +490,13 @@ export const GetKnowledgeResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeResponseAuthorTeamsItemNameMax)
 })).max(getKnowledgeResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(getKnowledgeResponseVersionMin).max(getKnowledgeResponseVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(getKnowledgeResponseDisplayVersionMin).max(getKnowledgeResponseDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(getKnowledgeResponseCreatedAtMax),
@@ -562,15 +542,7 @@ export const GetKnowledgeResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(getKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(getKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(getKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(getKnowledgeResponseReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(getKnowledgeResponseLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(getKnowledgeResponseLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(getKnowledgeResponseLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 })
 
 /**
@@ -713,12 +685,6 @@ export const updateKnowledgeResponseReadingOneBlocksItemRowsMax = 500;
 
 export const updateKnowledgeResponseReadingOneBlocksMax = 5000;
 
-export const updateKnowledgeResponseLinkedTargetsItemNameMax = 200;
-
-export const updateKnowledgeResponseLinkedTargetsItemLinkedAtMax = 35;
-
-export const updateKnowledgeResponseLinkedTargetsMax = 50;
-
 
 
 export const UpdateKnowledgeResponse = zod.object({
@@ -726,14 +692,14 @@ export const UpdateKnowledgeResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKnowledgeResponseUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateKnowledgeResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateKnowledgeResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKnowledgeResponseUpdatedByTeamsItemNameMax)
 })).max(updateKnowledgeResponseUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeResponsePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -752,13 +718,13 @@ export const UpdateKnowledgeResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKnowledgeResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateKnowledgeResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateKnowledgeResponseAuthorTeamsItemNameMax)
 })).max(updateKnowledgeResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(updateKnowledgeResponseVersionMin).max(updateKnowledgeResponseVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(updateKnowledgeResponseDisplayVersionMin).max(updateKnowledgeResponseDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeResponseCreatedAtMax),
@@ -804,15 +770,7 @@ export const UpdateKnowledgeResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(updateKnowledgeResponseReadingOneBlocksItemRowsItemItemMax)).max(updateKnowledgeResponseReadingOneBlocksItemRowsItemMax)).max(updateKnowledgeResponseReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(updateKnowledgeResponseReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(updateKnowledgeResponseLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(updateKnowledgeResponseLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(updateKnowledgeResponseLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 })
 
 /**
@@ -979,12 +937,6 @@ export const putKnowledgeDocumentResponseReadingOneBlocksItemRowsMax = 500;
 
 export const putKnowledgeDocumentResponseReadingOneBlocksMax = 5000;
 
-export const putKnowledgeDocumentResponseLinkedTargetsItemNameMax = 200;
-
-export const putKnowledgeDocumentResponseLinkedTargetsItemLinkedAtMax = 35;
-
-export const putKnowledgeDocumentResponseLinkedTargetsMax = 50;
-
 
 
 export const PutKnowledgeDocumentResponse = zod.object({
@@ -992,14 +944,14 @@ export const PutKnowledgeDocumentResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(putKnowledgeDocumentResponseUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(putKnowledgeDocumentResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(putKnowledgeDocumentResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(putKnowledgeDocumentResponseUpdatedByTeamsItemNameMax)
 })).max(putKnowledgeDocumentResponseUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentResponsePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -1018,13 +970,13 @@ export const PutKnowledgeDocumentResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(putKnowledgeDocumentResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(putKnowledgeDocumentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(putKnowledgeDocumentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(putKnowledgeDocumentResponseAuthorTeamsItemNameMax)
 })).max(putKnowledgeDocumentResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(putKnowledgeDocumentResponseVersionMin).max(putKnowledgeDocumentResponseVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(putKnowledgeDocumentResponseDisplayVersionMin).max(putKnowledgeDocumentResponseDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentResponseCreatedAtMax),
@@ -1070,15 +1022,7 @@ export const PutKnowledgeDocumentResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemItemMax)).max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsItemMax)).max(putKnowledgeDocumentResponseReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(putKnowledgeDocumentResponseReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(putKnowledgeDocumentResponseLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(putKnowledgeDocumentResponseLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(putKnowledgeDocumentResponseLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 })
 
 /**
@@ -1242,8 +1186,8 @@ export const ListKnowledgeDocumentVersionsResponse = zod.object({
   "created_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeDocumentVersionsResponseItemsItemCreatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKnowledgeDocumentVersionsResponseItemsItemCreatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listKnowledgeDocumentVersionsResponseItemsItemCreatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeDocumentVersionsResponseItemsItemCreatedByTeamsItemNameMax)
@@ -1394,12 +1338,6 @@ export const createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax =
 
 export const createKnowledgeDocumentVersionResponseReadingOneBlocksMax = 5000;
 
-export const createKnowledgeDocumentVersionResponseLinkedTargetsItemNameMax = 200;
-
-export const createKnowledgeDocumentVersionResponseLinkedTargetsItemLinkedAtMax = 35;
-
-export const createKnowledgeDocumentVersionResponseLinkedTargetsMax = 50;
-
 
 
 export const CreateKnowledgeDocumentVersionResponse = zod.object({
@@ -1407,14 +1345,14 @@ export const CreateKnowledgeDocumentVersionResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeDocumentVersionResponseUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKnowledgeDocumentVersionResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createKnowledgeDocumentVersionResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeDocumentVersionResponseUpdatedByTeamsItemNameMax)
 })).max(createKnowledgeDocumentVersionResponseUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(createKnowledgeDocumentVersionResponsePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -1433,13 +1371,13 @@ export const CreateKnowledgeDocumentVersionResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeDocumentVersionResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createKnowledgeDocumentVersionResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createKnowledgeDocumentVersionResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createKnowledgeDocumentVersionResponseAuthorTeamsItemNameMax)
 })).max(createKnowledgeDocumentVersionResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(createKnowledgeDocumentVersionResponseVersionMin).max(createKnowledgeDocumentVersionResponseVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(createKnowledgeDocumentVersionResponseDisplayVersionMin).max(createKnowledgeDocumentVersionResponseDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(createKnowledgeDocumentVersionResponseCreatedAtMax),
@@ -1485,15 +1423,7 @@ export const CreateKnowledgeDocumentVersionResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemMax)).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemMax)).max(createKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(createKnowledgeDocumentVersionResponseReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(createKnowledgeDocumentVersionResponseLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(createKnowledgeDocumentVersionResponseLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(createKnowledgeDocumentVersionResponseLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 })
 
 /**
@@ -1579,13 +1509,13 @@ export const GetKnowledgeDocumentVersionResponse = zod.object({
   "created_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeDocumentVersionResponseCreatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getKnowledgeDocumentVersionResponseCreatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getKnowledgeDocumentVersionResponseCreatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getKnowledgeDocumentVersionResponseCreatedByTeamsItemNameMax)
 })).max(getKnowledgeDocumentVersionResponseCreatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "size_bytes": zod.int().min(getKnowledgeDocumentVersionResponseSizeBytesMin).max(getKnowledgeDocumentVersionResponseSizeBytesMax),
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
   "sha256": zod.string().min(getKnowledgeDocumentVersionResponseSha256Min).max(getKnowledgeDocumentVersionResponseSha256Max).regex(getKnowledgeDocumentVersionResponseSha256RegExp),
@@ -1783,12 +1713,6 @@ export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax 
 
 export const restoreKnowledgeDocumentVersionResponseReadingOneBlocksMax = 5000;
 
-export const restoreKnowledgeDocumentVersionResponseLinkedTargetsItemNameMax = 200;
-
-export const restoreKnowledgeDocumentVersionResponseLinkedTargetsItemLinkedAtMax = 35;
-
-export const restoreKnowledgeDocumentVersionResponseLinkedTargetsMax = 50;
-
 
 
 export const RestoreKnowledgeDocumentVersionResponse = zod.object({
@@ -1796,14 +1720,14 @@ export const RestoreKnowledgeDocumentVersionResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(restoreKnowledgeDocumentVersionResponseUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(restoreKnowledgeDocumentVersionResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(restoreKnowledgeDocumentVersionResponseUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(restoreKnowledgeDocumentVersionResponseUpdatedByTeamsItemNameMax)
 })).max(restoreKnowledgeDocumentVersionResponseUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(restoreKnowledgeDocumentVersionResponsePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -1822,13 +1746,13 @@ export const RestoreKnowledgeDocumentVersionResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(restoreKnowledgeDocumentVersionResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(restoreKnowledgeDocumentVersionResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(restoreKnowledgeDocumentVersionResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(restoreKnowledgeDocumentVersionResponseAuthorTeamsItemNameMax)
 })).max(restoreKnowledgeDocumentVersionResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(restoreKnowledgeDocumentVersionResponseVersionMin).max(restoreKnowledgeDocumentVersionResponseVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(restoreKnowledgeDocumentVersionResponseDisplayVersionMin).max(restoreKnowledgeDocumentVersionResponseDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(restoreKnowledgeDocumentVersionResponseCreatedAtMax),
@@ -1874,20 +1798,12 @@ export const RestoreKnowledgeDocumentVersionResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemItemMax)).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsItemMax)).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(restoreKnowledgeDocumentVersionResponseReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(restoreKnowledgeDocumentVersionResponseLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(restoreKnowledgeDocumentVersionResponseLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(restoreKnowledgeDocumentVersionResponseLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 })
 
 /**
  * Called when the editor closes. Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key`; no `If-Match` and no body.
- * A draft of the caller without any content (no document, no working copy, no Markdown body, no links) is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
+ * A draft of the caller without any content (no document, no working copy, no Markdown body) that is not KPI evidence is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
  * @summary End an editing session
  */
 export const closeKnowledgeEditorPathKnowledgeIdMax = 36;
@@ -2007,12 +1923,6 @@ export const closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsMax = 50
 
 export const closeKnowledgeEditorResponseItemOneReadingOneBlocksMax = 5000;
 
-export const closeKnowledgeEditorResponseItemOneLinkedTargetsItemNameMax = 200;
-
-export const closeKnowledgeEditorResponseItemOneLinkedTargetsItemLinkedAtMax = 35;
-
-export const closeKnowledgeEditorResponseItemOneLinkedTargetsMax = 50;
-
 
 
 export const CloseKnowledgeEditorResponse = zod.object({
@@ -2022,14 +1932,14 @@ export const CloseKnowledgeEditorResponse = zod.object({
   "updated_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(closeKnowledgeEditorResponseItemOneUpdatedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(closeKnowledgeEditorResponseItemOneUpdatedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(closeKnowledgeEditorResponseItemOneUpdatedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(closeKnowledgeEditorResponseItemOneUpdatedByTeamsItemNameMax)
 })).max(closeKnowledgeEditorResponseItemOneUpdatedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
 }).describe('Who last saved the content: the working copy\'s editor, else the current document version\'s creator, else the author.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "published_at": zod.iso.datetime({"offset":true}).max(closeKnowledgeEditorResponseItemOnePublishedAtMax).nullable().describe('When the item was published; null for a draft.'),
   "working_copy": zod.union([zod.object({
   "media_type": zod.enum(['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-word.document.macroEnabled.12']).describe('Stored media type (.docx or macro-enabled .docm). Served unchanged by `GET /knowledge/{id}/document`.'),
@@ -2048,13 +1958,13 @@ export const CloseKnowledgeEditorResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(closeKnowledgeEditorResponseItemOneAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(closeKnowledgeEditorResponseItemOneAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(closeKnowledgeEditorResponseItemOneAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(closeKnowledgeEditorResponseItemOneAuthorTeamsItemNameMax)
 })).max(closeKnowledgeEditorResponseItemOneAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(closeKnowledgeEditorResponseItemOneVersionMin).max(closeKnowledgeEditorResponseItemOneVersionMax).describe('Concurrency version (the `ETag`); use for `If-Match`. Show `display_version` instead.'),
   "display_version": zod.int().min(closeKnowledgeEditorResponseItemOneDisplayVersionMin).max(closeKnowledgeEditorResponseItemOneDisplayVersionMax).describe('Version number to show to people ("Versi n"). Equals `version`, except for items whose first document was uploaded while the item was still at version 1 without a document (create, then the first `PUT /knowledge/{id}/document`): for those it is `version` − 1, so a new item with its first document shows version 1. Display only: `If-Match`/`ETag` always use `version`, which still increases on every change (also on that first upload). Items that already had a document before this field existed keep `display_version` = `version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(closeKnowledgeEditorResponseItemOneCreatedAtMax),
@@ -2100,20 +2010,12 @@ export const CloseKnowledgeEditorResponse = zod.object({
   "rows": zod.array(zod.array(zod.string().max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemItemMax)).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsItemMax)).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksItemRowsMax).describe('Simple table as rows of plain-text cells (merged/nested cells flattened to text).')
 }).describe('One block of the reading view, in document order. Every property is always sent: `level` is the heading level (1–6) for `heading`, the nesting level (0–8) for `list_item`, else 0; `ordered` is meaningful for `list_item` only (false otherwise); `inlines` is empty for `table` and for a picture block; `rows` is empty unless `table`; `image` is null except on a picture block, which is a `paragraph` with empty `inlines` and `image` set, placed right after the text block of the paragraph that holds the picture.')).max(closeKnowledgeEditorResponseItemOneReadingOneBlocksMax),
   "truncated": zod.boolean()
-}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.'),
-  "linked_targets": zod.array(zod.object({
-  "type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "id": zod.uuid(),
-  "name": zod.string().max(closeKnowledgeEditorResponseItemOneLinkedTargetsItemNameMax).describe('Name of the objective/KPI/project, or the task title.'),
-  "division_id": zod.uuid(),
-  "linked_at": zod.iso.datetime({"offset":true}).max(closeKnowledgeEditorResponseItemOneLinkedTargetsItemLinkedAtMax)
-}).describe('A record this knowledge item is linked to (only records the caller may read).')).max(closeKnowledgeEditorResponseItemOneLinkedTargetsMax).describe('Objectives, KPIs, projects and tasks this item is linked to, newest link first, only records the caller may read (live records only); at most 50.'),
-  "linked_targets_truncated": zod.boolean().describe('True when more readable linked records exist than listed in `linked_targets`.')
+}).describe('Accessible lightweight reading view extracted by the server from the .docx (headings, paragraphs, lists, simple tables, http/https links, PNG/JPEG/GIF/WebP pictures as picture blocks: `paragraph` with empty `inlines` and `image` set), without loading the editor. Plain text only. Bounded: at most 5000 blocks and about 2 MiB in total; `truncated` is true when the document was cut.'),zod.null()]).describe('Reading view extracted from the document; null without a document or when extraction failed.')
 }),zod.null()])
 })
 
 /**
- * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
  * @summary Activity of a knowledge item
  */
 export const listKnowledgeActivityPathKnowledgeIdMax = 36;
@@ -2207,18 +2109,18 @@ export const ListKnowledgeActivityResponse = zod.object({
   "actor": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listKnowledgeActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listKnowledgeActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listKnowledgeActivityResponseItemsItemActorOneTeamsItemNameMax)
 })).max(listKnowledgeActivityResponseItemsItemActorOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
-  "action": zod.string().max(listKnowledgeActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
+  "action": zod.string().max(listKnowledgeActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. The set the server records plus `project_template` (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable. `project_template` is no longer recorded; it stays filterable to find events from before the removal of project templates. Events of the removed checklists carry the legacy value `checklist_item`, which is not filterable.'),
   "id": zod.uuid(),
-  "name": zod.string().max(listKnowledgeActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
+  "name": zod.string().max(listKnowledgeActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task title, KPI/team/project/objective/division name). Null when the record no longer exists or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
   "fields": zod.array(zod.string().max(listKnowledgeActivityResponseItemsItemFieldsItemMax)).max(listKnowledgeActivityResponseItemsItemFieldsMax).describe('Names of the business fields this event changed (sorted; for creates the fields that were set, for deletes the fields recorded before deletion). Internal fields such as `version` are omitted; a free-text field is listed by its name (e.g. `title`, `description`).'),
   "changes": zod.array(zod.object({
@@ -2229,7 +2131,7 @@ export const ListKnowledgeActivityResponse = zod.object({
   "after": zod.union([zod.string().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.number().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.boolean().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.array(zod.unknown()).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.looseObject({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
-  "before_name": zod.string().max(listKnowledgeActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
+  "before_name": zod.string().max(listKnowledgeActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; older `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
   "after_name": zod.string().max(listKnowledgeActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
   "before_people": zod.array(zod.object({
   "user_id": zod.uuid(),
@@ -2241,7 +2143,7 @@ export const ListKnowledgeActivityResponse = zod.object({
   "name": zod.string().max(listKnowledgeActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
   "role": zod.string().max(listKnowledgeActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
 }).describe('One person of a `people` change.')).max(listKnowledgeActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listKnowledgeActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (older knowledge link entries) is a change with the knowledge item\'s id.')).max(listKnowledgeActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listKnowledgeActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({
@@ -2256,6 +2158,93 @@ export const ListKnowledgeActivityResponse = zod.object({
 }).describe('One recorded change of a record or of one of its children, derived from the audit trail.')).max(listKnowledgeActivityResponseItemsMax),
   "next_cursor": zod.string().max(listKnowledgeActivityResponseNextCursorMax).nullable().describe('Opaque cursor for older entries; null on the last page.'),
   "prev_cursor": zod.string().max(listKnowledgeActivityResponsePrevCursorMax).nullable().describe('Opaque cursor for newer entries; null on the first page.')
+})
+
+/**
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * @summary Knowledge shared with me from other divisions
+ */
+export const listSharedKnowledgeQueryQMin = 1;
+export const listSharedKnowledgeQueryQMax = 200;
+
+export const listSharedKnowledgeQueryCursorMax = 512;
+
+export const listSharedKnowledgeQueryLimitDefault = 50;
+export const listSharedKnowledgeQueryLimitMin = 1;
+export const listSharedKnowledgeQueryLimitMax = 100;
+
+
+
+export const ListSharedKnowledgeQueryParams = zod.object({
+  "q": zod.string().min(listSharedKnowledgeQueryQMin).max(listSharedKnowledgeQueryQMax).optional().describe('Full-text search (1–200 characters), same rule as `GET /knowledge`.'),
+  "cursor": zod.string().max(listSharedKnowledgeQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
+  "limit": zod.int().min(listSharedKnowledgeQueryLimitMin).max(listSharedKnowledgeQueryLimitMax).default(listSharedKnowledgeQueryLimitDefault).describe('Page size.')
+})
+
+export const listSharedKnowledgeResponseItemsItemOpenCommentCountMin = 0;
+export const listSharedKnowledgeResponseItemsItemOpenCommentCountMax = 500;
+
+export const listSharedKnowledgeResponseItemsItemDivisionNameMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemTitleMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemAuthorNameMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemAuthorDivisionIdsMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemAuthorTeamsItemNameMax = 200;
+
+export const listSharedKnowledgeResponseItemsItemAuthorTeamsMax = 20;
+
+export const listSharedKnowledgeResponseItemsItemVersionMin = 1;
+export const listSharedKnowledgeResponseItemsItemVersionMax = 2147483647;
+
+export const listSharedKnowledgeResponseItemsItemDisplayVersionMin = 1;
+export const listSharedKnowledgeResponseItemsItemDisplayVersionMax = 2147483647;
+
+export const listSharedKnowledgeResponseItemsItemCreatedAtMax = 35;
+
+export const listSharedKnowledgeResponseItemsItemUpdatedAtMax = 35;
+
+export const listSharedKnowledgeResponseItemsItemSharesCountMin = 0;
+export const listSharedKnowledgeResponseItemsItemSharesCountMax = 50;
+
+export const listSharedKnowledgeResponseItemsMax = 100;
+
+export const listSharedKnowledgeResponseNextCursorMax = 512;
+
+export const listSharedKnowledgeResponsePrevCursorMax = 512;
+
+
+
+export const ListSharedKnowledgeResponse = zod.object({
+  "items": zod.array(zod.object({
+  "open_comment_count": zod.int().min(listSharedKnowledgeResponseItemsItemOpenCommentCountMin).max(listSharedKnowledgeResponseItemsItemOpenCommentCountMax).describe('Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word\'s `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "id": zod.uuid(),
+  "division_id": zod.uuid().describe('Owning division.'),
+  "division_name": zod.string().max(listSharedKnowledgeResponseItemsItemDivisionNameMax),
+  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
+  "title": zod.string().max(listSharedKnowledgeResponseItemsItemTitleMax),
+  "author": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listSharedKnowledgeResponseItemsItemAuthorNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listSharedKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listSharedKnowledgeResponseItemsItemAuthorTeamsItemNameMax)
+})).max(listSharedKnowledgeResponseItemsItemAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "version": zod.int().min(listSharedKnowledgeResponseItemsItemVersionMin).max(listSharedKnowledgeResponseItemsItemVersionMax).describe('Concurrency version (the item `ETag` of `GET /knowledge/{knowledge_id}`); not for display. Show `display_version` instead.'),
+  "display_version": zod.int().min(listSharedKnowledgeResponseItemsItemDisplayVersionMin).max(listSharedKnowledgeResponseItemsItemDisplayVersionMax).describe('Version number to show to people; same value and rule as `KnowledgeDetail.display_version`.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(listSharedKnowledgeResponseItemsItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(listSharedKnowledgeResponseItemsItemUpdatedAtMax),
+  "shares_count": zod.int().min(listSharedKnowledgeResponseItemsItemSharesCountMin).max(listSharedKnowledgeResponseItemsItemSharesCountMax).describe('Number of divisions and teams the item is shared with, counting only targets that are not deleted (the same targets `GET /knowledge/{id}` lists in `shares`). The share list itself is detail-only.'),
+  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).')
+}).describe('List item (no body).')).max(listSharedKnowledgeResponseItemsMax),
+  "next_cursor": zod.string().max(listSharedKnowledgeResponseNextCursorMax).nullable().describe('Opaque cursor for the next page; null on the last page.'),
+  "prev_cursor": zod.string().max(listSharedKnowledgeResponsePrevCursorMax).nullable().describe('Opaque cursor for the previous page; null on the first page.')
 })
 
 /**
@@ -2297,7 +2286,7 @@ export const listRecentKnowledgeResponseItemsMax = 6;
 export const ListRecentKnowledgeResponse = zod.object({
   "items": zod.array(zod.object({
   "open_comment_count": zod.int().min(listRecentKnowledgeResponseItemsItemOpenCommentCountMin).max(listRecentKnowledgeResponseItemsItemOpenCommentCountMax).describe('Open comment threads in the content shown (the working copy when there is one, else the current document version): comments without a parent that are not resolved in Word\'s `commentsExtended.xml`. Extracted when the document is saved; 0 for documents saved before comment extraction existed.'),
-  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists, search and links. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
+  "status": zod.enum(['draft', 'published']).describe('`draft`: readable and editable by its author only, left out of other people\'s lists and search. `published`: readable by the usual rule (owning division, shares, managers, admins).'),
   "id": zod.uuid(),
   "division_id": zod.uuid().describe('Owning division.'),
   "division_name": zod.string().max(listRecentKnowledgeResponseItemsItemDivisionNameMax),
@@ -2306,13 +2295,13 @@ export const ListRecentKnowledgeResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listRecentKnowledgeResponseItemsItemAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listRecentKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listRecentKnowledgeResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listRecentKnowledgeResponseItemsItemAuthorTeamsItemNameMax)
 })).max(listRecentKnowledgeResponseItemsItemAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "version": zod.int().min(listRecentKnowledgeResponseItemsItemVersionMin).max(listRecentKnowledgeResponseItemsItemVersionMax).describe('Concurrency version (the item `ETag` of `GET /knowledge/{knowledge_id}`); not for display. Show `display_version` instead.'),
   "display_version": zod.int().min(listRecentKnowledgeResponseItemsItemDisplayVersionMin).max(listRecentKnowledgeResponseItemsItemDisplayVersionMax).describe('Version number to show to people; same value and rule as `KnowledgeDetail.display_version`.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listRecentKnowledgeResponseItemsItemCreatedAtMax),

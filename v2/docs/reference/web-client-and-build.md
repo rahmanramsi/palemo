@@ -76,9 +76,6 @@ generate.
   jumlah yang terkait divisi di-invalidate agar query yang sedang tampil dimuat ulang.
 - Menghapus Knowledge membuang cache detailnya hanya setelah navigasi keluar. Bila dibuang lebih
   dulu, halaman yang masih terbuka memuat ulang detail itu dan menampilkan "not found".
-- Menautkan dan melepas Knowledge meng-invalidate detail target, semua detail Task untuk target KPI
-  atau Project (Task mewarisi Knowledge terkait), detail item Knowledge, dan semua daftar Activity
-  yang sudah dimuat. Invalidasi ini perlu karena penautan tidak mengubah versi apa pun.
 - `DELETE /users/{id}/sessions` idempoten menurut kontrak. Request ini tidak mengirim
   `Idempotency-Key` dan tidak meng-invalidate cache.
 - Respons `PATCH` KPI tanpa perubahan nyata tetap `200` dengan versi dan ETag yang sama, tanpa entri
@@ -111,9 +108,6 @@ generate.
 - Pemilih **Share with** tidak pernah membuka daftar di atas field. Saat dibuka, field digulir ke
   atas (`scroll-mb-72`, sama dengan tinggi maksimum daftar) atau daftar diperkecil ke
   `--available-height`. Daftar tidak pernah menutupi label.
-- Scroll-into-view pada `autoOpen` di `KnowledgeLinksSection` tidak dibatalkan saat cleanup. Proses
-  itu berhenti sendiri setelah 2,5 detik atau saat user menggulir. Saat StrictMode menjalankan efek
-  untuk kedua kalinya, efek itu langsung kembali tanpa menggulir lagi.
 - Jembatan host Wordcraft (rilis 0.21.0): editor mengirim `wordcraft:ready`, `wordcraft:save`,
   `wordcraft:dirty`, dan `wordcraft:failed`; aplikasi mengirim `wordcraft:open`. Simpan `.docx` atau
   `.docm` diunggah; ekspor lain diunduh. Simpan dari host memakai `file.saveAs` dengan nama dokumen
@@ -172,7 +166,9 @@ di luar entry chunk:
   pesan Lingui, agar teks dev tidak masuk katalog produksi. UI ini hanya diimpor di balik
   `import.meta.env.DEV`.
 - Slot komponen lazy (`shell-timer-slots.tsx`, `task-timer-slot.tsx`) tidak memakai anotasi
-  `/* @__PURE__ */` pada pemanggilan `lazyWithRetry`. Semua slot yang diekspor saat ini dipakai.
+  `/* @__PURE__ */` pada pemanggilan `lazyWithRetry`. Selama timer
+  disembunyikan ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)),
+  `SidebarTimer` bernilai `null` dan chunk timer tidak dimuat.
   Slot yang tidak dipakai tidak akan dibuang tree-shaking; bila itu diperlukan, tandai
   `lazyWithRetry` sebagai bebas efek samping di konfigurasi bundler.
 - Shell mengimpor `@/features/time-tracking/shell`, tidak pernah `index.ts` fitur itu. Rolldown
@@ -197,8 +193,7 @@ di luar entry chunk:
 
 ## Gaya CSS
 
-- Urutan impor `src/styles/globals.css` penting: `theme`, `tokens`, `tones-light`, `tones-dark`,
-  lalu `base`. File yang lebih belakang menimpa file yang lebih awal pada spesifisitas yang sama.
+- Urutan impor `src/styles/globals.css` penting: `theme`, `tokens`, lalu `base`. File yang lebih belakang menimpa file yang lebih awal pada spesifisitas yang sama.
 - Varian kustom `pointer-coarse` juga berlaku di bawah `48rem` dan menggantikan varian bawaan
   Tailwind.
 - Nilai `size-adjust` pada `@font-face` fallback di `theme.css` berasal dari rata-rata lebar advance
@@ -234,13 +229,15 @@ kontrak itu:
   `src/shared/forms/use-idempotency-key.ts`). Payload pengajuan review berisi versi task, sehingga
   versi itu ikut menentukan kunci. Setelah user memuat versi terbaru task, pengajuan berikutnya
   memakai kunci baru dan tidak ditolak sebagai payload yang berbeda (422).
-- Tab **Halaman terbuka** disimpan ke `/me/workspace-tabs` (`src/app/workspace-tabs/persist.ts`):
-  - Yang disimpan hanya id route, parameter route berupa UUID, dan kunci search yang ada di
-    allowlist per route. Tab dengan parameter lain tidak disimpan.
-  - Penulisan di-debounce 1000 ms dan dilewati bila daftar tab tidak berubah sejak penulisan
-    terakhir.
-  - Bila server menjawab 412, web membaca daftar server, menggabungkannya per id tab dengan tab lokal
-    sebagai pemenang, lalu menulis ulang. Penggabungan ini paling banyak dicoba 2 kali.
+- **Terakhir dibuka** tidak memakai API. Daftarnya ada di `localStorage`
+  (`src/app/shell/recent-pages/store.ts`):
+  - Kuncinya `palemo-recent-pages:<tenant>:<user>:<divisi aktif, atau none>`.
+  - Setiap entri berisi id route yang ada di daftar route yang diizinkan, id record di path (UUID, atau
+    nomor task), `division` untuk halaman Kinerja, dan waktu kunjungan. Judul, teks pencarian, dan
+    filter tidak pernah disimpan. Entri yang tidak sah dibuang saat dibaca.
+  - Paling banyak 7 entri disimpan.
+  - `removeUserQueries` di `src/app/session-cache.ts` menghapus semua kunci ini saat sesi berakhir.
+    Shell menghapus daftar milik akun lain saat user dimuat.
 - 401 → arahkan ke login; 403 → pesan tidak berhak; 404 → halaman tidak ditemukan (termasuk data
   tenant lain); 429 → hormati `Retry-After`.
 - `GET /api/v1/me` dibaca sekali saat aplikasi mulai: user, tenant, role, divisi/tim, dan flag izin

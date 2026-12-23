@@ -153,9 +153,13 @@ func (e *ewEnv) linkOrg(tenant uuid.UUID, org string) {
 func (e *ewEnv) user(tenant uuid.UUID, sub, role string) (uuid.UUID, string) {
 	e.t.Helper()
 	id := uuid.NewV7()
+	var tenantRole *string
+	if role == "admin" || role == "manager" {
+		tenantRole = &role
+	}
 	e.f.db.Seed(e.t, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, role, ecopa_sub)
-			VALUES ($1, $2, $3, 'U '||$4, $5, $4)`, id, tenant, "u"+sub+"@example.test", sub, role)
+		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, tenant_role, ecopa_sub)
+			VALUES ($1, $2, $3, 'U '||$4, $5, $4)`, id, tenant, "u"+sub+"@example.test", sub, tenantRole)
 		return err
 	})
 	return id, e.login(tenant, id)
@@ -506,14 +510,14 @@ func TestEcopaCoreSecurityEndToEnd(t *testing.T) {
 		if snapshot(tB) != beforeB || e.me(bCookie) != http.StatusOK {
 			t.Fatalf("tenant B changed: %s → %s", beforeB, snapshot(tB))
 		}
-		var roleB string
+		var roleB *string
 		e.f.db.Seed(t, tB, func(tx pgx.Tx) error {
-			return tx.QueryRow(context.Background(), `SELECT role FROM users WHERE tenant_id = $1 AND id = $2`, tB, bUser).Scan(&roleB)
+			return tx.QueryRow(context.Background(), `SELECT tenant_role FROM users WHERE tenant_id = $1 AND id = $2`, tB, bUser).Scan(&roleB)
 		})
-		if roleB != "staff" {
-			t.Fatalf("tenant B user role = %s", roleB)
+		if roleB != nil {
+			t.Fatalf("tenant B user tenant_role = %s", *roleB)
 		}
-		if n := e.count(tA, `SELECT count(*) FROM users WHERE tenant_id = $1 AND ecopa_sub IN ('2001','2002') AND role = 'admin'`, tA); n != 2 {
+		if n := e.count(tA, `SELECT count(*) FROM users WHERE tenant_id = $1 AND ecopa_sub IN ('2001','2002') AND tenant_role = 'admin'`, tA); n != 2 {
 			t.Fatalf("tenant A admins from bootstrap = %d, want 2", n)
 		}
 		if s := e.count(tA, `SELECT count(*) FROM divisions WHERE tenant_id = $1`, tA) + e.count(tA, `SELECT count(*) FROM teams WHERE tenant_id = $1`, tA); s != structA {

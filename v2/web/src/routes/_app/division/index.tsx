@@ -18,17 +18,15 @@ const allDivisionsTitle = msg`Divisions`;
 
 const searchSchema = listSearchSchema({
   activity: optionalEnum(["open"]),
-  division: uuid,
+  view: optionalEnum(["map"]),
   year: yearParam,
   q: optionalText(100),
   risk: optionalEnum(["on_track", "at_risk", "late", "not_measured"]),
   mission: uuid,
   new: optionalEnum(["objective"]),
   edit: uuid,
-  about: optionalEnum(["edit", "mission", "vision"]),
+  about: optionalEnum(["mission", "vision"]),
   editMission: uuid,
-  rename: optionalEnum(["division"]),
-  supervisors: optionalEnum(["edit"]),
   from: originSearchParam,
 });
 

@@ -178,6 +178,7 @@ const taskSetArchived = `-- name: TaskSetArchived :one
 UPDATE tasks
 SET archived_at = CASE WHEN $1::boolean THEN now() END,
     archived_by = CASE WHEN $1::boolean THEN $2::uuid END,
+    archived_with_parent = false,
     version = version + 1
 WHERE tenant_id = $3 AND id = $4 AND version = $5 AND deleted_at IS NULL
 RETURNING version

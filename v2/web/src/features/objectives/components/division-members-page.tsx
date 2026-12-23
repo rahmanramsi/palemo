@@ -1,49 +1,145 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
-import { getRouteApi, Navigate } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
+import { MoreHorizontalIcon, PlusIcon, ShieldIcon, UserIcon, UserMinusIcon } from "lucide-react";
+import { Suspense, useState } from "react";
 
 import { isForbiddenError } from "@/api/client";
-import { useListPeople } from "@/api/generated/endpoints/users/users";
-import type { UserSummary } from "@/api/generated/model/userSummary";
-import { roleLabels } from "@/app/navigation";
-import { useObjectiveAccess } from "@/features/objectives/access";
+import { useListDivisionMembers } from "@/api/generated/endpoints/organization/organization";
+import type { Division } from "@/api/generated/model/division";
+import type { DivisionMember } from "@/api/generated/model/divisionMember";
+import { problemMessage } from "@/api/problem-messages";
+import { useActiveDivisionId } from "@/app/active-division";
+import { roleLabels } from "@/app/shell/shell-model";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast-manager";
 import { DivisionFrame } from "@/features/objectives/components/division-header";
 import { DivisionPageProblem } from "@/features/objectives/components/division-page";
+import { MemberTeams } from "@/features/objectives/components/member-teams";
 import {
-  DivisionSwitcher,
-  useDivisionChoice,
-} from "@/features/objectives/components/division-switchers";
-import { useDivisionArea } from "@/features/objectives/division-area";
+  usePutDivisionMember,
+  useRemoveDivisionMember,
+} from "@/features/objectives/member-mutations";
 import { useDivisionDetail } from "@/features/objectives/queries";
 import { EmptyState } from "@/shared/async/empty-state";
 import { ErrorState } from "@/shared/async/error-state";
 import { DataTable } from "@/shared/data-table/data-table";
+import { lazyWithRetry } from "@/shared/lib/lazy";
+import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
+import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
+
+const AddMemberDialog = lazyWithRetry(
+  () => import("@/features/objectives/components/add-member-dialog"),
+);
 
 const routeApi = getRouteApi("/_app/division/members");
 
-function PeopleTable({ divisionId }: { divisionId: string }) {
+type MemberRights = { manageStaff: boolean; manageSupervisors: boolean };
+
+function rightsOf(division: Division | undefined): MemberRights {
+  const archived = division?.archived_at != null;
+  return {
+    manageStaff: !archived && division?.permissions.can_manage_members === true,
+    manageSupervisors: !archived && division?.permissions.can_manage_supervisors === true,
+  };
+}
+
+function MemberActions({
+  member,
+  rights,
+  onChangeRole,
+  onRemove,
+}: {
+  member: DivisionMember;
+  rights: MemberRights;
+  onChangeRole: (member: DivisionMember) => void;
+  onRemove: (member: DivisionMember) => void;
+}) {
+  const { t } = useLingui();
+  const name = member.user.name;
+  const supervisor = member.role === "supervisor";
+  const canRemove = supervisor ? rights.manageSupervisors : rights.manageStaff;
+  if (!rights.manageSupervisors && !canRemove) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t`Actions for ${name}`}
+            className="pointer-coarse:size-11"
+          />
+        }
+      >
+        <MoreHorizontalIcon aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {rights.manageSupervisors ? (
+          <DropdownMenuItem onClick={() => onChangeRole(member)}>
+            {supervisor ? <UserIcon aria-hidden="true" /> : <ShieldIcon aria-hidden="true" />}
+            {supervisor ? t`Make staff` : t`Make supervisor`}
+          </DropdownMenuItem>
+        ) : null}
+        {canRemove ? (
+          <DropdownMenuItem variant="destructive" onClick={() => onRemove(member)}>
+            <UserMinusIcon aria-hidden="true" />
+            {t`Remove from division`}
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function MembersTable({ divisionId, rights }: { divisionId: string; rights: MemberRights }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const search = routeApi.useSearch();
-  const query = useListPeople(
+  const put = usePutDivisionMember(divisionId);
+  const removal = useRemoveDivisionMember(divisionId);
+  const [removing, setRemoving] = useState<DivisionMember | null>(null);
+  const query = useListDivisionMembers(
+    divisionId,
+    { limit: search.limit, ...(search.cursor ? { cursor: search.cursor } : {}) },
     {
-      limit: search.limit,
-      division_id: divisionId,
-      ...(search.cursor ? { cursor: search.cursor } : {}),
+      query: {
+        placeholderData: keepPreviousData,
+        select: (page) => ({ ...page, prev_cursor: null }),
+      },
     },
-    { query: { placeholderData: keepPreviousData } },
   );
-  const role = (p: UserSummary) =>
-    p.role ? i18n._(roleLabels[p.role]) : <span className="text-muted-foreground">–</span>;
-  const teams = (p: UserSummary) =>
-    p.teams && p.teams.length > 0 ? (
-      <span className="[overflow-wrap:anywhere]">
-        {p.teams.map((team) => team.name).join(", ")}
-      </span>
-    ) : (
-      <span className="text-muted-foreground">{t`None`}</span>
-    );
+  const fail = (e: unknown) => toast.add({ type: "error", title: i18n._(problemMessage(e)) });
+  const changeRole = (member: DivisionMember) => {
+    if (put.isPending) return;
+    const role = member.role === "supervisor" ? "staff" : "supervisor";
+    put.save({ userId: member.user.id, role }).then(() => {
+      const name = member.user.name;
+      const roleName = i18n._(roleLabels[role]);
+      toast.add({ type: "success", title: t`${name}: ${roleName}` });
+    }, fail);
+  };
+  const confirmRemove = () => {
+    if (!removing || removal.isPending) return;
+    const member = removing;
+    removal.remove(member.user.id).then(() => {
+      const name = member.user.name;
+      setRemoving(null);
+      toast.add({ type: "success", title: t`${name} removed` });
+    }, fail);
+  };
+  const role = (m: DivisionMember) => i18n._(roleLabels[m.role]);
+  const actions = (m: DivisionMember) => (
+    <MemberActions member={m} rights={rights} onChangeRole={changeRole} onRemove={setRemoving} />
+  );
+  const showActions = rights.manageStaff || rights.manageSupervisors;
   if (isForbiddenError(query.error))
     return (
       <ErrorState
@@ -52,63 +148,119 @@ function PeopleTable({ divisionId }: { divisionId: string }) {
         onRetry={() => void query.refetch()}
       />
     );
+  const removingName = removing?.user.name ?? "";
   return (
-    <DataTable<UserSummary>
-      caption={t`Members`}
-      errorTitle={t`Members couldn’t be loaded`}
-      query={query}
-      getRowKey={(p) => p.id}
-      paginationLabel={t`Member pages`}
-      columns={[
-        {
-          id: "name",
-          header: t`Name`,
-          rowHeader: true,
-          cell: (p) => <span className="[overflow-wrap:anywhere]">{p.name}</span>,
-        },
-        { id: "teams", header: t`Teams`, cell: teams },
-        { id: "role", header: t`Role`, width: "10rem", skeletonWidth: "5rem", cell: role },
-      ]}
-      renderCard={(p) => (
-        <div className="grid gap-1 rounded-xl border bg-card p-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
-            <span className="shrink-0 text-sm text-muted-foreground">{role(p)}</span>
+    <>
+      <DataTable<DivisionMember>
+        caption={t`Members`}
+        errorTitle={t`Members couldn’t be loaded`}
+        query={query}
+        getRowKey={(m) => m.user.id}
+        paginationLabel={t`Member pages`}
+        columns={[
+          {
+            id: "name",
+            header: t`Name`,
+            rowHeader: true,
+            cell: (m) => <span className="[overflow-wrap:anywhere]">{m.user.name}</span>,
+          },
+          { id: "role", header: t`Role`, width: "10rem", skeletonWidth: "5rem", cell: role },
+          {
+            id: "teams",
+            header: t`Teams`,
+            skeletonWidth: "6rem",
+            cell: (m) => <MemberTeams member={m} />,
+          },
+          ...(showActions
+            ? [
+                {
+                  id: "actions",
+                  header: <span className="sr-only">{t`Actions`}</span>,
+                  width: "3.5rem",
+                  skeletonWidth: "2rem",
+                  cell: actions,
+                },
+              ]
+            : []),
+        ]}
+        renderCard={(m) => (
+          <div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3">
+            <div className="grid min-w-0 gap-1">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{m.user.name}</span>
+              <span className="text-sm text-muted-foreground">{role(m)}</span>
+              {m.teams.length > 0 ? (
+                <span className="text-sm">
+                  <MemberTeams member={m} />
+                </span>
+              ) : null}
+            </div>
+            {showActions ? actions(m) : null}
           </div>
-          <span className="text-sm text-muted-foreground">{teams(p)}</span>
-        </div>
-      )}
-      cardSkeletonClassName="h-[4.5rem]"
-      empty={<EmptyState kind="no-data" title={t`No members yet`} />}
-    />
+        )}
+        cardSkeletonClassName="h-[5.75rem]"
+        empty={<EmptyState kind="no-data" title={t`No members yet`} />}
+      />
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        title={t`Remove ${removingName} from division?`}
+        confirmLabel={t`Remove`}
+        destructive
+        pending={removal.isPending}
+        onConfirm={confirmRemove}
+      />
+    </>
   );
 }
 
 export function DivisionMembersPage() {
+  const { t } = useLingui();
   const search = routeApi.useSearch();
-  const access = useObjectiveAccess();
-  const choice = useDivisionChoice(search.division);
-  const divisionId = choice.divisionId;
-  const division = useDivisionDetail(divisionId);
-  const divisionArea = useDivisionArea();
+  const divisionId = useActiveDivisionId();
+  const division = useDivisionDetail(divisionId ?? undefined);
+  const rights = rightsOf(division.data);
+  const [adding, setAdding] = useState(false);
+  const addMounted = useMountAfterFirstOpen(adding);
 
-  if (divisionArea.to === "/org" && !search.division) return <Navigate to="/org" replace />;
-  if (access.ownDivisionIds === null && !search.division)
-    return <Navigate to="/division" replace />;
+  if (!divisionId || division.isError)
+    return <DivisionPageProblem divisionId={divisionId} division={division} />;
 
-  const switcher = <DivisionSwitcher choice={choice} from="/division/members" />;
-  if (choice.status === "error" || choice.status === "none" || division.isError)
-    return <DivisionPageProblem choice={choice} division={division} switcher={switcher} />;
-
+  const canAdd = rights.manageStaff || rights.manageSupervisors;
   return (
     <DivisionFrame
       division={division.data}
       divisionId={divisionId}
       section="members"
       year={search.year}
-      switcher={switcher}
     >
-      {divisionId ? <PeopleTable key={divisionId} divisionId={divisionId} /> : null}
+      <div key={divisionId} className="grid gap-4">
+        {canAdd ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              onClick={() => setAdding(true)}
+              onPointerEnter={() => void AddMemberDialog.preload()}
+              onFocus={() => void AddMemberDialog.preload()}
+              className="pointer-coarse:h-11"
+            >
+              <PlusIcon aria-hidden="true" data-icon="inline-start" />
+              {t`Add member`}
+            </Button>
+          </div>
+        ) : null}
+        <MembersTable divisionId={divisionId} rights={rights} />
+      </div>
+      {addMounted ? (
+        <Suspense fallback={null}>
+          <AddMemberDialog
+            divisionId={divisionId}
+            canAddSupervisor={rights.manageSupervisors}
+            open={adding}
+            onClose={() => setAdding(false)}
+          />
+        </Suspense>
+      ) : null}
     </DivisionFrame>
   );
 }

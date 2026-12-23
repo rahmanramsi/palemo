@@ -1,13 +1,19 @@
 import { expect, test } from "../lib/journey";
 import {
-  assignedToMe,
   chooseDue,
+  chooseView,
   expectBoardLoaded,
+  expectDue,
+  expectView,
+  filterButton,
+  filterChip,
+  filterChips,
   laneCard,
   laneCards,
+  openFilterPanel,
+  closeFilterPanel,
   openTasks,
   searchTasks,
-  taskDue,
   taskFilters,
   taskSearch,
 } from "../lib/tasks";
@@ -23,7 +29,7 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
 
   await j.step(1, "Beranda › Tasks › Create task tanpa tenggat", async () => {
     await openTasks(j);
-    await expect(page.locator('a[aria-current="page"]').filter({ hasText: /^Tasks$/, visible: true }).first()).toBeVisible();
+    await expect(page.locator('a[aria-current]').filter({ hasText: /^Tasks$/, visible: true }).first()).toBeVisible();
     await main.getByRole("button", { name: "Create task" }).click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox", { name: "Title" }).fill(title);
@@ -39,48 +45,58 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
     await expect(laneCards(page, "To do")).toHaveCount(1);
   });
 
-  await j.step(3, "Due \"Due today\": kartu tanpa tenggat hilang; Due \"No due date\": kartu tampil lagi", async () => {
+  await j.step(3, "Filter › Due \"Due today\": kartu tanpa tenggat hilang; Due \"No due date\": kartu tampil lagi", async () => {
     await chooseDue(page, "Due today");
     expect(param("due")).toBe("today");
     await expect(card()).toHaveCount(0);
     await chooseDue(page, "No due date");
     expect(param("due")).toBe("none");
+    await expect(filterChip(page, "Due: No due date")).toBeVisible();
+    await expect(filterButton(page)).toHaveAccessibleName("Filter, 1 active");
     await expect(card()).toBeVisible();
     await expect(taskSearch(page)).toHaveValue(title);
   });
 
-  await j.step(4, "Assigned to me: aktif, chip PIC: Me, kartu tetap tampil; tekan lagi: chip hilang", async () => {
-    await assignedToMe(page).click();
-    await expect(assignedToMe(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(page).toHaveURL(/[?&]pic=/);
-    await expect(filters.getByRole("button", { name: "Remove filter PIC: Me" })).toBeVisible();
-    await expect(filters.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
-    await expectBoardLoaded(page);
+  await j.step(4, "View › Assigned to me: kartu tetap tampil, Filter tidak menghapus kondisi view; View › All tasks: view hilang dari alamat", async () => {
+    await chooseView(page, "Assigned to me");
+    expect(param("view")).toBe("assigned");
+    expect(param("due")).toBe("none");
+    await expect(taskSearch(page)).toHaveValue(title);
     await expect(card()).toBeVisible();
-    await assignedToMe(page).click();
-    await expect(assignedToMe(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(page).not.toHaveURL(/[?&]pic=/);
-    await expect(filters.getByRole("button", { name: /^Remove filter / })).toHaveCount(0);
+    const panel = await openFilterPanel(page);
+    await expect(panel.getByRole("combobox", { name: "Due" })).toBeVisible();
+    await closeFilterPanel(page);
+    await expectView(page, "Assigned to me");
+    expect(param("view")).toBe("assigned");
+    await expect(filterChips(page)).toHaveCount(1);
+    await expect(filterChip(page, "Due: No due date")).toBeVisible();
+    await expect(card()).toBeVisible();
+    await chooseView(page, "All tasks");
+    expect(param("view")).toBeNull();
+    expect(param("due")).toBe("none");
     await expect(card()).toBeVisible();
   });
 
-  await j.step(5, "Filter › Project: chip dan \"Filter, 1 active\", kartu task lepas hilang; Clear all mengembalikannya", async () => {
-    await filters.getByRole("button", { name: "Filter", exact: true }).click();
-    const panel = page.getByRole("dialog", { name: "Filter tasks" });
-    await expect(panel).toBeVisible();
+  await j.step(5, "Filter › Project: chip dan \"Filter, 2 active\", kartu task lepas hilang; hapus chip Project mengembalikannya", async () => {
+    const panel = await openFilterPanel(page);
     await panel.getByRole("combobox", { name: "Project" }).click();
     const option = page.getByRole("option").filter({ hasNotText: "All projects" }).first();
     await expect(option).toBeVisible();
+    const projectName = (await option.innerText()).trim();
     await option.click();
     await page.keyboard.press("Escape");
-    await expect(filters.getByRole("button", { name: /^Remove filter Project: / })).toBeVisible();
-    await expect(filters.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
+    await expect(panel).toBeHidden();
+    const projectChip = filterChip(page, `Project: ${projectName}`);
+    await expect(projectChip).toBeVisible();
+    await expect(filterButton(page)).toHaveAccessibleName("Filter, 2 active");
     await expect(page).toHaveURL(/[?&]project=/);
     expect(param("due")).toBe("none");
     await expectBoardLoaded(page);
     await expect(card()).toHaveCount(0);
-    await filters.getByRole("button", { name: "Clear all" }).click();
-    await expect(filters.getByRole("button", { name: /^Remove filter / })).toHaveCount(0);
+    await projectChip.click();
+    await expect(projectChip).toHaveCount(0);
+    await expect(filterChip(page, "Due: No due date")).toBeVisible();
+    await expect(filterButton(page)).toHaveAccessibleName("Filter, 1 active");
     await expect(page).not.toHaveURL(/[?&]project=/);
     await expect(card()).toBeVisible();
   });
@@ -88,9 +104,20 @@ test("J-S12 Menyaring papan Tasks dan filter tetap tersimpan di alamat halaman",
   await j.step(6, "Muat ulang: pencarian dan Due tetap, kartu masih tampil", async () => {
     await j.reload();
     await expect(taskSearch(page)).toHaveValue(title);
-    await expect(taskDue(page)).toHaveText(/No due date/);
     expect(param("due")).toBe("none");
+    await expect(filterChip(page, "Due: No due date")).toBeVisible();
+    await expectDue(page, "No due date");
     await expect(card()).toBeVisible();
     await expect(laneCards(page, "To do")).toHaveCount(1);
+  });
+
+  await j.step(7, "Clear all: semua chip dan due hilang, pencarian tetap", async () => {
+    await filters.getByRole("button", { name: "Clear all" }).click();
+    await expect(filterChips(page)).toHaveCount(0);
+    await expect(filterButton(page)).toHaveAccessibleName("Filter");
+    expect(param("due")).toBeNull();
+    await expect(taskSearch(page)).toHaveValue(title);
+    await expectBoardLoaded(page);
+    await expect(card()).toBeVisible();
   });
 });

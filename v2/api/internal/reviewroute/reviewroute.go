@@ -15,20 +15,20 @@ import (
 type Pool string
 
 const (
-	PoolDesignated          Pool = "assigned_reviewers"
-	PoolTask                Pool = "task_reviewers"
-	PoolDivisionSupervisors Pool = "division_supervisors"
-	PoolManagers            Pool = "managers"
-	PoolAdmins              Pool = "admins"
+	PoolDesignated  Pool = "assigned_reviewers"
+	PoolTask        Pool = "task_reviewers"
+	PoolSupervisors Pool = "supervisors"
+	PoolManagers    Pool = "managers"
+	PoolAdmins      Pool = "admins"
 )
 
 const (
-	SourceTask                = "task"
-	SourceProject             = "project"
-	SourceObjective           = "objective"
-	SourceDivisionSupervisors = "division_supervisors"
-	SourceManagers            = "managers"
-	SourceAdmins              = "admins"
+	SourceTask        = "task"
+	SourceProject     = "project"
+	SourceObjective   = "objective"
+	SourceSupervisors = "supervisors"
+	SourceManagers    = "managers"
+	SourceAdmins      = "admins"
 )
 
 const (
@@ -37,15 +37,26 @@ const (
 )
 
 type Input struct {
-	AssigneeID          uuid.UUID
-	PICs                []uuid.UUID
-	SubmitterID         uuid.UUID
-	AssigneeRole        authz.Role
-	TaskReviewers       []uuid.UUID
-	Designated          []uuid.UUID
-	DivisionSupervisors []uuid.UUID
-	Managers            []uuid.UUID
-	Admins              []uuid.UUID
+	AssigneeID           uuid.UUID
+	PICs                 []uuid.UUID
+	SubmitterID          uuid.UUID
+	AssigneeTenantRole   authz.TenantRole
+	AssigneeDivisionRole authz.DivisionRole
+	TaskReviewers        []uuid.UUID
+	Designated           []uuid.UUID
+	Supervisors          []uuid.UUID
+	Managers             []uuid.UUID
+	Admins               []uuid.UUID
+}
+
+func Levels(tenantRole authz.TenantRole, divisionRole authz.DivisionRole) []Pool {
+	switch {
+	case tenantRole == authz.TenantRoleAdmin || tenantRole == authz.TenantRoleManager:
+		return []Pool{PoolAdmins}
+	case divisionRole == authz.DivisionRoleSupervisor:
+		return []Pool{PoolManagers, PoolAdmins}
+	}
+	return []Pool{PoolSupervisors, PoolManagers, PoolAdmins}
 }
 
 type Route struct {
@@ -70,22 +81,11 @@ func Compute(in Input) (Route, bool) {
 	if d := eligible(in.Designated); len(d) > 0 {
 		return Route{Pool: PoolDesignated, Reviewers: d}, true
 	}
-	var levels []Pool
-	switch in.AssigneeRole {
-	case authz.RoleStaff:
-		levels = []Pool{PoolDivisionSupervisors, PoolManagers, PoolAdmins}
-	case authz.RoleSupervisor:
-		levels = []Pool{PoolManagers, PoolAdmins}
-	case authz.RoleManager, authz.RoleAdmin:
-		levels = []Pool{PoolAdmins}
-	default:
-		return Route{}, false
-	}
-	for _, pool := range levels {
+	for _, pool := range Levels(in.AssigneeTenantRole, in.AssigneeDivisionRole) {
 		var ids []uuid.UUID
 		switch pool {
-		case PoolDivisionSupervisors:
-			ids = in.DivisionSupervisors
+		case PoolSupervisors:
+			ids = in.Supervisors
 		case PoolManagers:
 			ids = in.Managers
 		default:
@@ -99,12 +99,13 @@ func Compute(in Input) (Route, bool) {
 }
 
 type Task struct {
-	ID           uuid.UUID
-	DivisionID   uuid.UUID
-	KpiID        *uuid.UUID
-	ProjectID    *uuid.UUID
-	AssigneeID   *uuid.UUID
-	AssigneeRole string
+	ID                   uuid.UUID
+	DivisionID           uuid.UUID
+	KpiID                *uuid.UUID
+	ProjectID            *uuid.UUID
+	AssigneeID           *uuid.UUID
+	AssigneeTenantRole   string
+	AssigneeDivisionRole string
 }
 
 func Source(r Route, t Task) string {
@@ -116,8 +117,8 @@ func Source(r Route, t Task) string {
 			return SourceObjective
 		}
 		return SourceProject
-	case PoolDivisionSupervisors:
-		return SourceDivisionSupervisors
+	case PoolSupervisors:
+		return SourceSupervisors
 	case PoolManagers:
 		return SourceManagers
 	}
@@ -125,12 +126,11 @@ func Source(r Route, t Task) string {
 }
 
 func Load(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, t Task, submitter uuid.UUID) (Route, bool, error) {
-	role := authz.Role(t.AssigneeRole)
-	in := Input{SubmitterID: submitter, AssigneeRole: role}
+	in := Input{SubmitterID: submitter}
 	if t.AssigneeID != nil {
 		in.AssigneeID = *t.AssigneeID
-	} else {
-		in.AssigneeRole = authz.RoleStaff
+		in.AssigneeTenantRole = authz.TenantRole(t.AssigneeTenantRole)
+		in.AssigneeDivisionRole = authz.DivisionRole(t.AssigneeDivisionRole)
 	}
 	var err error
 	if in.PICs, err = qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: tenantID, ID: t.ID}); err != nil {
@@ -145,14 +145,14 @@ func Load(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, t Task, submit
 			return Route{}, false, err
 		}
 	}
-	if in.DivisionSupervisors, err = qq.ReviewDivisionSupervisors(ctx, q.ReviewDivisionSupervisorsParams{
+	if in.Supervisors, err = qq.ReviewDivisionSupervisors(ctx, q.ReviewDivisionSupervisorsParams{
 		TenantID: tenantID, DivisionID: t.DivisionID}); err != nil {
 		return Route{}, false, err
 	}
-	if in.Managers, err = qq.ReviewUsersWithRole(ctx, q.ReviewUsersWithRoleParams{TenantID: tenantID, Role: string(authz.RoleManager)}); err != nil {
+	if in.Managers, err = qq.ReviewUsersWithRole(ctx, q.ReviewUsersWithRoleParams{TenantID: tenantID, TenantRole: string(authz.TenantRoleManager)}); err != nil {
 		return Route{}, false, err
 	}
-	if in.Admins, err = qq.ReviewUsersWithRole(ctx, q.ReviewUsersWithRoleParams{TenantID: tenantID, Role: string(authz.RoleAdmin)}); err != nil {
+	if in.Admins, err = qq.ReviewUsersWithRole(ctx, q.ReviewUsersWithRoleParams{TenantID: tenantID, TenantRole: string(authz.TenantRoleAdmin)}); err != nil {
 		return Route{}, false, err
 	}
 	r, ok := Compute(in)

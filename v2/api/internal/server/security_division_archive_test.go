@@ -173,13 +173,11 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/divisions", supC, ""))); len(got) != 0 {
 		t.Fatalf("supervisor GET /divisions = %v, want none", got)
 	}
-	if got := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis", f.cookie, ""))); !slices.Equal(got, []string{kpiLive.String()}) {
-		t.Fatalf("GET /kpis = %v, want only the live KPI", got)
+	if got := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+l, f.cookie, ""))); !slices.Equal(got, []string{kpiLive.String()}) {
+		t.Fatalf("GET /kpis?division_id=live = %v, want only the live KPI", got)
 	}
-	if got := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me", staffC, ""))); len(got) != 0 {
-		t.Fatalf("GET /kpis?pic_id=me = %v, want none", got)
-	}
-	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives", f.cookie, ""))); !slices.Equal(got, []string{objLive.String()}) {
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&division_id="+l, staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
+	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+l, f.cookie, ""))); !slices.Equal(got, []string{objLive.String()}) {
 		t.Fatalf("GET /objectives = %v", got)
 	}
 	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/teams", f.cookie, ""))); len(got) != 0 {
@@ -198,8 +196,9 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		t.Fatalf("overview = %d divisions, %d objectives, %d KPIs; want 1, 1, 1", len(o.Divisions), o.Totals.Objectives.Total, o.Totals.Kpis.Total)
 	}
 	var me gen.Me
-	if w := do(h, req(http.MethodGet, "/api/v1/me", staffC, "")); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &me) != nil || len(me.MemberDivisionIds) != 0 {
-		t.Fatalf("staff /me member_division_ids = %v (%d)", me.MemberDivisionIds, w.Code)
+	if w := do(h, req(http.MethodGet, "/api/v1/me", staffC, "")); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &me) != nil || me.ActiveDivisionId.IsSpecified() && !me.ActiveDivisionId.IsNull() ||
+		len(me.Memberships) != 1 || me.Memberships[0].DivisionId != arch {
+		t.Fatalf("staff /me active_division_id = %v memberships = %+v (%d)", me.ActiveDivisionId, me.Memberships, w.Code)
 	}
 
 	for _, c := range []string{f.cookie, supC, staffC} {
@@ -228,10 +227,12 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 		{"task create", withIdemKey(req(http.MethodPost, "/api/v1/tasks", staffC, `{"division_id":"`+a+`","title":"x"}`))},
 		{"kpi check-in (PIC)", idemReq(http.MethodPost, "/api/v1/kpis/"+kpiArch.String()+"/checkins", staffC, `{"period_start":"`+period+`","value":1}`)},
 		{"division patch", withIfMatch(http.MethodPatch, "/api/v1/divisions/"+a, f.cookie, `{"name":"Renamed"}`, "2")},
-		{"supervisors put", withIfMatch(http.MethodPut, "/api/v1/divisions/"+a+"/supervisors", f.cookie, `{"user_ids":[]}`, "2")},
+		{"member put (new)", withIdemKey(req(http.MethodPut, "/api/v1/divisions/"+a+"/members/"+f.admin.String(), f.cookie, `{"role":"staff"}`))},
+		{"member put (role change)", withIdemKey(req(http.MethodPut, "/api/v1/divisions/"+a+"/members/"+sup.String(), f.cookie, `{"role":"staff"}`))},
+		{"member delete", req(http.MethodDelete, "/api/v1/divisions/"+a+"/members/"+staff.String(), f.cookie, "")},
 		{"team create", idemReq(http.MethodPost, "/api/v1/teams", f.cookie, `{"division_id":"`+a+`","name":"New team"}`)},
 		{"user create into its team", idemReq(http.MethodPost, "/api/v1/users", f.cookie,
-			`{"email":"new@example.test","name":"New","role":"staff","team_ids":["`+team.String()+`"]}`)},
+			`{"email":"new@example.test","name":"New","memberships":[{"division_id":"`+a+`","role":"staff"}],"team_ids":["`+team.String()+`"]}`)},
 	} {
 		p := problemOf(t, do(h, c.r), http.StatusConflict, authz.CodeDivisionArchived)
 		if !strings.Contains(p.Detail, "archived") {
@@ -240,8 +241,11 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 	}
 	if n := f.countRows(t, f.tenant, `SELECT (SELECT count(*) FROM objectives WHERE division_id = $1) + (SELECT count(*) FROM tasks WHERE division_id = $1)
 		+ (SELECT count(*) FROM kpi_checkins WHERE kpi_id = $2) + (SELECT count(*) FROM teams WHERE division_id = $1)
-		+ (SELECT count(*) FROM users WHERE email = 'new@example.test') + (SELECT count(*) FROM division_supervisors WHERE division_id = $1)`, arch, kpiArch); n != 1+0+0+1+0+1 {
-		t.Fatalf("archived division rows = %d, want the seeded 3 only", n)
+		+ (SELECT count(*) FROM users WHERE email = 'new@example.test') + (SELECT count(*) FROM division_members WHERE division_id = $1)`, arch, kpiArch); n != 1+0+0+1+0+2 {
+		t.Fatalf("archived division rows = %d, want the seeded 4 only", n)
+	}
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_members WHERE division_id = $1 AND ((user_id = $2 AND role = 'supervisor') OR (user_id = $3 AND role = 'staff'))`, arch, sup, staff); n != 2 {
+		t.Fatalf("archived division memberships changed: %d of 2 intact", n)
 	}
 	if w := do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", f.cookie, `{"division_id":"`+l+`","title":"ok"}`))); w.Code != http.StatusCreated {
 		t.Fatalf("task in live division = %d %s", w.Code, w.Body)
@@ -253,8 +257,13 @@ func TestArchivedDivisionHiddenReadOnlyAndRestored(t *testing.T) {
 	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/divisions", f.cookie, ""))); !slices.Equal(got, sortedStrings(arch, live)) {
 		t.Fatalf("GET /divisions after restore = %v", got)
 	}
-	if got := slices.Sorted(slices.Values(kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis", f.cookie, ""))))); !slices.Equal(got, sortedStrings(kpiArch, kpiLive)) {
-		t.Fatalf("GET /kpis after restore = %v", got)
+	for _, c := range []struct{ div, want string }{{a, kpiArch.String()}, {l, kpiLive.String()}} {
+		if got := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+c.div, f.cookie, ""))); !slices.Equal(got, []string{c.want}) {
+			t.Fatalf("GET /kpis?division_id=%s after restore = %v", c.div, got)
+		}
+	}
+	if got := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&division_id="+a, staffC, ""))); !slices.Equal(got, []string{kpiArch.String()}) {
+		t.Fatalf("staff GET /kpis?pic_id=me after restore = %v", got)
 	}
 	if o := overview(); len(o.Divisions) != 2 || o.Totals.Objectives.Total != 2 {
 		t.Fatalf("overview after restore = %d divisions, %d objectives", len(o.Divisions), o.Totals.Objectives.Total)
@@ -270,7 +279,7 @@ func TestArchiveGuardRecheckInTransaction(t *testing.T) {
 	deps := f.deps()
 	div := f.seedDivision(t, f.tenant, "Raced")
 	f.exec(t, f.tenant, `UPDATE divisions SET archived_at = now() WHERE id = $1`, div)
-	p := authz.Principal{TenantID: f.tenant, UserID: f.admin, Role: authz.RoleAdmin}
+	p := authz.Principal{TenantID: f.tenant, UserID: f.admin, TenantRole: authz.TenantRoleAdmin}
 	ctx := authz.WithCheck(authz.WithPrincipal(t.Context(), p), &authz.Check{})
 	if err := authz.Require(ctx, authz.ActionDivisionUpdateProfile, authz.Resource{DivisionID: div}); err != nil {
 		t.Fatalf("stale principal: %v", err)
@@ -306,27 +315,27 @@ func TestUserLifecycleInArchivedDivision(t *testing.T) {
 	decodeJSON[archDivisionJSON](t, do(h, archiveReq(path+"/archive", f.cookie, "1", uuid.NewV7().String())), http.StatusOK)
 	teamV := f.countRows(t, f.tenant, `SELECT version FROM teams WHERE id = $1`, team)
 
-	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+sup.String(), f.cookie, `{"role":"staff"}`, "1")); w.Code != http.StatusOK {
-		t.Fatalf("demote supervisor of archived division = %d %s", w.Code, w.Body)
+	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+sup.String(), f.cookie, `{"tenant_role":"manager"}`, "1")); w.Code != http.StatusOK {
+		t.Fatalf("change tenant role of a supervisor of an archived division = %d %s", w.Code, w.Body)
 	}
 	if w := do(h, withIfMatch(http.MethodPatch, "/api/v1/users/"+member.String(), f.cookie, `{"status":"disabled"}`, "1")); w.Code != http.StatusOK {
 		t.Fatalf("disable member of archived division = %d %s", w.Code, w.Body)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_supervisors WHERE division_id = $1`, div); n != 0 {
-		t.Fatalf("supervisor rows of archived division = %d, want 0", n)
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_members WHERE division_id = $1 AND user_id = $2 AND role = 'supervisor'`, div, sup); n != 1 {
+		t.Fatalf("tenant role change touched the division membership: %d supervisor rows, want 1", n)
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM team_members WHERE team_id = $1`, team); n != 0 {
 		t.Fatalf("team members of archived division = %d, want 0", n)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM divisions WHERE id = $1 AND archived_at IS NOT NULL AND version = 3`, div); n != 1 {
-		t.Fatal("division must stay archived with version 3 (archive + supervisor removal)")
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM divisions WHERE id = $1 AND archived_at IS NOT NULL AND version = 2`, div); n != 1 {
+		t.Fatal("division must stay archived with version 2 (user changes no longer touch the division)")
 	}
 	if v := f.countRows(t, f.tenant, `SELECT version FROM teams WHERE id = $1`, team); v != teamV+1 {
 		t.Fatalf("team version = %d, want %d", v, teamV+1)
 	}
-	problemOf(t, do(h, archiveReq(path+"/unarchive", f.cookie, "2", uuid.NewV7().String())), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
-	decodeJSON[archDivisionJSON](t, do(h, archiveReq(path+"/unarchive", f.cookie, "3", uuid.NewV7().String())), http.StatusOK)
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM division_supervisors WHERE division_id = $1`, div); n != 0 {
-		t.Fatal("unarchive restored a removed supervisor assignment")
+	problemOf(t, do(h, archiveReq(path+"/unarchive", f.cookie, "1", uuid.NewV7().String())), http.StatusPreconditionFailed, httpx.CodeVersionMismatch)
+	decodeJSON[archDivisionJSON](t, do(h, archiveReq(path+"/unarchive", f.cookie, "2", uuid.NewV7().String())), http.StatusOK)
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM team_members WHERE team_id = $1`, team); n != 0 {
+		t.Fatal("unarchive restored a removed team membership")
 	}
 }

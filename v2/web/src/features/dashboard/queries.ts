@@ -2,15 +2,12 @@ import { keepPreviousData, type QueryClient } from "@tanstack/react-query";
 
 import {
   getGetDashboardDivisionQueryOptions,
-  getGetDashboardDurationsQueryOptions,
   getGetDashboardOverviewQueryOptions,
   getGetDashboardWorkloadQueryOptions,
   useGetDashboardDivision,
-  useGetDashboardDurations,
   useGetDashboardOverview,
   useGetDashboardWorkload,
 } from "@/api/generated/endpoints/dashboard/dashboard";
-import type { GetDashboardDurationsParams } from "@/api/generated/model/getDashboardDurationsParams";
 import { isoWeekOf } from "@/features/dashboard/calendar";
 import { todayInZone } from "@/shared/lib/org-date";
 
@@ -33,28 +30,6 @@ export function useDashboardWorkload(divisionId: string | undefined, week: strin
     { division_id: divisionId ?? "", week },
     { query: { ...queryOptions, enabled: divisionId !== undefined } },
   );
-}
-
-type DurationsSearch = {
-  project_type?: string | undefined;
-  division_id?: string | undefined;
-  from?: string | undefined;
-  to?: string | undefined;
-};
-
-export function durationsParams(search: DurationsSearch): GetDashboardDurationsParams {
-  return {
-    ...(search.project_type ? { project_type: search.project_type } : {}),
-    ...(search.division_id ? { division_id: search.division_id } : {}),
-    ...(search.from ? { from: search.from } : {}),
-    ...(search.to ? { to: search.to } : {}),
-  };
-}
-
-export function useDashboardDurations(search: DurationsSearch, enabled: boolean) {
-  return useGetDashboardDurations(durationsParams(search), {
-    query: { ...queryOptions, enabled },
-  });
 }
 
 const thisYear = () => Number(todayInZone().slice(0, 4));

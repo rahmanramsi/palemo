@@ -78,6 +78,7 @@ export function MyKpiList({
   year,
   yearControl,
   items,
+  listedAboveIds,
   error,
   hasNextPage,
   isFetchingNextPage,
@@ -88,6 +89,7 @@ export function MyKpiList({
   year: number;
   yearControl: ReactNode;
   items: readonly KpiWithObjective[];
+  listedAboveIds: ReadonlySet<string>;
   error: unknown;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
@@ -107,8 +109,8 @@ export function MyKpiList({
   const checkinPeriod = t`Period to fill`;
   return (
     <section aria-labelledby="my-kpis-heading" className="grid gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="my-kpis-heading" className="font-heading text-lg font-semibold">
+      <div className="flex flex-wrap items-end justify-end gap-3">
+        <h2 id="my-kpis-heading" className="sr-only">
           {t`KPIs ${year}`}
         </h2>
         {yearControl}
@@ -122,7 +124,7 @@ export function MyKpiList({
           <div
             aria-hidden="true"
             className={cn(
-              "hidden border-b px-3 py-2 text-sm text-muted-foreground md:grid",
+              "hidden border-b px-3 py-2 text-sm md:px-4 text-muted-foreground md:grid",
               rowGrid,
             )}
           >
@@ -135,8 +137,9 @@ export function MyKpiList({
           <ul ref={listRef} className="grid grid-cols-1 divide-y">
             {items.map(({ kpi, objective }) => {
               const name = kpi.name;
+              const listedAbove = listedAboveIds.has(kpi.id);
               return (
-                <li key={kpi.id} className={cn("grid gap-2 p-3", rowGrid)}>
+                <li key={kpi.id} className={cn("grid gap-2 p-3 md:px-4", rowGrid)}>
                   <div className="grid min-w-0 gap-1">
                     <KpiLink kpiId={kpi.id} className="font-medium">
                       {kpi.name}
@@ -145,15 +148,20 @@ export function MyKpiList({
                       {objective.name}
                     </span>
                   </div>
-                  <Cell label={achievement}>
+                  <Cell
+                    label={achievement}
+                    {...(kpi.monitoring ? { className: "max-md:hidden" } : {})}
+                  >
                     <KpiScore kpi={kpi} />
                   </Cell>
                   <Cell label={risk}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <KpiRisk kpi={kpi} />
-                      <KpiCheckinState kpi={kpi} />
+                      {listedAbove ? null : <KpiCheckinState kpi={kpi} />}
                     </div>
-                    {kpi.needs_checkin ? <DuePeriod kpi={kpi} label={checkinPeriod} /> : null}
+                    {kpi.needs_checkin && !listedAbove ? (
+                      <DuePeriod kpi={kpi} label={checkinPeriod} />
+                    ) : null}
                   </Cell>
                   <Cell label={lastCheckin}>
                     <LastCheckin kpi={kpi} />

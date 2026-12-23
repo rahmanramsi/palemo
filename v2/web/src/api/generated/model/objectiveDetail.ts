@@ -17,14 +17,13 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { KnowledgeLinkItem } from './knowledgeLinkItem.ts';
 import type { KpiSummary } from './kpiSummary.ts';
 import type { Mission } from './mission.ts';
 import type { ObjectivePermissions } from './objectivePermissions.ts';
@@ -94,11 +93,6 @@ export interface ObjectiveDetail {
   /** Creator (`id`, `name`) of `created_by`, resolved for the whole page in one query. Null when the user no longer exists. */
   created_by_user: UserSummary | null;
   /**
-     * Direct knowledge links on this objective, newest first; only items the caller may read (unreadable or deleted items are silently omitted). Manage with `POST/DELETE /objectives/{id}/knowledge-links`.
-     * @maxItems 10
-     */
-  knowledge_links: KnowledgeLinkItem[];
-  /**
      * Scored KPIs (`monitoring` false) that have an achievement ("Diukur n dari m KPI": n).
      * @minimum 0
      * @maximum 50
@@ -116,6 +110,4 @@ export interface ObjectiveDetail {
      * @maximum 100
      */
   measured_weight: number;
-  /** Every task added to a KPI of this objective requires a review (the default of `Task.review_required`). Changing it does not change existing tasks. */
-  review_required: boolean;
 }

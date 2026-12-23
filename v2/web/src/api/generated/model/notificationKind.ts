@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -26,7 +26,7 @@
  */
 
 /**
- * `task_status_changed`: a task the recipient follows by choice (`manual`) or was added to (`added`) moved to `latest.task_status`. `kpi_feedback`: a supervisor, manager or admin gave feedback on an actual of a KPI of the recipient (PIC). `team_digest`: once a day after 07:00 organization time, a supervisor gets one per supervised division and a manager one for the organization, with the overdue open tasks and the reviews waiting for the recipient (`latest.digest`); not sent when both are 0. `due_tomorrow`, `due_today`: an open task of the recipient (PIC) is due tomorrow or today in the organization time zone; sent once a day per task and due date. `task_assigned`: added as PIC. `reviewer_assigned`: added as reviewer. `mentioned`: mentioned in a comment. `comment_added`: new comment on a followed task. `review_requested`: a submitted review waits for the recipient. `attachment_added`: a file was attached to a followed task. `review_*`: decision on a review of the recipient's task.
+ * `snooze_reminder`: a standalone reminder of a task the caller snoozed without notifications came back (`snoozeMyTask`); no actor. `task_status_changed`: a task the recipient follows by choice (`manual`) or was added to (`added`) moved to `latest.task_status`. `kpi_feedback`: a supervisor, manager or admin gave feedback on an actual of a KPI of the recipient (PIC). `team_digest`: once a day after 07:00 organization time, a supervisor gets one per supervised division and a manager one for the organization, with the overdue open tasks and the reviews waiting for the recipient (`latest.digest`); not sent when both are 0. `due_tomorrow`, `due_today`: an open task of the recipient (PIC) is due tomorrow or today in the organization time zone; sent once a day per task and due date. `task_assigned`: added as PIC. `reviewer_assigned`: added as reviewer. `mentioned`: mentioned in a comment. `comment_added`: new comment on a followed task. `review_requested`: a submitted review waits for the recipient. `review_*`: decision on a review of the recipient's task.
  */
 export type NotificationKind = typeof NotificationKind[keyof typeof NotificationKind];
 
@@ -40,10 +40,10 @@ export const NotificationKind = {
   review_approved: 'review_approved',
   review_revision_requested: 'review_revision_requested',
   review_rejected: 'review_rejected',
-  attachment_added: 'attachment_added',
   due_tomorrow: 'due_tomorrow',
   due_today: 'due_today',
   task_status_changed: 'task_status_changed',
   kpi_feedback: 'kpi_feedback',
   team_digest: 'team_digest',
+  snooze_reminder: 'snooze_reminder',
 } as const;

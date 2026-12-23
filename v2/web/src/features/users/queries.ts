@@ -18,7 +18,7 @@ export function useUsersList() {
     limit: search.limit,
     ...(search.cursor ? { cursor: search.cursor } : {}),
     ...(search.q ? { q: search.q } : {}),
-    ...(search.role ? { role: search.role } : {}),
+    ...(search.role ? { tenant_role: search.role } : {}),
     ...(search.status ? { status: search.status } : {}),
     ...(search.division_id ? { division_id: search.division_id } : {}),
     ...(search.ecopa_linked !== undefined ? { ecopa_linked: search.ecopa_linked } : {}),

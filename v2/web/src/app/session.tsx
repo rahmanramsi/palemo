@@ -3,10 +3,23 @@ import { createContext, use, useState, type ReactNode } from "react";
 
 import { CLIENT_ERROR_CODES, isApiError } from "@/api/client";
 import { getMe, meQueryKey } from "@/api/me-session";
+import type { DivisionRole } from "@/api/generated/model/divisionRole";
 import type { Me } from "@/api/generated/model/me";
-import type { Role } from "@/api/generated/model/role";
+import type { TenantRole } from "@/api/generated/model/tenantRole";
 
-export const roles = ["staff", "supervisor", "manager", "admin"] as const satisfies readonly Role[];
+export const roles = ["staff", "supervisor", "manager", "admin"] as const;
+export type Role = (typeof roles)[number];
+
+export function activeDivisionRole(me: Me | null | undefined): DivisionRole | null {
+  const id = me?.active_division_id;
+  if (!me || !id) return null;
+  return me.memberships.find((m) => m.division_id === id)?.role ?? null;
+}
+
+export function viewRole(me: Me | null | undefined): Role | null {
+  if (!me) return null;
+  return me.tenant_role ?? activeDivisionRole(me);
+}
 
 const getMeWithoutObserverAbortUnderRouteGuard = () => getMe();
 
@@ -30,6 +43,9 @@ interface Session {
   status: "loading" | "ready" | "unavailable";
   me: Me | null;
   role: Role | null;
+  tenantRole: TenantRole | null;
+  activeDivisionId: string | null;
+  activeDivisionRole: DivisionRole | null;
   isRolePreview: boolean;
   setPreviewRole: ((role: Role) => void) | undefined;
 }
@@ -58,7 +74,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value: Session = {
     status: meQuery.isPending ? "loading" : me ? "ready" : "unavailable",
     me,
-    role: me?.role ?? (previewActive ? previewRole : null),
+    role: me ? viewRole(me) : previewActive ? previewRole : null,
+    tenantRole: me?.tenant_role ?? null,
+    activeDivisionId: me?.active_division_id ?? null,
+    activeDivisionRole: activeDivisionRole(me),
     isRolePreview: previewActive,
     setPreviewRole: import.meta.env.DEV
       ? (role) => {

@@ -2,7 +2,7 @@ import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
-import { ArchiveRestoreIcon, PencilIcon, TextIcon, UserCogIcon } from "lucide-react";
+import { ArchiveRestoreIcon, HashIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -14,11 +14,7 @@ import { toast } from "@/components/ui/toast-manager";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
 import { useObjectiveAccess } from "@/features/objectives/access";
 import { DivisionSectionNav } from "@/features/objectives/components/division-section-nav";
-import {
-  useExpectedActionFactCount,
-  useDivisionActionFacts,
-  useDivisionFacts,
-} from "@/features/objectives/components/division-facts";
+import { useDivisionFacts } from "@/features/objectives/components/division-facts";
 import {
   DivisionAbout,
   StatementsSkeleton,
@@ -32,7 +28,6 @@ import { useActionErrorToast } from "@/shared/async/action-error-toast";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
 import { ArchivedBadge } from "@/shared/display/archived-badge";
 import { LoadingStatus } from "@/shared/async/skeletons";
-import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBody, DetailPage, type DetailCrumb } from "@/shared/detail/detail-page";
 import { DetailHeaderSkeleton } from "@/shared/detail/detail-states";
 import { usePermissions } from "@/shared/lib/permissions";
@@ -40,28 +35,21 @@ import { lazyWithRetry } from "@/shared/lib/lazy";
 import { recallListSearch } from "@/shared/lib/list-memory";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
-const StatementDialog = lazyWithRetry(
-  () => import("@/features/objectives/components/statement-dialog"),
-);
 const StatementPartDialog = lazyWithRetry(
   () => import("@/features/objectives/components/statement-part-dialog"),
 );
 const MissionArchiveDialog = lazyWithRetry(
   () => import("@/features/objectives/components/mission-archive-dialog"),
 );
-const DivisionNameDialog = lazyWithRetry(
-  () => import("@/features/org/components/division-name-dialog"),
-);
-const SupervisorsDialog = lazyWithRetry(
-  () => import("@/features/org/components/supervisors-dialog"),
+const DivisionPrefixDialog = lazyWithRetry(
+  () => import("@/features/org/components/division-prefix-dialog"),
 );
 
-export type DivisionSection = "objectives" | "kpis" | "tasks" | "members" | "teams";
+export type DivisionSection = "objectives" | "kpis" | "members" | "teams";
 
 const sectionLabels: Record<DivisionSection, MessageDescriptor> = {
   objectives: msg`Objectives`,
   kpis: msg`KPIs`,
-  tasks: msg`Tasks`,
   members: msg`Members`,
   teams: msg`Teams`,
 };
@@ -102,7 +90,6 @@ export function DivisionFrame({
   const crumbs = useDivisionCrumbs(division);
   const nav = <DivisionSectionNav divisionId={divisionId} year={year} division={division} />;
   const perms = usePermissions();
-  const expectedFacts = useExpectedActionFactCount(divisionId);
   const expectsActions = perms?.manage_organization === true || perms?.manage_objectives === true;
   if (!division) {
     return (
@@ -110,7 +97,7 @@ export function DivisionFrame({
         <DetailHeaderSkeleton
           crumb={area.parent}
           meta={false}
-          facts={expectedFacts}
+          facts={0}
           objectName={i18n._(sectionLabels[section])}
           context={switcher}
           intro={<StatementsSkeleton />}
@@ -161,15 +148,9 @@ function LoadedDivisionFrame({
   const area = useDivisionArea();
   const access = useObjectiveAccess();
   const aboutFacts = useDivisionFacts(division, section, year);
-  const facts = useDivisionActionFacts(division, year);
   const canEditStatement = access.canEditStatement(division);
-  const canManageSupervisors = division.permissions.can_manage_supervisors === true;
-  const canRename = division.permissions.can_edit === true && canManageSupervisors;
   const about = useOverlayParam("about");
-  const rename = useOverlayParam("rename");
-  const supervisors = useOverlayParam("supervisors");
   const editMission = useOverlayParam("editMission");
-  const aboutOpen = canEditStatement && about.value === "edit";
   const editedMission = division.missions.find((m) => m.id === editMission.value);
   const part: StatementPart | null = !canEditStatement
     ? null
@@ -196,50 +177,14 @@ function LoadedDivisionFrame({
         },
       }
     : undefined;
-  const renameOpen = canRename && rename.value === "division";
-  const supervisorsOpen = canManageSupervisors && supervisors.value === "edit";
-  const aboutMounted = useMountAfterFirstOpen(aboutOpen);
-  const renameMounted = useMountAfterFirstOpen(renameOpen);
-  const supervisorsMounted = useMountAfterFirstOpen(supervisorsOpen);
-  const changeSupervisors: DetailAction[] = canManageSupervisors
-    ? [
-        {
-          id: "supervisors",
-          label: t`Edit supervisors`,
-          icon: UserCogIcon,
-          onSelect: () => supervisors.open("edit"),
-        },
-      ]
-    : [];
-  const statementActions: DetailAction[] = canEditStatement
-    ? [
-        {
-          id: "statement",
-          label: t`Edit vision and mission`,
-          icon: TextIcon,
-          onSelect: () => about.open("edit"),
-        },
-      ]
-    : [];
-  const actions: DetailAction[] = [
-    ...changeSupervisors,
-    ...(canRename
-      ? [
-          {
-            id: "rename",
-            label: t`Rename division`,
-            icon: PencilIcon,
-            onSelect: () => rename.open("division"),
-          },
-        ]
-      : []),
-  ];
+  const canChangePrefix = division.permissions.can_change_task_prefix === true;
+  const [prefixOpen, setPrefixOpen] = useState(false);
+  const prefixMounted = useMountAfterFirstOpen(canChangePrefix && prefixOpen);
   const archived = division.archived_at !== null;
   const queryClient = useQueryClient();
   const showError = useActionErrorToast();
   const [restoring, setRestoring] = useState(false);
   const focusAfterRestore = useRef(false);
-  const primaryRef = useRef<HTMLButtonElement>(null);
   const onRestore = () => {
     if (restoring) return;
     setRestoring(true);
@@ -268,11 +213,8 @@ function LoadedDivisionFrame({
   useEffect(() => {
     if (archived || !focusAfterRestore.current) return;
     focusAfterRestore.current = false;
-    (primaryRef.current ?? document.getElementById(PAGE_HEADING_ID))?.focus();
+    document.getElementById(PAGE_HEADING_ID)?.focus();
   }, [archived]);
-  const [primary, ...rest] = archived ? [] : actions;
-  const more = archived ? [] : [...rest, ...statementActions];
-  const PrimaryIcon = primary?.icon;
   const restoreAction =
     archived && division.permissions.can_archive === true ? (
       <Button
@@ -293,29 +235,25 @@ function LoadedDivisionFrame({
       crumbs={crumbs}
       originDivision={{ id: division.id, name: division.name }}
       navArea={area.to === "/org" ? "/org" : undefined}
-      recordId={division.id}
       status={
         division.archived_at !== null ? (
           <ArchivedBadge archivedAt={division.archived_at} />
         ) : undefined
       }
-      primaryAction={
-        restoreAction ??
-        (primary ? (
-          <Button
-            variant="outline"
-            ref={primaryRef}
-            onClick={primary.onSelect}
-            className="pointer-coarse:h-11"
-          >
-            {PrimaryIcon ? <PrimaryIcon aria-hidden="true" data-icon="inline-start" /> : null}
-            {primary.label}
-          </Button>
-        ) : null)
+      primaryAction={restoreAction}
+      overflowActions={
+        !archived && canChangePrefix
+          ? [
+              {
+                id: "task-prefix",
+                label: t`Change task number prefix`,
+                icon: HashIcon,
+                onSelect: () => setPrefixOpen(true),
+              },
+            ]
+          : []
       }
-      overflowActions={more}
       context={switcher}
-      facts={facts}
       intro={<DivisionAbout division={division} editing={editing} facts={aboutFacts} />}
       activity={
         <RecordActivityButton
@@ -329,11 +267,6 @@ function LoadedDivisionFrame({
       main={children}
       aside={aside}
     >
-      {aboutMounted ? (
-        <Suspense fallback={null}>
-          <StatementDialog open={aboutOpen} onClose={about.close} division={division} />
-        </Suspense>
-      ) : null}
       {partMounted && lastPart ? (
         <Suspense fallback={null}>
           <StatementPartDialog
@@ -354,17 +287,12 @@ function LoadedDivisionFrame({
           />
         </Suspense>
       ) : null}
-      {renameMounted ? (
+      {prefixMounted ? (
         <Suspense fallback={null}>
-          <DivisionNameDialog open={renameOpen} onClose={rename.close} division={division} />
-        </Suspense>
-      ) : null}
-      {supervisorsMounted ? (
-        <Suspense fallback={null}>
-          <SupervisorsDialog
+          <DivisionPrefixDialog
+            open={canChangePrefix && prefixOpen}
+            onClose={() => setPrefixOpen(false)}
             division={division}
-            open={supervisorsOpen}
-            onClose={supervisors.close}
           />
         </Suspense>
       ) : null}

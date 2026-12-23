@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Suspense, useRef, useState } from "react";
 
+import { ActiveDivisionLink } from "@/app/active-division";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { Division } from "@/api/generated/model/division";
 import type { UserSummary } from "@/api/generated/model/userSummary";
@@ -20,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { divisionRowActions, opensDivisionRecord } from "@/features/org/division-row-actions";
 import { useRestoreDivision } from "@/features/org/use-restore-division";
 import { EmptyState } from "@/shared/async/empty-state";
 import { CollapsibleFilters } from "@/shared/data-table/collapsible-filters";
@@ -35,6 +37,9 @@ import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-o
 const CreateDivisionDialog = lazyWithRetry(
   () => import("@/features/org/components/create-division-dialog"),
 );
+const DivisionNameDialog = lazyWithRetry(
+  () => import("@/features/org/components/division-name-dialog"),
+);
 const ArchiveDivisionDialog = lazyWithRetry(
   () => import("@/features/org/components/archive-division-dialog"),
 );
@@ -49,40 +54,50 @@ export function SupervisorNames({ people }: { people: readonly UserSummary[] }) 
   );
 }
 
+const divisionLinkClass = "font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline";
+
 function DivisionLink({ division }: { division: Division }) {
+  if (opensDivisionRecord(division)) {
+    return (
+      <Link
+        to="/org/divisions/$divisionId"
+        params={{ divisionId: division.id }}
+        className={divisionLinkClass}
+      >
+        {division.name}
+      </Link>
+    );
+  }
   return (
-    <Link
+    <ActiveDivisionLink
+      divisionId={division.id}
       to="/division"
-      search={{ division: division.id }}
-      className="font-medium [overflow-wrap:anywhere] underline-offset-4 hover:underline"
+      search={{}}
+      className={divisionLinkClass}
     >
       {division.name}
-    </Link>
-  );
-}
-
-function canRename(division: Division) {
-  return (
-    division.permissions.can_edit === true && division.permissions.can_manage_supervisors === true
+    </ActiveDivisionLink>
   );
 }
 
 function DivisionRowActions({
   division,
+  onRename,
   onArchive,
   onRestore,
   restoring,
 }: {
   division: Division;
+  onRename: (division: Division) => void;
   onArchive: (division: Division) => void;
   onRestore: (division: Division) => void;
   restoring: boolean;
 }) {
   const { t } = useLingui();
   const name = division.name;
-  const canArchive = division.permissions.can_archive === true;
+  const allowed = divisionRowActions(division);
   if (division.archived_at !== null) {
-    if (!canArchive) return null;
+    if (!allowed.restore) return null;
     return (
       <Button
         type="button"
@@ -109,7 +124,8 @@ function DivisionRowActions({
       </Button>
     );
   }
-  const rename = canRename(division);
+  const rename = allowed.rename;
+  const canArchive = allowed.archive;
   if (!rename && !canArchive) return null;
   return (
     <DropdownMenu>
@@ -128,9 +144,7 @@ function DivisionRowActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         {rename ? (
-          <DropdownMenuItem
-            render={<Link to="/division" search={{ division: division.id, rename: "division" }} />}
-          >
+          <DropdownMenuItem onClick={() => onRename(division)}>
             <PencilIcon aria-hidden="true" />
             {t`Rename division`}
           </DropdownMenuItem>
@@ -146,7 +160,7 @@ function DivisionRowActions({
   );
 }
 
-export function AddDivisionButton({ secondary = false }: { secondary?: boolean }) {
+function AddDivisionButton({ secondary = false }: { secondary?: boolean }) {
   const { t } = useLingui();
   const overlay = useOverlayParam("new");
   return (
@@ -226,6 +240,13 @@ export function DivisionsSection({
   const addButton = canManage ? <AddDivisionButton secondary /> : null;
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [renameTarget, setRenameTarget] = useState<Division | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const onRename = (division: Division) => {
+    setRenameTarget(division);
+    setRenameOpen(true);
+  };
+
   const [archiveTarget, setArchiveTarget] = useState<{
     division: Division;
     seq: number;
@@ -258,6 +279,7 @@ export function DivisionsSection({
   const actions = (d: Division) => (
     <DivisionRowActions
       division={d}
+      onRename={onRename}
       onArchive={onArchive}
       onRestore={onRestore}
       restoring={restoringIds.has(d.id)}
@@ -317,24 +339,31 @@ export function DivisionsSection({
 
   return (
     <div ref={listRef} tabIndex={-1} className="grid gap-4 outline-none">
-      <CollapsibleFilters
-        label={t`Filter divisions`}
-        search={<ListSearchBox q={q} placeholder={t`Division name`} />}
-        activeCount={archived ? 1 : 0}
-        className="md:grid-cols-[minmax(0,24rem)_minmax(0,12rem)]"
-      >
-        <SelectField
-          label={t`Status`}
-          value={status}
-          options={[
-            { value: "active", label: t`Active` },
-            { value: "archived", label: t`Archived` },
-          ]}
-          onChange={(value) =>
-            list.setFilters({ archived: value === "archived" ? true : undefined })
-          }
-        />
-      </CollapsibleFilters>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <CollapsibleFilters
+          label={t`Filter divisions`}
+          search={<ListSearchBox q={q} placeholder={t`Division name`} />}
+          activeCount={archived ? 1 : 0}
+          className="max-md:w-full md:flex-1 md:grid-cols-[minmax(0,24rem)_minmax(0,12rem)]"
+        >
+          <SelectField
+            label={t`Status`}
+            value={status}
+            options={[
+              { value: "active", label: t`Active` },
+              { value: "archived", label: t`Archived` },
+            ]}
+            onChange={(value) =>
+              list.setFilters({ archived: value === "archived" ? true : undefined })
+            }
+          />
+        </CollapsibleFilters>
+        {canManage ? (
+          <div className="ms-auto">
+            <AddDivisionButton />
+          </div>
+        ) : null}
+      </div>
       <DataTable
         caption={archived ? t`Archived divisions` : t`Divisions`}
         errorTitle={t`Divisions couldn’t be loaded`}
@@ -345,7 +374,7 @@ export function DivisionsSection({
         renderCard={(d) => {
           const date = archivedDate(d);
           return (
-            <div className="flex items-start justify-between gap-3 rounded-xl border bg-card p-4">
+            <div className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3">
               <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
                 <DivisionLink division={d} />
                 <p className="text-sm">
@@ -367,7 +396,7 @@ export function DivisionsSection({
             </div>
           );
         }}
-        cardSkeletonClassName={archived ? "h-34" : "h-26"}
+        cardSkeletonClassName={archived ? "h-32" : "h-24"}
         skeletonRows={3}
         empty={
           q ? (
@@ -383,9 +412,18 @@ export function DivisionsSection({
           )
         }
       />
-      {mounted ? (
+      {mounted && canManage ? (
         <Suspense fallback={null}>
           <CreateDivisionDialog open={open} onClose={overlay.close} />
+        </Suspense>
+      ) : null}
+      {renameTarget ? (
+        <Suspense fallback={null}>
+          <DivisionNameDialog
+            open={renameOpen}
+            onClose={() => setRenameOpen(false)}
+            division={renameTarget}
+          />
         </Suspense>
       ) : null}
       {archiveTarget ? (

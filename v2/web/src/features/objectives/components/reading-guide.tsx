@@ -2,12 +2,12 @@ import { useLingui } from "@lingui/react/macro";
 import { CircleHelpIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import {
   CappedAchievementRule,
   KPI_ACHIEVEMENT_CAP,
 } from "@/shared/display/capped-achievement-help";
+import { helpTriggerClass } from "@/shared/display/help-popover";
 import { RiskRules } from "@/shared/display/risk-help";
 import { TimeElapsedRule } from "@/shared/display/time-elapsed-help";
 import { useFormat } from "@/shared/lib/format";
@@ -56,18 +56,8 @@ export function ReadingGuide({
         : format.percent(elapsedPercent);
   return (
     <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={cn("text-muted-foreground pointer-coarse:h-11", className)}
-          />
-        }
-      >
-        <CircleHelpIcon aria-hidden="true" data-icon="inline-start" />
-        {t`How to read`}
+      <PopoverTrigger aria-label={t`How to read`} className={cn(helpTriggerClass, className)}>
+        <CircleHelpIcon aria-hidden="true" className="size-4" />
       </PopoverTrigger>
       <PopoverContent
         side="bottom"

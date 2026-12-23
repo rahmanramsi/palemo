@@ -13,7 +13,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/files"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
+	"github.com/palemo/palemo/v2/api/internal/knowledgeref"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 )
@@ -132,7 +132,7 @@ func addDrafts(ctx context.Context, tx pgx.Tx, qq *q.Queries, p authz.Principal,
 		case EvidenceURL:
 			arg.Url, arg.Title = textOf(d.URL), textOf(d.Title)
 		case EvidenceKnowledge:
-			r, err := knowledgelinks.ReadableRef(ctx, qq, p, *d.KnowledgeID)
+			r, err := knowledgeref.Readable(ctx, qq, p, *d.KnowledgeID)
 			if errors.Is(err, apperr.ErrNotFound) {
 				return fieldErr(draftField(i, "knowledge_id"), "not_found", "Knowledge item not found.")
 			}

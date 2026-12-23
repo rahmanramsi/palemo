@@ -8,6 +8,7 @@ package q
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -241,9 +242,11 @@ func (q *Queries) KpiPicIDs(ctx context.Context, arg KpiPicIDsParams) ([]uuid.UU
 }
 
 const kpiPicsFor = `-- name: KpiPicsFor :many
-SELECT kp.kpi_id, kp.user_id, u.display_name, u.role, kp.is_primary
+SELECT kp.kpi_id, kp.user_id, u.display_name, u.tenant_role, dm.role AS division_role, kp.is_primary
 FROM kpi_pics kp
 JOIN users u ON u.tenant_id = kp.tenant_id AND u.id = kp.user_id
+JOIN kpis k ON k.tenant_id = kp.tenant_id AND k.id = kp.kpi_id
+LEFT JOIN division_members dm ON dm.tenant_id = kp.tenant_id AND dm.division_id = k.division_id AND dm.user_id = kp.user_id
 WHERE kp.tenant_id = $1
   AND kp.kpi_id = ANY($2::uuid[])
 ORDER BY kp.kpi_id, kp.is_primary DESC, kp.position, u.display_name, kp.user_id
@@ -256,11 +259,12 @@ type KpiPicsForParams struct {
 }
 
 type KpiPicsForRow struct {
-	KpiID       uuid.UUID
-	UserID      uuid.UUID
-	DisplayName string
-	Role        string
-	IsPrimary   bool
+	KpiID        uuid.UUID
+	UserID       uuid.UUID
+	DisplayName  string
+	TenantRole   pgtype.Text
+	DivisionRole pgtype.Text
+	IsPrimary    bool
 }
 
 func (q *Queries) KpiPicsFor(ctx context.Context, arg KpiPicsForParams) ([]KpiPicsForRow, error) {
@@ -276,7 +280,8 @@ func (q *Queries) KpiPicsFor(ctx context.Context, arg KpiPicsForParams) ([]KpiPi
 			&i.KpiID,
 			&i.UserID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
+			&i.DivisionRole,
 			&i.IsPrimary,
 		); err != nil {
 			return nil, err
@@ -317,27 +322,30 @@ func (q *Queries) PendingReviewForTask(ctx context.Context, arg PendingReviewFor
 }
 
 const peopleByIDs = `-- name: PeopleByIDs :many
-SELECT u.id, u.display_name, u.role
+SELECT u.id, u.display_name, u.tenant_role, dm.role AS division_role
 FROM users u
-WHERE u.tenant_id = $1
-  AND u.id = ANY($2::uuid[])
+LEFT JOIN division_members dm ON dm.tenant_id = u.tenant_id AND dm.division_id = $1 AND dm.user_id = u.id
+WHERE u.tenant_id = $2
+  AND u.id = ANY($3::uuid[])
 ORDER BY u.display_name, u.id
 LIMIT 100
 `
 
 type PeopleByIDsParams struct {
-	TenantID uuid.UUID
-	Ids      []uuid.UUID
+	DivisionID uuid.UUID
+	TenantID   uuid.UUID
+	Ids        []uuid.UUID
 }
 
 type PeopleByIDsRow struct {
-	ID          uuid.UUID
-	DisplayName string
-	Role        string
+	ID           uuid.UUID
+	DisplayName  string
+	TenantRole   pgtype.Text
+	DivisionRole pgtype.Text
 }
 
 func (q *Queries) PeopleByIDs(ctx context.Context, arg PeopleByIDsParams) ([]PeopleByIDsRow, error) {
-	rows, err := q.db.Query(ctx, peopleByIDs, arg.TenantID, arg.Ids)
+	rows, err := q.db.Query(ctx, peopleByIDs, arg.DivisionID, arg.TenantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +353,12 @@ func (q *Queries) PeopleByIDs(ctx context.Context, arg PeopleByIDsParams) ([]Peo
 	items := []PeopleByIDsRow{}
 	for rows.Next() {
 		var i PeopleByIDsRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.TenantRole,
+			&i.DivisionRole,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -357,9 +370,11 @@ func (q *Queries) PeopleByIDs(ctx context.Context, arg PeopleByIDsParams) ([]Peo
 }
 
 const projectPicsFor = `-- name: ProjectPicsFor :many
-SELECT pp.project_id, pp.user_id, u.display_name, u.role
+SELECT pp.project_id, pp.user_id, u.display_name, u.tenant_role, dm.role AS division_role
 FROM project_people pp
 JOIN users u ON u.tenant_id = pp.tenant_id AND u.id = pp.user_id
+JOIN projects p ON p.tenant_id = pp.tenant_id AND p.id = pp.project_id
+LEFT JOIN division_members dm ON dm.tenant_id = pp.tenant_id AND dm.division_id = p.division_id AND dm.user_id = pp.user_id
 WHERE pp.tenant_id = $1
   AND pp.project_id = ANY($2::uuid[])
   AND pp.is_pic
@@ -373,10 +388,11 @@ type ProjectPicsForParams struct {
 }
 
 type ProjectPicsForRow struct {
-	ProjectID   uuid.UUID
-	UserID      uuid.UUID
-	DisplayName string
-	Role        string
+	ProjectID    uuid.UUID
+	UserID       uuid.UUID
+	DisplayName  string
+	TenantRole   pgtype.Text
+	DivisionRole pgtype.Text
 }
 
 func (q *Queries) ProjectPicsFor(ctx context.Context, arg ProjectPicsForParams) ([]ProjectPicsForRow, error) {
@@ -392,7 +408,8 @@ func (q *Queries) ProjectPicsFor(ctx context.Context, arg ProjectPicsForParams) 
 			&i.ProjectID,
 			&i.UserID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
+			&i.DivisionRole,
 		); err != nil {
 			return nil, err
 		}
@@ -448,9 +465,11 @@ func (q *Queries) TaskAssigneeIDs(ctx context.Context, arg TaskAssigneeIDsParams
 }
 
 const taskAssigneesFor = `-- name: TaskAssigneesFor :many
-SELECT ta.task_id, ta.user_id, u.display_name, u.role, ta.is_primary
+SELECT ta.task_id, ta.user_id, u.display_name, u.tenant_role, dm.role AS division_role, ta.is_primary
 FROM task_assignees ta
 JOIN users u ON u.tenant_id = ta.tenant_id AND u.id = ta.user_id
+JOIN tasks t ON t.tenant_id = ta.tenant_id AND t.id = ta.task_id
+LEFT JOIN division_members dm ON dm.tenant_id = ta.tenant_id AND dm.division_id = t.division_id AND dm.user_id = ta.user_id
 WHERE ta.tenant_id = $1
   AND ta.task_id = ANY($2::uuid[])
 ORDER BY ta.task_id, ta.is_primary DESC, ta.position, u.display_name, ta.user_id
@@ -463,11 +482,12 @@ type TaskAssigneesForParams struct {
 }
 
 type TaskAssigneesForRow struct {
-	TaskID      uuid.UUID
-	UserID      uuid.UUID
-	DisplayName string
-	Role        string
-	IsPrimary   bool
+	TaskID       uuid.UUID
+	UserID       uuid.UUID
+	DisplayName  string
+	TenantRole   pgtype.Text
+	DivisionRole pgtype.Text
+	IsPrimary    bool
 }
 
 func (q *Queries) TaskAssigneesFor(ctx context.Context, arg TaskAssigneesForParams) ([]TaskAssigneesForRow, error) {
@@ -483,7 +503,8 @@ func (q *Queries) TaskAssigneesFor(ctx context.Context, arg TaskAssigneesForPara
 			&i.TaskID,
 			&i.UserID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
+			&i.DivisionRole,
 			&i.IsPrimary,
 		); err != nil {
 			return nil, err
@@ -533,29 +554,20 @@ func (q *Queries) TaskReviewerIDs(ctx context.Context, arg TaskReviewerIDsParams
 const taskUsersInDivision = `-- name: TaskUsersInDivision :many
 SELECT u.id
 FROM users u
-WHERE u.tenant_id = $1
+JOIN division_members dm ON dm.tenant_id = u.tenant_id AND dm.user_id = u.id AND dm.division_id = $1
+WHERE u.tenant_id = $2
   AND u.deactivated_at IS NULL
-  AND u.id = ANY($2::uuid[])
-  AND u.id IN (
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams tt ON tt.tenant_id = tm.tenant_id AND tt.id = tm.team_id AND tt.deleted_at IS NULL
-      WHERE tm.tenant_id = $1 AND tt.division_id = $3 AND tm.user_id = ANY($2::uuid[])
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      JOIN users s ON s.tenant_id = ds.tenant_id AND s.id = ds.user_id AND s.role = 'supervisor'
-      WHERE ds.tenant_id = $1 AND ds.division_id = $3 AND ds.user_id = ANY($2::uuid[]))
+  AND u.id = ANY($3::uuid[])
 `
 
 type TaskUsersInDivisionParams struct {
+	DivisionID uuid.UUID
 	TenantID   uuid.UUID
 	UserIds    []uuid.UUID
-	DivisionID uuid.UUID
 }
 
 func (q *Queries) TaskUsersInDivision(ctx context.Context, arg TaskUsersInDivisionParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, taskUsersInDivision, arg.TenantID, arg.UserIds, arg.DivisionID)
+	rows, err := q.db.Query(ctx, taskUsersInDivision, arg.DivisionID, arg.TenantID, arg.UserIds)
 	if err != nil {
 		return nil, err
 	}

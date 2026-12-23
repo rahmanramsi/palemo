@@ -38,22 +38,3 @@ describe("URL values", () => {
     expect(picParam.parse(42)).toBeUndefined();
   });
 });
-
-describe("Tasks page filters in workspace tabs", () => {
-  test("stores due, PIC (person or none) and ids; drops free text and unknown values", async () => {
-    const { storedSearch } = await import("@/app/workspace-tabs/persist");
-    expect(
-      storedSearch("/_app/tasks/", {
-        q: "budget",
-        due: "week",
-        pic: id,
-        label: id,
-        project: id,
-        division: id,
-        rejected: "show",
-      }),
-    ).toEqual({ due: "week", pic: id, label: id, project: id, division: id });
-    expect(storedSearch("/_app/tasks/", { pic: PIC_NONE, due: "all" })).toEqual({ pic: PIC_NONE });
-    expect(storedSearch("/_app/tasks/", { pic: "me" })).toEqual({});
-  });
-});

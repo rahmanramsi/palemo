@@ -4,10 +4,15 @@ import (
 	"context"
 	"strings"
 	"unicode/utf8"
+	"uuid"
+
+	"github.com/oapi-codegen/nullable"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
+	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 	"github.com/palemo/palemo/v2/api/internal/users"
@@ -19,8 +24,9 @@ func (h *OrgHandlers) usersSvc() *users.Service { return &users.Service{InTx: h.
 
 func userOut(u users.User) gen.User {
 	return gen.User{
-		Id: u.ID, Email: openapi_types.Email(u.Email), Name: u.Name, Role: gen.Role(u.Role),
-		Status: gen.UserStatus(u.Status), Locale: gen.Locale(u.Locale), DivisionIds: u.DivisionIDs, EcopaLinked: u.EcopaLinked,
+		Id: u.ID, Email: openapi_types.Email(u.Email), Name: u.Name, TenantRole: tenantRoleOut(u.TenantRole),
+		Memberships: membershipsOut(u.Memberships),
+		Status:      gen.UserStatus(u.Status), Locale: gen.Locale(u.Locale), DivisionIds: u.DivisionIDs, EcopaLinked: u.EcopaLinked,
 		IsPlatformAdmin: &u.PlatformAdmin,
 		Version:         u.Version, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
 	}
@@ -28,12 +34,12 @@ func userOut(u users.User) gen.User {
 
 func (h *OrgHandlers) ListUsers(ctx context.Context, req gen.ListUsersRequestObject) (gen.ListUsersResponseObject, error) {
 	var f users.ListFilter
-	if r := req.Params.Role; r != nil {
+	if r := req.Params.TenantRole; r != nil {
 		if !r.Valid() {
-			return nil, errParam("role", "role must be one of admin, manager, supervisor, staff.")
+			return nil, errParam("tenant_role", "tenant_role must be admin or manager.")
 		}
 		s := string(*r)
-		f.Role = &s
+		f.TenantRole = &s
 	}
 	if st := req.Params.Status; st != nil {
 		if !st.Valid() {
@@ -73,12 +79,9 @@ func (h *OrgHandlers) CreateUser(ctx context.Context, req gen.CreateUserRequestO
 	in := users.CreateInput{
 		Email:  normalizeEmail(v, "email", string(b.Email)),
 		Name:   requiredName(v, "name", b.Name, maxNameLen),
-		Role:   string(b.Role),
 		Locale: string(gen.En),
 	}
-	if !b.Role.Valid() {
-		v.Add("role", "not_allowed", "Unknown role.")
-	}
+	in.TenantRole = tenantRoleIn(v, b.TenantRole)
 	if b.Locale != nil {
 		if !b.Locale.Valid() {
 			v.Add("locale", "not_allowed", "Unknown locale.")
@@ -88,15 +91,12 @@ func (h *OrgHandlers) CreateUser(ctx context.Context, req gen.CreateUserRequestO
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
-	if b.DivisionIds != nil {
-		if err := uniqueIDs("division_ids", *b.DivisionIds, maxCreateAssignments); err != nil {
+	if b.Memberships != nil {
+		ms, err := membershipsIn(*b.Memberships)
+		if err != nil {
 			return nil, err
 		}
-		if len(*b.DivisionIds) > 0 && b.Role != gen.Supervisor {
-			v.Add("division_ids", "not_allowed", "Only a supervisor can be assigned divisions; add other roles to a team (team_ids).")
-			return nil, v
-		}
-		in.DivisionIDs = *b.DivisionIds
+		in.Memberships = ms
 	}
 	if b.TeamIds != nil {
 		if err := uniqueIDs("team_ids", *b.TeamIds, maxCreateAssignments); err != nil {
@@ -130,7 +130,7 @@ func (h *OrgHandlers) UpdateUser(ctx context.Context, req gen.UpdateUserRequestO
 		return nil, errEmptyBody
 	}
 	b := req.Body
-	if b.Name == nil && b.Role == nil && b.Status == nil && !b.EcopaSub.IsSpecified() {
+	if b.Name == nil && !b.TenantRole.IsSpecified() && b.Status == nil && !b.EcopaSub.IsSpecified() {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
@@ -139,12 +139,9 @@ func (h *OrgHandlers) UpdateUser(ctx context.Context, req gen.UpdateUserRequestO
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n
 	}
-	if b.Role != nil {
-		if !b.Role.Valid() {
-			v.Add("role", "not_allowed", "Unknown role.")
-		}
-		r := string(*b.Role)
-		in.Role = &r
+	if b.TenantRole.IsSpecified() {
+		in.SetRole = true
+		in.TenantRole = tenantRoleIn(v, b.TenantRole)
 	}
 	if b.Status != nil {
 		if !b.Status.Valid() {
@@ -189,9 +186,9 @@ func (h *OrgHandlers) ListPeople(ctx context.Context, req gen.ListPeopleRequestO
 		return nil, err
 	}
 	var role *string
-	if r := req.Params.Role; r != nil {
+	if r := req.Params.TenantRole; r != nil {
 		if !r.Valid() {
-			return nil, errParam("role", "role must be one of admin, manager, supervisor, staff.")
+			return nil, errParam("tenant_role", "tenant_role must be admin or manager.")
 		}
 		s := string(*r)
 		role = &s
@@ -211,6 +208,62 @@ func (h *OrgHandlers) ListPeople(ctx context.Context, req gen.ListPeopleRequestO
 		return nil, err
 	}
 	return gen.ListPeople200JSONResponse{Body: gen.PeopleList{
-		Items: mapItems(page.Items, personOut), NextCursor: nullableStr(page.NextCursor), PrevCursor: nullableStr(page.PrevCursor),
+		Items: mapItems(page.Items, personListOut), NextCursor: nullableStr(page.NextCursor), PrevCursor: nullableStr(page.PrevCursor),
 	}, Headers: gen.ListPeople200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func tenantRoleIn(v *apperr.ValidationError, r nullable.Nullable[gen.TenantRole]) *string {
+	if !r.IsSpecified() || r.IsNull() {
+		return nil
+	}
+	tr := r.MustGet()
+	if !tr.Valid() {
+		v.Add("tenant_role", "not_allowed", "Unknown tenant role.")
+	}
+	s := string(tr)
+	return &s
+}
+
+func tenantRoleOut(r *string) nullable.Nullable[gen.TenantRole] {
+	if r == nil || *r == "" {
+		return nullable.NewNullNullable[gen.TenantRole]()
+	}
+	return nullable.NewNullableWithValue(gen.TenantRole(*r))
+}
+
+func membershipsOut(ms []authz.Membership) []gen.DivisionMembership {
+	out := make([]gen.DivisionMembership, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, gen.DivisionMembership{DivisionId: m.DivisionID, Role: gen.DivisionRole(m.Role)})
+	}
+	return out
+}
+
+func membershipsIn(in []gen.DivisionMembership) ([]authz.Membership, error) {
+	v := &apperr.ValidationError{}
+	if len(in) > maxCreateAssignments {
+		v.Add("memberships", "too_long", "Too many items.")
+		return nil, v
+	}
+	seen := make(map[uuid.UUID]struct{}, len(in))
+	out := make([]authz.Membership, 0, len(in))
+	for i, m := range in {
+		if _, dup := seen[m.DivisionId]; dup || m.DivisionId == uuid.Nil() {
+			v.Add(apperr.Index("memberships", i)+".division_id", "not_allowed", "Duplicate or empty id.")
+		}
+		seen[m.DivisionId] = struct{}{}
+		if !m.Role.Valid() {
+			v.Add(apperr.Index("memberships", i)+".role", "not_allowed", "Unknown division role.")
+		}
+		out = append(out, authz.Membership{DivisionID: m.DivisionId, Role: authz.DivisionRole(m.Role)})
+	}
+	return out, v.OrNil()
+}
+
+func personListOut(p org.Person) gen.UserSummary {
+	s := personOut(p)
+	if p.TenantRole == "" {
+		s.TenantRole = nullable.NewNullNullable[gen.TenantRole]()
+	}
+	return s
 }

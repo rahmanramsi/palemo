@@ -93,7 +93,7 @@ type WordcraftView = {
   documents?: { active?: boolean; path?: string | null }[];
 };
 
-export type WordcraftApi = {
+type WordcraftApi = {
   execute: (command: string, params?: unknown) => Promise<unknown>;
   uiInspect: (params?: unknown) => Promise<WordcraftView>;
 };

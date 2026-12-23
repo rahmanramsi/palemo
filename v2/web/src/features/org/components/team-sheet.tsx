@@ -84,7 +84,7 @@ function TeamForm({
 
   return (
     <ApiForm form={form} formRef={errors.formRef} className="contents">
-      <OverlayBody className="gap-6">
+      <OverlayBody>
         <RequiredNote />
         <FormErrorAlert
           error={errors.error}
@@ -113,6 +113,7 @@ function TeamForm({
         <PeoplePicker
           label={t`Members`}
           description={t`Up to 500 members`}
+          filters={{ division_id: team.division_id }}
           value={value}
           onValueChange={(next) => {
             errors.clear();

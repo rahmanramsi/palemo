@@ -22,14 +22,14 @@ Ukuran layar dan mode:
 
 - Ponsel 360 px (DevTools device mode, ditambah satu ponsel nyata iOS atau Android), desktop
   1280 px, dan lebar 320 px (WCAG 1.4.10: tanpa scroll horizontal, kecuali di dalam tabel).
-- `en` dan `id`, mode terang dan gelap, dan satu preset gradient.
+- `en` dan `id`, serta mode terang dan gelap.
 
 Keyboard dan fokus:
 
 - Tab dari awal halaman:
   - tautan **Lewati ke konten** tampil;
   - semua kontrol tercapai dengan urutan logis;
-  - ring fokus selalu terlihat dan tidak tertutup header, bottom nav, atau bar timer.
+  - ring fokus selalu terlihat dan tidak tertutup footer sticky.
 - Dialog, drawer, dan sheet:
   - Esc menutup;
   - fokus kembali ke pemicu;
@@ -43,10 +43,18 @@ Kontras:
 Layout shift dan responsivitas:
 
 1. Di DevTools › Rendering, aktifkan **Layout Shift Regions**, throttling Slow 4G, dan matikan cache.
-2. Muat halaman, ganti halaman tabel, buka timer, dan ganti bahasa. Tidak boleh ada area biru yang
+2. Muat halaman, ganti halaman tabel, dan ganti bahasa. Tidak boleh ada area biru yang
    berkedip di luar interaksi.
 3. Di panel Performance (live metrics), pastikan CLS ≤ 0.1 dan INP ≤ 200 ms untuk interaksi yang
    dicoba.
+
+Spacing (lihat [Spacing](foundations.md#spacing)):
+
+- Jarak antar section halaman 24 (`gap-6` di parent), tanpa `mb-*`/`mt-*` atau margin negatif
+  untuk ritme.
+- Kartu daftar `p-3` dengan jarak `gap-2`; kartu konten `p-4` dengan jarak `gap-3`.
+- Teks sel pertama dan terakhir tabel berbingkai berjarak 16 dari bingkai.
+- Field form berjarak 20; toolbar ke isi 16; judul section ke isi 12.
 
 Tampilan dan teks:
 
@@ -95,16 +103,16 @@ run journey.
 
 | Layar | Cek tambahan |
 |---|---|
-| Shell dan navigasi | Bottom nav 4–5 item sesuai role. Item aktif punya `aria-current`. Safe area di iPhone. Mulai `lg`, Mod+B menciutkan sidebar, dan pilihannya bertahan setelah reload. Nama aksesibel badge Antrean tinjauan menyebut angka sekali. Sheet **Lainnya** hanya berisi navigasi dan akun. |
-| Halaman terbuka | Bawaan: tidak ada baris atas di desktop, dan menu akun berisi **Terakhir dibuka** (≤ 6). Setelah **Bar halaman terbuka** dinyalakan: strip tampil tanpa flash saat reload; tab ke-9 menutup tab tidak di-pin yang paling lama dengan toast **Buka lagi** (mulai `md`); daftar tab bertahan setelah reload dan di perangkat lain. |
-| Tugas | Filter (`due`, `pic`, `label`, `project`, `division`, `q`) tersimpan di URL (refresh dan Back). **Ditugaskan ke saya** dan PIC di **Filter** memakai `pic` yang sama. Kartu tidak melompat saat data datang. Tenggat sesuai locale. Pengingat KPI hanya tampil bila ada KPI yang perlu diperbarui, dan tidak ada daftar KPI. |
+| Shell dan navigasi | Item rail sesuai role ([Navigasi](navigation.md#shell-dan-navigasi-utama)). Tepat satu item aktif dengan `aria-current`. Safe area di iPhone. Di 360 px tidak ada bottom nav dan header; **Buka navigasi** membuka laci dari kiri dengan focus trap dan Esc, dan laci tertutup saat route berpindah. Di tablet, panel awalnya tertutup, bisa disembunyikan, rail tetap tampil, dan state panel bertahan setelah reload. Mulai `lg`, panel Work selalu tampil di **Tugas**, **Kotak masuk**, dan **Proyek**, halaman lain lebar penuh, dan rail serta panel tidak bisa diciutkan. Fokus pindah ke `<h1>` saat pindah route. Tidak ada lonceng. Nama aksesibel badge Antrean review menyebut angka sekali. |
+| Terakhir dibuka | Menu akun berisi paling banyak 6 halaman di 360 px dan 1280 px, tanpa halaman yang sedang dibuka. Daftar bertahan setelah reload, berbeda per divisi aktif, dan kosong setelah keluar. |
+| Tugas | Filter (`due`, `pic`, `label`, `project`, `q`) tersimpan di URL (refresh dan Back). View **Ditugaskan ke saya** di panel Work punya kondisi tetap PIC = pemirsa yang tidak bisa dihapus atau diperluas lewat filter, dan tidak ada tombol tekan **Ditugaskan ke saya** di baris filter. Kartu tidak melompat saat data datang. Tenggat sesuai locale. Pengingat KPI hanya tampil bila ada KPI yang perlu diperbarui, dan tidak ada daftar KPI. |
 | KPI saya | Tahun tersimpan di URL (`year`, tahun berjalan tidak ditulis). **KPI yang perlu diperbarui** di paling atas dan hanya tampil bila ada isinya. |
-| Detail task | Footer sticky tidak menutupi field yang fokus. Centang checklist terasa instan dan tetap tersimpan setelah refresh. Alasan revisi terlihat tanpa scroll. **Ajukan tinjauan** tidak terkirim dua kali bila ditekan dua kali (tab Network: satu `Idempotency-Key`). |
-| Timer | Angka tidak bergetar (tabular). Mulai di tab A terlihat di tab B setelah fokus. Pembaca layar tidak membacakan setiap detik. Bar tidak menggeser konten saat aplikasi dimuat. |
-| Antrean review dan keputusan | Catatan wajib untuk minta revisi dan tolak ditandai sebelum dikirim. Setujui dan tolak meminta konfirmasi, dengan fokus awal di opsi yang tidak destruktif. Setelah keputusan, review berikutnya terbuka. Lama menunggu tanpa warna merah. |
+| Detail task | Footer sticky tidak menutupi field yang fokus. Alasan revisi terlihat tanpa scroll. **Ajukan review** tidak terkirim dua kali bila ditekan dua kali (tab Network: satu `Idempotency-Key`). Setiap isian diubah di tempatnya tanpa menggeser halaman, dan **Urungkan** bisa dipilih saat panel task terbuka. |
+| Timer | Hanya bila timer ditampilkan lagi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)). Angka tidak bergetar (tabular). Mulai di tab A terlihat di tab B setelah fokus. Pembaca layar tidak membacakan setiap detik. Bar tidak menggeser konten saat aplikasi dimuat. |
+| Antrean review dan keputusan | Catatan wajib untuk minta revisi dan tolak ditandai sebelum dikirim. Setujui dan tolak meminta konfirmasi, dengan fokus awal di opsi yang tidak destruktif. Setelah keputusan, task berikutnya yang menunggu terbuka; bila task dibuka dari papan, halaman tetap di task itu. Lama menunggu tanpa warna merah. |
 | Divisi, objective, KPI | Editor bobot: total tampil sebagai teks; Simpan dengan total ≠ 100 memfokuskan error. Realisasi otomatis tidak bisa diedit dan berlabel teks. |
 | Dashboard | Angka sama dengan respons API (bandingkan di Network). Badge risiko berisi teks dan ikon. Grafik punya padanan teks dan dimuat secara lazy (cek chunk di Network). |
-| Project dan buat dari template | Filter di URL. Pratinjau tanggal task sesuai `start_date`. Perubahan belum tersimpan memicu penjaga navigasi. |
+| Project dan project baru | Filter di URL. Perubahan belum tersimpan memicu penjaga navigasi. |
 | Tabel (Pengguna, Log audit, Proyek) | Header `th scope`, `aria-sort` hanya di kolom aktif, dan caption ada. **Sebelumnya** dan **Berikutnya** benar setelah refresh di halaman 3 (cursor di URL). Ganti filter kembali ke halaman 1. Data lama redup saat memuat. Judul baris adalah tautan dan bisa dibuka di tab baru (klik tengah). |
 | Form dialog dan drawer (ponsel) | Keyboard virtual tidak menutupi field aktif. Input tidak memicu zoom iOS. Drawer bisa ditutup dengan X, geser, Esc, dan Back. Tidak ada modal bertumpuk. |
 | Organisasi dan user | Ubah role meminta konfirmasi. Email panjang terpotong rapi dan tampil lengkap di detail. |

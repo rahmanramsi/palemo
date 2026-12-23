@@ -48,8 +48,9 @@ test("J-A3 Menelusuri jejak perubahan di Log audit", { tag: "@mobile" }, async (
   });
 
   await j.step(3, "Klik baris: panel perubahan berisi pelaku, waktu, entitas, sebelum/sesudah", async () => {
-    await expect(items().first().getByText(/^…[0-9a-f]{8}$/)).toHaveCount(0);
-    await items().first().click();
+    const changed = items().filter({ hasNotText: /ditambahkan|dibuat/ }).first();
+    await expect(changed.getByText(/^…[0-9a-f]{8}$/)).toHaveCount(0);
+    await changed.click();
     await expect(dlg).toBeVisible();
     await expect(dlg.getByRole("time").first()).toBeVisible();
     await expect(dlg.getByRole("definition").filter({ hasText: "Dev Admin" }).first()).toBeVisible();

@@ -33,7 +33,7 @@ export function SkeletonCards({
   cardClassName?: string;
 }) {
   return (
-    <div className="grid gap-3" aria-hidden="true">
+    <div className="grid gap-2" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
         <Skeleton key={i} className={cn("rounded-xl", pulse, cardClassName)} />
       ))}

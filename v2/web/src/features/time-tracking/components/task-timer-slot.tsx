@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { useSession } from "@/app/session";
-import { canStartTimer } from "@/features/time-tracking/lib/trackable";
+import { canStartTimer, timerBlockReason } from "@/features/time-tracking/lib/trackable";
 import { SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 
 const TaskTimerControlImpl = lazyWithRetry(
@@ -21,7 +21,8 @@ export function TaskTimerControl({
 }) {
   const { me } = useSession();
   const canStart = canStartTimer(task);
-  const showsLog = canStart || (me !== null && task.assignees.some((a) => a.id === me.user.id));
+  const isAssignee = me !== null && task.assignees.some((a) => a.id === me.user.id);
+  const showsLog = canStart || isAssignee;
   return (
     <Suspense
       fallback={
@@ -30,6 +31,8 @@ export function TaskTimerControl({
             <div aria-hidden="true" className="flex min-h-12 items-center">
               <SkeletonBlock className="h-9 w-32 rounded-lg pointer-coarse:h-11" />
             </div>
+          ) : isAssignee && timerBlockReason(task) ? (
+            <SkeletonText width="14rem" className="text-sm" />
           ) : null
         ) : part === "log" ? (
           showsLog ? (

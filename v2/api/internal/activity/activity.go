@@ -163,33 +163,7 @@ func notFoundIfNoRows(err error) error {
 
 func (s *Service) ForTask(ctx context.Context, id uuid.UUID, cursor *string, limit int) (pagination.Page[Entry], error) {
 	return s.run(ctx, "task", id, cursor, limit, func(tx pgx.Tx, p authz.Principal) (*scope, error) {
-		qq := q.New(tx)
-		t, err := qq.ActivityTask(ctx, q.ActivityTaskParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return nil, notFoundIfNoRows(err)
-		}
-		if err := authz.Require(ctx, authz.ActionTaskRead, authz.Resource{DivisionID: t.DivisionID,
-			IsAssignee: t.AssigneeID != nil && *t.AssigneeID == p.UserID, IsCreator: t.CreatedBy == p.UserID}); err != nil {
-			return nil, err
-		}
-		sc := newScope()
-		sc.add(audit.EntityTask, t.ID, strPtr(t.Title))
-		children, err := qq.ActivityTaskChildren(ctx, q.ActivityTaskChildrenParams{TenantID: p.TenantID, TaskID: id, RowLimit: maxChildren})
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range children {
-			sc.add(c.EntityType, c.EntityID, strPtr(c.Name))
-		}
-		gone, err := qq.ActivityDeletedChecklistItemIDs(ctx, q.ActivityDeletedChecklistItemIDsParams{
-			TenantID: p.TenantID, TaskID: id.String(), RowLimit: maxChildren})
-		if err != nil {
-			return nil, err
-		}
-		for _, g := range gone {
-			sc.add(audit.EntityChecklistItem, g, nil)
-		}
-		return sc, nil
+		return taskScope(ctx, tx, p, id)
 	})
 }
 
@@ -415,18 +389,18 @@ func CheckinOf(currentFreq kpiperiod.Frequency, beforeRaw, afterRaw []byte) *Che
 	return c
 }
 
-var internalBookkeepingFields = []string{"version", "board_rank"}
+var internalBookkeepingFields = []string{"version", "board_rank", "review_required_by", "review_required_by_parent",
+	"board_column_id"}
 
 var freeTextDigestSuffixes = []string{"_bytes", "_sha256", "_length"}
 
 var nonFreeTextValueFields = map[string][]string{
 	audit.EntityTask: {"status", "priority", "assignee_id", "start_date", "due_date", "kpi_id", "project_id",
 		"position", "completed"},
-	audit.EntityChecklistItem: {"done", "position"},
 	audit.EntityReview: {"status", "decision", "submission_no", "reviewer_pool", "reviewer_count", "assignee_id",
 		"decided_by"},
 	audit.EntityProject: {"status", "start_date", "finish_date", "completed_at", "template_id", "source",
-		"task_count", "checklist_item_count", "people", "status_changed_by", "status_reason"},
+		"task_count", "people", "status_changed_by", "status_reason"},
 	audit.EntityObjective: {"year", "mission_id", "kpi_weights", "people"},
 	audit.EntityKPI: {"baseline", "target", "actual", "actual_source", "direction", "weight", "pic_id",
 		"position", "objective_id"},
@@ -450,7 +424,7 @@ func refKind(entityType, field string) (refnames.Kind, bool) {
 var refFields = map[string]map[string]refnames.Kind{
 	audit.EntityTask:      {"assignee_id": refnames.User, "kpi_id": refnames.KPI, "project_id": refnames.Project},
 	audit.EntityReview:    {"assignee_id": refnames.User, "decided_by": refnames.User},
-	audit.EntityProject:   {"status_changed_by": refnames.User, "template_id": refnames.Template},
+	audit.EntityProject:   {"status_changed_by": refnames.User},
 	audit.EntityObjective: {"mission_id": refnames.Mission},
 	audit.EntityKPI:       {"pic_id": refnames.User, "objective_id": refnames.Objective},
 }

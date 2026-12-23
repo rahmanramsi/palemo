@@ -27,7 +27,6 @@ test("J-K1 Mengubah visi, menambah misi, membuat objective tahun depan", async (
 
   await j.step(1, "Buka \"About division\", Edit vision dan Add mission: ubah visi, tambah misi JRN", async () => {
     await expect(page.getByRole("heading", { level: 1, name: "Operations" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Edit vision and mission" })).toHaveCount(0);
     const header = await openAbout();
     await header.getByRole("button", { name: "Edit vision" }).click();
     const visionDialog = page.getByRole("dialog", { name: "Edit vision" });

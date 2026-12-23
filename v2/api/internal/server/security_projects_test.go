@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/v2/api/internal/api/handlers"
+	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/idempotency"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/server"
@@ -23,18 +24,6 @@ func (f *fixture) seedProject(t *testing.T, tenant, division, by uuid.UUID, name
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), `INSERT INTO projects (id, tenant_id, division_id, name, start_date, finish_date, created_by)
 			VALUES ($1, $2, $3, $4, DATE '2026-01-01', DATE '2026-12-31', $5)`, id, tenant, division, name, by)
-		return err
-	})
-	return id
-}
-
-func (f *fixture) seedTemplate(t *testing.T, tenant, by uuid.UUID, name string) uuid.UUID {
-	t.Helper()
-	id := uuid.NewV7()
-	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO project_templates (id, tenant_id, name, structure_json, created_by)
-			VALUES ($1, $2, $3, '{"duration_days":3,"tasks":[{"title":"Secret","description":null,"offset_start_days":0,"offset_due_days":3,"checklist":["x"]}]}', $4)`,
-			id, tenant, name, by)
 		return err
 	})
 	return id
@@ -54,19 +43,16 @@ func TestCrossTenantProjectsAre404(t *testing.T) {
 	otherAdmin := f.addUser(t, other, "admin@other.test", "admin")
 	otherDiv := f.seedDivision(t, other, "Secret Division")
 	prj := f.seedProject(t, other, otherDiv, otherAdmin, "Secret Project")
-	tpl := f.seedTemplate(t, other, otherAdmin, "Secret Template")
 	ownDiv := f.seedDivision(t, f.tenant, "Ops")
 	mgrCookie := f.login(t, f.addUser(t, f.tenant, "mgr@example.test", "manager"))
 
-	p, tp := "/api/v1/projects/"+prj.String(), "/api/v1/project-templates/"+tpl.String()
+	p := "/api/v1/projects/" + prj.String()
 	for _, r := range []*http.Request{
 		req(http.MethodGet, p, f.cookie, ""),
 		withIfMatch(http.MethodPatch, p, f.cookie, `{"name":"pwned"}`, "1"),
 		withIfMatch(http.MethodDelete, p, f.cookie, "", "1"),
 		req(http.MethodDelete, p, f.cookie, ""),
 		withIfMatch(http.MethodPut, p+"/people", f.cookie, `{"people":[]}`, "1"),
-		req(http.MethodGet, tp, f.cookie, ""),
-		req(http.MethodDelete, tp, f.cookie, ""),
 	} {
 		t.Run(r.Method+" "+r.URL.Path, func(t *testing.T) {
 			problemOf(t, do(h, r), http.StatusNotFound, httpx.CodeNotFound)
@@ -74,23 +60,16 @@ func TestCrossTenantProjectsAre404(t *testing.T) {
 	}
 	for key, body := range map[string]string{
 		"xt-div": `{"division_id":"` + otherDiv.String() + `","name":"X","start_date":"2026-01-01","finish_date":"2026-02-01"}`,
-		"xt-tpl": `{"division_id":"` + ownDiv.String() + `","name":"X","start_date":"2026-01-01","finish_date":"2026-02-01","template_id":"` + tpl.String() + `"}`,
 	} {
 		problemOf(t, do(h, idempotent(req(http.MethodPost, "/api/v1/projects", mgrCookie, body), key)), http.StatusUnprocessableEntity, httpx.CodeValidation)
 	}
 
-	for _, path := range []string{"/api/v1/projects", "/api/v1/project-templates"} {
-		for _, id := range listIDs(t, do(h, req(http.MethodGet, path, f.cookie, ""))) {
-			if id == prj.String() || id == tpl.String() {
-				t.Errorf("%s lists another tenant's id %s", path, id)
-			}
-		}
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+otherDiv.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
+	if slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+ownDiv.String(), f.cookie, ""))), prj.String()) {
+		t.Error("project list shows another tenant's project")
 	}
 	if n := f.countRows(t, other, `SELECT count(*) FROM projects WHERE name = 'Secret Project' AND version = 1 AND deleted_at IS NULL`); n != 1 {
 		t.Errorf("other tenant's project changed")
-	}
-	if n := f.countRows(t, other, `SELECT count(*) FROM project_templates WHERE version = 1 AND deleted_at IS NULL`); n != 1 {
-		t.Errorf("other tenant's template changed")
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM projects`); n != 0 {
 		t.Errorf("%d projects created from foreign references", n)
@@ -114,17 +93,21 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	pa, pb := f.seedProject(t, f.tenant, divA, f.admin, "PA"), f.seedProject(t, f.tenant, divB, f.admin, "PB")
 	staffC, supC, mgrC := f.login(t, staff), f.login(t, sup), f.login(t, mgr)
 
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/projects", staffC, ""))), sortedStrings(pa); !slices.Equal(got, want) {
+	list := func(div uuid.UUID, cookie string) []string {
+		t.Helper()
+		return listIDs(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+div.String(), cookie, "")))
+	}
+	if got, want := list(divA, staffC), sortedStrings(pa); !slices.Equal(got, want) {
 		t.Errorf("staff list = %v, want %v", got, want)
 	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+divB.String(), staffC, ""))), []string{}; !slices.Equal(got, want) {
-		t.Errorf("staff list ?division_id=B = %v, want empty", got)
-	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/projects", supC, ""))), sortedStrings(pb); !slices.Equal(got, want) {
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+divB.String(), staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/projects", staffC, "")), http.StatusBadRequest, httpx.CodeInvalidParameter)
+	if got, want := list(divB, supC), sortedStrings(pb); !slices.Equal(got, want) {
 		t.Errorf("supervisor list = %v, want %v", got, want)
 	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/projects", mgrC, ""))), sortedStrings(pa, pb); !slices.Equal(got, want) {
-		t.Errorf("manager list = %v, want %v", got, want)
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+divA.String(), supC, "")), http.StatusNotFound, httpx.CodeNotFound)
+	if got, want := slices.Concat(list(divA, mgrC), list(divB, mgrC)), slices.Concat(sortedStrings(pa), sortedStrings(pb)); !slices.Equal(got, want) {
+		t.Errorf("manager lists = %v, want %v", got, want)
 	}
 
 	b := "/api/v1/projects/" + pb.String()
@@ -138,7 +121,7 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	}
 	problemOf(t, do(h, idempotent(req(http.MethodPost, "/api/v1/projects", staffC,
 		`{"division_id":"`+divB.String()+`","name":"X","start_date":"2026-01-01","finish_date":"2026-02-01"}`), "vis-b")),
-		http.StatusUnprocessableEntity, httpx.CodeValidation)
+		http.StatusNotFound, httpx.CodeNotFound)
 	a := "/api/v1/projects/" + pa.String()
 	if w := do(h, req(http.MethodGet, a, staffC, "")); w.Code != http.StatusOK {
 		t.Fatalf("staff GET own division project = %d %s", w.Code, w.Body)
@@ -161,32 +144,17 @@ func TestProjectDivisionVisibility(t *testing.T) {
 	}
 }
 
-func TestCreateProjectFromTemplateIdempotent(t *testing.T) {
+func TestCreateProjectIdempotent(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
 	div := f.seedDivision(t, f.tenant, "Ops")
-
-	w := do(h, idempotent(req(http.MethodPost, "/api/v1/project-templates", f.cookie, `{"name":"Launch","tasks":[
-		{"title":"Plan","offset_start_days":0,"offset_due_days":2,"checklist":["Scope","Budget"]},
-		{"title":"Ship","description":"Go live","offset_start_days":5,"offset_due_days":9,"checklist":["Deploy"]}]}`), "tpl-1"))
-	if w.Code != http.StatusCreated {
-		t.Fatalf("create template = %d %s", w.Code, w.Body)
-	}
-	var tpl struct {
-		ID           string `json:"id"`
-		DurationDays int    `json:"duration_days"`
-		TaskCount    int    `json:"task_count"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &tpl); err != nil || tpl.TaskCount != 2 || tpl.DurationDays != 9 {
-		t.Fatalf("template body %s (%v)", w.Body, err)
-	}
-
-	body := `{"division_id":"` + div.String() + `","name":"Q3 launch","start_date":"2026-07-01","finish_date":"2026-07-31","template_id":"` + tpl.ID + `"}`
 	mgrCookie := f.login(t, f.addUser(t, f.tenant, "mgr@example.test", "manager"))
+	dates := `"division_id":"` + div.String() + `","start_date":"2026-07-01","finish_date":"2026-07-31"`
 	create := func(key, b string) *httptest.ResponseRecorder {
 		return do(h, idempotent(req(http.MethodPost, "/api/v1/projects", mgrCookie, b), key))
 	}
+	body := `{` + dates + `,"name":"Q3 launch","description":"Go live"}`
 	first := create("prj-1", body)
 	if first.Code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", first.Code, first.Body)
@@ -196,33 +164,90 @@ func TestCreateProjectFromTemplateIdempotent(t *testing.T) {
 		again.Header().Get("Location") != first.Header().Get("Location") || again.Header().Get("ETag") != first.Header().Get("ETag") {
 		t.Fatalf("replay = %d %s, want stored %s", again.Code, again.Body, first.Body)
 	}
-	problemOf(t, create("prj-1", `{"division_id":"`+div.String()+`","name":"Other","start_date":"2026-07-01","finish_date":"2026-07-31","template_id":"`+tpl.ID+`"}`),
-		http.StatusUnprocessableEntity, idempotency.CodeKeyReused)
+	problemOf(t, create("prj-1", `{`+dates+`,"name":"Other"}`), http.StatusUnprocessableEntity, idempotency.CodeKeyReused)
+	if w := create("prj-2", `{`+dates+`,"name":"From template","template_id":"`+uuid.NewV7().String()+`"}`); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("template_id accepted: %d %s", w.Code, w.Body)
+	}
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/project-templates", mgrCookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 
 	var prj struct {
-		ID         string `json:"id"`
 		TasksTotal int    `json:"tasks_total"`
-		TemplateID string `json:"template_id"`
-		Risk       string `json:"risk"`
+		StartDate  string `json:"start_date"`
+		FinishDate string `json:"finish_date"`
 	}
-	if err := json.Unmarshal(first.Body.Bytes(), &prj); err != nil || prj.TasksTotal != 2 || prj.TemplateID != tpl.ID {
+	if err := json.Unmarshal(first.Body.Bytes(), &prj); err != nil || prj.TasksTotal != 0 ||
+		prj.StartDate != "2026-07-01" || prj.FinishDate != "2026-07-31" {
 		t.Fatalf("project body %s (%v)", first.Body, err)
 	}
 	checks := []struct {
 		sql  string
 		want int
 	}{
-		{`SELECT count(*) FROM projects WHERE source = 'template'`, 1},
-		{`SELECT count(*) FROM tasks`, 2},
-		{`SELECT count(*) FROM checklist_items`, 3},
-		{`SELECT count(*) FROM tasks WHERE title = 'Plan' AND position = 0 AND start_date = DATE '2026-07-01' AND due_date = DATE '2026-07-03'`, 1},
-		{`SELECT count(*) FROM tasks WHERE title = 'Ship' AND description = 'Go live' AND start_date = DATE '2026-07-06' AND due_date = DATE '2026-07-10'`, 1},
-		{`SELECT count(*) FROM checklist_items c JOIN tasks t ON t.id = c.task_id WHERE t.title = 'Plan' AND c.title = 'Budget' AND c.position = 1`, 1},
-		{`SELECT count(*) FROM audit_events WHERE action = 'project.create'`, 1},
+		{`SELECT count(*) FROM projects`, 1},
+		{`SELECT count(*) FROM projects WHERE source = 'manual' AND description = 'Go live'`, 1},
+		{`SELECT count(*) FROM tasks`, 0},
+		{`SELECT count(*) FROM audit_events WHERE action = 'project.create' AND after->>'source' = 'manual'`, 1},
 	}
 	for _, c := range checks {
 		if n := f.countRows(t, f.tenant, c.sql); n != c.want {
 			t.Errorf("%s = %d, want %d", c.sql, n, c.want)
+		}
+	}
+}
+
+func TestProjectMadeFromTemplateStaysReadable(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	h := f.handler(t, handlers.New(f.deps()), server.Options{})
+	div := f.seedDivision(t, f.tenant, "Ops")
+	prj := f.seedProject(t, f.tenant, div, f.admin, "Launch")
+	f.exec(t, f.tenant, `UPDATE projects SET source = 'template' WHERE id = $1`, prj)
+	tpl := uuid.NewV7()
+	f.recordAudit(t, f.tenant, f.admin, audit.Event{Action: "project.create", EntityType: audit.EntityProject, EntityID: prj,
+		After: audit.Fields{"name": "Launch", "source": "template", "template_id": tpl.String(), "task_count": 2}})
+	for _, action := range []string{"project_template.create", "project_template.update", "project_template.delete"} {
+		f.recordAudit(t, f.tenant, f.admin, audit.Event{Action: action, EntityType: audit.EntityProjectTemplate, EntityID: tpl,
+			After: audit.Fields{"name": "Onboarding", "task_count": 2}})
+	}
+
+	path := "/api/v1/projects/" + prj.String()
+	w := do(h, withIfMatch(http.MethodPatch, path, f.cookie, `{"name":"Launch 2"}`, "1"))
+	if w.Code != http.StatusOK {
+		t.Fatalf("update = %d %s", w.Code, w.Body)
+	}
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM projects WHERE source = 'template' AND name = 'Launch 2'`); n != 1 {
+		t.Error("source of an existing project changed")
+	}
+
+	act := decodeJSON[linkActivityPage](t, do(h, req(http.MethodGet, path+"/activity", f.cookie, "")), http.StatusOK)
+	found := false
+	for _, it := range act.Items {
+		for _, c := range it.Changes {
+			if it.Action == "project.create" && c.Field == "template_id" {
+				found = c.After == tpl.String() && c.AfterName == nil
+			}
+		}
+	}
+	if !found {
+		t.Errorf("project activity lost its template_id change: %+v", act)
+	}
+
+	type event struct {
+		ID         string         `json:"id"`
+		Action     string         `json:"action"`
+		EntityName *string        `json:"entity_name"`
+		After      map[string]any `json:"after"`
+	}
+	page := decodeJSON[struct {
+		Items []event `json:"items"`
+	}](t, do(h, req(http.MethodGet, "/api/v1/audit?entity_type=project_template", f.cookie, "")), http.StatusOK)
+	if len(page.Items) != 3 {
+		t.Fatalf("%d template audit rows, want 3", len(page.Items))
+	}
+	for _, e := range page.Items {
+		one := decodeJSON[event](t, do(h, req(http.MethodGet, "/api/v1/audit/"+e.ID, f.cookie, "")), http.StatusOK)
+		if one.Action != e.Action || one.EntityName != nil || one.After["name"] != "Onboarding" {
+			t.Errorf("template audit row = %+v", one)
 		}
 	}
 }
@@ -266,7 +291,7 @@ func TestProjectCompleteAndReopen(t *testing.T) {
 		var page struct {
 			Items []proj `json:"items"`
 		}
-		w := do(h, req(http.MethodGet, "/api/v1/projects", supC, ""))
+		w := do(h, req(http.MethodGet, "/api/v1/projects?division_id="+div.String(), supC, ""))
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || len(page.Items) != 1 {
 			t.Fatalf("list = %d %s", w.Code, w.Body)
 		}

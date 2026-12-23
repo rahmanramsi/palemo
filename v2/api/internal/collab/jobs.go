@@ -89,8 +89,15 @@ func Register(reg *jobs.Registry, d WorkerDeps) {
 	jobs.AddWorker(reg, &retentionWorker{d: d})
 	jobs.AddWorker(reg, &dueSoonWorker{d: d})
 	jobs.AddWorker(reg, &teamDigestWorker{d: d})
+	jobs.AddWorker(reg, &managerDigestWorker{d: d})
+	jobs.AddWorker(reg, &bulkWorker{d: d})
+	jobs.AddWorker(reg, &pruneWorker{d: d})
+	jobs.AddWorker(reg, &snoozeWakeWorker{d: d})
 	reg.AddPeriodic(river.NewPeriodicJob(river.PeriodicInterval(retentionEvery),
 		func() (river.JobArgs, *river.InsertOpts) { return RetentionArgs{}, nil },
+		&river.PeriodicJobOpts{RunOnStart: true}))
+	reg.AddPeriodic(river.NewPeriodicJob(river.PeriodicInterval(pruneEvery),
+		func() (river.JobArgs, *river.InsertOpts) { return PruneArgs{}, nil },
 		&river.PeriodicJobOpts{RunOnStart: true}))
 }
 
@@ -128,6 +135,14 @@ func purgeTenant(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, no
 	if errors.Is(err, errPurgeBudget) {
 		err = nil
 	}
+	if err != nil {
+		return read + old, err
+	}
+	err = db.InTenantTx(ctx, pool, tenantID, func(tx pgx.Tx) error {
+		_, err := q.New(tx).PurgeExpiredUndoTokens(ctx, q.PurgeExpiredUndoTokensParams{TenantID: tenantID,
+			Before: tsAt(now.Add(-undoTokenKeep)), BatchSize: retentionBatch})
+		return err
+	})
 	return read + old, err
 }
 

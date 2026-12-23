@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -48,10 +48,6 @@ import type {
 } from '../../model/activityList.ts';
 
 import type {
-  AddProjectKnowledgeLinkHeaders
-} from '../../model/addProjectKnowledgeLinkHeaders.ts';
-
-import type {
   BadRequestResponse
 } from '../../model/badRequestResponse.ts';
 
@@ -72,16 +68,8 @@ import type {
 } from '../../model/createProjectHeaders.ts';
 
 import type {
-  CreateProjectTemplateHeaders
-} from '../../model/createProjectTemplateHeaders.ts';
-
-import type {
   DeleteProjectHeaders
 } from '../../model/deleteProjectHeaders.ts';
-
-import type {
-  DeleteProjectTemplateHeaders
-} from '../../model/deleteProjectTemplateHeaders.ts';
 
 import type {
   ForbiddenResponse
@@ -96,20 +84,8 @@ import type {
 } from '../../model/invalidCursorResponse.ts';
 
 import type {
-  KnowledgeLink
-} from '../../model/knowledgeLink.ts';
-
-import type {
-  KnowledgeLinkCreate
-} from '../../model/knowledgeLinkCreate.ts';
-
-import type {
   ListProjectActivityParams
 } from '../../model/listProjectActivityParams.ts';
-
-import type {
-  ListProjectTemplatesParams
-} from '../../model/listProjectTemplatesParams.ts';
 
 import type {
   ListProjectsParams
@@ -140,6 +116,10 @@ import type {
 } from '../../model/preconditionRequiredResponse.ts';
 
 import type {
+  ProjectCompactList
+} from '../../model/projectCompactList.ts';
+
+import type {
   ProjectCreate
 } from '../../model/projectCreate.ts';
 
@@ -150,22 +130,6 @@ import type {
 import type {
   ProjectList
 } from '../../model/projectList.ts';
-
-import type {
-  ProjectTemplateCreate
-} from '../../model/projectTemplateCreate.ts';
-
-import type {
-  ProjectTemplateDetail
-} from '../../model/projectTemplateDetail.ts';
-
-import type {
-  ProjectTemplateList
-} from '../../model/projectTemplateList.ts';
-
-import type {
-  ProjectTemplateUpdate
-} from '../../model/projectTemplateUpdate.ts';
 
 import type {
   ProjectUpdate
@@ -202,10 +166,6 @@ import type {
 import type {
   UpdateProjectHeaders
 } from '../../model/updateProjectHeaders.ts';
-
-import type {
-  UpdateProjectTemplateHeaders
-} from '../../model/updateProjectTemplateHeaders.ts';
 
 import { apiFetch } from '../../../client.ts';
 import type { ErrorType , BodyType } from '../../../client.ts';
@@ -250,472 +210,18 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getListProjectTemplatesUrl = (params?: ListProjectTemplatesParams,) => {
+export const getListProjectsUrl = (params: ListProjectsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["status"];
 
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
     }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/project-templates?${stringifiedParams}` : `/api/v1/project-templates`
-}
-
-/**
- * Ordered by `sort` (default name), then id. Optional `q` filters by name.
- * @summary List project templates
- */
-export const listProjectTemplates = async (params?: ListProjectTemplatesParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTemplateList> => {
-
-  return apiFetch<ProjectTemplateList>(getListProjectTemplatesUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getListProjectTemplatesQueryKey = (params?: ListProjectTemplatesParams,) => {
-    return [
-    `/api/v1/project-templates`, ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListProjectTemplatesQueryOptions = <TData = Awaited<ReturnType<typeof listProjectTemplates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListProjectTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTemplates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getListProjectTemplatesQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjectTemplates>>> = ({ signal }) => listProjectTemplates(params, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProjectTemplates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListProjectTemplatesQueryResult = NonNullable<Awaited<ReturnType<typeof listProjectTemplates>>>
-export type ListProjectTemplatesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
-
-/**
- * Ordered by `sort` (default name), then id. Optional `q` filters by name.
- * @summary List project templates
- */
-export function useListProjectTemplates<TData = Awaited<ReturnType<typeof listProjectTemplates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListProjectTemplatesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTemplates>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProjectTemplates>>,
-          TError,
-          Awaited<ReturnType<typeof listProjectTemplates>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Ordered by `sort` (default name), then id. Optional `q` filters by name.
- * @summary List project templates
- */
-export function useListProjectTemplates<TData = Awaited<ReturnType<typeof listProjectTemplates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTemplates>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProjectTemplates>>,
-          TError,
-          Awaited<ReturnType<typeof listProjectTemplates>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Ordered by `sort` (default name), then id. Optional `q` filters by name.
- * @summary List project templates
- */
-export function useListProjectTemplates<TData = Awaited<ReturnType<typeof listProjectTemplates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTemplates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Ordered by `sort` (default name), then id. Optional `q` filters by name.
- * @summary List project templates
- */
-export function useListProjectTemplates<TData = Awaited<ReturnType<typeof listProjectTemplates>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjectTemplates>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListProjectTemplatesQueryOptions(params,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-export const getCreateProjectTemplateUrl = () => {
-
-
-
-
-  return `/api/v1/project-templates`
-}
-
-/**
- * Templates are tenant-wide (no division). Task dates of projects created from the template are `start_date` + offsets. Bounded structure: at most 100 tasks and 30 checklist items per task (field code `too_many`); `offset_due_days` must be >= `offset_start_days` (field code `out_of_range`). The request body is limited to 256 KiB (413). Duplicate name → 409 `conflict`.
- * @summary Create a project template (manager, admin)
- */
-export const createProjectTemplate = async (projectTemplateCreate: ProjectTemplateCreate,
-    headers: CreateProjectTemplateHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTemplateDetail> => {
-
-  return apiFetch<ProjectTemplateDetail>(getCreateProjectTemplateUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(projectTemplateCreate)
-  }
-);}
-
-
-
-
-
-export const getCreateProjectTemplateMutationKey = () => ['createProjectTemplate'] as const;
-
-export const getCreateProjectTemplateMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProjectTemplate>>, TError,CreateProjectTemplateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createProjectTemplate>>, TError,CreateProjectTemplateMutationVariables, TContext> => {
-
-const mutationKey = getCreateProjectTemplateMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createProjectTemplate>>, CreateProjectTemplateMutationVariables> = (props) => {
-          const {data,headers} = props ?? {};
-
-          return  createProjectTemplate(data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateProjectTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof createProjectTemplate>>>
-    export type CreateProjectTemplateMutationBody = BodyType<ProjectTemplateCreate>
-    export type CreateProjectTemplateMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type CreateProjectTemplateMutationVariables = {data: BodyType<ProjectTemplateCreate>;headers: CreateProjectTemplateHeaders}
-
-    /**
- * Templates are tenant-wide (no division). Task dates of projects created from the template are `start_date` + offsets. Bounded structure: at most 100 tasks and 30 checklist items per task (field code `too_many`); `offset_due_days` must be >= `offset_start_days` (field code `out_of_range`). The request body is limited to 256 KiB (413). Duplicate name → 409 `conflict`.
- * @summary Create a project template (manager, admin)
- */
-export const useCreateProjectTemplate = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProjectTemplate>>, TError,CreateProjectTemplateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createProjectTemplate>>,
-        TError,
-        CreateProjectTemplateMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateProjectTemplateMutationOptions(options), queryClient);
-    }
-    export const getGetProjectTemplateUrl = (templateId: string,) => {
-
-
-
-
-  return `/api/v1/project-templates/${templateId}`
-}
-
-/**
- * Returns the template with its task structure and `ETag`.
- * @summary Get a project template with its task structure
- */
-export const getProjectTemplate = async (templateId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTemplateDetail> => {
-
-  return apiFetch<ProjectTemplateDetail>(getGetProjectTemplateUrl(templateId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetProjectTemplateQueryKey = (templateId: string,) => {
-    return [
-    `/api/v1/project-templates/${templateId}`
-    ] as const;
-    }
-
-
-export const getGetProjectTemplateQueryOptions = <TData = Awaited<ReturnType<typeof getProjectTemplate>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTemplate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetProjectTemplateQueryKey(templateId);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectTemplate>>> = ({ signal }) => getProjectTemplate(templateId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: templateId !== null && templateId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectTemplate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type GetProjectTemplateQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectTemplate>>>
-export type GetProjectTemplateQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-
-
-/**
- * Returns the template with its task structure and `ETag`.
- * @summary Get a project template with its task structure
- */
-export function useGetProjectTemplate<TData = Awaited<ReturnType<typeof getProjectTemplate>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- templateId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTemplate>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getProjectTemplate>>,
-          TError,
-          Awaited<ReturnType<typeof getProjectTemplate>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns the template with its task structure and `ETag`.
- * @summary Get a project template with its task structure
- */
-export function useGetProjectTemplate<TData = Awaited<ReturnType<typeof getProjectTemplate>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTemplate>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getProjectTemplate>>,
-          TError,
-          Awaited<ReturnType<typeof getProjectTemplate>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns the template with its task structure and `ETag`.
- * @summary Get a project template with its task structure
- */
-export function useGetProjectTemplate<TData = Awaited<ReturnType<typeof getProjectTemplate>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTemplate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns the template with its task structure and `ETag`.
- * @summary Get a project template with its task structure
- */
-export function useGetProjectTemplate<TData = Awaited<ReturnType<typeof getProjectTemplate>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTemplate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getGetProjectTemplateQueryOptions(templateId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-export const getUpdateProjectTemplateUrl = (templateId: string,) => {
-
-
-
-
-  return `/api/v1/project-templates/${templateId}`
-}
-
-/**
- * Omitted members are unchanged; an empty object is a no-op that still checks `If-Match`. Same validation as `createProjectTemplate` (bounds, offsets, field paths such as `tasks[1].checklist[0]`). When `tasks` is present it replaces the whole task list atomically (in order; `[]` clears it); projects already created from the template are not changed. Duplicate name → 409 `conflict`. Stale `If-Match` → 412; missing → 428. Audited (`project_template.update`). The request body is limited to 256 KiB (413).
- * @summary Update a project template (manager, admin)
- */
-export const updateProjectTemplate = async (templateId: string,
-    projectTemplateUpdate: ProjectTemplateUpdate,
-    headers: UpdateProjectTemplateHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTemplateDetail> => {
-
-  return apiFetch<ProjectTemplateDetail>(getUpdateProjectTemplateUrl(templateId),
-  {
-    ...options,
-    method: 'PATCH',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(projectTemplateUpdate)
-  }
-);}
-
-
-
-
-
-export const getUpdateProjectTemplateMutationKey = () => ['updateProjectTemplate'] as const;
-
-export const getUpdateProjectTemplateMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProjectTemplate>>, TError,UpdateProjectTemplateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateProjectTemplate>>, TError,UpdateProjectTemplateMutationVariables, TContext> => {
-
-const mutationKey = getUpdateProjectTemplateMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateProjectTemplate>>, UpdateProjectTemplateMutationVariables> = (props) => {
-          const {templateId,data,headers} = props ?? {};
-
-          return  updateProjectTemplate(templateId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UpdateProjectTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof updateProjectTemplate>>>
-    export type UpdateProjectTemplateMutationBody = BodyType<ProjectTemplateUpdate>
-    export type UpdateProjectTemplateMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type UpdateProjectTemplateMutationVariables = {templateId: string;data: BodyType<ProjectTemplateUpdate>;headers: UpdateProjectTemplateHeaders}
-
-    /**
- * Omitted members are unchanged; an empty object is a no-op that still checks `If-Match`. Same validation as `createProjectTemplate` (bounds, offsets, field paths such as `tasks[1].checklist[0]`). When `tasks` is present it replaces the whole task list atomically (in order; `[]` clears it); projects already created from the template are not changed. Duplicate name → 409 `conflict`. Stale `If-Match` → 412; missing → 428. Audited (`project_template.update`). The request body is limited to 256 KiB (413).
- * @summary Update a project template (manager, admin)
- */
-export const useUpdateProjectTemplate = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProjectTemplate>>, TError,UpdateProjectTemplateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof updateProjectTemplate>>,
-        TError,
-        UpdateProjectTemplateMutationVariables,
-        TContext
-      > => {
-      return useMutation(getUpdateProjectTemplateMutationOptions(options), queryClient);
-    }
-    export const getDeleteProjectTemplateUrl = (templateId: string,) => {
-
-
-
-
-  return `/api/v1/project-templates/${templateId}`
-}
-
-/**
- * Projects already created from the template keep their tasks and `template_id`.
- * @summary Delete (soft) a project template (manager, admin)
- */
-export const deleteProjectTemplate = async (templateId: string,
-    headers?: DeleteProjectTemplateHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
-
-  return apiFetch<NoContentResponse>(getDeleteProjectTemplateUrl(templateId),
-  {
-    ...options,
-    method: 'DELETE',
-    headers: getHeaders(headers, options?.headers)
-
-  }
-);}
-
-
-
-
-
-export const getDeleteProjectTemplateMutationKey = () => ['deleteProjectTemplate'] as const;
-
-export const getDeleteProjectTemplateMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProjectTemplate>>, TError,DeleteProjectTemplateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof deleteProjectTemplate>>, TError,DeleteProjectTemplateMutationVariables, TContext> => {
-
-const mutationKey = getDeleteProjectTemplateMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProjectTemplate>>, DeleteProjectTemplateMutationVariables> = (props) => {
-          const {templateId,headers} = props ?? {};
-
-          return  deleteProjectTemplate(templateId,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteProjectTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProjectTemplate>>>
-
-    export type DeleteProjectTemplateMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type DeleteProjectTemplateMutationVariables = {templateId: string;headers?: DeleteProjectTemplateHeaders}
-
-    /**
- * Projects already created from the template keep their tasks and `template_id`.
- * @summary Delete (soft) a project template (manager, admin)
- */
-export const useDeleteProjectTemplate = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProjectTemplate>>, TError,DeleteProjectTemplateMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof deleteProjectTemplate>>,
-        TError,
-        DeleteProjectTemplateMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteProjectTemplateMutationOptions(options), queryClient);
-    }
-    export const getListProjectsUrl = (params?: ListProjectsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
 
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value))
@@ -728,12 +234,12 @@ export const useDeleteProjectTemplate = <TError = ErrorType<BadRequestResponse |
 }
 
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
- * @summary List projects with progress and risk
+ * Projects of the required `division_id` (see the parameter for 404/400). Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name, `status` by one or more statuses, `mine=true` by the caller being a PIC of the project. `fields=compact` returns `ProjectCompactList` (no people, progress, risk or permissions; no aggregate per row), used by the Projects section of the Work panel; otherwise `ProjectList`. Bounded by `limit` (default 50, max 100) with cursor paging.
+ * @summary List projects with progress and risk, or compact rows for the Work panel
  */
-export const listProjects = async (params?: ListProjectsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectList> => {
+export const listProjects = async (params: ListProjectsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectList | ProjectCompactList> => {
 
-  return apiFetch<ProjectList>(getListProjectsUrl(params),
+  return apiFetch<ProjectList | ProjectCompactList>(getListProjectsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -753,7 +259,7 @@ export const getListProjectsQueryKey = (params?: ListProjectsParams,) => {
     }
 
 
-export const getListProjectsQueryOptions = <TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListProjectsQueryOptions = <TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -772,15 +278,15 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListProjectsQueryResult = NonNullable<Awaited<ReturnType<typeof listProjects>>>
-export type ListProjectsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+export type ListProjectsQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
 
 
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
- * @summary List projects with progress and risk
+ * Projects of the required `division_id` (see the parameter for 404/400). Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name, `status` by one or more statuses, `mine=true` by the caller being a PIC of the project. `fields=compact` returns `ProjectCompactList` (no people, progress, risk or permissions; no aggregate per row), used by the Projects section of the Work panel; otherwise `ProjectList`. Bounded by `limit` (default 50, max 100) with cursor paging.
+ * @summary List projects with progress and risk, or compact rows for the Work panel
  */
-export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListProjectsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> & Pick<
+export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListProjectsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listProjects>>,
           TError,
@@ -790,11 +296,11 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
- * @summary List projects with progress and risk
+ * Projects of the required `division_id` (see the parameter for 404/400). Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name, `status` by one or more statuses, `mine=true` by the caller being a PIC of the project. `fields=compact` returns `ProjectCompactList` (no people, progress, risk or permissions; no aggregate per row), used by the Projects section of the Work panel; otherwise `ProjectList`. Bounded by `limit` (default 50, max 100) with cursor paging.
+ * @summary List projects with progress and risk, or compact rows for the Work panel
  */
-export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> & Pick<
+export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listProjects>>,
           TError,
@@ -804,19 +310,19 @@ export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
- * @summary List projects with progress and risk
+ * Projects of the required `division_id` (see the parameter for 404/400). Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name, `status` by one or more statuses, `mine=true` by the caller being a PIC of the project. `fields=compact` returns `ProjectCompactList` (no people, progress, risk or permissions; no aggregate per row), used by the Projects section of the Work panel; otherwise `ProjectList`. Bounded by `limit` (default 50, max 100) with cursor paging.
+ * @summary List projects with progress and risk, or compact rows for the Work panel
  */
-export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`.
- * @summary List projects with progress and risk
+ * Projects of the required `division_id` (see the parameter for 404/400). Ordered by `sort` (default `finish_date`), then id. Optional `q` filters by name, `status` by one or more statuses, `mine=true` by the caller being a PIC of the project. `fields=compact` returns `ProjectCompactList` (no people, progress, risk or permissions; no aggregate per row), used by the Projects section of the Work panel; otherwise `ProjectList`. Bounded by `limit` (default 50, max 100) with cursor paging.
+ * @summary List projects with progress and risk, or compact rows for the Work panel
  */
-export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListProjects<TData = Awaited<ReturnType<typeof listProjects>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListProjectsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProjects>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -841,8 +347,8 @@ export const getCreateProjectUrl = () => {
 }
 
 /**
- * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
- * @summary Create a project, optionally from a template (division member or supervisor, manager)
+ * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. An admin who is not a member of the division gets 403 `forbidden`; an admin who is a member may create projects like any other member (ADR 0049). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
+ * @summary Create a project (division member or supervisor, manager)
  */
 export const createProject = async (projectCreate: ProjectCreate,
     headers: CreateProjectHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectDetail> => {
@@ -895,8 +401,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateProjectMutationVariables = {data: BodyType<ProjectCreate>;headers: CreateProjectHeaders}
 
     /**
- * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. Admins may not create projects (owner decision 2026-12-13): 403 `forbidden`, even when the admin is also a division member. With `template_id`, the template's task structure is copied into the new project, including each template task's knowledge links (copied as direct task links; items deleted since are skipped). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
- * @summary Create a project, optionally from a template (division member or supervisor, manager)
+ * Requires `Idempotency-Key`. Allowed for members and supervisors of the division and managers. An admin who is not a member of the division gets 403 `forbidden`; an admin who is a member may create projects like any other member (ADR 0049). Returns the created project with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
+ * @summary Create a project (division member or supervisor, manager)
  */
 export const useCreateProject = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProject>>, TError,CreateProjectMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -1568,158 +1074,4 @@ export const useSetProjectPeople = <TError = ErrorType<BadRequestResponse | Unau
         TContext
       > => {
       return useMutation(getSetProjectPeopleMutationOptions(options), queryClient);
-    }
-    export const getAddProjectKnowledgeLinkUrl = (projectId: string,) => {
-
-
-
-
-  return `/api/v1/projects/${projectId}/knowledge-links`
-}
-
-/**
- * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this project
- */
-export const addProjectKnowledgeLink = async (projectId: string,
-    knowledgeLinkCreate: KnowledgeLinkCreate,
-    headers: AddProjectKnowledgeLinkHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeLink> => {
-
-  return apiFetch<KnowledgeLink>(getAddProjectKnowledgeLinkUrl(projectId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(knowledgeLinkCreate)
-  }
-);}
-
-
-
-
-
-export const getAddProjectKnowledgeLinkMutationKey = () => ['addProjectKnowledgeLink'] as const;
-
-export const getAddProjectKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addProjectKnowledgeLink>>, TError,AddProjectKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof addProjectKnowledgeLink>>, TError,AddProjectKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getAddProjectKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addProjectKnowledgeLink>>, AddProjectKnowledgeLinkMutationVariables> = (props) => {
-          const {projectId,data,headers} = props ?? {};
-
-          return  addProjectKnowledgeLink(projectId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type AddProjectKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof addProjectKnowledgeLink>>>
-    export type AddProjectKnowledgeLinkMutationBody = BodyType<KnowledgeLinkCreate>
-    export type AddProjectKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type AddProjectKnowledgeLinkMutationVariables = {projectId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddProjectKnowledgeLinkHeaders}
-
-    /**
- * Requires `Idempotency-Key`. `ProjectPermissions.can_link_knowledge`: same rule as editing the project (division supervisor, manager, admin, creator), also while the project is completed or cancelled. The project must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per project (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The project's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this project
- */
-export const useAddProjectKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addProjectKnowledgeLink>>, TError,AddProjectKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof addProjectKnowledgeLink>>,
-        TError,
-        AddProjectKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getAddProjectKnowledgeLinkMutationOptions(options), queryClient);
-    }
-    export const getRemoveProjectKnowledgeLinkUrl = (projectId: string,
-    knowledgeId: string,) => {
-
-
-
-
-  return `/api/v1/projects/${projectId}/knowledge-links/${knowledgeId}`
-}
-
-/**
- * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this project
- */
-export const removeProjectKnowledgeLink = async (projectId: string,
-    knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
-
-  return apiFetch<NoContentResponse>(getRemoveProjectKnowledgeLinkUrl(projectId,knowledgeId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-
-
-
-export const getRemoveProjectKnowledgeLinkMutationKey = () => ['removeProjectKnowledgeLink'] as const;
-
-export const getRemoveProjectKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeProjectKnowledgeLink>>, TError,RemoveProjectKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof removeProjectKnowledgeLink>>, TError,RemoveProjectKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getRemoveProjectKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeProjectKnowledgeLink>>, RemoveProjectKnowledgeLinkMutationVariables> = (props) => {
-          const {projectId,knowledgeId} = props ?? {};
-
-          return  removeProjectKnowledgeLink(projectId,knowledgeId,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type RemoveProjectKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof removeProjectKnowledgeLink>>>
-
-    export type RemoveProjectKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type RemoveProjectKnowledgeLinkMutationVariables = {projectId: string;knowledgeId: string}
-
-    /**
- * Same permission as `addProjectKnowledgeLink`. Removes only the direct link on this project (the knowledge item itself is unchanged). The project not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The project's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this project
- */
-export const useRemoveProjectKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeProjectKnowledgeLink>>, TError,RemoveProjectKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof removeProjectKnowledgeLink>>,
-        TError,
-        RemoveProjectKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getRemoveProjectKnowledgeLinkMutationOptions(options), queryClient);
     }

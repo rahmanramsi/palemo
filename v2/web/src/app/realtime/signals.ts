@@ -21,8 +21,9 @@ export type StreamEvent = (typeof streamEvents)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const API = "/api/v1";
 const NOTIFICATIONS = `${API}/me/notifications`;
-const LIVE_PREFIXES = [`${API}/tasks`, NOTIFICATIONS, `${API}/me/reviews`];
-const TASK_LISTS = new Set([`${API}/tasks`, `${API}/me/reviews`]);
+const SNOOZES = `${API}/me/snoozes`;
+const LIVE_PREFIXES = [`${API}/tasks`, NOTIFICATIONS, SNOOZES, `${API}/me/reviews`];
+const TASK_LISTS = new Set([`${API}/tasks`, `${API}/me/reviews`, `${API}/me/pins`]);
 
 function idOf(data: string): string | null {
   try {
@@ -125,14 +126,21 @@ export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => bo
   const exact = new Set<string>();
   const prefixes: string[] = [];
   if (batch.live) prefixes.push(...LIVE_PREFIXES);
-  if (batch.inbox) prefixes.push(NOTIFICATIONS);
+  if (batch.inbox) prefixes.push(NOTIFICATIONS, SNOOZES);
   if (batch.tasks.size > 0) for (const path of TASK_LISTS) exact.add(path);
   for (const id of batch.tasks) {
     exact.add(`${API}/tasks/${id}`);
     exact.add(`${API}/tasks/${id}/activity`);
+    exact.add(`${API}/tasks/${id}/feed`);
   }
-  for (const id of batch.comments) prefixes.push(`${API}/tasks/${id}/comments`);
-  for (const id of batch.attachments) prefixes.push(`${API}/tasks/${id}/attachments`);
+  for (const id of batch.comments) {
+    prefixes.push(`${API}/tasks/${id}/comments`);
+    exact.add(`${API}/tasks/${id}/feed`);
+  }
+  for (const id of batch.attachments) {
+    prefixes.push(`${API}/tasks/${id}/attachments`);
+    exact.add(`${API}/tasks/${id}/feed`);
+  }
   for (const id of batch.boards) {
     exact.add(`${API}/projects/${id}`);
     exact.add(`${API}/projects/${id}/board-columns`);

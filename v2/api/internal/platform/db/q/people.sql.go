@@ -13,36 +13,36 @@ import (
 )
 
 const listPeople = `-- name: ListPeople :many
-SELECT id, display_name, role
-FROM users
-WHERE tenant_id = $1
-  AND deactivated_at IS NULL
-  AND role = coalesce($2::text, role)
-  AND strpos(' ' || translate(lower(display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(email, '@', 1), '._-+', '    ') || substr(email, strpos(email, '@')) || E'\n' || ' ' || email, ' ' || $3::text) > 0
-  AND (display_name, id) > ($4::text, $5::uuid)
-ORDER BY display_name, id
+SELECT u.id, u.display_name, u.tenant_role
+FROM users u
+WHERE u.tenant_id = $1
+  AND u.deactivated_at IS NULL
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
+  AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
+  AND (u.display_name, u.id) > ($4::text, $5::uuid)
+ORDER BY u.display_name, u.id
 LIMIT $6
 `
 
 type ListPeopleParams struct {
-	TenantID  uuid.UUID
-	Role      pgtype.Text
-	Q         string
-	AfterName string
-	AfterID   uuid.UUID
-	RowLimit  int32
+	TenantID   uuid.UUID
+	TenantRole pgtype.Text
+	Q          string
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
 type ListPeopleRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListPeopleRow, error) {
 	rows, err := q.db.Query(ctx, listPeople,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -55,7 +55,7 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 	items := []ListPeopleRow{}
 	for rows.Next() {
 		var i ListPeopleRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -67,20 +67,20 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 }
 
 const listPeopleBefore = `-- name: ListPeopleBefore :many
-SELECT id, display_name, role
-FROM users
-WHERE tenant_id = $1
-  AND deactivated_at IS NULL
-  AND role = coalesce($2::text, role)
-  AND strpos(' ' || translate(lower(display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(email, '@', 1), '._-+', '    ') || substr(email, strpos(email, '@')) || E'\n' || ' ' || email, ' ' || $3::text) > 0
-  AND (display_name, id) < ($4::text, $5::uuid)
-ORDER BY display_name DESC, id DESC
+SELECT u.id, u.display_name, u.tenant_role
+FROM users u
+WHERE u.tenant_id = $1
+  AND u.deactivated_at IS NULL
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
+  AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
+  AND (u.display_name, u.id) < ($4::text, $5::uuid)
+ORDER BY u.display_name DESC, u.id DESC
 LIMIT $6
 `
 
 type ListPeopleBeforeParams struct {
 	TenantID   uuid.UUID
-	Role       pgtype.Text
+	TenantRole pgtype.Text
 	Q          string
 	BeforeName string
 	BeforeID   uuid.UUID
@@ -90,13 +90,13 @@ type ListPeopleBeforeParams struct {
 type ListPeopleBeforeRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListPeopleBefore(ctx context.Context, arg ListPeopleBeforeParams) ([]ListPeopleBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listPeopleBefore,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -109,7 +109,7 @@ func (q *Queries) ListPeopleBefore(ctx context.Context, arg ListPeopleBeforePara
 	items := []ListPeopleBeforeRow{}
 	for rows.Next() {
 		var i ListPeopleBeforeRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -121,17 +121,10 @@ func (q *Queries) ListPeopleBefore(ctx context.Context, arg ListPeopleBeforePara
 }
 
 const listPeopleDivisionIDs = `-- name: ListPeopleDivisionIDs :many
-SELECT tm.user_id, t.division_id
-FROM team_members tm
-JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-WHERE tm.tenant_id = $1 AND tm.user_id = ANY($2::uuid[])
-  AND NOT (d.archived_at IS NOT NULL AND d.id <> $3::uuid AND NOT $4::boolean)
-UNION
-SELECT ds.user_id, ds.division_id
-FROM division_supervisors ds
-JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL
-WHERE ds.tenant_id = $1 AND ds.user_id = ANY($2::uuid[])
+SELECT dm.user_id, dm.division_id
+FROM division_members dm
+JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.user_id = ANY($2::uuid[])
   AND NOT (d.archived_at IS NOT NULL AND d.id <> $3::uuid AND NOT $4::boolean)
 ORDER BY 1, 2
 `
@@ -173,49 +166,44 @@ func (q *Queries) ListPeopleDivisionIDs(ctx context.Context, arg ListPeopleDivis
 	return items, nil
 }
 
-const listPeopleInDivisions = `-- name: ListPeopleInDivisions :many
-SELECT u.id, u.display_name, u.role
+const listPeopleInDivision = `-- name: ListPeopleInDivision :many
+SELECT u.id, u.display_name, u.tenant_role
 FROM users u
 WHERE u.tenant_id = $1
   AND u.deactivated_at IS NULL
-  AND u.role = coalesce($2::text, u.role)
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
   AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
   AND u.id IN (
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-      WHERE tm.tenant_id = $1 AND t.division_id = ANY($4::uuid[])
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      WHERE ds.tenant_id = $1 AND ds.division_id = ANY($4::uuid[]))
+      SELECT dm.user_id
+      FROM division_members dm
+      WHERE dm.tenant_id = $1 AND dm.division_id = $4)
   AND (u.display_name, u.id) > ($5::text, $6::uuid)
 ORDER BY u.display_name, u.id
 LIMIT $7
 `
 
-type ListPeopleInDivisionsParams struct {
-	TenantID    uuid.UUID
-	Role        pgtype.Text
-	Q           string
-	DivisionIds []uuid.UUID
-	AfterName   string
-	AfterID     uuid.UUID
-	RowLimit    int32
+type ListPeopleInDivisionParams struct {
+	TenantID   uuid.UUID
+	TenantRole pgtype.Text
+	Q          string
+	DivisionID uuid.UUID
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
 }
 
-type ListPeopleInDivisionsRow struct {
+type ListPeopleInDivisionRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
-func (q *Queries) ListPeopleInDivisions(ctx context.Context, arg ListPeopleInDivisionsParams) ([]ListPeopleInDivisionsRow, error) {
-	rows, err := q.db.Query(ctx, listPeopleInDivisions,
+func (q *Queries) ListPeopleInDivision(ctx context.Context, arg ListPeopleInDivisionParams) ([]ListPeopleInDivisionRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleInDivision,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Q,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.AfterName,
 		arg.AfterID,
 		arg.RowLimit,
@@ -224,10 +212,10 @@ func (q *Queries) ListPeopleInDivisions(ctx context.Context, arg ListPeopleInDiv
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListPeopleInDivisionsRow{}
+	items := []ListPeopleInDivisionRow{}
 	for rows.Next() {
-		var i ListPeopleInDivisionsRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		var i ListPeopleInDivisionRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -238,49 +226,44 @@ func (q *Queries) ListPeopleInDivisions(ctx context.Context, arg ListPeopleInDiv
 	return items, nil
 }
 
-const listPeopleInDivisionsBefore = `-- name: ListPeopleInDivisionsBefore :many
-SELECT u.id, u.display_name, u.role
+const listPeopleInDivisionBefore = `-- name: ListPeopleInDivisionBefore :many
+SELECT u.id, u.display_name, u.tenant_role
 FROM users u
 WHERE u.tenant_id = $1
   AND u.deactivated_at IS NULL
-  AND u.role = coalesce($2::text, u.role)
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
   AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
   AND u.id IN (
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-      WHERE tm.tenant_id = $1 AND t.division_id = ANY($4::uuid[])
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      WHERE ds.tenant_id = $1 AND ds.division_id = ANY($4::uuid[]))
+      SELECT dm.user_id
+      FROM division_members dm
+      WHERE dm.tenant_id = $1 AND dm.division_id = $4)
   AND (u.display_name, u.id) < ($5::text, $6::uuid)
 ORDER BY u.display_name DESC, u.id DESC
 LIMIT $7
 `
 
-type ListPeopleInDivisionsBeforeParams struct {
-	TenantID    uuid.UUID
-	Role        pgtype.Text
-	Q           string
-	DivisionIds []uuid.UUID
-	BeforeName  string
-	BeforeID    uuid.UUID
-	RowLimit    int32
+type ListPeopleInDivisionBeforeParams struct {
+	TenantID   uuid.UUID
+	TenantRole pgtype.Text
+	Q          string
+	DivisionID uuid.UUID
+	BeforeName string
+	BeforeID   uuid.UUID
+	RowLimit   int32
 }
 
-type ListPeopleInDivisionsBeforeRow struct {
+type ListPeopleInDivisionBeforeRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
-func (q *Queries) ListPeopleInDivisionsBefore(ctx context.Context, arg ListPeopleInDivisionsBeforeParams) ([]ListPeopleInDivisionsBeforeRow, error) {
-	rows, err := q.db.Query(ctx, listPeopleInDivisionsBefore,
+func (q *Queries) ListPeopleInDivisionBefore(ctx context.Context, arg ListPeopleInDivisionBeforeParams) ([]ListPeopleInDivisionBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleInDivisionBefore,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Q,
-		arg.DivisionIds,
+		arg.DivisionID,
 		arg.BeforeName,
 		arg.BeforeID,
 		arg.RowLimit,
@@ -289,10 +272,134 @@ func (q *Queries) ListPeopleInDivisionsBefore(ctx context.Context, arg ListPeopl
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListPeopleInDivisionsBeforeRow{}
+	items := []ListPeopleInDivisionBeforeRow{}
 	for rows.Next() {
-		var i ListPeopleInDivisionsBeforeRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		var i ListPeopleInDivisionBeforeRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPeopleSharingDivisions = `-- name: ListPeopleSharingDivisions :many
+SELECT u.id, u.display_name, u.tenant_role
+FROM users u
+WHERE u.tenant_id = $1
+  AND u.deactivated_at IS NULL
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
+  AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
+  AND u.id IN (
+      SELECT dm.user_id
+      FROM division_members vm
+      JOIN division_members dm ON dm.tenant_id = vm.tenant_id AND dm.division_id = vm.division_id
+      JOIN divisions d ON d.tenant_id = vm.tenant_id AND d.id = vm.division_id AND d.deleted_at IS NULL
+      WHERE vm.tenant_id = $1 AND vm.user_id = $4::uuid)
+  AND (u.display_name, u.id) > ($5::text, $6::uuid)
+ORDER BY u.display_name, u.id
+LIMIT $7
+`
+
+type ListPeopleSharingDivisionsParams struct {
+	TenantID   uuid.UUID
+	TenantRole pgtype.Text
+	Q          string
+	ViewerID   uuid.UUID
+	AfterName  string
+	AfterID    uuid.UUID
+	RowLimit   int32
+}
+
+type ListPeopleSharingDivisionsRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	TenantRole  pgtype.Text
+}
+
+func (q *Queries) ListPeopleSharingDivisions(ctx context.Context, arg ListPeopleSharingDivisionsParams) ([]ListPeopleSharingDivisionsRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleSharingDivisions,
+		arg.TenantID,
+		arg.TenantRole,
+		arg.Q,
+		arg.ViewerID,
+		arg.AfterName,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPeopleSharingDivisionsRow{}
+	for rows.Next() {
+		var i ListPeopleSharingDivisionsRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPeopleSharingDivisionsBefore = `-- name: ListPeopleSharingDivisionsBefore :many
+SELECT u.id, u.display_name, u.tenant_role
+FROM users u
+WHERE u.tenant_id = $1
+  AND u.deactivated_at IS NULL
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
+  AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
+  AND u.id IN (
+      SELECT dm.user_id
+      FROM division_members vm
+      JOIN division_members dm ON dm.tenant_id = vm.tenant_id AND dm.division_id = vm.division_id
+      JOIN divisions d ON d.tenant_id = vm.tenant_id AND d.id = vm.division_id AND d.deleted_at IS NULL
+      WHERE vm.tenant_id = $1 AND vm.user_id = $4::uuid)
+  AND (u.display_name, u.id) < ($5::text, $6::uuid)
+ORDER BY u.display_name DESC, u.id DESC
+LIMIT $7
+`
+
+type ListPeopleSharingDivisionsBeforeParams struct {
+	TenantID   uuid.UUID
+	TenantRole pgtype.Text
+	Q          string
+	ViewerID   uuid.UUID
+	BeforeName string
+	BeforeID   uuid.UUID
+	RowLimit   int32
+}
+
+type ListPeopleSharingDivisionsBeforeRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	TenantRole  pgtype.Text
+}
+
+func (q *Queries) ListPeopleSharingDivisionsBefore(ctx context.Context, arg ListPeopleSharingDivisionsBeforeParams) ([]ListPeopleSharingDivisionsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleSharingDivisionsBefore,
+		arg.TenantID,
+		arg.TenantRole,
+		arg.Q,
+		arg.ViewerID,
+		arg.BeforeName,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPeopleSharingDivisionsBeforeRow{}
+	for rows.Next() {
+		var i ListPeopleSharingDivisionsBeforeRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -312,7 +419,7 @@ FROM (
     JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
     WHERE tm.tenant_id = $1
       AND tm.user_id = ANY($2::uuid[])
-      AND t.division_id = $3
+      AND tm.division_id = $3
 ) x
 WHERE x.rn <= 20
 ORDER BY x.user_id, x.rn
@@ -351,26 +458,20 @@ func (q *Queries) ListPeopleTeamsInDivision(ctx context.Context, arg ListPeopleT
 }
 
 const listReviewerCandidates = `-- name: ListReviewerCandidates :many
-SELECT u.id, u.display_name, u.role
+SELECT u.id, u.display_name, u.tenant_role
 FROM users u
 WHERE u.tenant_id = $1
   AND u.deactivated_at IS NULL
-  AND u.role = coalesce($2::text, u.role)
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
   AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
   AND u.id IN (
       SELECT a.id
       FROM users a
-      WHERE a.tenant_id = $1 AND a.role IN ('admin', 'manager') AND a.deactivated_at IS NULL
+      WHERE a.tenant_id = $1 AND a.tenant_role IN ('admin', 'manager') AND a.deactivated_at IS NULL
       UNION
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-      WHERE tm.tenant_id = $1 AND t.division_id = $4
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      JOIN users s ON s.tenant_id = ds.tenant_id AND s.id = ds.user_id AND s.role = 'supervisor'
-      WHERE ds.tenant_id = $1 AND ds.division_id = $4)
+      SELECT dm.user_id
+      FROM division_members dm
+      WHERE dm.tenant_id = $1 AND dm.division_id = $4)
   AND (u.display_name, u.id) > ($5::text, $6::uuid)
 ORDER BY u.display_name, u.id
 LIMIT $7
@@ -378,7 +479,7 @@ LIMIT $7
 
 type ListReviewerCandidatesParams struct {
 	TenantID   uuid.UUID
-	Role       pgtype.Text
+	TenantRole pgtype.Text
 	Q          string
 	DivisionID uuid.UUID
 	AfterName  string
@@ -389,13 +490,13 @@ type ListReviewerCandidatesParams struct {
 type ListReviewerCandidatesRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListReviewerCandidates(ctx context.Context, arg ListReviewerCandidatesParams) ([]ListReviewerCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, listReviewerCandidates,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Q,
 		arg.DivisionID,
 		arg.AfterName,
@@ -409,7 +510,7 @@ func (q *Queries) ListReviewerCandidates(ctx context.Context, arg ListReviewerCa
 	items := []ListReviewerCandidatesRow{}
 	for rows.Next() {
 		var i ListReviewerCandidatesRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -421,26 +522,20 @@ func (q *Queries) ListReviewerCandidates(ctx context.Context, arg ListReviewerCa
 }
 
 const listReviewerCandidatesBefore = `-- name: ListReviewerCandidatesBefore :many
-SELECT u.id, u.display_name, u.role
+SELECT u.id, u.display_name, u.tenant_role
 FROM users u
 WHERE u.tenant_id = $1
   AND u.deactivated_at IS NULL
-  AND u.role = coalesce($2::text, u.role)
+  AND NOT ($2::text IS NOT NULL AND u.tenant_role IS DISTINCT FROM $2::text)
   AND strpos(' ' || translate(lower(u.display_name), E'\t', ' ') || E'\n' || ' ' || translate(split_part(u.email, '@', 1), '._-+', '    ') || substr(u.email, strpos(u.email, '@')) || E'\n' || ' ' || u.email, ' ' || $3::text) > 0
   AND u.id IN (
       SELECT a.id
       FROM users a
-      WHERE a.tenant_id = $1 AND a.role IN ('admin', 'manager') AND a.deactivated_at IS NULL
+      WHERE a.tenant_id = $1 AND a.tenant_role IN ('admin', 'manager') AND a.deactivated_at IS NULL
       UNION
-      SELECT tm.user_id
-      FROM team_members tm
-      JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-      WHERE tm.tenant_id = $1 AND t.division_id = $4
-      UNION
-      SELECT ds.user_id
-      FROM division_supervisors ds
-      JOIN users s ON s.tenant_id = ds.tenant_id AND s.id = ds.user_id AND s.role = 'supervisor'
-      WHERE ds.tenant_id = $1 AND ds.division_id = $4)
+      SELECT dm.user_id
+      FROM division_members dm
+      WHERE dm.tenant_id = $1 AND dm.division_id = $4)
   AND (u.display_name, u.id) < ($5::text, $6::uuid)
 ORDER BY u.display_name DESC, u.id DESC
 LIMIT $7
@@ -448,7 +543,7 @@ LIMIT $7
 
 type ListReviewerCandidatesBeforeParams struct {
 	TenantID   uuid.UUID
-	Role       pgtype.Text
+	TenantRole pgtype.Text
 	Q          string
 	DivisionID uuid.UUID
 	BeforeName string
@@ -459,13 +554,13 @@ type ListReviewerCandidatesBeforeParams struct {
 type ListReviewerCandidatesBeforeRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListReviewerCandidatesBefore(ctx context.Context, arg ListReviewerCandidatesBeforeParams) ([]ListReviewerCandidatesBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listReviewerCandidatesBefore,
 		arg.TenantID,
-		arg.Role,
+		arg.TenantRole,
 		arg.Q,
 		arg.DivisionID,
 		arg.BeforeName,
@@ -479,7 +574,7 @@ func (q *Queries) ListReviewerCandidatesBefore(ctx context.Context, arg ListRevi
 	items := []ListReviewerCandidatesBeforeRow{}
 	for rows.Next() {
 		var i ListReviewerCandidatesBeforeRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

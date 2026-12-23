@@ -12,43 +12,6 @@ import (
 	"uuid"
 )
 
-const activityDeletedChecklistItemIDs = `-- name: ActivityDeletedChecklistItemIDs :many
-SELECT DISTINCT a.entity_id::uuid AS entity_id
-FROM audit_events a
-WHERE a.tenant_id = $1
-  AND a.entity_type = 'checklist_item'
-  AND coalesce(a.after ->> 'task_id', a.before ->> 'task_id') = $2::text
-  AND a.entity_id IS NOT NULL
-ORDER BY 1 DESC
-LIMIT $3
-`
-
-type ActivityDeletedChecklistItemIDsParams struct {
-	TenantID uuid.UUID
-	TaskID   string
-	RowLimit int32
-}
-
-func (q *Queries) ActivityDeletedChecklistItemIDs(ctx context.Context, arg ActivityDeletedChecklistItemIDsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, activityDeletedChecklistItemIDs, arg.TenantID, arg.TaskID, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var entity_id uuid.UUID
-		if err := rows.Scan(&entity_id); err != nil {
-			return nil, err
-		}
-		items = append(items, entity_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const activityDivision = `-- name: ActivityDivision :one
 SELECT id, name
 FROM divisions
@@ -265,21 +228,17 @@ func (q *Queries) ActivityTask(ctx context.Context, arg ActivityTaskParams) (Act
 }
 
 const activityTaskChildren = `-- name: ActivityTaskChildren :many
-SELECT 'checklist_item'::text AS entity_type, c.id AS entity_id, c.title::text AS name
-FROM checklist_items c
-WHERE c.tenant_id = $2 AND c.task_id = $3
-UNION ALL
-SELECT 'review'::text, r.id, ''::text
+SELECT 'review'::text AS entity_type, r.id AS entity_id, ''::text AS name
 FROM reviews r
-WHERE r.tenant_id = $2 AND r.task_id = $3
+WHERE r.tenant_id = $1 AND r.task_id = $2
 ORDER BY entity_id DESC
-LIMIT $1
+LIMIT $3
 `
 
 type ActivityTaskChildrenParams struct {
-	RowLimit int32
 	TenantID uuid.UUID
 	TaskID   uuid.UUID
+	RowLimit int32
 }
 
 type ActivityTaskChildrenRow struct {
@@ -289,7 +248,7 @@ type ActivityTaskChildrenRow struct {
 }
 
 func (q *Queries) ActivityTaskChildren(ctx context.Context, arg ActivityTaskChildrenParams) ([]ActivityTaskChildrenRow, error) {
-	rows, err := q.db.Query(ctx, activityTaskChildren, arg.RowLimit, arg.TenantID, arg.TaskID)
+	rows, err := q.db.Query(ctx, activityTaskChildren, arg.TenantID, arg.TaskID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -9,168 +9,180 @@ mengikuti [Form dan field](forms.md#form-dan-field), [Tabel data](data-tables.md
 | Role | Halaman awal | Alasan |
 |---|---|---|
 | staff | **Tugas** (`/tasks`) | Papan task tim; **Ditugaskan ke saya** menyaring task milik sendiri. |
-| supervisor | **Divisi saya** (`/division`) | Progres divisi. Jumlah tinjauan yang menunggu tampil sebagai badge **Antrean tinjauan** di navigasi. |
+| supervisor | **Divisi saya** (`/division`) | Progres divisi. Jumlah review yang menunggu tampil sebagai badge **Antrean review** di navigasi. |
 | manager | **Kinerja** semua divisi | Capaian dan risiko lintas divisi. |
 | admin | **Organisasi** | Struktur organisasi dan user. |
 
 Supervisor dan manager juga bisa menjadi PIC task dan PIC KPI, jadi **Tugas** dan **KPI saya**
-(`/my-kpis`) ada di navigasi semua role kecuali admin. Di sidebar, **KPI saya** selalu tepat di
-bawah **Tugas**. Lihat [0040](../decisions/0040-halaman-tugas-papan-tim.md).
+(`/my-kpis`) ada di navigasi semua role, termasuk admin yang menjadi anggota divisi aktif. Di rail,
+**KPI saya** selalu tepat di bawah **Tugas**. Lihat [0040](../decisions/0040-halaman-tugas-papan-tim.md).
 
 ## Shell dan navigasi utama
 
-Dasar dari pedoman platform:
+Shell terdiri atas rail ikon di kiri dan panel di sampingnya ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)):
 
-| Aturan | Sumber | Status |
+| Lebar | Navigasi |
+|---|---|
+| Ponsel, di bawah 768 px | Tanpa header, top bar, dan bottom nav. Tombol **Buka navigasi** di kiri header halaman, di setiap halaman, membuka laci dari kiri. Laci berisi rail dan panel ruang yang sedang dibuka: panel Organisasi di ruang Organisasi, panel Work di setiap halaman lain bila user punya Work di divisi aktif, termasuk halaman yang di desktop tidak punya panel, dan rail saja bila tidak. Laci tertutup saat route berpindah. |
+| Tablet, 768–1023 px | Tanpa top bar. Rail ikon, lalu panel. Panel bisa disembunyikan lewat tombol **Tampilkan panel**/**Sembunyikan panel** di kiri header halaman, yang hanya ada di halaman yang punya panel; rail tetap tampil. Panel awalnya tertutup, dan state buka atau tutup diingat per perangkat. |
+| Desktop, mulai 1024 px | Rail ikon, lalu panel yang selalu tampil di halaman yang punya panel. |
+
+Lebar, isi laci, dan letak tombol panel di tabel ini dari prototipe yang disetujui pemilik
+([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
+
+Rail berisi pemilih divisi, ruang utama, dan menu akun di paling bawah. Timer di atas menu akun
+[disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara). Item rail dikelompokkan menjadi grup utama, grup **Lainnya**, dan grup
+**Instalasi**, dipisah garis. Rail dan panel tidak bisa diciutkan di desktop, dan tidak ada pintasan
+**Mod+B** (dari prototipe yang disetujui pemilik). Rail dan panel dibuat sendiri di `src/app/shell`,
+bukan komponen `Sidebar` shadcn. Daftar item per role ada di `src/app/shell/shell-model.ts`.
+
+Menu akun, dari produksi (`src/app/shell/user-menu.tsx`): nama, email, dan role; grup **Terakhir
+dibuka**; **Pengaturan saya**; **Keluar**; dan **Keluar dari semua perangkat** dengan
+konfirmasi ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md),
+[0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
+
+Item rail per role, dari prototipe yang disetujui pemilik. User yang punya Work di divisi aktif tidak
+melihat **Proyek** di rail, karena **Proyek** ada di panel Work. Item **Tugas** aktif di seluruh ruang
+Work (**Tugas**, **Kotak masuk**, dan **Proyek**).
+
+| Role | Grup utama | **Lainnya** |
 |---|---|---|
-| Bottom navigation bar berisi 3–5 tujuan setara. Di layar besar, bottom bar diganti navigation rail atau sidebar. | [Android layout and navigation patterns](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns) | V |
-| Tab bar dipakai untuk navigasi, bukan aksi, dan selalu terlihat kecuali tertutup modal. Hindari overflow tab. Badge hanya untuk informasi penting. | [Apple HIG tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) | V |
+| Staff | **Tugas**, **KPI saya**, **Pengetahuan** | **Divisi saya** |
+| Supervisor | **Divisi saya**, **Antrean review**, **Tugas**, **KPI saya** | **Kinerja**, **Beban kerja**, **Pengetahuan** |
+| Manager | **Antrean review**, **Tugas**, **KPI saya**, Organisasi | **Pengetahuan** |
+| Admin anggota divisi aktif | **Tugas**, **KPI saya**, Organisasi, **Antrean review** | **Pengetahuan** |
+| Admin bukan anggota divisi aktif | Organisasi, **Kotak masuk**, **Antrean review** | **Pengetahuan** |
+| Tanpa divisi | **Pengetahuan** | — |
 
-Shell memakai tiga bentuk, sesuai lebar layar:
+- **Kotak masuk** di rail hanya untuk admin yang bukan anggota divisi aktif, dengan badge angka belum
+  dibaca. User lain membuka **Kotak masuk** lewat panel Work.
+- Shell tidak punya lonceng. Notifikasi hanya dibuka lewat **Kotak masuk**.
 
-| Lebar | Navigasi | Baris atas |
-|---|---|---|
-| Ponsel (di bawah `md`) | Bottom nav. Item terakhir **Lainnya** membuka sheet dari bawah. | Brand dan nama area. |
-| Tablet (`md` sampai `lg`) | Icon rail selebar 4.5rem, label tampil sebagai tooltip. Timer dan menu akun di bawah rail. | Nama area, dan tombol **Halaman terbuka** bila bar halaman terbuka menyala. |
-| Desktop (`lg` ke atas) | Sidebar selebar 15.5rem (248 px). **Mod+B** (Cmd+B di macOS, Ctrl+B di sistem lain) menciutkannya menjadi icon rail; pilihan ini disimpan di `localStorage` (`palemo-sidebar`) dan diterapkan sebelum render pertama oleh `public/theme-init.js`. Timer dan menu akun di bawah sidebar. | Tidak ada. Bila bar halaman terbuka menyala, satu baris 48 px berisi strip **Halaman terbuka**. |
+Panel Work:
 
-Sidebar dibuat sendiri di `src/app/shell`, bukan komponen `Sidebar` shadcn. Daftar item per role
-ada di `src/app/navigation.ts`.
+- tampil hanya di **Tugas**, **Kotak masuk**, dan **Proyek**; halaman lain memakai lebar penuh;
+- milik divisi aktif: saat divisi aktif diganti, semua bagian panel memuat ulang untuk divisi itu;
+- tidak tampil untuk admin yang bukan anggota divisi aktif. User tanpa divisi melihat layar "belum
+  punya divisi" ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md));
+- bagian dan isinya diatur di [0051](../decisions/0051-blok-work-dan-kotak-masuk.md). Bagian tidak
+  punya setelan, angka per baris, atau daftar task yang bisa dibuka
+  ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 
-Item bottom nav per role:
+Divisi aktif disimpan di server (`GET /me`, `PATCH /me`) dan sama di semua perangkat. Divisi bawaan
+untuk manager dan admin yang bukan anggota divisi adalah divisi terakhir yang dipakai, lalu divisi
+pertama menurut nama.
 
-| Role | Item bottom nav | Isi sheet **Lainnya** |
-|---|---|---|
-| staff (5) | Tugas · KPI saya · Proyek · Pengetahuan · Lainnya | Divisi saya, Antrean tinjauan |
-| supervisor (5) | Divisi saya · Antrean tinjauan · Tugas · Proyek · Lainnya | KPI saya, Kinerja, Beban kerja, Pengetahuan |
-| manager (5) | Kinerja · Antrean tinjauan · Proyek · Tugas · Lainnya | KPI saya, Divisi, Beban kerja, Durasi proyek, Pengetahuan |
-| admin (5) | Organisasi · Pengguna · Antrean tinjauan · Log audit · Lainnya | Kinerja, Beban kerja, Durasi proyek, Pengetahuan |
+Ruang Organisasi:
 
-Bottom nav paling banyak 5 item termasuk **Lainnya**. Item sidebar yang tidak muat di bottom nav
-ditandai `moreOnPhone` di `src/app/navigation.ts` dan tampil paling atas di sheet **Lainnya**, dengan
-urutan sidebar tetap.
+- admin dan manager mendapat ikon tersendiri di rail untuk ruang Organisasi;
+- ruang ini tidak punya pemilih divisi. Di tempat pemilih divisi, rail menampilkan ubin prefix divisi
+  aktif yang membuka **Tugas** bila user punya Work di divisi itu, dan logo Palemo bila tidak;
+- panel admin berisi **Divisi**, **Pengaturan**, **Pengguna**, **Log audit**; lalu **Kinerja** dan
+  **Beban kerja**; lalu grup **Instalasi** berisi **Integrasi Ecopa** bila admin juga admin platform.
+  Panel manager berisi **Divisi** (daftar lintas divisi); lalu **Kinerja** dan **Beban kerja**. Isi
+  panel ini dari prototipe yang disetujui pemilik;
+- ikon Organisasi selalu membuka halaman pertama ruang itu: admin ke **Organisasi**, manager ke
+  **Kinerja**;
+- halaman **Organisasi** tidak punya tab Divisi/Pengaturan, karena panel ruang ini sudah memuat
+  keduanya.
+
+Semua item navigasi area Divisi memakai ikon yang sama (`Building2Icon`) untuk setiap role. Labelnya
+boleh berbeda per role.
 
 Item yang izinnya tidak dimiliki user (`/me.permissions`) disembunyikan. Menyembunyikan item hanya
-tampilan; API tetap memeriksa izin. **Integrasi Ecopa** muncul di grup **Instalasi** untuk admin
-platform, di akhir sidebar dan di sheet **Lainnya**.
+tampilan; API tetap memeriksa izin, dan pindah tempat di shell tidak mengubah hak akses halaman.
+**Integrasi Ecopa** untuk admin platform ada di grup **Instalasi**: di panel ruang Organisasi bagi
+admin, dan di rail bagi role lain (dari prototipe yang disetujui pemilik).
 
-Sheet **Lainnya** berisi:
-
-- area lain milik role;
-- grup **Instalasi**, bila ada;
-- blok akun (region **Akun**): pilihan **Tema** (Terang, Gelap, Sistem sebagai radio), tautan ke
-  **Pengaturan saya**, **Keluar**, dan **Keluar dari semua perangkat**.
-
-Di dalam shell, bahasa diatur hanya di **Pengaturan saya** (`/settings`). Tema diatur di
-**Pengaturan saya** dan juga langsung di menu akun (desktop: grup **Tema** berisi `menuitemradio`)
-serta di region **Akun** sheet **Lainnya** (ponsel); semuanya memakai preferensi yang sama
-(`usePreferences().setThemeMode`, `PATCH /me`) sehingga selalu sinkron. Halaman masuk dan onboarding,
-yang berada di luar shell, punya menu bahasa dan tema sendiri.
-
-Aturan bottom nav:
-
-- Tinggi item ≥ 44 px, dan item mengisi lebar bar.
-- Ikon dan label selalu tampil berdua. Label memakai nama area lengkap, tanpa versi pendek.
-- Item aktif ditandai `aria-current="page"`, latar pill, dan teks tebal, bukan warna saja
-  (WCAG 1.4.1).
-- Bar diberi `padding-bottom: env(safe-area-inset-bottom)`. Meta viewport di `index.html` berisi
-  `viewport-fit=cover`. Perilaku di perangkat iOS — B.
-- Badge **Antrean tinjauan** berupa angka dari `/me.pending_reviews_count`. Nama aksesibel tautan
-  menyebut angka sekali: "Antrean tinjauan, 3 menunggu".
-- Label panjang pindah baris di antara kata, paling banyak dua baris, tanpa tanda hubung, di dalam
-  bar setinggi 64 px. Pill dan ikon rata atas, sehingga item berlabel satu baris dan dua baris
-  sejajar. Di bawah lebar 360 px, label turun satu ukuran agar tetap muat.
-
-Sumber: [MDN env()](https://developer.mozilla.org/en-US/docs/Web/CSS/env) — V.
+Di dalam shell, bahasa dan tema diatur hanya di **Pengaturan saya** (`/settings`,
+`usePreferences().setThemeMode`, `PATCH /me`). Halaman masuk punya menu bahasa dan tema sendiri;
+halaman onboarding tidak ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 
 Aturan untuk semua lebar:
 
 - Tautan **Lewati ke konten** adalah elemen fokus pertama.
 - Saat pindah route, fokus berpindah ke `<h1>` halaman (`tabIndex={-1}`, lewat
   `useFocusHeadingOnNavigate`) dan judul dokumen diperbarui. — Aturan proyek
+- Tepat satu item navigasi aktif, ditandai `aria-current="page"` dan bukan warna saja (WCAG 1.4.1).
+  Detail task selalu mengaktifkan **Tugas**, juga saat dibuka dari Antrean review.
+- Badge **Antrean review** berupa angka dari `/me.pending_reviews_count`. Nama aksesibel tautan
+  menyebut angka sekali: "Antrean review, 3 menunggu".
+- Laci ponsel punya focus trap dan ditutup dengan Esc ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
 
 Ukuran shell disimpan sebagai variabel CSS di `src/styles/base.css`, dan elemen lain memakai variabel
 itu alih-alih angka sendiri:
 
-- `--shell-header-h` sudah termasuk border bawah 1 px dan safe area atas, sehingga konten sticky di
-  bawahnya tidak bertumpuk 1 px.
-- `--shell-timer-reserved` bernilai tinggi bar timer hanya saat timer berjalan, dan `0px` di luar
-  itu. Ruang di atas bottom nav tidak tersisa kosong saat timer tidak aktif.
+- `--shell-header-bar-h` (3rem) adalah tinggi baris bar halaman di atas konten, tempat tombol
+  panel.
+- `--shell-bottom-h` di bawah 48rem = `env(safe-area-inset-bottom)`. Mulai 48rem nilainya 0. Footer
+  sticky dan toast memakai `--shell-bottom-h` sebagai jarak bawah.
 - `--sticky-footer-h` ikut dihitung dalam `scroll-padding-block-end`, sehingga field yang difokus
   dengan keyboard tidak tertutup footer sticky.
 
-## Halaman terbuka
+## Terakhir dibuka
 
-**Halaman terbuka** menyimpan halaman yang sedang dikerjakan user agar bisa kembali tanpa mencari
-ulang. Implementasinya ada di `src/app/workspace-tabs`.
+Menu akun memuat grup **Terakhir dibuka** agar user bisa kembali ke halaman sebelumnya tanpa mencari
+ulang ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). Implementasinya ada di
+`src/app/shell/recent-pages`.
 
-- **Preferensi**: strip tab menyala secara bawaan (`users.workspace_tabs DEFAULT true`). User
-  mematikannya di **Pengaturan saya** › **Bar halaman terbuka**. Nilainya disimpan di server (`/me.workspace_tabs`, `PATCH /me`) seperti
-  tema, dan disalin ke `localStorage` (`palemo-workspace-tabs`) agar `public/theme-init.js` bisa
-  menerapkannya sebelum render pertama.
-- **Terakhir dibuka**: bila strip mati, atau di ponsel, menu akun berisi grup **Terakhir dibuka**
-  dengan paling banyak 6 halaman, urut dari yang terakhir dipakai, tanpa halaman aktif.
-- **Membuka**: setiap halaman di dalam shell yang dibuka dari navigasi atau tautan mengaktifkan
-  tabnya, atau membuka tab baru di kanan tab aktif, baik strip menyala maupun mati. Satu tab per
-  route dan parameter record. Form "baru" selalu membuka tab baru. Login, onboarding, dan halaman
-  tidak ditemukan tidak menjadi tab.
-- **Batas**: paling banyak 8 tab. Saat penuh, tab yang paling lama tidak dipakai ditutup:
-  - strip menyala: tab yang di-pin tidak ditutup, dan toast "‹tab› ditutup" dengan aksi **Buka
-    lagi** tampil 10 detik (mulai `md`). Bila semua tab di-pin, halaman baru tidak dibuka.
-  - strip mati: pin diabaikan dan tidak ada toast.
-- **Judul**: diturunkan dari nama record di cache atau judul route, tidak disimpan.
-- **Penyimpanan**: daftar tab disimpan per user lewat `GET/PUT /me/workspace-tabs` (ETag dan
-  `If-Match`).
-- **Tampilan saat strip menyala**:
-  - mulai `lg`: strip `<nav aria-label="Open pages">` di baris atas;
-  - di tablet: tombol **Halaman terbuka** di top bar membuka daftar.
-- **Urutan**: tab dipindah dengan drag, atau dengan menu tab **Pindah ke kiri** dan **Pindah ke
-  kanan** (WCAG 2.5.7).
-- **Pintasan**: tidak ada pintasan keyboard global untuk tab. Tombol Back dan Forward tetap riwayat
-  browser.
+- **Isi**: paling banyak 6 halaman, yang terbaru di atas, di semua lebar layar. Halaman yang sedang
+  dibuka tidak ditampilkan. Halaman saudara satu divisi dihitung satu entri.
+- **Lingkup**: satu daftar per divisi aktif, tersimpan di perangkat ini dan tidak ikut ke perangkat
+  lain.
+- **Judul**: nama record dari cache atau endpoint detail, diambil saat menu dibuka. Selama dimuat,
+  judul halaman yang tampil. Record yang tidak ada atau tidak boleh dibaca tidak ditampilkan dan
+  dihapus dari daftar.
+- **Izin**: halaman tanpa record yang tidak boleh dibuka user tidak dicatat dan tidak ditampilkan.
+- **Membuka**: halaman tampil tanpa filter sebelumnya. Ctrl/Cmd-klik membuka tab browser baru.
+- **Dihapus** saat keluar, keluar dari semua perangkat, dan sesi berakhir.
+- **Tidak termasuk**: dokumen knowledge, **Kotak masuk**, dan **Pengaturan saya**.
+
+Format penyimpanannya ada di
+[Kontrak dengan API](../reference/web-client-and-build.md#kontrak-dengan-api).
 
 ## Kedalaman dan lebar navigasi
 
 ### Navigasi utama berisi area, bukan record atau aksi
 
-- **Lakukan**: item sidebar dan bottom nav adalah area tingkat atas (Tugas, Project, User).
+- **Lakukan**: item rail dan panel adalah area tingkat atas (Tugas, Project, User).
 - **Jangan**: item navigasi ke satu record ("Project Q3") atau ke satu aksi ("Buat task").
 - **Cek**: daftar item navigasi setiap role; semuanya kata benda area.
 - **Sumber**: [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines),
   [Apple HIG tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars).
 - **Status**: V
 
-### Satu navigasi utama per breakpoint
+### Rail dan panel di setiap lebar
 
-- **Lakukan**: bottom nav di ponsel, icon rail atau sidebar mulai `md`. Urutan item sama di semua halaman, dan
+- **Lakukan**: rail dan panel di desktop dan tablet; di ponsel, laci dari kiri berisi rail dan panel
+  yang sama, dibuka lewat tombol panel di kiri bar halaman. Urutan item sama di semua halaman, dan
   tepat satu item aktif.
-- **Jangan**: bottom nav bersamaan dengan drawer atau sidebar yang terlihat; urutan item yang
-  berubah per halaman.
-- **Cek**: di 360 px hanya bottom nav yang terlihat; di 1280 px hanya sidebar. Pindah ke tiga
-  halaman: urutan item sama, dan satu item ber-`aria-current="page"`.
-- **Sumber**: [M3 navigation drawer](https://m3.material.io/components/navigation-drawer/guidelines),
-  [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines).
-- **Status**: V
+- **Jangan**: bottom nav, sheet **Lainnya**, atau header di ponsel; urutan item yang berubah per
+  halaman.
+- **Cek**: di 360 px tidak ada bottom nav, dan tombol panel membuka laci dengan focus trap dan Esc.
+  Di tablet, panel bisa disembunyikan dan rail tetap tampil. Pindah ke tiga halaman: urutan item
+  sama, dan satu item ber-`aria-current="page"`.
+- **Sumber**: [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md). Aturan ini mengganti "Satu navigasi utama per breakpoint".
+- **Status**: Aturan proyek
 
 ### Lebar navigasi terbatas
 
-- **Lakukan**: bottom nav berisi 3–5 item, termasuk **Lainnya** (Palemo memakai 4–5 per role). Sidebar per role berisi paling
-  banyak 10 item tingkat atas, dikelompokkan bila lebih dari 7.
-- **Jangan**: menu hamburger sebagai satu-satunya jalan ke area inti di ponsel; sidebar yang
-  memuat semua halaman sebagai item datar.
-- **Cek**: hitung item bottom nav dan sidebar untuk setiap role.
-- **Sumber**: [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines),
+- **Lakukan**: navigasi per role berisi paling banyak 10 item tingkat atas, dikelompokkan bila lebih
+  dari 7. Di ponsel, laci adalah satu-satunya jalan ke area inti.
+- **Jangan**: navigasi yang memuat semua halaman sebagai item datar.
+- **Cek**: hitung item navigasi untuk setiap role.
+- **Sumber**: jumlah item: [M3 navigation bar](https://m3.material.io/components/navigation-bar/guidelines),
   [NN/g mobile navigation patterns](https://www.nngroup.com/articles/mobile-navigation-patterns/),
   [Microsoft NavigationView](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview),
   [Microsoft navigation basics](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics).
-- **Status**: V
+  Laci di ponsel: [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md).
+- **Status**: V untuk jumlah item; Aturan proyek untuk laci di ponsel
 
 ### Sidebar dua level dan breadcrumb di level ketiga
 
-- **Lakukan**: sidebar paling banyak dua level hierarki dan tidak disembunyikan secara default di
+- **Lakukan**: panel paling banyak dua level hierarki dan tidak disembunyikan secara default di
   desktop. Halaman yang lebih dalam dari dua level menampilkan breadcrumb di atas judul halaman.
-- **Jangan**: grup di dalam grup di sidebar; halaman level ketiga tanpa breadcrumb.
-- **Cek**: buka semua grup sidebar. Buka satu halaman level ketiga (mis. Project › nama project ›
+- **Jangan**: grup di dalam grup di panel; halaman level ketiga tanpa breadcrumb.
+- **Cek**: buka semua bagian panel. Buka satu halaman level ketiga (mis. Project › nama project ›
   task): breadcrumb ada dan setiap segmen bisa dipilih.
 - **Sumber**: [Apple HIG sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars),
   [Microsoft navigation basics](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics).
@@ -199,7 +211,8 @@ ulang. Implementasinya ada di `src/app/workspace-tabs`.
 
 ### Tautan Kembali di halaman buat dan ubah
 
-- **Lakukan**: route `new` dan `edit` menampilkan tautan Kembali di atas `<h1>`.
+- **Lakukan**: route `new` dan `edit` menampilkan tautan Kembali di atas `<h1>`, dengan satu komponen
+  `BackLink` dan label "Kembali ke ‹halaman›" di semua formulir ([temuan UI #23](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
 - **Jangan**: hanya mengandalkan tombol Back browser atau tombol Batal di bawah form.
 - **Cek**: buka setiap route `new` dan `edit`; tautan Kembali terlihat tanpa scroll.
 - **Sumber**: [GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/).
@@ -214,8 +227,8 @@ ulang. Implementasinya ada di `src/app/workspace-tabs`.
 - **Jangan**: dua pekerjaan berbeda dalam satu halaman (mis. daftar dan konfigurasi); dua route
   dengan `<h1>` yang sama.
 - **Pengecualian**: halaman saudara satu objek (lihat
-  [Halaman saudara satu objek](navigation-pages-and-settings.md#halaman-saudara-satu-objek)), mis. Organisasi › Divisi /
-  Pengaturan, Integrasi Ecopa › Konfigurasi / Sinkronisasi akun, atau Divisi › Objective /
+  [Halaman saudara satu objek](navigation-pages-and-settings.md#halaman-saudara-satu-objek)), mis. Integrasi Ecopa ›
+  Konfigurasi / Sinkronisasi akun, atau Divisi › Objective /
   Anggota / Tim, berbagi `<h1>` objek. Nama unik setiap halaman ada di link aktif navigasi halaman
   saudara (`aria-current="page"`) dan di judul tab browser `HALAMAN – OBJEK – Palemo`. Dua halaman
   saudara tidak boleh punya judul tab yang sama.

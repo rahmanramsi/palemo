@@ -81,7 +81,7 @@ export function KpisToUpdate({
           return (
             <li
               key={kpi.id}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-3 md:px-4"
             >
               <div className="grid min-w-0 flex-1 basis-60 gap-1">
                 <KpiLink kpiId={kpi.id} className="font-medium">

@@ -4,7 +4,6 @@ import {
   CloudAlertIcon,
   CloudCheckIcon,
   EyeIcon,
-  LinkIcon,
   LoaderCircleIcon,
   PencilIcon,
   Redo2Icon,
@@ -15,7 +14,6 @@ import { useState, type KeyboardEvent } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SaveState } from "@/features/knowledge/editor/use-document-session";
 import { TITLE_MAX } from "@/features/knowledge/schemas";
 import { DetailOverflowMenu, type DetailAction } from "@/shared/detail/detail-actions";
@@ -237,7 +235,6 @@ export function EditorTopBar({
   onShare,
   onUndo,
   onRedo,
-  onLink,
 }: {
   title: string;
   draft: boolean;
@@ -250,7 +247,6 @@ export function EditorTopBar({
   onShare?: (() => void) | undefined;
   onUndo: () => void;
   onRedo: () => void;
-  onLink?: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   return (
@@ -280,29 +276,6 @@ export function EditorTopBar({
       >
         <Redo2Icon aria-hidden="true" />
       </Button>
-      {onLink ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t`Link to work`}
-                aria-keyshortcuts="Control+K Meta+K"
-                className="shrink-0 pointer-coarse:size-11"
-                onClick={onLink}
-              />
-            }
-          >
-            <LinkIcon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipContent className="block max-w-64">
-            <span className="block font-medium">{t`Link to work (Ctrl+K)`}</span>
-            <span className="block">{t`Removing the link from the text keeps it in Used in. Manage links in ⋯ › Link to work.`}</span>
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
       <SaveStatus state={state} onRetry={onRetry} compact={compact} />
       {onShare ? <ShareButton compact={compact} onShare={onShare} /> : null}
       <DetailOverflowMenu actions={actions} variant="ghost" />

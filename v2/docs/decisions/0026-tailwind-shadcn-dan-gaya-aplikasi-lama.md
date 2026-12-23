@@ -1,6 +1,8 @@
 # 0026. Tailwind, shadcn/ui, dan gaya visual aplikasi lama
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti: preset tone. Aplikasi memakai satu palet, `forest`.
 
 ## Konteks
 

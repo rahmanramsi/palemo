@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { pickWorkloadDivision } from "../src/features/dashboard/workload-division";
-import { submitterIsOnlyPic } from "../src/features/reviews/people";
 
 const options = [{ id: "bd" }, { id: "ops" }, { id: "fin" }];
 const counts = new Map([
@@ -49,43 +48,5 @@ describe("pickWorkloadDivision", () => {
         memberCounts: undefined,
       }),
     ).toBe("bd");
-  });
-});
-
-const person = (id: string) => ({ id, name: id });
-const review = (submitter: string, assignee: string | null) => ({
-  submitted_by: person(submitter),
-  task: {
-    id: "t",
-    title: "T",
-    due_date: null,
-    assignee: assignee ? person(assignee) : null,
-    context: { type: "standalone" as const },
-  },
-});
-
-describe("submitterIsOnlyPic", () => {
-  test("true when the only PIC submitted", () => {
-    expect(
-      submitterIsOnlyPic(review("a", "a"), {
-        assignees: [{ id: "a", name: "a", is_primary: true }],
-      }),
-    ).toBe(true);
-  });
-
-  test("false when another PIC shares the task", () => {
-    expect(
-      submitterIsOnlyPic(review("a", "a"), {
-        assignees: [
-          { id: "a", name: "a", is_primary: true },
-          { id: "b", name: "b", is_primary: false },
-        ],
-      }),
-    ).toBe(false);
-  });
-
-  test("uses the primary PIC before the task loads", () => {
-    expect(submitterIsOnlyPic(review("a", "b"), undefined)).toBe(false);
-    expect(submitterIsOnlyPic(review("a", "a"), undefined)).toBe(true);
   });
 });

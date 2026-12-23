@@ -122,7 +122,7 @@ func (e *env) addUser(t *testing.T, tenant uuid.UUID, sub, access string, eventA
 	t.Helper()
 	id := uuid.NewV7()
 	e.db.Seed(t, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, role, ecopa_sub, app_access_status, ecopa_access_event_at)
+		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, tenant_role, ecopa_sub, app_access_status, ecopa_access_event_at)
 			VALUES ($1, $2, $3, 'U', 'manager', $4, $5, $6)`, id, tenant, "u"+sub+"@x.test", sub, access, eventAt)
 		return err
 	})
@@ -162,7 +162,7 @@ type userState struct {
 func (e *env) state(t *testing.T, id uuid.UUID) userState {
 	t.Helper()
 	var s userState
-	err := e.db.Owner.QueryRow(context.Background(), `SELECT u.app_access_status, u.role, u.ecopa_access_event_at,
+	err := e.db.Owner.QueryRow(context.Background(), `SELECT u.app_access_status, u.tenant_role, u.ecopa_access_event_at,
 		(SELECT count(*) FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL)
 		FROM users u WHERE u.id = $1`, id).Scan(&s.access, &s.role, &s.eventAt, &s.liveSessions)
 	if err != nil {

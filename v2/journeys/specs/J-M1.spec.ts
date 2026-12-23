@@ -1,6 +1,9 @@
 import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
 import { openDetailInfo } from "../lib/detail";
+import { cellUnder } from "../lib/facts";
+import { navDrawer, shellRoot } from "../lib/shell";
+import { startInDivision } from "../lib/division";
 
 type DivisionRow = {
   name: string;
@@ -50,6 +53,7 @@ function countOf(text: string, label: "at risk" | "late"): number {
 
 test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("manager");
+  await startInDivision(j, "Operations");
   const main = page.getByRole("main");
   const year = new Date().getFullYear();
   let worst: DivisionRow | undefined;
@@ -104,7 +108,7 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     return rows;
   }
 
-  await j.step(1, "Overview: bandingkan capaian dan risiko setiap divisi di tabel Divisions", async () => {
+  await j.step(1, "Performance: bandingkan capaian dan risiko setiap divisi di tabel Divisions", async () => {
     await expect(main.getByRole("heading", { level: 1, name: "Performance" })).toBeVisible();
     await main.getByRole("button", { name: "How to read" }).click();
     await expect(page.getByRole("dialog", { name: "How to read" }).getByText("Late first, then at risk, then by name")).toBeVisible();
@@ -182,7 +186,7 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     }
     expect(kpi, "ada KPI At risk dengan minimal dua realisasi (bertren)").not.toBe("");
     await expect(kpiLink()).toBeVisible();
-    await expectOverviewActive();
+    await expectPerformanceActive();
   });
 
   await j.step(4, "Buka KPI berisiko pertama yang bertren: At risk, realisasi terakhir dan tren sesuai tabel Periods", async () => {
@@ -190,10 +194,10 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     await expectKpiCause();
   });
 
-  await j.step(5, "Muat ulang: Detail KPI sama dan nav Overview tetap aktif", async () => {
+  await j.step(5, "Muat ulang: Detail KPI sama dan Performance tetap aktif di panel Organization", async () => {
     await j.reload();
     await expectKpiCause();
-    await expectOverviewActive();
+    await expectPerformanceActive();
   });
 
   function statTile(label: string): Locator {
@@ -219,9 +223,10 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
   async function readActuals(): Promise<Actual[]> {
     const showAll = main.getByRole("button", { name: /^Show all periods/ });
     if (await showAll.isVisible()) await showAll.click();
+    const table = main.getByRole("table", { name: "Periods", exact: true });
     const periods = j.isMobile
       ? main.getByRole("list", { name: "Periods", exact: true }).getByRole("listitem")
-      : main.getByRole("table", { name: "Periods", exact: true }).getByRole("rowgroup").nth(1).getByRole("row");
+      : table.getByRole("rowgroup").nth(1).getByRole("row");
     await expect(periods.first()).toBeVisible();
     const out: Actual[] = [];
     for (let i = 0, n = await periods.count(); i < n; i++) {
@@ -229,7 +234,7 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
       const period = ((await row.locator("span.font-medium").first().textContent()) ?? "").trim();
       const actualCell = j.isMobile
         ? row.getByRole("term").filter({ hasText: /^Actual$/ }).locator("xpath=following-sibling::*[1]")
-        : row.getByRole("cell").nth(1);
+        : await cellUnder(table, row, "Actual");
       const shown = ((await actualCell.textContent()) ?? "").trim();
       if (shown.startsWith("–")) continue;
       const valueSpan = actualCell.locator(".font-numeric").first();
@@ -270,10 +275,14 @@ test("J-M1 Membandingkan divisi dan menelusuri risiko sampai KPI penyebab", { ta
     return main.getByRole("term").filter({ hasText: new RegExp(`^${term}$`) }).locator("xpath=following-sibling::*[1]");
   }
 
-  async function expectOverviewActive() {
-    const nav = page.getByRole("navigation", { name: "Main" });
-    const active = nav.locator('a[aria-current="page"]').filter({ visible: true });
+  async function expectPerformanceActive() {
+    const root = await shellRoot(j);
+    const active = root.getByRole("navigation").locator('a[aria-current="page"]').filter({ visible: true });
     await expect(active.filter({ hasText: /^Performance$/ }).first(), "nav tetap di Performance").toBeVisible();
-    await expect(nav.locator('[aria-current="page"]').filter({ visible: true }), "tepat satu item nav aktif").toHaveCount(1);
+    await expect(active, "tepat satu item nav aktif").toHaveCount(1);
+    if (j.isMobile) {
+      await page.keyboard.press("Escape");
+      await expect(navDrawer(page)).toBeHidden();
+    }
   }
 });

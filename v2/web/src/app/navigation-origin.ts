@@ -11,7 +11,6 @@ export const areaOfOrigin = {
   overview: "/overview",
   "overdue-tasks": "/overview",
   projects: "/projects",
-  "project-durations": "/project-durations",
   org: "/org",
   users: "/users",
   audit: "/audit",
@@ -47,7 +46,6 @@ const listsLinkedWithAnOrigin = new Set([
   "/_app/division/kpis",
   "/_app/division/members",
   "/_app/projects/",
-  "/_app/knowledge/",
 ]);
 
 export function originOfRoute(routeId: string | undefined, search: unknown) {
@@ -63,7 +61,7 @@ const within = (pathname: string, path: string) =>
 const originWithArea = (matches: (area: string) => boolean) =>
   navigationOrigins.find((origin) => origin !== "overdue-tasks" && matches(areaOfOrigin[origin]));
 
-export const originOfArea = (href: string | null | undefined) =>
+const originOfArea = (href: string | null | undefined) =>
   href ? originWithArea((area) => area === href) : undefined;
 
 let readCurrentPage: () => {

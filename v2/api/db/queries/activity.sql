@@ -30,24 +30,10 @@ FROM tasks
 WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
 -- name: ActivityTaskChildren :many
-SELECT 'checklist_item'::text AS entity_type, c.id AS entity_id, c.title::text AS name
-FROM checklist_items c
-WHERE c.tenant_id = @tenant_id AND c.task_id = @task_id
-UNION ALL
-SELECT 'review'::text, r.id, ''::text
+SELECT 'review'::text AS entity_type, r.id AS entity_id, ''::text AS name
 FROM reviews r
 WHERE r.tenant_id = @tenant_id AND r.task_id = @task_id
 ORDER BY entity_id DESC
-LIMIT @row_limit;
-
--- name: ActivityDeletedChecklistItemIDs :many
-SELECT DISTINCT a.entity_id::uuid AS entity_id
-FROM audit_events a
-WHERE a.tenant_id = @tenant_id
-  AND a.entity_type = 'checklist_item'
-  AND coalesce(a.after ->> 'task_id', a.before ->> 'task_id') = @task_id::text
-  AND a.entity_id IS NOT NULL
-ORDER BY 1 DESC
 LIMIT @row_limit;
 
 -- name: ActivityProject :one

@@ -4,8 +4,10 @@ import { useLingui } from "@lingui/react";
 import {
   CheckIcon,
   CircleDashedIcon,
+  CircleDotDashedIcon,
   CircleDotIcon,
   EyeIcon,
+  OctagonPauseIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -15,28 +17,36 @@ import { StatusBadge, type StatusTone } from "@/shared/display/status-badge";
 import { cn } from "@/shared/lib/utils";
 
 export const taskStatusLabels: Record<TaskStatus, MessageDescriptor> = {
+  backlog: msg`Backlog`,
   todo: msg`To do`,
   in_progress: msg`In progress`,
   review: msg`In review`,
+  blocked: msg`Blocked`,
   done: msg`Done`,
   rejected: msg`Rejected`,
 };
 
 const tones: Record<TaskStatus, StatusTone> = {
+  backlog: "neutral",
   todo: "neutral",
   in_progress: "info",
   review: "info",
+  blocked: "at_risk",
   done: "on_track",
   rejected: "danger",
 };
 
 const icons: Record<TaskStatus, LucideIcon> = {
+  backlog: CircleDotDashedIcon,
   todo: CircleDashedIcon,
   in_progress: CircleDotIcon,
   review: EyeIcon,
+  blocked: OctagonPauseIcon,
   done: CheckIcon,
   rejected: XIcon,
 };
+
+export const taskStatusIcons: Readonly<Record<TaskStatus, LucideIcon>> = icons;
 
 export function TaskStatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
   const { i18n } = useLingui();

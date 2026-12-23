@@ -292,8 +292,11 @@ func (s *Service) SetTaskLabels(ctx context.Context, taskID uuid.UUID, labelIDs 
 				return err
 			}
 		}
-		if err := authz.Require(ctx, authz.ActionTaskMove, authz.Resource{DivisionID: cur.DivisionID,
+		if err := authz.Require(ctx, authz.ActionTaskSetLabels, authz.Resource{DivisionID: cur.DivisionID,
 			IsCreator: cur.CreatedBy == p.UserID, IsAssignee: slices.Contains(pics, p.UserID), IsTeamMember: team}); err != nil {
+			return err
+		}
+		if err := requireProjectOpen(ctx, qq, p.TenantID, cur.ProjectID); err != nil {
 			return err
 		}
 		if len(want) > 0 {
@@ -361,6 +364,20 @@ func labelCandidates(ctx context.Context, qq *q.Queries, tenantID, labelID uuid.
 	if len(ids) > SearchCandidateCap {
 		return ts, errLabelFilterCap
 	}
+	return narrowCandidates(ctx, qq, tenantID, ids, ts)
+}
+
+func followedCandidates(ctx context.Context, qq *q.Queries, tenantID, divisionID, userID uuid.UUID, ts titleSearch) (titleSearch, error) {
+	ids, err := qq.FollowedTaskIDsInDivision(ctx, q.FollowedTaskIDsInDivisionParams{TenantID: tenantID, UserID: userID,
+		DivisionID: divisionID, Cap: SearchCandidateCap + 1})
+	if err != nil || len(ids) > SearchCandidateCap {
+		return ts, err
+	}
+	return narrowCandidates(ctx, qq, tenantID, ids, ts)
+}
+
+func narrowCandidates(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids []uuid.UUID, ts titleSearch) (titleSearch, error) {
+	var err error
 	switch {
 	case ts.byIDs:
 		in := make(map[uuid.UUID]struct{}, len(ts.ids))

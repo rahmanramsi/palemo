@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -46,10 +46,6 @@ import type {
 import type {
   ActivityList
 } from '../../model/activityList.ts';
-
-import type {
-  AddObjectiveKnowledgeLinkHeaders
-} from '../../model/addObjectiveKnowledgeLinkHeaders.ts';
 
 import type {
   BadRequestResponse
@@ -90,14 +86,6 @@ import type {
 import type {
   InvalidCursorResponse
 } from '../../model/invalidCursorResponse.ts';
-
-import type {
-  KnowledgeLink
-} from '../../model/knowledgeLink.ts';
-
-import type {
-  KnowledgeLinkCreate
-} from '../../model/knowledgeLinkCreate.ts';
 
 import type {
   ListObjectiveActivityParams
@@ -638,7 +626,7 @@ export function useExportObjectives<TData = Awaited<ReturnType<typeof exportObje
 
 
 
-export const getListObjectivesUrl = (params?: ListObjectivesParams,) => {
+export const getListObjectivesUrl = (params: ListObjectivesParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -654,10 +642,10 @@ export const getListObjectivesUrl = (params?: ListObjectivesParams,) => {
 }
 
 /**
- * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
+ * Objectives of the required `division_id` (see the parameter for 404/400). Ordered by year desc, name, id.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
-export const listObjectives = async (params?: ListObjectivesParams, options?: Parameters<typeof apiFetch>[1]): Promise<ObjectiveList> => {
+export const listObjectives = async (params: ListObjectivesParams, options?: Parameters<typeof apiFetch>[1]): Promise<ObjectiveList> => {
 
   return apiFetch<ObjectiveList>(getListObjectivesUrl(params),
   {
@@ -679,7 +667,7 @@ export const getListObjectivesQueryKey = (params?: ListObjectivesParams,) => {
     }
 
 
-export const getListObjectivesQueryOptions = <TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListObjectivesQueryOptions = <TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -698,15 +686,15 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListObjectivesQueryResult = NonNullable<Awaited<ReturnType<typeof listObjectives>>>
-export type ListObjectivesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+export type ListObjectivesQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
 
 
 /**
- * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
+ * Objectives of the required `division_id` (see the parameter for 404/400). Ordered by year desc, name, id.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
-export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListObjectivesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>> & Pick<
+export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListObjectivesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listObjectives>>,
           TError,
@@ -716,11 +704,11 @@ export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectiv
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
+ * Objectives of the required `division_id` (see the parameter for 404/400). Ordered by year desc, name, id.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
-export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>> & Pick<
+export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listObjectives>>,
           TError,
@@ -730,19 +718,19 @@ export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectiv
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
+ * Objectives of the required `division_id` (see the parameter for 404/400). Ordered by year desc, name, id.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
-export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Ordered by year desc, name, id. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `mission_id`.
+ * Objectives of the required `division_id` (see the parameter for 404/400). Ordered by year desc, name, id.
  * @summary List objectives with embedded KPI summaries, achievement and risk
  */
-export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListObjectives<TData = Awaited<ReturnType<typeof listObjectives>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListObjectivesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listObjectives>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -1304,158 +1292,4 @@ export const useSetObjectivePeople = <TError = ErrorType<BadRequestResponse | Un
         TContext
       > => {
       return useMutation(getSetObjectivePeopleMutationOptions(options), queryClient);
-    }
-    export const getAddObjectiveKnowledgeLinkUrl = (objectiveId: string,) => {
-
-
-
-
-  return `/api/v1/objectives/${objectiveId}/knowledge-links`
-}
-
-/**
- * Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this objective
- */
-export const addObjectiveKnowledgeLink = async (objectiveId: string,
-    knowledgeLinkCreate: KnowledgeLinkCreate,
-    headers: AddObjectiveKnowledgeLinkHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeLink> => {
-
-  return apiFetch<KnowledgeLink>(getAddObjectiveKnowledgeLinkUrl(objectiveId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(knowledgeLinkCreate)
-  }
-);}
-
-
-
-
-
-export const getAddObjectiveKnowledgeLinkMutationKey = () => ['addObjectiveKnowledgeLink'] as const;
-
-export const getAddObjectiveKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addObjectiveKnowledgeLink>>, TError,AddObjectiveKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof addObjectiveKnowledgeLink>>, TError,AddObjectiveKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getAddObjectiveKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addObjectiveKnowledgeLink>>, AddObjectiveKnowledgeLinkMutationVariables> = (props) => {
-          const {objectiveId,data,headers} = props ?? {};
-
-          return  addObjectiveKnowledgeLink(objectiveId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type AddObjectiveKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof addObjectiveKnowledgeLink>>>
-    export type AddObjectiveKnowledgeLinkMutationBody = BodyType<KnowledgeLinkCreate>
-    export type AddObjectiveKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type AddObjectiveKnowledgeLinkMutationVariables = {objectiveId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddObjectiveKnowledgeLinkHeaders}
-
-    /**
- * Requires `Idempotency-Key`. `ObjectivePermissions.can_link_knowledge`: same rule as editing the objective (division supervisor, manager, admin; past-year objective: admin only). The objective must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per objective (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The objective's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this objective
- */
-export const useAddObjectiveKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addObjectiveKnowledgeLink>>, TError,AddObjectiveKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof addObjectiveKnowledgeLink>>,
-        TError,
-        AddObjectiveKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getAddObjectiveKnowledgeLinkMutationOptions(options), queryClient);
-    }
-    export const getRemoveObjectiveKnowledgeLinkUrl = (objectiveId: string,
-    knowledgeId: string,) => {
-
-
-
-
-  return `/api/v1/objectives/${objectiveId}/knowledge-links/${knowledgeId}`
-}
-
-/**
- * Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this objective
- */
-export const removeObjectiveKnowledgeLink = async (objectiveId: string,
-    knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
-
-  return apiFetch<NoContentResponse>(getRemoveObjectiveKnowledgeLinkUrl(objectiveId,knowledgeId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-
-
-
-export const getRemoveObjectiveKnowledgeLinkMutationKey = () => ['removeObjectiveKnowledgeLink'] as const;
-
-export const getRemoveObjectiveKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeObjectiveKnowledgeLink>>, TError,RemoveObjectiveKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof removeObjectiveKnowledgeLink>>, TError,RemoveObjectiveKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getRemoveObjectiveKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeObjectiveKnowledgeLink>>, RemoveObjectiveKnowledgeLinkMutationVariables> = (props) => {
-          const {objectiveId,knowledgeId} = props ?? {};
-
-          return  removeObjectiveKnowledgeLink(objectiveId,knowledgeId,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type RemoveObjectiveKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof removeObjectiveKnowledgeLink>>>
-
-    export type RemoveObjectiveKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type RemoveObjectiveKnowledgeLinkMutationVariables = {objectiveId: string;knowledgeId: string}
-
-    /**
- * Same permission as `addObjectiveKnowledgeLink`. Removes only the direct link on this objective (the knowledge item itself is unchanged). The objective not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The objective's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this objective
- */
-export const useRemoveObjectiveKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeObjectiveKnowledgeLink>>, TError,RemoveObjectiveKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof removeObjectiveKnowledgeLink>>,
-        TError,
-        RemoveObjectiveKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getRemoveObjectiveKnowledgeLinkMutationOptions(options), queryClient);
     }

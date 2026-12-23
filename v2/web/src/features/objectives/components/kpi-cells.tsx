@@ -54,49 +54,6 @@ export function KpiValue({ kpi, value }: { kpi: Kpi; value: number | null }) {
   );
 }
 
-export function KpiActual({
-  kpi,
-  align = "end",
-  withLastCheckin = false,
-}: {
-  kpi: Kpi;
-  align?: "start" | "end";
-  withLastCheckin?: boolean;
-}) {
-  const { i18n } = useLinguiRuntime();
-  const { t } = useLingui();
-  const source = kpi.actual_source_v2;
-  const automatic = source === "tasks_done" || source === "tasks_done_percent";
-  return (
-    <span
-      className={cn("grid gap-0.5", align === "end" ? "justify-items-end" : "justify-items-start")}
-    >
-      <KpiValue kpi={kpi} value={kpi.actual} />
-      <span
-        className={cn(
-          "inline-flex items-start gap-1 text-xs text-muted-foreground",
-          align === "end" && "text-end",
-        )}
-      >
-        {automatic ? <BotIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" /> : null}
-        {i18n._(actualSourceV2Labels[source])}
-      </span>
-      {withLastCheckin && source === "checkins" ? (
-        <span
-          className={cn(
-            "flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground",
-            align === "end" && "justify-end text-end",
-          )}
-        >
-          {t`Last actual`}
-          <KpiLastCheckinTrend kpi={kpi} empty={t`None`} className="text-foreground" />
-        </span>
-      ) : null}
-      <KpiCheckinState kpi={kpi} />
-    </span>
-  );
-}
-
 export function KpiCheckinState({ kpi, className }: { kpi: Kpi; className?: string }) {
   const { t } = useLingui();
   if (kpi.checkin_overdue)
@@ -131,9 +88,20 @@ export function KpiAchievement({ kpi }: { kpi: Kpi }) {
   );
 }
 
-export function KpiScore({ kpi }: { kpi: Kpi }) {
+export function KpiScore({
+  kpi,
+  monitoringLabelVisible = true,
+}: {
+  kpi: Kpi;
+  monitoringLabelVisible?: boolean;
+}) {
   const { t } = useLingui();
-  if (kpi.monitoring) return <span className="text-sm text-muted-foreground">{t`Not scored`}</span>;
+  if (kpi.monitoring)
+    return (
+      <span className={monitoringLabelVisible ? "sr-only" : "text-sm text-muted-foreground"}>
+        {t`Not scored`}
+      </span>
+    );
   return <KpiAchievement kpi={kpi} />;
 }
 
@@ -219,27 +187,6 @@ export function KpiName({
   );
 }
 
-export function KpiTarget({ kpi }: { kpi: Kpi }) {
-  const { t } = useLingui();
-  const format = useFormat();
-  const baselineValue = kpi.baseline_value;
-  const baseline = baselineValue === null ? null : format.number(baselineValue);
-  return (
-    <span className="grid justify-items-end gap-0.5">
-      {kpi.target_value === null ? (
-        <span className="text-muted-foreground">{t`None`}</span>
-      ) : (
-        <KpiValue kpi={kpi} value={kpi.target_value} />
-      )}
-      {baseline !== null ? (
-        <span className="font-numeric text-xs whitespace-nowrap tabular-nums text-muted-foreground">
-          {t`From ${baseline}`}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
 export function KpiTargetValue({ kpi }: { kpi: Kpi }) {
   const { t } = useLingui();
   return kpi.target_value === null ? (
@@ -300,31 +247,16 @@ export function KpiLastCheckin({
 export function KpiLastCheckinTrend({
   kpi,
   empty,
-  showEntered = false,
   className,
 }: {
   kpi: Kpi;
   empty: string;
-  showEntered?: boolean;
   className?: string;
 }) {
-  const { t } = useLingui();
-  const format = useFormat();
-  const entered =
-    showEntered && kpi.last_checkin_period && kpi.last_checkin_at
-      ? format.timestampDate(kpi.last_checkin_at)
-      : null;
-  const line = (
+  return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-0.5", className)}>
       <KpiLastCheckin kpi={kpi} empty={empty} />
       <KpiTrendIndicator kpi={kpi} />
-    </span>
-  );
-  if (!entered) return line;
-  return (
-    <span className="grid gap-0.5">
-      {line}
-      <span className="text-xs text-muted-foreground">{t`Entered ${entered}`}</span>
     </span>
   );
 }
@@ -346,12 +278,12 @@ export function KpiCard({
   const checkins = kpi.actual_source_v2 === "checkins";
   const risk = showRisk ? <KpiRiskMark kpi={kpi} /> : null;
   return (
-    <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3">
+    <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
         <KpiName kpi={kpi} plain />
         {actions}
       </div>
-      <KpiScore kpi={kpi} />
+      <KpiScore kpi={kpi} monitoringLabelVisible={showRisk} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">{checkins ? t`Actual to date` : t`Actual`}</dt>
         <dd className="min-w-0 text-right">

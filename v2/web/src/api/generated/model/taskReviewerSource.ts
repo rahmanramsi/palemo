@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -26,7 +26,7 @@
  */
 
 /**
- * Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task's project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC's role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter's role). Null when nobody may review the task.
+ * Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task's project or of the objective of its KPI; `supervisors` = supervisors of the task's division; otherwise the PLAN Q4 chain by the primary PIC's roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter's role). Null when nobody may review the task.
  */
 export type TaskReviewerSource = typeof TaskReviewerSource[keyof typeof TaskReviewerSource];
 
@@ -35,7 +35,7 @@ export const TaskReviewerSource = {
   task: 'task',
   project: 'project',
   objective: 'objective',
-  division_supervisors: 'division_supervisors',
+  supervisors: 'supervisors',
   managers: 'managers',
   admins: 'admins',
 } as const;

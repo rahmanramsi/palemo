@@ -1,8 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "../lib/journey";
+import { setStatusInDetail } from "../lib/detail";
+import { expect, test, type Journey } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
-
-const BOARD = "Tasks of this project";
+import { dragCardToLane, openProjectTaskDetail, projectBoard, projectCard } from "../lib/supervisor-board";
+import { expectNotInQueue, openReviewQueue } from "../lib/supervisor-reviews";
+import { backToBoard, taskDetail } from "../lib/tasks";
 
 test("J-T2 Memindahkan task project di Board sampai Done", { tag: "@mobile" }, async ({ j, page }) => {
   const project = j.uid("project T2");
@@ -61,15 +63,16 @@ test("J-T2 Memindahkan task project di Board sampai Done", { tag: "@mobile" }, a
     await expect(card(page, "To do", title)).toBeVisible();
   });
 
-  await j.step(4, "Move to… In progress: kartu pindah ke In progress", async () => {
-    await moveTo(page, title, "In progress");
+  await j.step(4, "Pindahkan ke In progress (seret di desktop, Status di Task detail di ponsel): kartu pindah ke In progress", async () => {
+    await expect(page.getByRole("button", { name: `Move ${title} to…` })).toHaveCount(0);
+    await moveCard(j, title, "In progress");
     await expect(page.getByRole("region", { name: "Notifications" }).getByText("Moved to In progress").first()).toBeVisible();
     await expect(card(page, "In progress", title)).toBeVisible();
     await expect(card(page, "To do", title)).toHaveCount(0);
   });
 
-  await j.step(5, "Move to… In review: tanpa dialog, toast Submitted for review dengan aksi Add note, kartu pindah ke In review", async () => {
-    await moveTo(page, title, "In review");
+  await j.step(5, "Pindahkan ke In review: tanpa dialog, toast Submitted for review dengan aksi Add note, kartu pindah ke In review", async () => {
+    await moveCard(j, title, "In review");
     await expect(page.getByRole("alertdialog", { name: `Submit “${title}” for review?` })).toHaveCount(0);
     const notifications = page.getByRole("region", { name: "Notifications" });
     await expect(notifications.getByText("Submitted for review").first()).toBeVisible();
@@ -87,37 +90,40 @@ test("J-T2 Memindahkan task project di Board sampai Done", { tag: "@mobile" }, a
 
   await j.login("supervisor", { as: "Reviewer (Supervisor)" });
 
-  await j.step(7, "Reviewer: Board project › Move to… Done › Approve task", async () => {
+  await j.step(7, "Reviewer: Board project › pindahkan ke Done: kartu pindah tanpa dialog keputusan", async () => {
     await openProjectBoard(page, j.nav.bind(j), project);
     await expect(card(page, "In review", title)).toBeVisible();
-    await moveTo(page, title, "Done");
-    const confirm = page.getByRole("alertdialog", { name: `Approve “${title}”?` }).or(page.getByRole("dialog", { name: `Approve “${title}”?` }));
-    await expect(confirm).toBeVisible();
-    await confirm.getByRole("button", { name: "Approve task" }).click();
-    await expect(confirm).toBeHidden();
-    await expect(page.getByRole("region", { name: "Notifications" }).getByText(`Approved “${title}”`).first()).toBeVisible();
+    await moveCard(j, title, "Done");
+    await expect(page.getByRole("alertdialog", { name: `Approve “${title}”?` })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Notifications" }).getByText("Moved to Done").first()).toBeVisible();
+    await expect(card(page, "Done", title)).toBeVisible();
   });
 
   await j.step(8, "Muat ulang: kartu ada di kolom Done", async () => {
+    if (j.isMobile && (await taskDetail(page, title).isVisible())) await backToBoard(page, title);
     await j.reload();
     await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
     await expect(card(page, "Done", title)).toBeVisible();
     await expect(card(page, "In review", title)).toHaveCount(0);
     await card(page, "Done", title).scrollIntoViewIfNeeded();
   });
+
+  await j.step(9, "Review queue reviewer: review task itu tidak lagi menunggu", async () => {
+    await openReviewQueue(j);
+    await expectNotInQueue(page, title);
+  });
 });
 
-function column(page: Page, status: string): Locator {
-  return page.getByRole("list", { name: BOARD }).getByRole("list", { name: new RegExp(`^${status}( \\d+\\+?)?$`) });
-}
-
 function card(page: Page, status: string, title: string): Locator {
-  return column(page, status).getByRole("article").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+  return projectCard(page, status, title);
 }
 
-async function moveTo(page: Page, title: string, status: string) {
-  await page.getByRole("button", { name: `Move ${title} to…` }).click();
-  await page.getByRole("menuitem", { name: status, exact: true }).click();
+async function moveCard(j: Journey, title: string, status: string) {
+  if (!j.isMobile) return dragCardToLane(j.page, title, status);
+  const detail = taskDetail(j.page, title);
+  if (!(await detail.isVisible())) await openProjectTaskDetail(j.page, title);
+  await setStatusInDetail(detail, status);
+  await backToBoard(j.page, title);
 }
 
 async function openProjectBoard(page: Page, nav: (label: string) => Promise<void>, project: string) {
@@ -129,5 +135,5 @@ async function openProjectBoard(page: Page, nav: (label: string) => Promise<void
   await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
   await main.getByRole("group", { name: "View" }).getByRole("link", { name: "Board" }).click();
   await expect(main.getByRole("group", { name: "View" }).getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", /^(true|page)$/);
-  await expect(page.getByRole("list", { name: BOARD })).toBeVisible();
+  await expect(projectBoard(page)).toBeVisible();
 }

@@ -6,6 +6,8 @@ type Listener = (event: ManagerEvent) => void;
 
 type ActionProps = { onClick?: (event: never) => void };
 
+export type ToastSecondaryAction = { children: string; onClick: () => void };
+
 let counter = 0;
 const RECENT_IDS_KEPT = 50;
 
@@ -29,18 +31,36 @@ function createBufferedToastManager(): ToastManager & { closeAll: () => void } {
         listeners.delete(listener);
       };
     },
-    add(options: { id?: string; actionProps?: ActionProps }) {
+    add(options: {
+      id?: string;
+      actionProps?: ActionProps;
+      data?: { secondaryAction?: ToastSecondaryAction };
+    }) {
       const id = options.id || `toast-${++counter}`;
       recentIds.push(id);
       if (recentIds.length > RECENT_IDS_KEPT) recentIds.shift();
       const actionProps = options.actionProps
         ? { ...options.actionProps, onClick: closingAfter(options.actionProps.onClick, id) }
         : undefined;
+      const secondaryAction = options.data?.secondaryAction;
+      const data = secondaryAction
+        ? {
+            ...options.data,
+            secondaryAction: {
+              ...secondaryAction,
+              onClick: () => {
+                secondaryAction.onClick();
+                manager.close(id);
+              },
+            },
+          }
+        : undefined;
       emit({
         action: "add",
         options: {
           ...options,
           ...(actionProps ? { actionProps } : {}),
+          ...(data ? { data } : {}),
           id,
           transitionStatus: "starting",
         },

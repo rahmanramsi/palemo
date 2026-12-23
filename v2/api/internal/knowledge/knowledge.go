@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 	"uuid"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/docx"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/objectstore"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
@@ -65,32 +63,30 @@ type Share struct {
 }
 
 type Item struct {
-	ID                     uuid.UUID
-	DivisionID             uuid.UUID
-	DivisionName           string
-	AuthorID               uuid.UUID
-	AuthorName             string
-	EditorID               uuid.UUID
-	EditorName             string
-	Kind                   string
-	Title                  string
-	Body                   string
-	Version                int32
-	VersionOffset          int32
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
-	Shares                 []Share
-	CanEdit                bool
-	SharesCount            int32
-	Format                 string
-	Status                 string
-	PublishedAt            *time.Time
-	Document               *Document
-	Working                *Working
-	Reading                *docx.Reading
-	LinkedTargets          []knowledgelinks.LinkedTarget
-	LinkedTargetsTruncated bool
-	OpenCommentCount       int32
+	ID               uuid.UUID
+	DivisionID       uuid.UUID
+	DivisionName     string
+	AuthorID         uuid.UUID
+	AuthorName       string
+	EditorID         uuid.UUID
+	EditorName       string
+	Kind             string
+	Title            string
+	Body             string
+	Version          int32
+	VersionOffset    int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Shares           []Share
+	CanEdit          bool
+	SharesCount      int32
+	Format           string
+	Status           string
+	PublishedAt      *time.Time
+	Document         *Document
+	Working          *Working
+	Reading          *docx.Reading
+	OpenCommentCount int32
 }
 
 var errVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
@@ -147,13 +143,12 @@ func ReadResource(p authz.Principal, divisionID, authorID uuid.UUID, status stri
 	if res.PrivateDraft || p.CanReadDivision(divisionID) || res.IsCreator {
 		return res, nil
 	}
-	vis := authz.ReadableDivisions(p)
 	var mine []uuid.UUID
 	loaded := false
 	for _, s := range shares {
 		switch s.Type {
 		case ShareDivision:
-			if vis.All || slices.Contains(vis.IDs, s.ID) {
+			if p.CanReadDivision(s.ID) {
 				res.IsShared = true
 				return res, nil
 			}
@@ -207,10 +202,6 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 	if err := authz.Require(ctx, authz.ActionKnowledgeRead, res); err != nil {
 		return Item{}, err
 	}
-	links, truncated, err := knowledgelinks.ListForKnowledge(ctx, qq, p, id)
-	if err != nil {
-		return Item{}, err
-	}
 	doc, reading := documentOf(r)
 	working, workReading := workingOf(r)
 	if working != nil {
@@ -222,10 +213,10 @@ func loadDetail(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.U
 		Kind: r.Kind, Title: r.Title, Body: r.BodyMarkdown, Version: r.Version,
 		VersionOffset: int32(r.VersionOffset),
 		CreatedAt:     r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Shares: shares,
-		CanEdit: authz.Decide(p, authz.ActionKnowledgeWrite, res).Allowed(),
+		CanEdit: p.CanReadDivision(r.DivisionID) && authz.Decide(p, authz.ActionKnowledgeWrite, res).Allowed(),
 		Format:  r.ContentFormat, Status: r.Status, PublishedAt: tsPtr(r.PublishedAt),
 		Document: doc, Working: working, Reading: reading,
-		LinkedTargets: links, LinkedTargetsTruncated: truncated, OpenCommentCount: r.OpenCommentCount,
+		OpenCommentCount: r.OpenCommentCount,
 	}, nil
 }
 
@@ -237,25 +228,22 @@ func (i Item) DisplayVersion() int32 {
 }
 
 type ListFilter struct {
-	Status     *string
-	DivisionID *uuid.UUID
-	Kind       *string
-	Q          *string
-	Cursor     *string
-	Limit      int
+	Status *string
+	Kind   *string
+	Q      *string
+	Cursor *string
+	Limit  int
 
 	OpenCommentsOnly bool
 }
 
-type listRow = q.ListKnowledgeAllRow
-
-func idList(ids []uuid.UUID) string {
-	s := "[" + strconv.Itoa(len(ids)) + "]"
-	for _, id := range ids {
-		s += id.String() + ","
-	}
-	return s
+type SharedFilter struct {
+	Q      *string
+	Cursor *string
+	Limit  int
 }
+
+type listRow = q.ListDivisionKnowledgeRow
 
 func deref(s *string) string {
 	if s == nil {
@@ -266,16 +254,62 @@ func deref(s *string) string {
 
 var farFuture = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 
+func searchMode(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, query *string) (string, []uuid.UUID, error) {
+	if query == nil {
+		return "", []uuid.UUID{}, nil
+	}
+	ids, err := qq.KnowledgeSearchIDs(ctx, q.KnowledgeSearchIDsParams{Q: *query, Cap: SearchCandidateCap, TenantID: tenantID})
+	if err != nil {
+		return "", nil, err
+	}
+	if len(ids) >= SearchCandidateCap {
+		return "fts", []uuid.UUID{}, nil
+	}
+	return "ids", ids, nil
+}
+
+func cursorAt(after []string, backward bool) (time.Time, error) {
+	if after == nil {
+		if backward {
+			return time.Time{}, nil
+		}
+		return farFuture, nil
+	}
+	if len(after) != 1 {
+		return time.Time{}, pagination.ErrInvalidCursor
+	}
+	t, err := time.Parse(time.RFC3339Nano, after[0])
+	if err != nil {
+		return time.Time{}, pagination.ErrInvalidCursor
+	}
+	return t, nil
+}
+
+func listKey(r listRow) ([]string, uuid.UUID) {
+	return []string{r.UpdatedAt.Time.UTC().Format(time.RFC3339Nano)}, r.ID
+}
+
+func listItem(r listRow) Item {
+	return Item{ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
+		AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
+		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Format: r.ContentFormat, Status: r.Status,
+		OpenCommentCount: r.OpenCommentCount}
+}
+
 func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.Page[Item], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return pagination.Page[Item]{}, err
 	}
-	if err := authz.Require(ctx, authz.ActionKnowledgeList, authz.Resource{}); err != nil {
+	sc, ok := authz.ScopeFrom(ctx)
+	if !ok {
+		return pagination.Page[Item]{}, apperr.ErrNotFound
+	}
+	division := sc.DivisionID
+	if err := authz.Require(ctx, authz.ActionKnowledgeList, authz.Resource{DivisionID: division}); err != nil {
 		return pagination.Page[Item]{}, err
 	}
-	vis := authz.ReadableDivisions(p)
-	filters := pagination.Filters{"kind": deref(f.Kind), "q": deref(f.Q), "status": deref(f.Status)}
+	filters := pagination.Filters{"division_id": division.String(), "kind": deref(f.Kind), "q": deref(f.Q), "status": deref(f.Status)}
 	minOpen := int32(0)
 	if f.OpenCommentsOnly {
 		filters["has_open_comments"] = "true"
@@ -285,116 +319,89 @@ func (s *Service) ListKnowledge(ctx context.Context, f ListFilter) (pagination.P
 	if f.Status != nil {
 		statuses = []string{*f.Status}
 	}
-	if f.DivisionID != nil {
-		filters["division_id"] = f.DivisionID.String()
-	}
-	if !vis.All {
-		ids := slices.Clone(vis.IDs)
-		slices.SortFunc(ids, uuid.UUID.Compare)
-		filters["divisions"] = idList(ids)
+	kinds := Kinds
+	if f.Kind != nil {
+		kinds = []string{*f.Kind}
 	}
 	fh := pagination.FilterHash("knowledge:updated_desc", filters)
-	hideArchivedDivisionItems := f.DivisionID == nil
 
 	var out pagination.Page[Item]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		all := vis.All && f.DivisionID == nil
-		var sp q.ListKnowledgeScopedParams
-		if !all {
-			sp = q.ListKnowledgeScopedParams{TenantID: p.TenantID, DivisionIds: []uuid.UUID{}, AuthorID: uuid.Nil(),
-				ShareDivisionIds: []uuid.UUID{}, TeamIds: []uuid.UUID{}, HideArchived: hideArchivedDivisionItems,
-				MinOpenComments: minOpen}
-			switch {
-			case vis.All:
-				sp.DivisionIds = []uuid.UUID{*f.DivisionID}
-			case f.DivisionID != nil && slices.Contains(vis.IDs, *f.DivisionID):
-				sp.DivisionIds = []uuid.UUID{*f.DivisionID}
-			default:
-				if f.DivisionID == nil {
-					sp.DivisionIds = vis.IDs
-				}
-				sp.OwnerDivisionID = f.DivisionID
-				sp.AuthorID = p.UserID
-				sp.ShareDivisionIds = vis.IDs
-				teams, err := callerTeams(ctx, qq, p)
-				if err != nil {
-					return err
-				}
-				sp.TeamIds = teams
-			}
-		}
-		kinds := Kinds
-		if f.Kind != nil {
-			kinds = []string{*f.Kind}
-		}
-		mode, matchIDs, qs := "", []uuid.UUID{}, deref(f.Q)
-		if f.Q != nil {
-			ids, err := qq.KnowledgeSearchIDs(ctx, q.KnowledgeSearchIDsParams{Q: qs, Cap: SearchCandidateCap, TenantID: p.TenantID})
-			if err != nil {
-				return err
-			}
-			mode, matchIDs = "ids", ids
-			if len(ids) >= SearchCandidateCap {
-				mode, matchIDs = "fts", []uuid.UUID{}
-			}
-		}
-		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]listRow, error) {
-			at := farFuture
-			if backward {
-				at = time.Time{}
-			}
-			if after != nil {
-				if len(after) != 1 {
-					return nil, pagination.ErrInvalidCursor
-				}
-				t, err := time.Parse(time.RFC3339Nano, after[0])
-				if err != nil {
-					return nil, pagination.ErrInvalidCursor
-				}
-				at = t
-			}
-			switch {
-			case all && !backward:
-				return qq.ListKnowledgeAll(ctx, q.ListKnowledgeAllParams{TenantID: p.TenantID, HideArchived: hideArchivedDivisionItems, Kinds: kinds,
-					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit,
-					Statuses: statuses, CallerID: p.UserID, MinOpenComments: minOpen})
-			case all:
-				rs, err := qq.ListKnowledgeAllBefore(ctx, q.ListKnowledgeAllBeforeParams{TenantID: p.TenantID, HideArchived: hideArchivedDivisionItems, Kinds: kinds,
-					SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit,
-					Statuses: statuses, CallerID: p.UserID, MinOpenComments: minOpen})
-				return conv(rs, func(r q.ListKnowledgeAllBeforeRow) listRow { return listRow(r) }), err
-			case !backward:
-				pp := sp
-				pp.Kinds, pp.SearchMode, pp.MatchIds, pp.Q = kinds, mode, matchIDs, qs
-				pp.AfterAt, pp.AfterID, pp.RowLimit = ts(at), id, limit
-				pp.Statuses, pp.CallerID = statuses, p.UserID
-				rs, err := qq.ListKnowledgeScoped(ctx, pp)
-				return conv(rs, func(r q.ListKnowledgeScopedRow) listRow { return listRow(r) }), err
-			default:
-				rs, err := qq.ListKnowledgeScopedBefore(ctx, q.ListKnowledgeScopedBeforeParams{
-					TenantID: p.TenantID, DivisionIds: sp.DivisionIds, Kinds: kinds, SearchMode: mode, MatchIds: matchIDs,
-					Q: qs, BeforeAt: ts(at), BeforeID: id,
-					RowLimit: limit, AuthorID: sp.AuthorID, OwnerDivisionID: sp.OwnerDivisionID,
-					ShareDivisionIds: sp.ShareDivisionIds, TeamIds: sp.TeamIds, HideArchived: sp.HideArchived,
-					Statuses: statuses, CallerID: p.UserID, MinOpenComments: minOpen,
-				})
-				return conv(rs, func(r q.ListKnowledgeScopedBeforeRow) listRow { return listRow(r) }), err
-			}
-		}
-		key := func(r listRow) ([]string, uuid.UUID) {
-			return []string{r.UpdatedAt.Time.UTC().Format(time.RFC3339Nano)}, r.ID
-		}
-		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, key, nil, fetch)
+		found, err := qq.KnowledgeExistingDivisions(ctx, q.KnowledgeExistingDivisionsParams{TenantID: p.TenantID, Ids: []uuid.UUID{division}})
 		if err != nil {
 			return err
 		}
-		out = pagination.MapPage(page, func(r listRow) Item {
-			return Item{ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName, AuthorID: r.AuthorID,
-				AuthorName: r.AuthorName, Kind: r.Kind, Title: r.Title, Version: r.Version, VersionOffset: int32(r.VersionOffset),
-				CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(), Format: r.ContentFormat, Status: r.Status,
-				OpenCommentCount: r.OpenCommentCount}
-		})
+		if len(found) == 0 {
+			return apperr.ErrNotFound
+		}
+		mode, matchIDs, err := searchMode(ctx, qq, p.TenantID, f.Q)
+		if err != nil {
+			return err
+		}
+		qs := deref(f.Q)
+		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]listRow, error) {
+			at, err := cursorAt(after, backward)
+			if err != nil {
+				return nil, err
+			}
+			if !backward {
+				return qq.ListDivisionKnowledge(ctx, q.ListDivisionKnowledgeParams{TenantID: p.TenantID, DivisionID: division,
+					Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit})
+			}
+			rs, err := qq.ListDivisionKnowledgeBefore(ctx, q.ListDivisionKnowledgeBeforeParams{TenantID: p.TenantID, DivisionID: division,
+				Kinds: kinds, MinOpenComments: minOpen, Statuses: statuses, CallerID: p.UserID,
+				SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit})
+			return conv(rs, func(r q.ListDivisionKnowledgeBeforeRow) listRow { return listRow(r) }), err
+		}
+		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, listKey, nil, fetch)
+		if err != nil {
+			return err
+		}
+		out = pagination.MapPage(page, listItem)
+		return fillShareCounts(ctx, qq, p.TenantID, out.Items)
+	})
+	return out, err
+}
+
+func (s *Service) ListShared(ctx context.Context, f SharedFilter) (pagination.Page[Item], error) {
+	p, err := authz.MustPrincipal(ctx)
+	if err != nil {
+		return pagination.Page[Item]{}, err
+	}
+	if err := authz.Require(ctx, authz.ActionKnowledgeList, authz.Resource{}); err != nil {
+		return pagination.Page[Item]{}, err
+	}
+	fh := pagination.FilterHash("knowledge_shared:updated_desc", pagination.Filters{"q": deref(f.Q)})
+
+	var out pagination.Page[Item]
+	err = s.InTx(ctx, func(tx pgx.Tx) error {
+		qq := q.New(tx)
+		mode, matchIDs, err := searchMode(ctx, qq, p.TenantID, f.Q)
+		if err != nil {
+			return err
+		}
+		qs := deref(f.Q)
+		fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]listRow, error) {
+			at, err := cursorAt(after, backward)
+			if err != nil {
+				return nil, err
+			}
+			if !backward {
+				rs, err := qq.ListSharedKnowledge(ctx, q.ListSharedKnowledgeParams{TenantID: p.TenantID, ViewerID: p.UserID,
+					SearchMode: mode, MatchIds: matchIDs, Q: qs, AfterAt: ts(at), AfterID: id, RowLimit: limit})
+				return conv(rs, func(r q.ListSharedKnowledgeRow) listRow { return listRow(r) }), err
+			}
+			rs, err := qq.ListSharedKnowledgeBefore(ctx, q.ListSharedKnowledgeBeforeParams{TenantID: p.TenantID, ViewerID: p.UserID,
+				SearchMode: mode, MatchIds: matchIDs, Q: qs, BeforeAt: ts(at), BeforeID: id, RowLimit: limit})
+			return conv(rs, func(r q.ListSharedKnowledgeBeforeRow) listRow { return listRow(r) }), err
+		}
+		page, err := pagination.Keyset(f.Cursor, f.Limit, fh, listKey, nil, fetch)
+		if err != nil {
+			return err
+		}
+		out = pagination.MapPage(page, listItem)
 		return fillShareCounts(ctx, qq, p.TenantID, out.Items)
 	})
 	return out, err
@@ -503,24 +510,13 @@ func inputKeys(in []ShareInput) []string {
 }
 
 type CreateInput struct {
-	DivisionID *uuid.UUID
+	DivisionID uuid.UUID
 	Kind       string
 	Title      string
 	Body       string
 	Shares     []ShareInput
 	Status     string
 	Locale     string
-}
-
-func homeDivision(p authz.Principal) (uuid.UUID, bool) {
-	for _, ids := range [][]uuid.UUID{p.MemberDivisionIDs, p.SupervisedDivisionIDs} {
-		for _, d := range ids {
-			if !p.DivisionArchived(d) {
-				return d, true
-			}
-		}
-	}
-	return uuid.Nil(), false
 }
 
 func defaultTitle(ctx context.Context, qq *q.Queries, p authz.Principal, hint string) (string, error) {
@@ -543,16 +539,7 @@ func (s *Service) CreateKnowledge(ctx context.Context, in CreateInput) (Item, er
 	if err != nil {
 		return Item{}, err
 	}
-	if in.DivisionID == nil {
-		d, ok := homeDivision(p)
-		if !ok {
-			v := &apperr.ValidationError{}
-			v.Add("division_id", "required", "Required.")
-			return Item{}, v
-		}
-		in.DivisionID = &d
-	}
-	division := *in.DivisionID
+	division := in.DivisionID
 	if in.Kind == "" {
 		in.Kind = DefaultKind
 	}

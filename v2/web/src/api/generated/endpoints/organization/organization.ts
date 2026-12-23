@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -80,8 +80,16 @@ import type {
 } from '../../model/divisionList.ts';
 
 import type {
-  DivisionSupervisorsPut
-} from '../../model/divisionSupervisorsPut.ts';
+  DivisionMember
+} from '../../model/divisionMember.ts';
+
+import type {
+  DivisionMemberList
+} from '../../model/divisionMemberList.ts';
+
+import type {
+  DivisionMemberPut
+} from '../../model/divisionMemberPut.ts';
 
 import type {
   DivisionUpdate
@@ -108,6 +116,10 @@ import type {
 } from '../../model/listDivisionActivityParams.ts';
 
 import type {
+  ListDivisionMembersParams
+} from '../../model/listDivisionMembersParams.ts';
+
+import type {
   ListDivisionsParams
 } from '../../model/listDivisionsParams.ts';
 
@@ -118,6 +130,10 @@ import type {
 import type {
   MissionSummary
 } from '../../model/missionSummary.ts';
+
+import type {
+  NoContentResponse
+} from '../../model/noContentResponse.ts';
 
 import type {
   NotFoundResponse
@@ -136,8 +152,8 @@ import type {
 } from '../../model/preconditionRequiredResponse.ts';
 
 import type {
-  SetDivisionSupervisorsHeaders
-} from '../../model/setDivisionSupervisorsHeaders.ts';
+  PutDivisionMemberHeaders
+} from '../../model/putDivisionMemberHeaders.ts';
 
 import type {
   SetTeamMembersHeaders
@@ -372,7 +388,7 @@ export const getUpdateTenantUrl = () => {
 }
 
 /**
- * Admin only. Changes the organization name, the tenant-wide tone preset (K-UX3) and/or the organization time zone. Audited.
+ * Admin only. Changes the organization name, the organization time zone and/or the audit retention. Audited.
  * @summary Update organization settings (admin)
  */
 export const updateTenant = async (tenantUpdate: TenantUpdate,
@@ -426,7 +442,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateTenantMutationVariables = {data: BodyType<TenantUpdate>;headers: UpdateTenantHeaders}
 
     /**
- * Admin only. Changes the organization name, the tenant-wide tone preset (K-UX3) and/or the organization time zone. Audited.
+ * Admin only. Changes the organization name, the organization time zone and/or the audit retention. Audited.
  * @summary Update organization settings (admin)
  */
 export const useUpdateTenant = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -757,7 +773,7 @@ export const getUpdateDivisionUrl = (divisionId: string,) => {
 }
 
 /**
- * Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming requires admin. `missions` replaces the active mission list (see `DivisionUpdate.missions`). 409 `division_archived` while the division is archived.
+ * Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming and `task_prefix` require admin (403 `forbidden` otherwise). `missions` replaces the active mission list (see `DivisionUpdate.missions`). `task_prefix` changes the prefix of every task number of the division at once (`KEU-5` becomes `FIN-5`; numbers stay); the old prefix no longer resolves. A prefix already used by another division of the organization → 409 `task_prefix_taken`; a prefix outside `^[A-Z0-9]{1,10}$` → 422 `validation_failed` (field `task_prefix`, code `invalid_format`). Audited as `division.update` with before/after (including `task_prefix`). 409 `division_archived` while the division is archived.
  * @summary Update name, vision, mission list (admin, manager, supervisor of the division)
  */
 export const updateDivision = async (divisionId: string,
@@ -812,7 +828,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateDivisionMutationVariables = {divisionId: string;data: BodyType<DivisionUpdate>;headers: UpdateDivisionHeaders}
 
     /**
- * Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming requires admin. `missions` replaces the active mission list (see `DivisionUpdate.missions`). 409 `division_archived` while the division is archived.
+ * Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming and `task_prefix` require admin (403 `forbidden` otherwise). `missions` replaces the active mission list (see `DivisionUpdate.missions`). `task_prefix` changes the prefix of every task number of the division at once (`KEU-5` becomes `FIN-5`; numbers stay); the old prefix no longer resolves. A prefix already used by another division of the organization → 409 `task_prefix_taken`; a prefix outside `^[A-Z0-9]{1,10}$` → 422 `validation_failed` (field `task_prefix`, code `invalid_format`). Audited as `division.update` with before/after (including `task_prefix`). 409 `division_archived` while the division is archived.
  * @summary Update name, vision, mission list (admin, manager, supervisor of the division)
  */
 export const useUpdateDivision = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -835,8 +851,8 @@ export const useUpdateDivision = <TError = ErrorType<BadRequestResponse | Unauth
 
 /**
  * **Admin only** (`x-required-role: admin`); other roles get 403 `forbidden`; a division of another organization, unknown or deleted → 404 `not_found`. Requires `Idempotency-Key` and `If-Match` (the division `ETag`; missing → 428, stale → 412). Sets `archived_at` to the server's clock, increments `version` and records one audit event (`division.archive`, before/after `archived_at` and `version`). Returns the updated division with its new `ETag`.
- * Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, supervisors, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that demotes a supervisor or disables a user still removes that user's supervisor assignments and team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
- * While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `GET /dashboard/durations`, `GET /objectives`, `GET /kpis`, `GET /projects`, `GET /tasks`, `GET /knowledge`, `GET /me/reviews`, `division_ids` of people/users, `GET /me` division ids). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
+ * Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, division members, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that disables a user still removes that user's team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
+ * While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `division_ids` of people/users), and `GET /me` never resolves `active_division_id` to it (`memberships` still lists it). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
  * Already archived → 409 `division_archived` (a retry with the same `Idempotency-Key` returns the stored response instead).
  * @summary Archive a division (admin)
  */
@@ -892,8 +908,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * **Admin only** (`x-required-role: admin`); other roles get 403 `forbidden`; a division of another organization, unknown or deleted → 404 `not_found`. Requires `Idempotency-Key` and `If-Match` (the division `ETag`; missing → 428, stale → 412). Sets `archived_at` to the server's clock, increments `version` and records one audit event (`division.archive`, before/after `archived_at` and `version`). Returns the updated division with its new `ETag`.
- * Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, supervisors, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that demotes a supervisor or disables a user still removes that user's supervisor assignments and team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
- * While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `GET /dashboard/durations`, `GET /objectives`, `GET /kpis`, `GET /projects`, `GET /tasks`, `GET /knowledge`, `GET /me/reviews`, `division_ids` of people/users, `GET /me` division ids). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
+ * Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, division members, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that disables a user still removes that user's team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
+ * While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `division_ids` of people/users), and `GET /me` never resolves `active_division_id` to it (`memberships` still lists it). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
  * Already archived → 409 `division_archived` (a retry with the same `Idempotency-Key` returns the stored response instead).
  * @summary Archive a division (admin)
  */
@@ -1246,28 +1262,35 @@ export function useGetDivisionMissionSummary<TData = Awaited<ReturnType<typeof g
 
 
 
-export const getSetDivisionSupervisorsUrl = (divisionId: string,) => {
+export const getListDivisionMembersUrl = (divisionId: string,
+    params?: ListDivisionMembersParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/divisions/${divisionId}/supervisors`
+  return stringifiedParams.length > 0 ? `/api/v1/divisions/${divisionId}/members?${stringifiedParams}` : `/api/v1/divisions/${divisionId}/members`
 }
 
 /**
- * If-Match uses the division ETag; the division version increments. 409 `division_archived` while the division is archived.
- * @summary Replace the supervisors of a division (admin)
+ * Members of the division with their role in it, ordered by name, then user id. Anyone who can read the division (its members, managers, admins); otherwise, and for an unknown, deleted or other-organization division → 404 `not_found`. Deactivated users are left out. Archived divisions stay readable.
+ * @summary List the members of a division
  */
-export const setDivisionSupervisors = async (divisionId: string,
-    divisionSupervisorsPut: DivisionSupervisorsPut,
-    headers: SetDivisionSupervisorsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<Division> => {
+export const listDivisionMembers = async (divisionId: string,
+    params?: ListDivisionMembersParams, options?: Parameters<typeof apiFetch>[1]): Promise<DivisionMemberList> => {
 
-  return apiFetch<Division>(getSetDivisionSupervisorsUrl(divisionId),
+  return apiFetch<DivisionMemberList>(getListDivisionMembersUrl(divisionId,params),
   {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(divisionSupervisorsPut)
+    method: 'GET'
+
+
   }
 );}
 
@@ -1275,13 +1298,136 @@ export const setDivisionSupervisors = async (divisionId: string,
 
 
 
-export const getSetDivisionSupervisorsMutationKey = () => ['setDivisionSupervisors'] as const;
+export const getListDivisionMembersQueryKey = (divisionId: string,
+    params?: ListDivisionMembersParams,) => {
+    return [
+    `/api/v1/divisions/${divisionId}/members`, ...(params ? [params] : [])
+    ] as const;
+    }
 
-export const getSetDivisionSupervisorsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDivisionSupervisors>>, TError,SetDivisionSupervisorsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof setDivisionSupervisors>>, TError,SetDivisionSupervisorsMutationVariables, TContext> => {
 
-const mutationKey = getSetDivisionSupervisorsMutationKey();
+export const getListDivisionMembersQueryOptions = <TData = Awaited<ReturnType<typeof listDivisionMembers>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(divisionId: string,
+    params?: ListDivisionMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionMembers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDivisionMembersQueryKey(divisionId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDivisionMembers>>> = ({ signal }) => listDivisionMembers(divisionId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: divisionId !== null && divisionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDivisionMembers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDivisionMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listDivisionMembers>>>
+export type ListDivisionMembersQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Members of the division with their role in it, ordered by name, then user id. Anyone who can read the division (its members, managers, admins); otherwise, and for an unknown, deleted or other-organization division → 404 `not_found`. Deactivated users are left out. Archived divisions stay readable.
+ * @summary List the members of a division
+ */
+export function useListDivisionMembers<TData = Awaited<ReturnType<typeof listDivisionMembers>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params: undefined |  ListDivisionMembersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionMembers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDivisionMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listDivisionMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Members of the division with their role in it, ordered by name, then user id. Anyone who can read the division (its members, managers, admins); otherwise, and for an unknown, deleted or other-organization division → 404 `not_found`. Deactivated users are left out. Archived divisions stay readable.
+ * @summary List the members of a division
+ */
+export function useListDivisionMembers<TData = Awaited<ReturnType<typeof listDivisionMembers>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params?: ListDivisionMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionMembers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDivisionMembers>>,
+          TError,
+          Awaited<ReturnType<typeof listDivisionMembers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Members of the division with their role in it, ordered by name, then user id. Anyone who can read the division (its members, managers, admins); otherwise, and for an unknown, deleted or other-organization division → 404 `not_found`. Deactivated users are left out. Archived divisions stay readable.
+ * @summary List the members of a division
+ */
+export function useListDivisionMembers<TData = Awaited<ReturnType<typeof listDivisionMembers>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params?: ListDivisionMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionMembers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Members of the division with their role in it, ordered by name, then user id. Anyone who can read the division (its members, managers, admins); otherwise, and for an unknown, deleted or other-organization division → 404 `not_found`. Deactivated users are left out. Archived divisions stay readable.
+ * @summary List the members of a division
+ */
+export function useListDivisionMembers<TData = Awaited<ReturnType<typeof listDivisionMembers>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ divisionId: string,
+    params?: ListDivisionMembersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDivisionMembers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDivisionMembersQueryOptions(divisionId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getPutDivisionMemberUrl = (divisionId: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/v1/divisions/${divisionId}/members/${userId}`
+}
+
+/**
+ * Adds the user to the division with `role`, or changes the role of an existing member (same role → no change). Admins manage every member and role; a supervisor of the division may add `staff` only (adding a supervisor, or changing anyone's role to or from `supervisor` → 403 `forbidden`); everyone else → 403 `forbidden`. A division the caller cannot read, or an unknown, deleted or other-organization division → 404 `not_found`; the target must be an active user of the organization (otherwise 404 `not_found`). 409 `division_archived` while the division is archived. Requires `Idempotency-Key`. Audited as `division.member_add` or `division.member_role` (before/after role). Division memberships are managed in Palemo only; Ecopa never changes them.
+ * @summary Add a member to a division or change their role
+ */
+export const putDivisionMember = async (divisionId: string,
+    userId: string,
+    divisionMemberPut: DivisionMemberPut,
+    headers: PutDivisionMemberHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<DivisionMember> => {
+
+  return apiFetch<DivisionMember>(getPutDivisionMemberUrl(divisionId,userId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(divisionMemberPut)
+  }
+);}
+
+
+
+
+
+export const getPutDivisionMemberMutationKey = () => ['putDivisionMember'] as const;
+
+export const getPutDivisionMemberMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putDivisionMember>>, TError,PutDivisionMemberMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putDivisionMember>>, TError,PutDivisionMemberMutationVariables, TContext> => {
+
+const mutationKey = getPutDivisionMemberMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -1291,10 +1437,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setDivisionSupervisors>>, SetDivisionSupervisorsMutationVariables> = (props) => {
-          const {divisionId,data,headers} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putDivisionMember>>, PutDivisionMemberMutationVariables> = (props) => {
+          const {divisionId,userId,data,headers} = props ?? {};
 
-          return  setDivisionSupervisors(divisionId,data,headers,requestOptions)
+          return  putDivisionMember(divisionId,userId,data,headers,requestOptions)
         }
 
 
@@ -1304,24 +1450,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type SetDivisionSupervisorsMutationResult = NonNullable<Awaited<ReturnType<typeof setDivisionSupervisors>>>
-    export type SetDivisionSupervisorsMutationBody = BodyType<DivisionSupervisorsPut>
-    export type SetDivisionSupervisorsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type SetDivisionSupervisorsMutationVariables = {divisionId: string;data: BodyType<DivisionSupervisorsPut>;headers: SetDivisionSupervisorsHeaders}
+    export type PutDivisionMemberMutationResult = NonNullable<Awaited<ReturnType<typeof putDivisionMember>>>
+    export type PutDivisionMemberMutationBody = BodyType<DivisionMemberPut>
+    export type PutDivisionMemberMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type PutDivisionMemberMutationVariables = {divisionId: string;userId: string;data: BodyType<DivisionMemberPut>;headers: PutDivisionMemberHeaders}
 
     /**
- * If-Match uses the division ETag; the division version increments. 409 `division_archived` while the division is archived.
- * @summary Replace the supervisors of a division (admin)
+ * Adds the user to the division with `role`, or changes the role of an existing member (same role → no change). Admins manage every member and role; a supervisor of the division may add `staff` only (adding a supervisor, or changing anyone's role to or from `supervisor` → 403 `forbidden`); everyone else → 403 `forbidden`. A division the caller cannot read, or an unknown, deleted or other-organization division → 404 `not_found`; the target must be an active user of the organization (otherwise 404 `not_found`). 409 `division_archived` while the division is archived. Requires `Idempotency-Key`. Audited as `division.member_add` or `division.member_role` (before/after role). Division memberships are managed in Palemo only; Ecopa never changes them.
+ * @summary Add a member to a division or change their role
  */
-export const useSetDivisionSupervisors = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDivisionSupervisors>>, TError,SetDivisionSupervisorsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+export const usePutDivisionMember = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putDivisionMember>>, TError,PutDivisionMemberMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof setDivisionSupervisors>>,
+        Awaited<ReturnType<typeof putDivisionMember>>,
         TError,
-        SetDivisionSupervisorsMutationVariables,
+        PutDivisionMemberMutationVariables,
         TContext
       > => {
-      return useMutation(getSetDivisionSupervisorsMutationOptions(options), queryClient);
+      return useMutation(getPutDivisionMemberMutationOptions(options), queryClient);
+    }
+    export const getDeleteDivisionMemberUrl = (divisionId: string,
+    userId: string,) => {
+
+
+
+
+  return `/api/v1/divisions/${divisionId}/members/${userId}`
+}
+
+/**
+ * Removes the user from the division. Admins remove anyone; a supervisor of the division removes `staff` only (removing a supervisor → 403 `forbidden`); everyone else → 403 `forbidden`. A division the caller cannot read, or an unknown, deleted or other-organization division → 404 `not_found`. Idempotent: a user who is not a member → 204 without changes. In the same transaction the user's involvement in that division only is released: removed as task PIC (a task left without PICs becomes unassigned), KPI PIC, task reviewer, team member, and objective and project person; pending reviews of the division routed to the removed user are routed again. 409 `division_archived` while the division is archived. Audited as `division.member_remove` (before/after) plus one event per kind of release.
+ * @summary Remove a member from a division
+ */
+export const deleteDivisionMember = async (divisionId: string,
+    userId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
+
+  return apiFetch<NoContentResponse>(getDeleteDivisionMemberUrl(divisionId,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteDivisionMemberMutationKey = () => ['deleteDivisionMember'] as const;
+
+export const getDeleteDivisionMemberMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDivisionMember>>, TError,DeleteDivisionMemberMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDivisionMember>>, TError,DeleteDivisionMemberMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDivisionMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDivisionMember>>, DeleteDivisionMemberMutationVariables> = (props) => {
+          const {divisionId,userId} = props ?? {};
+
+          return  deleteDivisionMember(divisionId,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDivisionMemberMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDivisionMember>>>
+
+    export type DeleteDivisionMemberMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+    export type DeleteDivisionMemberMutationVariables = {divisionId: string;userId: string}
+
+    /**
+ * Removes the user from the division. Admins remove anyone; a supervisor of the division removes `staff` only (removing a supervisor → 403 `forbidden`); everyone else → 403 `forbidden`. A division the caller cannot read, or an unknown, deleted or other-organization division → 404 `not_found`. Idempotent: a user who is not a member → 204 without changes. In the same transaction the user's involvement in that division only is released: removed as task PIC (a task left without PICs becomes unassigned), KPI PIC, task reviewer, team member, and objective and project person; pending reviews of the division routed to the removed user are routed again. 409 `division_archived` while the division is archived. Audited as `division.member_remove` (before/after) plus one event per kind of release.
+ * @summary Remove a member from a division
+ */
+export const useDeleteDivisionMember = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDivisionMember>>, TError,DeleteDivisionMemberMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDivisionMember>>,
+        TError,
+        DeleteDivisionMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDivisionMemberMutationOptions(options), queryClient);
     }
     export const getListTeamsUrl = (params?: ListTeamsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1718,7 +1941,7 @@ export const useUpdateTeam = <TError = ErrorType<BadRequestResponse | Unauthoriz
 }
 
 /**
- * Admin only. Requires `If-Match`. Replaces the complete member list. 409 `division_archived` when the division of the target is archived.
+ * Admin only. Requires `If-Match`. Replaces the complete member list. Every user must be a member of the team's division (`PUT /divisions/{id}/members/{user_id}`); otherwise 422 field `user_ids` code `not_allowed`. 409 `division_archived` when the division of the target is archived.
  * @summary Replace team members (admin)
  */
 export const setTeamMembers = async (teamId: string,
@@ -1773,7 +1996,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetTeamMembersMutationVariables = {teamId: string;data: BodyType<TeamMembersPut>;headers: SetTeamMembersHeaders}
 
     /**
- * Admin only. Requires `If-Match`. Replaces the complete member list. 409 `division_archived` when the division of the target is archived.
+ * Admin only. Requires `If-Match`. Replaces the complete member list. Every user must be a member of the team's division (`PUT /divisions/{id}/members/{user_id}`); otherwise 422 field `user_ids` code `not_allowed`. 409 `division_archived` when the division of the target is archived.
  * @summary Replace team members (admin)
  */
 export const useSetTeamMembers = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PreconditionFailedResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | PreconditionRequiredResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,

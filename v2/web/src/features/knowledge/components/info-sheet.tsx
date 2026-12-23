@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OpenCommentsBadge } from "@/features/knowledge/components/comment-list";
 import { UpdatedAt } from "@/features/knowledge/components/knowledge-cells";
-import { UsedInChips } from "@/features/knowledge/components/knowledge-linked-targets";
 import { knowledgeKindDescriptions, knowledgeKindLabels } from "@/features/knowledge/labels";
 import { useFormat } from "@/shared/lib/format";
 import { PanelSheet } from "@/shared/overlays/panel-sheet";
@@ -100,7 +99,6 @@ export default function InfoSheet({
             </Row>
           ) : null}
         </dl>
-        {item.linked_targets.length > 0 ? <UsedInChips item={item} /> : null}
         {onEditDetails ? (
           <Button
             type="button"

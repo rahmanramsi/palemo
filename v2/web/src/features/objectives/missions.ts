@@ -22,18 +22,11 @@ export function missionLabel(i18n: I18n, mission: Mission): string {
   return `${number} · ${text}`;
 }
 
-export function missionSummaryQueryOptions(divisionId: string, year: number) {
-  const params = { year };
-  return {
-    queryKey: getGetDivisionMissionSummaryQueryKey(divisionId, params),
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      getDivisionMissionSummary(divisionId, params, { signal }),
-  };
-}
-
 export function useMissionSummary(divisionId: string | undefined, year: number) {
+  const params = { year };
   return useQuery({
-    ...missionSummaryQueryOptions(divisionId ?? "", year),
+    queryKey: getGetDivisionMissionSummaryQueryKey(divisionId ?? "", params),
+    queryFn: ({ signal }) => getDivisionMissionSummary(divisionId ?? "", params, { signal }),
     enabled: Boolean(divisionId),
   });
 }

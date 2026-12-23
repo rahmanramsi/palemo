@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useSearch } from "@tanstack/react-router";
 
 import type { Division } from "@/api/generated/model/division";
+import { useSwitchingClick } from "@/app/active-division";
 import { originOfRoute } from "@/app/navigation-origin";
 import { setsUpDivision } from "@/features/objectives/components/division-facts";
 import { SkeletonText } from "@/shared/async/skeletons";
@@ -20,29 +21,27 @@ export function DivisionSectionNav({
   const { t } = useLingui();
   const from = useSearch({ strict: false, select: (s) => originOfRoute("/_app/division/", s) });
   const search = {
-    ...(divisionId ? { division: divisionId } : {}),
     ...(year ? { year } : {}),
     ...(from ? { from } : {}),
   };
+  const onClick = useSwitchingClick(divisionId);
   const teams = divisionId && division !== undefined && setsUpDivision(division);
-  const permissions = usePermissions();
-  const setsUpDivisions = permissions?.manage_organization === true;
-  const managesTasks = permissions?.manage_objectives === true && !setsUpDivisions;
+  const setsUpDivisions = usePermissions()?.manage_organization === true;
   const teamsPending = division === undefined && setsUpDivisions;
   return (
     <SectionNav label={t`Division`}>
-      <SectionNavLink to="/division" search={search} activeOptions={{ exact: true }}>
+      <SectionNavLink
+        to="/division"
+        search={search}
+        activeOptions={{ exact: true }}
+        onClick={onClick}
+      >
         {t`Objectives`}
       </SectionNavLink>
-      <SectionNavLink to="/division/kpis" search={search}>
+      <SectionNavLink to="/division/kpis" search={search} onClick={onClick}>
         {t`KPIs`}
       </SectionNavLink>
-      {managesTasks ? (
-        <SectionNavLink to="/division/tasks" search={search}>
-          {t`Tasks`}
-        </SectionNavLink>
-      ) : null}
-      <SectionNavLink to="/division/members" search={search}>
+      <SectionNavLink to="/division/members" search={search} onClick={onClick}>
         {t`Members`}
       </SectionNavLink>
       {teams ? (

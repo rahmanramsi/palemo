@@ -1,50 +1,76 @@
-"use client";
-
-import * as React from "react";
+import type { ComponentProps } from "react";
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
 import { cn } from "cn";
 
-function ScrollArea({ className, children, ...props }: ScrollAreaPrimitive.Root.Props) {
+type Orientation = "vertical" | "horizontal";
+
+function ScrollArea({
+  orientation = "vertical",
+  className,
+  viewportProps,
+  contentClassName,
+  children,
+  ...props
+}: Omit<ScrollAreaPrimitive.Root.Props, "className"> & {
+  orientation?: Orientation;
+  className?: string | undefined;
+  viewportProps?: Omit<ComponentProps<"div">, "children" | "style" | "tabIndex"> & {
+    "data-slot"?: string;
+  };
+  contentClassName?: string | undefined;
+}) {
+  const vertical = orientation === "vertical";
   return (
-    <ScrollAreaPrimitive.Root
-      data-slot="scroll-area"
-      className={cn("relative", className)}
-      {...props}
-    >
-      <ScrollAreaPrimitive.Viewport
-        data-slot="scroll-area-viewport"
-        className="size-full [border-radius:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    <DirectionProvider direction={document.documentElement.dir === "rtl" ? "rtl" : "ltr"}>
+      <ScrollAreaPrimitive.Root
+        data-slot="scroll-area"
+        className={cn("min-h-0 min-w-0", className)}
+        {...props}
       >
-        {children}
-      </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
-      <ScrollAreaPrimitive.Corner />
-    </ScrollAreaPrimitive.Root>
+        <ScrollAreaPrimitive.Viewport
+          data-slot="scroll-area-viewport"
+          {...viewportProps}
+          tabIndex={undefined}
+          style={{ overflow: vertical ? "hidden auto" : "auto hidden" }}
+          className={cn("isolate size-full", viewportProps?.className)}
+        >
+          <ScrollAreaPrimitive.Content
+            data-slot="scroll-area-content"
+            style={{ minWidth: vertical ? 0 : "100%" }}
+            className={cn(vertical ? null : "h-full w-max", contentClassName)}
+          >
+            {children}
+          </ScrollAreaPrimitive.Content>
+        </ScrollAreaPrimitive.Viewport>
+        <ScrollBar orientation={orientation} />
+      </ScrollAreaPrimitive.Root>
+    </DirectionProvider>
   );
 }
 
-function ScrollBar({
-  className,
-  orientation = "vertical",
-  ...props
-}: ScrollAreaPrimitive.Scrollbar.Props) {
+function ScrollBar({ orientation }: { orientation: Orientation }) {
+  const vertical = orientation === "vertical";
   return (
     <ScrollAreaPrimitive.Scrollbar
       data-slot="scroll-area-scrollbar"
-      data-orientation={orientation}
       orientation={orientation}
       className={cn(
-        "flex touch-none p-px transition-colors select-none data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent",
-        className,
+        "pointer-events-none flex p-px opacity-0 transition-opacity duration-150 data-hovering:pointer-events-auto data-hovering:opacity-100 data-scrolling:pointer-events-auto data-scrolling:opacity-100",
+        vertical ? "w-2" : "h-2 flex-col",
       )}
-      {...props}
     >
       <ScrollAreaPrimitive.Thumb
         data-slot="scroll-area-thumb"
-        className="relative flex-1 rounded-full bg-border"
+        className={cn(
+          "rounded-full bg-current/60",
+          vertical
+            ? "h-(--scroll-area-thumb-height) w-full"
+            : "h-full w-(--scroll-area-thumb-width)",
+        )}
       />
     </ScrollAreaPrimitive.Scrollbar>
   );
 }
 
-export { ScrollArea, ScrollBar };
+export { ScrollArea };

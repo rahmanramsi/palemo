@@ -28,16 +28,30 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/ratelimit"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 	"github.com/palemo/palemo/v2/api/internal/server"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 func (f *fixture) addUser(t *testing.T, tenant uuid.UUID, email, role string) uuid.UUID {
 	t.Helper()
 	id := uuid.NewV7()
+	var tenantRole *string
+	if role == "admin" || role == "manager" {
+		tenantRole = &role
+	}
 	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, role) VALUES ($1, $2, $3, 'U', $4)`, id, tenant, email, role)
+		_, err := tx.Exec(context.Background(), `INSERT INTO users (id, tenant_id, email, display_name, tenant_role) VALUES ($1, $2, $3, 'U', $4)`, id, tenant, email, tenantRole)
 		return err
 	})
 	return id
+}
+
+func (f *fixture) addMember(t *testing.T, tenant, division, user uuid.UUID, role string) {
+	t.Helper()
+	f.db.Seed(t, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), `INSERT INTO division_members (tenant_id, division_id, user_id, role) VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, division_id, user_id) DO UPDATE SET role = EXCLUDED.role`, tenant, division, user, role)
+		return err
+	})
 }
 
 func (f *fixture) deps() *handlers.Deps {
@@ -199,7 +213,11 @@ func (a *idemAPI) CreateDivision(ctx context.Context, r gen.CreateDivisionReques
 	tenant, _ := reqctx.TenantID(ctx)
 	var row q.CreateDivisionRow
 	err := a.deps.InTx(ctx, func(tx pgx.Tx) (err error) {
-		row, err = q.New(tx).CreateDivision(ctx, q.CreateDivisionParams{TenantID: tenant, Name: r.Body.Name, Vision: pgtype.Text{}})
+		prefix, err := tasknum.AutoPrefix(ctx, q.New(tx), tenant, r.Body.Name)
+		if err != nil {
+			return err
+		}
+		row, err = q.New(tx).CreateDivision(ctx, q.CreateDivisionParams{TenantID: tenant, Name: r.Body.Name, Vision: pgtype.Text{}, TaskPrefix: prefix})
 		if err != nil {
 			return err
 		}

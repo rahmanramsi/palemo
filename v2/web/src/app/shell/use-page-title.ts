@@ -2,15 +2,14 @@ import type { MessageDescriptor } from "@lingui/core";
 import { useLocation, useMatches } from "@tanstack/react-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { navigationFor, type NavItem } from "@/app/navigation";
 import {
   areaOfOrigin,
-  originOfArea,
   originOfRoute,
   setDisplayedAreaHref,
   type NavigationOrigin,
 } from "@/app/navigation-origin";
 import { useSession } from "@/app/session";
+import { areasFor, type Area } from "@/app/shell/shell-model";
 
 export function usePageTitle(): MessageDescriptor | undefined {
   const { me } = useSession();
@@ -87,14 +86,13 @@ const areasWithRecordPagesBelow = new Set(["/tasks"]);
 
 const within = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
 
-function useNavItems(): NavItem[] {
+function useAreas(): Area[] {
   const { role, me } = useSession();
-  const nav = navigationFor(role, me?.permissions);
-  return [...nav.primary, ...nav.secondary, ...nav.installation];
+  return areasFor(role, me);
 }
 
 export function useNavigationOrigin(): NavigationOrigin | null {
-  const items = useNavItems();
+  const items = useAreas();
   const origin = useMatches({
     select: (matches) => {
       const leaf = matches.at(-1);
@@ -104,20 +102,20 @@ export function useNavigationOrigin(): NavigationOrigin | null {
   return origin && items.some((item) => item.to === areaOfOrigin[origin]) ? origin : null;
 }
 
-export function useCurrentNavItem(): NavItem | undefined {
+export function useCurrentNavItem(): Area | undefined {
   const owner = useOwnerNavItem();
-  const items = useNavItems();
+  const items = useAreas();
   const origin = useNavigationOrigin();
   return (origin ? items.find((item) => item.to === areaOfOrigin[origin]) : undefined) ?? owner;
 }
 
-export function useOwnerNavItem(): NavItem | undefined {
+export function useOwnerNavItem(): Area | undefined {
   const pathname = useLocation({ select: (l) => l.pathname });
   const owned = useOwnedNavArea();
-  const items = useNavItems();
+  const items = useAreas();
   const byHref = (href: string | null | undefined) =>
     href ? items.find((item) => item.to === href) : undefined;
-  let item: NavItem | undefined;
+  let item: Area | undefined;
   for (const entry of items) {
     if (!within(pathname, entry.to as string)) continue;
     if (areasWithRecordPagesBelow.has(entry.to as string) && pathname !== entry.to) continue;
@@ -154,17 +152,10 @@ export function usePreviousNavArea(): string | null {
 export function useRoleHasArea(to: string): boolean {
   const { role, me } = useSession();
   if (!role) return true;
-  const nav = navigationFor(role, me?.permissions);
-  return [...nav.primary, ...nav.secondary, ...nav.installation].some((item) => item.to === to);
+  return areasFor(role, me).some((area) => area.to === to);
 }
 
 export const useCurrentNavHref = () => useCurrentNavItem()?.to as string | undefined;
-
-export function useOriginHere(): NavigationOrigin | undefined {
-  const origin = useNavigationOrigin();
-  const href = useCurrentNavHref();
-  return origin ?? originOfArea(href);
-}
 
 export function usePublishDisplayedArea() {
   const href = useCurrentNavHref() ?? null;

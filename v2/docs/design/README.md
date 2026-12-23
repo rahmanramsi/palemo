@@ -9,7 +9,7 @@ dihindari, cara memeriksanya, dan sumbernya.
 Pedoman ini dipakai untuk merancang layar baru, mereview perubahan layar, dan mengaudit aplikasi
 yang berjalan. Ruang lingkupnya:
 
-- fondasi visual: aksesibilitas, warna dan token, tata letak, font, dan layout shift;
+- fondasi visual: aksesibilitas, warna dan token, tata letak, spacing, font, dan layout shift;
 - navigasi dan arsitektur informasi: tempat setiap fitur, halaman, tab, dan pengaturan;
 - pola interaksi, pola layar Palemo, form, tabel, dan halaman detail;
 - penulisan UI dalam `en` dan `id`, termasuk glosarium istilah;
@@ -28,9 +28,7 @@ Istilah yang dipakai di seluruh pedoman:
 | Aplikasi lama | Aplikasi Palemo sebelumnya (Laravel, di root repo). Palemo v2 mempertahankan gaya visualnya dan memperbaiki kontrasnya. |
 | Ecopa | Penyedia identitas (OIDC) organisasi. User masuk ke Palemo lewat Ecopa; lihat [README API](../../api/README.md). |
 | Admin platform | User yang mengelola instalasi Palemo (mis. **Integrasi Ecopa**), terpisah dari role organisasi. Menu instalasi tampil di grup **Instalasi**. |
-| Tone | Preset warna organisasi (lihat [Warna dan token](foundations.md#warna-dan-token)). Berbeda dari mode tema terang atau gelap milik user. |
 | Task lepas | Task yang tidak berasal dari KPI atau project. |
-| Standar | Knowledge yang ditautkan ke task, KPI, atau project sebagai acuan kerja. |
 | Wordcraft | Editor dokumen yang dipakai untuk membuat dan mengubah knowledge. |
 
 
@@ -92,18 +90,19 @@ Prinsip berikut berlaku untuk setiap layar:
 - **Tidak ada lompatan tata letak.** Ruang untuk konten dicadangkan sebelum datanya datang.
 - **Keyboard dan pembaca layar setara dengan mouse.** Otorisasi tetap di server; menyembunyikan
   tombol hanya soal tampilan.
-- **Pakai token, bukan nilai lepas.** Tidak ada hex mentah atau spacing satu kali di luar token.
-  Satu tampilan paling banyak punya satu tombol primary. — P
+- **Pakai token, bukan nilai lepas.** Tidak ada hex mentah atau spacing satu kali di luar token
+  dan [skala spacing](foundations.md#spacing). Satu tampilan paling banyak punya satu tombol
+  primary. — P
 
 ## Isi pedoman
 
 | Dokumen | Isi |
 |---|---|
-| [Fondasi](foundations.md) | Aksesibilitas, warna dan token, grid, panjang teks, font, dan layout shift. |
-| [Navigasi dan arsitektur informasi](navigation.md) | Halaman awal per role, shell, halaman terbuka, kedalaman navigasi, dan satu tujuan per halaman. |
+| [Fondasi](foundations.md) | Aksesibilitas, warna dan token, grid, [spacing](foundations.md#spacing), panjang teks, font, dan layout shift. |
+| [Navigasi dan arsitektur informasi](navigation.md) | Halaman awal per role, shell, terakhir dibuka, kedalaman navigasi, dan satu tujuan per halaman. |
 | [Halaman daftar, pengaturan, dan tab](navigation-pages-and-settings.md) | Halaman daftar, pengaturan pribadi dan organisasi, tab, konsistensi, ponsel, dan layar baru. |
 | [Pola interaksi](interaction-and-motion.md) | Target sentuh, perilaku native di ponsel, umpan balik, konfirmasi, tooltip, serta gerak dan animasi. |
-| [Pola layar](screen-patterns.md) | Tugas, detail task, timer, papan task, review, objective dan KPI, dashboard, dan knowledge. |
+| [Pola layar](screen-patterns.md) | Tugas, detail task, timer (disembunyikan), papan task, review, objective dan KPI, dashboard, dan knowledge. |
 | [Form dan field](forms.md) | Isi dan penempatan form, modal dan drawer, validasi, error API, dan pola simpan. |
 | [Komponen field dan picker](fields-and-pickers.md) | Field seragam, radius, picker, combobox, tanggal, dan penjaga ESLint. |
 | [Tabel data](data-tables.md) | `DataTable`, state di URL, pagination cursor, aksesibilitas, dan ponsel. |

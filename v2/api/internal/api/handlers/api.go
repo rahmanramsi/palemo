@@ -25,7 +25,6 @@ type API struct {
 	*DashboardHandlers
 	*EcopaAuthHandlers
 	*EcopaPlatformHandlers
-	*KnowledgeLinkHandlers
 	*KpiImportHandlers
 	*CollabHandlers
 	fallback
@@ -53,7 +52,6 @@ func New(d *Deps) *API {
 		DashboardHandlers:     &DashboardHandlers{Deps: d},
 		EcopaAuthHandlers:     &EcopaAuthHandlers{Deps: d},
 		EcopaPlatformHandlers: &EcopaPlatformHandlers{Deps: d},
-		KnowledgeLinkHandlers: &KnowledgeLinkHandlers{Deps: d},
 		KpiImportHandlers:     &KpiImportHandlers{Deps: d},
 		CollabHandlers:        &CollabHandlers{Deps: d},
 	}

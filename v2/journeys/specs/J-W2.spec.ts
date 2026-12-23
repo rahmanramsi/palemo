@@ -1,12 +1,13 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../lib/journey";
+import { expect, test, type Journey } from "../lib/journey";
 import {
+  clickDocumentText,
   closeEditor,
   closeSheet,
   documentText,
+  editorLinks,
   expectSaved,
   expectViewing,
-  moreAction,
   newDocument,
   openInfo,
   openVersionHistory,
@@ -17,24 +18,29 @@ import {
   typeInDocument,
 } from "../lib/knowledge";
 
-const KPI = "Tiket selesai tepat waktu";
-const OBJECTIVE = "Menjaga layanan operasional tepat waktu";
-
-test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j, page }) => {
+test("J-W2 Menerbitkan SOP dan memperbaruinya untuk tim", async ({ j, page }) => {
   const title = `${j.uid("SOP")} ${j.project}`;
   const task = `${j.uid("task SOP")} ${j.project}`;
   const first = "JRN langkah pertama";
   const second = "JRN langkah kedua";
   const main = page.getByRole("main");
-  async function expectUsedInKpi() {
-    const info = await openInfo(page);
-    await expect(info.getByRole("group", { name: "Used in" }).getByRole("link", { name: KPI })).toBeVisible();
-    await closeSheet(page, info);
-  }
+  let taskAddress = "";
 
   await j.login("staff", { as: "Penulis knowledge (Staff)" });
 
-  await j.step(1, "Knowledge › New document › SOP: judul, tulis isi, tutup editor, Share › Publish", async () => {
+  await j.step(1, "Buat task JRN yang akan dirujuk SOP, buka, dan catat alamatnya", async () => {
+    await main.getByRole("button", { name: "Create task" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create task" });
+    await dialog.getByRole("textbox", { name: "Title" }).fill(task);
+    await dialog.getByRole("button", { name: "Create task" }).click();
+    await page.getByRole("dialog", { name: `Task “${task}” created` }).getByRole("button", { name: "Open task" }).click();
+    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
+    await expect(page).toHaveURL(/\/tasks\//);
+    const { origin, pathname } = new URL(page.url());
+    taskAddress = origin + pathname;
+  });
+
+  await j.step(2, "Knowledge › New document › SOP: judul, tulis isi, tutup editor, Share › Publish", async () => {
     await j.nav("Knowledge");
     await newDocument(j, page, "SOP");
     await renameDocument(page, title);
@@ -58,27 +64,17 @@ test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j
     await closeSheet(page, info);
   });
 
-  await j.step(2, `More actions › Link to work: KPI "${KPI}" 2026`, async () => {
-    await moreAction(page, "Link to work");
-    const dialog = page.getByRole("dialog", { name: "Add link" });
-    await expect(dialog.getByRole("combobox", { name: "Type" })).toContainText("KPI");
-    const kpiBox = dialog.getByRole("combobox", { name: "KPI" });
-    await kpiBox.click();
-    await page.getByRole("combobox", { name: "KPI" }).last().fill(KPI);
-    await page.getByRole("option", { name: `${KPI} · ${OBJECTIVE} 2026` }).click();
-    await expect(dialog).toBeHidden();
-    await expectUsedInKpi();
-  });
-
-  await j.step(3, `Edit: tambah "${second}", tutup editor (versi 2)`, async () => {
+  await j.step(3, `Edit: tambah "${second}", tautkan ke alamat task (Ctrl+K), tutup editor (versi 3)`, async () => {
     await startEditing(page, title);
     await typeInDocument(j, page, second, { append: true });
+    await linkCurrentLine(j, page, taskAddress);
     await expectSaved(page);
     await closeEditor(j, page);
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
     await expectViewing(page, title);
     await expect(documentText(page)).toContainText(second);
-    await expectCurrentVersion(page, 2);
+    await expect(documentText(page).getByRole("link", { name: second })).toHaveAttribute("href", new URL(taskAddress).pathname);
+    await expectCurrentVersion(page, 3);
     await closeEditor(j, page);
   });
 
@@ -89,37 +85,41 @@ test("J-W2 Menerbitkan SOP tertaut KPI dan memperbaruinya untuk tim", async ({ j
 
   await j.login("supervisor");
 
-  await j.step(5, `Supervisor: My division › objective › KPI "${KPI}": SOP ada di Knowledge`, async () => {
-    const objectiveRow = main.getByRole("region", { name: /^Mission \d+ · Layanan andal/ }).getByRole("link", { name: OBJECTIVE, exact: true });
-    await objectiveRow.click();
-    await expect(main.getByRole("heading", { level: 1, name: OBJECTIVE })).toBeVisible();
-    await main.getByRole("region", { name: "KPIs" }).getByRole("link", { name: KPI, exact: true }).click();
-    await expect(main.getByRole("heading", { level: 1, name: KPI })).toBeVisible();
-    await expect(main.getByRole("region", { name: "Knowledge", exact: true }).getByRole("link", { name: title })).toBeVisible();
-  });
-
-  await j.step(6, "Buat task di KPI itu: Standards menampilkan SOP \"From KPI\"", async () => {
-    await main.getByRole("button", { name: "Create task", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Create task" });
-    await dialog.getByRole("textbox", { name: "Title" }).fill(task);
-    await dialog.getByRole("button", { name: "Create task" }).click();
-    await expect(dialog).toBeHidden();
-    await main.getByRole("region", { name: "Tasks" }).getByRole("link", { name: task }).click();
-    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
-    const entry = main.getByRole("region", { name: "Standards" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: title }) });
-    await expect(entry.getByText("From KPI")).toBeVisible();
-    await entry.getByRole("link", { name: title }).click();
+  await j.step(5, "Supervisor: Knowledge › cari judul › buka: Viewing dengan isi sesi edit, versi terkini Version 3", async () => {
+    await j.nav("Knowledge");
+    await main.getByRole("searchbox", { name: "Search" }).fill(title);
+    await main.getByRole("table", { name: "Knowledge" }).getByRole("link", { name: title, exact: true }).click();
     await expectViewing(page, title);
+    await expectEditedVersion(page, first, second);
   });
 
-  await j.step(7, "Viewing: isi versi 2, versi terkini Version 2; tetap setelah muat ulang", async () => {
-    await expectVersionTwo(page, first, second);
+  await j.step(6, "Muat ulang: isi dan versi tetap", async () => {
     await j.reload();
     await expectViewing(page, title);
-    await expectVersionTwo(page, first, second);
-    await expectUsedInKpi();
+    await expectEditedVersion(page, first, second);
+  });
+
+  await j.step(7, "Klik tautan di teks: task terbuka di aplikasi pada tab yang sama", async () => {
+    await j.settle(1000);
+    const pages = page.context().pages().length;
+    await clickDocumentText(j, page, second);
+    await expect(page).toHaveURL(/\/tasks\//, { timeout: 30_000 });
+    await expect(main.getByRole("heading", { level: 1, name: task })).toBeVisible();
+    expect(page.context().pages()).toHaveLength(pages);
   });
 });
+
+async function linkCurrentLine(j: Journey, page: Page, address: string) {
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.press("ControlOrMeta+K");
+  await j.settle(700);
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type(address, { delay: 10 });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => editorLinks(j)).toContain(address);
+}
 
 async function expectCurrentVersion(page: Page, number: number) {
   const sheet = await openVersionHistory(page);
@@ -129,8 +129,8 @@ async function expectCurrentVersion(page: Page, number: number) {
   await closeSheet(page, sheet);
 }
 
-async function expectVersionTwo(page: Page, first: string, second: string) {
+async function expectEditedVersion(page: Page, first: string, second: string) {
   await expect(documentText(page)).toContainText(first);
   await expect(documentText(page)).toContainText(second);
-  await expectCurrentVersion(page, 2);
+  await expectCurrentVersion(page, 3);
 }

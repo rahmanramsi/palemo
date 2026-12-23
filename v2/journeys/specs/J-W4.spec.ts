@@ -38,7 +38,7 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
     await j.nav("Organisasi");
     await page.getByRole("navigation", { name: "Organisasi" }).getByRole("link", { name: "Pengaturan" }).click();
     await expect(retention).toBeVisible();
-    await expect(zone.getByRole("definition").first()).toContainText(/\w+\/\w+/);
+    await expect(zone.getByRole("definition").first()).toContainText(/\(UTC[+-]\d+/);
   };
   const saveDays = async (days: number) => {
     await retention.getByRole("button", { name: "Ubah Masa retensi log audit" }).click();
@@ -87,15 +87,16 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
   const restore = async () => {
     await j.step(5, "Kembalikan zona waktu dan masa retensi ke nilai semula; muat ulang", async () => {
       await openSettings();
-      if (!(await zone.getByRole("definition").first().textContent())?.includes(originalZone)) await saveZone(originalZone);
-      await expect(zone.getByRole("definition").first()).toContainText(originalZone);
+      if (!(await zone.getByRole("definition").first().textContent())?.includes(ZONES[originalZone]!.title)) await saveZone(originalZone);
+      await expect(zone.getByRole("definition").first()).toContainText(ZONES[originalZone]!.title);
       const shown = ((await retention.getByRole("definition").first().textContent()) ?? "").replace(/\D/g, "");
       if (Number(shown) !== originalDays) {
         await saveDays(originalDays);
         await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        await expect(retention.getByRole("definition").first()).toHaveText(daysText(originalDays));
       }
       await j.reload();
-      await expect(zone.getByRole("definition").first()).toContainText(originalZone);
+      await expect(zone.getByRole("definition").first()).toContainText(ZONES[originalZone]!.title);
       await expect(retention.getByRole("definition").first()).toHaveText(daysText(originalDays));
       restored = true;
     });
@@ -106,7 +107,7 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
     originalDays = Number(((await retention.getByRole("definition").first().textContent()) ?? "").replace(/\D/g, ""));
     expect(originalDays).toBeGreaterThan(30);
     const zoneText = (await zone.getByRole("definition").first().textContent()) ?? "";
-    originalZone = Object.keys(ZONES).find((id) => zoneText.endsWith(id)) ?? zoneText;
+    originalZone = Object.keys(ZONES).find((id) => zoneText.includes(ZONES[id]!.title)) ?? zoneText;
     expect(Object.keys(ZONES)).toContain(originalZone);
     targetZone = originalZone === "Asia/Makassar" ? "Asia/Jakarta" : "Asia/Makassar";
     await saveDays(originalDays - 1);
@@ -122,12 +123,11 @@ test("J-W4 Mengatur masa retensi log audit dan zona waktu organisasi", async ({ 
     await j.step(2, "Ubah zona waktu organisasi, baca peringatan, simpan", async () => {
       await saveZone(targetZone);
       await expect(zone.getByRole("definition").first()).toContainText(ZONES[targetZone]!.title);
-      await expect(zone.getByRole("definition").first()).toContainText(targetZone);
     });
 
     await j.step(3, "Muat ulang: zona waktu dan masa retensi baru tetap tersimpan", async () => {
       await j.reload();
-      await expect(zone.getByRole("definition").first()).toContainText(targetZone);
+      await expect(zone.getByRole("definition").first()).toContainText(ZONES[targetZone]!.title);
       await expect(retention.getByRole("definition").first()).toHaveText(daysText(originalDays - 1));
     });
 

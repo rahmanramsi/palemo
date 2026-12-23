@@ -17,6 +17,10 @@ docker exec $C psql -U postgres -d $DB -v ON_ERROR_STOP=1 -q -c "SET session_rep
   url="$(printf '%s' "$MIGRATE_DATABASE_URL" | sed -E 's#^(postgres(ql)?://[^/]+/)palemo_v2([?].*)?$#\1'"$DB"'\3#')"
   case "$url" in */"$DB"|*/"$DB"\?*) ;; *) echo "refusing: migrate URL not swapped" >&2; exit 1;; esac
   cd "$(dirname "$0")/../../api"
-  ./.bin/migrate -path db/migrations -database "$url" up 2>&1 | sed -E 's#://[^@]*@#://***@#g' )
+  ./.bin/migrate -path db/migrations -database "$url" up 2>&1 | sed -E 's#://[^@]*@#://***@#g'
+  MIGRATE_DATABASE_URL="$url" go run ./internal/auth/devseed 2>&1 | sed -E 's#://[^@]*@#://***@#g' )
+docker exec $C psql -U postgres -d $DB -v ON_ERROR_STOP=1 -q \
+  -c "UPDATE users SET active_division_id = '0193f0d2-7a3c-7000-8000-00000000d101' WHERE tenant_id = '0193f0d2-7a3c-7000-8000-00000000d000' AND email IN ('staff@palemo.test','supervisor@palemo.test','manager@palemo.test','admin@palemo.test')"
+docker exec $C psql -U postgres -d $DB -v ON_ERROR_STOP=1 -q -c "ANALYZE"
 [[ -n "${JOURNEYS_SKIP_OBJECTS:-}" ]] || ( set -a; source "$(dirname "$0")/../../api/.env"; set +a; JOURNEYS_DB="$DB" bun "$(dirname "$0")/seed-objects.ts" )
 echo "reset $DB ok ($(docker exec $C psql -U postgres -d $DB -Atc 'select count(*) from users') users)"

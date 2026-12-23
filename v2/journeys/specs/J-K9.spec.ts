@@ -2,6 +2,8 @@ import ExcelJS from "exceljs";
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "../lib/journey";
+import { openDivision, startInDivision } from "../lib/division";
+import { createDivisionWithSupervisor } from "../lib/manager-divisions";
 
 const YEAR = new Date().getFullYear() + 1;
 const PIC_EMAIL = "supervisor@palemo.test";
@@ -79,37 +81,20 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
 
   await j.login("admin");
 
-  await j.step(1, `Admin membuat divisi "${division}" dengan supervisor Dev Supervisor`, async () => {
-    await page.getByRole("button", { name: "Buat divisi" }).click();
-    const create = page.getByRole("dialog", { name: "Buat divisi", exact: true });
-    await create.getByRole("textbox", { name: /^Nama divisi/ }).fill(division);
-    await create.getByRole("button", { name: "Buat divisi" }).click();
-    await expect(create).toBeHidden();
-    const heading = page.getByRole("heading", { level: 1, name: division });
-    if (!(await heading.isVisible())) {
-      await page.getByRole("searchbox", { name: "Cari" }).fill(division);
-      await page.getByRole("table", { name: "Divisi" }).getByRole("link", { name: division, exact: true }).click();
-    }
-    await expect(heading).toBeVisible();
-    await page.getByRole("button", { name: "Ubah supervisor" }).click();
-    const sup = page.getByRole("dialog", { name: "Ubah supervisor", exact: true });
-    await sup.getByRole("combobox", { name: "Supervisor" }).fill(PIC_NAME);
-    await page.getByRole("option", { name: new RegExp(`^${PIC_NAME}`) }).click();
-    await sup.getByRole("button", { name: "Simpan supervisor" }).click();
-    await expect(sup).toBeHidden();
-    await main.getByRole("button", { name: "Tentang divisi" }).click();
-    await expect(main.getByRole("region", { name: "Tentang divisi" }).getByRole("definition").filter({ hasText: PIC_NAME })).toBeVisible();
+  await j.step(1, `Admin membuat divisi "${division}" dengan supervisor Dev Supervisor lewat Anggota`, async () => {
+    await createDivisionWithSupervisor(j, division, PIC_NAME);
     await j.account("Keluar");
   });
 
   await j.login("manager");
+  await startInDivision(j, "Operations");
 
   await j.step(2, `Siapkan KPI ${YEAR} divisi itu lewat Import from Excel (3 KPI)`, async () => {
-    await openDivision(page, j, division);
-    await main.getByRole("button", { name: "More objective actions" }).click();
+    await openDivision(j, division);
+    await objectiveActions(main).click();
     await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
-    const download = page.waitForEvent("download");
+    const download = page.waitForEvent("download", { timeout: 60_000 });
     await main.getByRole("button", { name: "Download template" }).click();
     const template = await download;
     const templatePath = `${workDir}/${template.suggestedFilename()}`;
@@ -123,8 +108,8 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
 
   await j.step(3, `Export Excel ${YEAR}, ubah target "${revisedKpi.name}" menjadi ${newTarget}`, async () => {
     await chooseYear(main, page, YEAR);
-    const download = page.waitForEvent("download");
-    await main.getByRole("button", { name: "More objective actions" }).click();
+    const download = page.waitForEvent("download", { timeout: 60_000 });
+    await objectiveActions(main).click();
     await page.getByRole("menuitem", { name: "Export Excel" }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe(`KPI ${division} ${YEAR}.xlsx`);
@@ -132,7 +117,7 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
   });
 
   await j.step(4, "Import from Excel: unggah file revisi, pratinjau 1 Updated, sisanya Unchanged, 0 Error", async () => {
-    await main.getByRole("button", { name: "More objective actions" }).click();
+    await objectiveActions(main).click();
     await page.getByRole("menuitem", { name: "Import from Excel" }).click();
     await chooseYear(main.getByRole("region", { name: "File" }), page, YEAR);
     await upload(page, main, revised);
@@ -163,6 +148,7 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
   await j.step(6, `Detail KPI "${revisedKpi.name}": target ${newTarget} setelah muat ulang; KPI lain tetap`, async () => {
     await chooseYear(main, page, YEAR);
     await main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
+    await chooseYear(main, page, YEAR);
     await main.getByRole("table", { name: `KPIs ${YEAR}` }).getByRole("link", { name: revisedKpi.name, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: revisedKpi.name })).toBeVisible();
     await j.reload();
@@ -170,20 +156,12 @@ test("J-K9 Merevisi target KPI massal lewat ekspor dan impor Excel", async ({ j,
     await expect(definition(main, "Target")).toHaveText(`${newTarget} ${revisedKpi.unit}`);
     await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: division, exact: true }).click();
     await main.getByRole("navigation", { name: "Division" }).getByRole("link", { name: "KPIs" }).click();
+    await chooseYear(main, page, YEAR);
     const other = KPIS[0]!;
     await main.getByRole("table", { name: `KPIs ${YEAR}` }).getByRole("link", { name: other.name, exact: true }).click();
     await expect(definition(main, "Target")).toHaveText(other.shownTarget);
   });
 });
-
-async function openDivision(page: Page, j: { nav(label: string): Promise<void> }, name: string) {
-  const main = page.getByRole("main");
-  await j.nav("Divisions");
-  await expect(main.getByRole("heading", { level: 1, name: "Divisions" })).toBeVisible();
-  await main.getByRole("searchbox", { name: "Search" }).fill(name);
-  await main.getByRole("table", { name: "Divisions" }).getByRole("link", { name, exact: true }).click();
-  await expect(main.getByRole("heading", { level: 1, name })).toBeVisible();
-}
 
 async function chooseYear(scope: Locator, page: Page, year: number) {
   const select = scope.getByRole("combobox", { name: "Year" }).first();
@@ -218,4 +196,8 @@ async function expectSummary(preview: Locator, expected: Record<string, [number,
   for (let i = 0, n = await body.count(); i < n; i++) {
     await expect(body.nth(i).getByRole("cell").nth(3), "Error").toHaveText("0");
   }
+}
+
+function objectiveActions(main: Locator): Locator {
+  return main.getByRole("region", { name: /^Objectives \d+$/ }).getByRole("button", { name: "More", exact: true });
 }

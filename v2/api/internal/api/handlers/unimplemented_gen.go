@@ -48,10 +48,6 @@ func (Unimplemented) GetDashboardDivision(context.Context, gen.GetDashboardDivis
 	return nil, notImplemented("GetDashboardDivision")
 }
 
-func (Unimplemented) GetDashboardDurations(context.Context, gen.GetDashboardDurationsRequestObject) (gen.GetDashboardDurationsResponseObject, error) {
-	return nil, notImplemented("GetDashboardDurations")
-}
-
 func (Unimplemented) GetDashboardOverview(context.Context, gen.GetDashboardOverviewRequestObject) (gen.GetDashboardOverviewResponseObject, error) {
 	return nil, notImplemented("GetDashboardOverview")
 }
@@ -108,20 +104,24 @@ func (Unimplemented) CreateLabel(context.Context, gen.CreateLabelRequestObject) 
 	return nil, notImplemented("CreateLabel")
 }
 
+func (Unimplemented) ListDivisionMembers(context.Context, gen.ListDivisionMembersRequestObject) (gen.ListDivisionMembersResponseObject, error) {
+	return nil, notImplemented("ListDivisionMembers")
+}
+
+func (Unimplemented) DeleteDivisionMember(context.Context, gen.DeleteDivisionMemberRequestObject) (gen.DeleteDivisionMemberResponseObject, error) {
+	return nil, notImplemented("DeleteDivisionMember")
+}
+
+func (Unimplemented) PutDivisionMember(context.Context, gen.PutDivisionMemberRequestObject) (gen.PutDivisionMemberResponseObject, error) {
+	return nil, notImplemented("PutDivisionMember")
+}
+
 func (Unimplemented) GetDivisionMissionSummary(context.Context, gen.GetDivisionMissionSummaryRequestObject) (gen.GetDivisionMissionSummaryResponseObject, error) {
 	return nil, notImplemented("GetDivisionMissionSummary")
 }
 
-func (Unimplemented) SetDivisionSupervisors(context.Context, gen.SetDivisionSupervisorsRequestObject) (gen.SetDivisionSupervisorsResponseObject, error) {
-	return nil, notImplemented("SetDivisionSupervisors")
-}
-
 func (Unimplemented) UnarchiveDivision(context.Context, gen.UnarchiveDivisionRequestObject) (gen.UnarchiveDivisionResponseObject, error) {
 	return nil, notImplemented("UnarchiveDivision")
-}
-
-func (Unimplemented) RecordEvent(context.Context, gen.RecordEventRequestObject) (gen.RecordEventResponseObject, error) {
-	return nil, notImplemented("RecordEvent")
 }
 
 func (Unimplemented) ListKnowledge(context.Context, gen.ListKnowledgeRequestObject) (gen.ListKnowledgeResponseObject, error) {
@@ -260,14 +260,6 @@ func (Unimplemented) CreateKpiEvidenceUpload(context.Context, gen.CreateKpiEvide
 	return nil, notImplemented("CreateKpiEvidenceUpload")
 }
 
-func (Unimplemented) AddKpiKnowledgeLink(context.Context, gen.AddKpiKnowledgeLinkRequestObject) (gen.AddKpiKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("AddKpiKnowledgeLink")
-}
-
-func (Unimplemented) RemoveKpiKnowledgeLink(context.Context, gen.RemoveKpiKnowledgeLinkRequestObject) (gen.RemoveKpiKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("RemoveKpiKnowledgeLink")
-}
-
 func (Unimplemented) DeleteLabel(context.Context, gen.DeleteLabelRequestObject) (gen.DeleteLabelResponseObject, error) {
 	return nil, notImplemented("DeleteLabel")
 }
@@ -288,16 +280,52 @@ func (Unimplemented) ListMyNotifications(context.Context, gen.ListMyNotification
 	return nil, notImplemented("ListMyNotifications")
 }
 
+func (Unimplemented) ArchiveMyNotifications(context.Context, gen.ArchiveMyNotificationsRequestObject) (gen.ArchiveMyNotificationsResponseObject, error) {
+	return nil, notImplemented("ArchiveMyNotifications")
+}
+
+func (Unimplemented) BulkMyNotifications(context.Context, gen.BulkMyNotificationsRequestObject) (gen.BulkMyNotificationsResponseObject, error) {
+	return nil, notImplemented("BulkMyNotifications")
+}
+
 func (Unimplemented) MarkMyNotificationsRead(context.Context, gen.MarkMyNotificationsReadRequestObject) (gen.MarkMyNotificationsReadResponseObject, error) {
 	return nil, notImplemented("MarkMyNotificationsRead")
 }
 
-func (Unimplemented) MarkAllMyNotificationsRead(context.Context, gen.MarkAllMyNotificationsReadRequestObject) (gen.MarkAllMyNotificationsReadResponseObject, error) {
-	return nil, notImplemented("MarkAllMyNotificationsRead")
+func (Unimplemented) UnarchiveMyNotifications(context.Context, gen.UnarchiveMyNotificationsRequestObject) (gen.UnarchiveMyNotificationsResponseObject, error) {
+	return nil, notImplemented("UnarchiveMyNotifications")
+}
+
+func (Unimplemented) UndoMyNotifications(context.Context, gen.UndoMyNotificationsRequestObject) (gen.UndoMyNotificationsResponseObject, error) {
+	return nil, notImplemented("UndoMyNotifications")
+}
+
+func (Unimplemented) UnfollowArchiveMyNotifications(context.Context, gen.UnfollowArchiveMyNotificationsRequestObject) (gen.UnfollowArchiveMyNotificationsResponseObject, error) {
+	return nil, notImplemented("UnfollowArchiveMyNotifications")
+}
+
+func (Unimplemented) MarkMyNotificationsUnread(context.Context, gen.MarkMyNotificationsUnreadRequestObject) (gen.MarkMyNotificationsUnreadResponseObject, error) {
+	return nil, notImplemented("MarkMyNotificationsUnread")
 }
 
 func (Unimplemented) GetMyUnreadNotificationCount(context.Context, gen.GetMyUnreadNotificationCountRequestObject) (gen.GetMyUnreadNotificationCountResponseObject, error) {
 	return nil, notImplemented("GetMyUnreadNotificationCount")
+}
+
+func (Unimplemented) ListMyPins(context.Context, gen.ListMyPinsRequestObject) (gen.ListMyPinsResponseObject, error) {
+	return nil, notImplemented("ListMyPins")
+}
+
+func (Unimplemented) CreateMyPin(context.Context, gen.CreateMyPinRequestObject) (gen.CreateMyPinResponseObject, error) {
+	return nil, notImplemented("CreateMyPin")
+}
+
+func (Unimplemented) MoveMyPin(context.Context, gen.MoveMyPinRequestObject) (gen.MoveMyPinResponseObject, error) {
+	return nil, notImplemented("MoveMyPin")
+}
+
+func (Unimplemented) DeleteMyPin(context.Context, gen.DeleteMyPinRequestObject) (gen.DeleteMyPinResponseObject, error) {
+	return nil, notImplemented("DeleteMyPin")
 }
 
 func (Unimplemented) ListRecentKnowledge(context.Context, gen.ListRecentKnowledgeRequestObject) (gen.ListRecentKnowledgeResponseObject, error) {
@@ -312,20 +340,36 @@ func (Unimplemented) ListMyReviews(context.Context, gen.ListMyReviewsRequestObje
 	return nil, notImplemented("ListMyReviews")
 }
 
+func (Unimplemented) ListSharedKnowledge(context.Context, gen.ListSharedKnowledgeRequestObject) (gen.ListSharedKnowledgeResponseObject, error) {
+	return nil, notImplemented("ListSharedKnowledge")
+}
+
+func (Unimplemented) ListMySnoozes(context.Context, gen.ListMySnoozesRequestObject) (gen.ListMySnoozesResponseObject, error) {
+	return nil, notImplemented("ListMySnoozes")
+}
+
+func (Unimplemented) DeleteMySnooze(context.Context, gen.DeleteMySnoozeRequestObject) (gen.DeleteMySnoozeResponseObject, error) {
+	return nil, notImplemented("DeleteMySnooze")
+}
+
+func (Unimplemented) GetMySnooze(context.Context, gen.GetMySnoozeRequestObject) (gen.GetMySnoozeResponseObject, error) {
+	return nil, notImplemented("GetMySnooze")
+}
+
+func (Unimplemented) SnoozeMyTask(context.Context, gen.SnoozeMyTaskRequestObject) (gen.SnoozeMyTaskResponseObject, error) {
+	return nil, notImplemented("SnoozeMyTask")
+}
+
+func (Unimplemented) ReturnMySnooze(context.Context, gen.ReturnMySnoozeRequestObject) (gen.ReturnMySnoozeResponseObject, error) {
+	return nil, notImplemented("ReturnMySnooze")
+}
+
 func (Unimplemented) ListMyTimeEntries(context.Context, gen.ListMyTimeEntriesRequestObject) (gen.ListMyTimeEntriesResponseObject, error) {
 	return nil, notImplemented("ListMyTimeEntries")
 }
 
 func (Unimplemented) GetMyActiveTimeEntry(context.Context, gen.GetMyActiveTimeEntryRequestObject) (gen.GetMyActiveTimeEntryResponseObject, error) {
 	return nil, notImplemented("GetMyActiveTimeEntry")
-}
-
-func (Unimplemented) GetWorkspaceTabs(context.Context, gen.GetWorkspaceTabsRequestObject) (gen.GetWorkspaceTabsResponseObject, error) {
-	return nil, notImplemented("GetWorkspaceTabs")
-}
-
-func (Unimplemented) ReplaceWorkspaceTabs(context.Context, gen.ReplaceWorkspaceTabsRequestObject) (gen.ReplaceWorkspaceTabsResponseObject, error) {
-	return nil, notImplemented("ReplaceWorkspaceTabs")
 }
 
 func (Unimplemented) ListObjectives(context.Context, gen.ListObjectivesRequestObject) (gen.ListObjectivesResponseObject, error) {
@@ -350,14 +394,6 @@ func (Unimplemented) UpdateObjective(context.Context, gen.UpdateObjectiveRequest
 
 func (Unimplemented) ListObjectiveActivity(context.Context, gen.ListObjectiveActivityRequestObject) (gen.ListObjectiveActivityResponseObject, error) {
 	return nil, notImplemented("ListObjectiveActivity")
-}
-
-func (Unimplemented) AddObjectiveKnowledgeLink(context.Context, gen.AddObjectiveKnowledgeLinkRequestObject) (gen.AddObjectiveKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("AddObjectiveKnowledgeLink")
-}
-
-func (Unimplemented) RemoveObjectiveKnowledgeLink(context.Context, gen.RemoveObjectiveKnowledgeLinkRequestObject) (gen.RemoveObjectiveKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("RemoveObjectiveKnowledgeLink")
 }
 
 func (Unimplemented) SetObjectiveKpiWeights(context.Context, gen.SetObjectiveKpiWeightsRequestObject) (gen.SetObjectiveKpiWeightsResponseObject, error) {
@@ -400,30 +436,6 @@ func (Unimplemented) ListEcopaReconcileRuns(context.Context, gen.ListEcopaReconc
 	return nil, notImplemented("ListEcopaReconcileRuns")
 }
 
-func (Unimplemented) ListProjectTemplates(context.Context, gen.ListProjectTemplatesRequestObject) (gen.ListProjectTemplatesResponseObject, error) {
-	return nil, notImplemented("ListProjectTemplates")
-}
-
-func (Unimplemented) CreateProjectTemplate(context.Context, gen.CreateProjectTemplateRequestObject) (gen.CreateProjectTemplateResponseObject, error) {
-	return nil, notImplemented("CreateProjectTemplate")
-}
-
-func (Unimplemented) DeleteProjectTemplate(context.Context, gen.DeleteProjectTemplateRequestObject) (gen.DeleteProjectTemplateResponseObject, error) {
-	return nil, notImplemented("DeleteProjectTemplate")
-}
-
-func (Unimplemented) GetProjectTemplate(context.Context, gen.GetProjectTemplateRequestObject) (gen.GetProjectTemplateResponseObject, error) {
-	return nil, notImplemented("GetProjectTemplate")
-}
-
-func (Unimplemented) UpdateProjectTemplate(context.Context, gen.UpdateProjectTemplateRequestObject) (gen.UpdateProjectTemplateResponseObject, error) {
-	return nil, notImplemented("UpdateProjectTemplate")
-}
-
-func (Unimplemented) ListProjectTypes(context.Context, gen.ListProjectTypesRequestObject) (gen.ListProjectTypesResponseObject, error) {
-	return nil, notImplemented("ListProjectTypes")
-}
-
 func (Unimplemented) ListProjects(context.Context, gen.ListProjectsRequestObject) (gen.ListProjectsResponseObject, error) {
 	return nil, notImplemented("ListProjects")
 }
@@ -454,14 +466,6 @@ func (Unimplemented) ListBoardColumns(context.Context, gen.ListBoardColumnsReque
 
 func (Unimplemented) ReplaceBoardColumns(context.Context, gen.ReplaceBoardColumnsRequestObject) (gen.ReplaceBoardColumnsResponseObject, error) {
 	return nil, notImplemented("ReplaceBoardColumns")
-}
-
-func (Unimplemented) AddProjectKnowledgeLink(context.Context, gen.AddProjectKnowledgeLinkRequestObject) (gen.AddProjectKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("AddProjectKnowledgeLink")
-}
-
-func (Unimplemented) RemoveProjectKnowledgeLink(context.Context, gen.RemoveProjectKnowledgeLinkRequestObject) (gen.RemoveProjectKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("RemoveProjectKnowledgeLink")
 }
 
 func (Unimplemented) SetProjectPeople(context.Context, gen.SetProjectPeopleRequestObject) (gen.SetProjectPeopleResponseObject, error) {
@@ -512,6 +516,10 @@ func (Unimplemented) CreateTask(context.Context, gen.CreateTaskRequestObject) (g
 	return nil, notImplemented("CreateTask")
 }
 
+func (Unimplemented) GetTaskByKey(context.Context, gen.GetTaskByKeyRequestObject) (gen.GetTaskByKeyResponseObject, error) {
+	return nil, notImplemented("GetTaskByKey")
+}
+
 func (Unimplemented) DeleteTask(context.Context, gen.DeleteTaskRequestObject) (gen.DeleteTaskResponseObject, error) {
 	return nil, notImplemented("DeleteTask")
 }
@@ -548,18 +556,6 @@ func (Unimplemented) GetTaskAttachmentFile(context.Context, gen.GetTaskAttachmen
 	return nil, notImplemented("GetTaskAttachmentFile")
 }
 
-func (Unimplemented) CreateChecklistItem(context.Context, gen.CreateChecklistItemRequestObject) (gen.CreateChecklistItemResponseObject, error) {
-	return nil, notImplemented("CreateChecklistItem")
-}
-
-func (Unimplemented) DeleteChecklistItem(context.Context, gen.DeleteChecklistItemRequestObject) (gen.DeleteChecklistItemResponseObject, error) {
-	return nil, notImplemented("DeleteChecklistItem")
-}
-
-func (Unimplemented) UpdateChecklistItem(context.Context, gen.UpdateChecklistItemRequestObject) (gen.UpdateChecklistItemResponseObject, error) {
-	return nil, notImplemented("UpdateChecklistItem")
-}
-
 func (Unimplemented) ListTaskComments(context.Context, gen.ListTaskCommentsRequestObject) (gen.ListTaskCommentsResponseObject, error) {
 	return nil, notImplemented("ListTaskComments")
 }
@@ -578,6 +574,10 @@ func (Unimplemented) UpdateTaskComment(context.Context, gen.UpdateTaskCommentReq
 
 func (Unimplemented) ListTaskCommentRevisions(context.Context, gen.ListTaskCommentRevisionsRequestObject) (gen.ListTaskCommentRevisionsResponseObject, error) {
 	return nil, notImplemented("ListTaskCommentRevisions")
+}
+
+func (Unimplemented) ListTaskFeed(context.Context, gen.ListTaskFeedRequestObject) (gen.ListTaskFeedResponseObject, error) {
+	return nil, notImplemented("ListTaskFeed")
 }
 
 func (Unimplemented) UnfollowTask(context.Context, gen.UnfollowTaskRequestObject) (gen.UnfollowTaskResponseObject, error) {
@@ -602,14 +602,6 @@ func (Unimplemented) RemoveTaskFollower(context.Context, gen.RemoveTaskFollowerR
 
 func (Unimplemented) AddTaskFollower(context.Context, gen.AddTaskFollowerRequestObject) (gen.AddTaskFollowerResponseObject, error) {
 	return nil, notImplemented("AddTaskFollower")
-}
-
-func (Unimplemented) AddTaskKnowledgeLink(context.Context, gen.AddTaskKnowledgeLinkRequestObject) (gen.AddTaskKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("AddTaskKnowledgeLink")
-}
-
-func (Unimplemented) RemoveTaskKnowledgeLink(context.Context, gen.RemoveTaskKnowledgeLinkRequestObject) (gen.RemoveTaskKnowledgeLinkResponseObject, error) {
-	return nil, notImplemented("RemoveTaskKnowledgeLink")
 }
 
 func (Unimplemented) SetTaskLabels(context.Context, gen.SetTaskLabelsRequestObject) (gen.SetTaskLabelsResponseObject, error) {

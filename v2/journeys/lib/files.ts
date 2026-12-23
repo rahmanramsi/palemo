@@ -1,5 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import path from "node:path";
 import { deflateSync } from "node:zlib";
 import type { Locator, Page } from "@playwright/test";
+import { FFMPEG, OUT } from "./paths";
 
 type Payload = { name: string; mimeType: string; buffer: Buffer };
 
@@ -38,6 +42,18 @@ export function pngFile(name: string, size = 48): Payload {
     chunk("IEND", Buffer.alloc(0)),
   ]);
   return { name, mimeType: "image/png", buffer };
+}
+
+export function cameraPhotoFile(name: string): Payload {
+  const target = path.join(OUT, "fixtures", "camera-photo-4032x3024.jpg");
+  if (!existsSync(target)) {
+    mkdirSync(path.dirname(target), { recursive: true });
+    const source = "gradients=s=4032x3024:c0=0x5a7d3c:c1=0xd9c9a0:c2=0x3b6ea5:n=3:seed=7,noise=alls=3:allf=t";
+    const partial = `${target}.${process.pid}.jpg`;
+    execFileSync(FFMPEG, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", source, "-frames:v", "1", "-q:v", "31", partial]);
+    renameSync(partial, target);
+  }
+  return { name, mimeType: "image/jpeg", buffer: readFileSync(target) };
 }
 
 export function pdfFile(name: string): Payload {

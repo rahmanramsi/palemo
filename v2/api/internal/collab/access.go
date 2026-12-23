@@ -59,12 +59,13 @@ func requireTaskRead(ctx context.Context, qq *q.Queries, p authz.Principal, task
 }
 
 func principalFor(tenantID, divisionID uuid.UUID, f q.CollabUserTaskFactsRow) (authz.Principal, authz.Resource) {
-	p := authz.Principal{TenantID: tenantID, UserID: f.UserID, Role: authz.Role(f.Role)}
-	if f.Supervises {
-		p.SupervisedDivisionIDs = []uuid.UUID{divisionID}
-	}
-	if f.DivisionMember {
-		p.MemberDivisionIDs = []uuid.UUID{divisionID}
+	p := authz.Principal{TenantID: tenantID, UserID: f.UserID, TenantRole: authz.TenantRole(f.TenantRole.String),
+		Memberships: []authz.Membership{}}
+	switch {
+	case f.Supervises:
+		p.Memberships = append(p.Memberships, authz.Membership{DivisionID: divisionID, Role: authz.DivisionRoleSupervisor})
+	case f.DivisionMember:
+		p.Memberships = append(p.Memberships, authz.Membership{DivisionID: divisionID, Role: authz.DivisionRoleStaff})
 	}
 	return p, authz.Resource{DivisionID: divisionID, IsAssignee: f.IsPic, IsPIC: f.IsPic, IsReviewer: f.IsReviewer,
 		IsSubmitter: f.IsSubmitter, IsDecider: f.IsDecider}

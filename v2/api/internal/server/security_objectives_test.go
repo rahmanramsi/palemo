@@ -103,10 +103,9 @@ func TestCrossTenantObjectivesAndKpisAre404(t *testing.T) {
 	w := do(h, idemReq(http.MethodPost, "/api/v1/objectives", f.cookie, `{"division_id":"`+div.String()+`","year":`+strconv.Itoa(year)+`,"name":"X"}`))
 	problemOf(t, w, http.StatusUnprocessableEntity, httpx.CodeValidation)
 
-	for _, path := range []string{"/api/v1/objectives", "/api/v1/objectives?division_id=" + div.String()} {
-		if ids := listIDs(t, do(h, req(http.MethodGet, path, f.cookie, ""))); slices.Contains(ids, obj.String()) {
-			t.Errorf("%s lists another tenant's objective", path)
-		}
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+div.String(), f.cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+ownDiv.String(), f.cookie, ""))); slices.Contains(ids, obj.String()) {
+		t.Errorf("own division list contains another tenant's objective")
 	}
 	if n := f.countRows(t, other, `SELECT count(*) FROM objectives o JOIN kpis k ON k.objective_id = o.id
 		WHERE o.version = 1 AND o.deleted_at IS NULL AND k.version = 1 AND k.deleted_at IS NULL AND k.actual IS NULL`); n != 1 {
@@ -140,20 +139,23 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 	objB := f.seedObjective(t, f.tenant, divB, f.admin, year, "Grow B")
 	kpiA := f.seedKPI(t, f.tenant, divA, objA, f.admin, &staff)
 	kpiB := f.seedKPI(t, f.tenant, divB, objB, f.admin, nil)
+	kpiBStaffPIC := f.seedKPI(t, f.tenant, divB, objB, f.admin, &staff)
 	staffC, supAC, supBC, supBXC := f.login(t, staff), f.login(t, supA), f.login(t, supB), f.login(t, supBMemberA)
 
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives", staffC, ""))), sortedStrings(objA); !slices.Equal(got, want) {
+	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+divA.String(), staffC, ""))), sortedStrings(objA); !slices.Equal(got, want) {
 		t.Errorf("staff list = %v, want %v", got, want)
 	}
-	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+divB.String(), staffC, ""))); len(got) != 0 {
-		t.Errorf("staff list ?division_id=B = %v, want empty", got)
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+divB.String(), staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/objectives", staffC, "")), http.StatusBadRequest, httpx.CodeInvalidParameter)
+	for div, want := range map[uuid.UUID][]string{divA: sortedStrings(objA), divB: sortedStrings(objB)} {
+		if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives?division_id="+div.String(), f.cookie, ""))); !slices.Equal(got, want) {
+			t.Errorf("admin list %s = %v, want %v", div, got, want)
+		}
 	}
-	if got, want := listIDs(t, do(h, req(http.MethodGet, "/api/v1/objectives", f.cookie, ""))), sortedStrings(objA, objB); !slices.Equal(got, want) {
-		t.Errorf("admin list = %v, want %v", got, want)
-	}
-	for _, path := range []string{"/api/v1/objectives/" + objB.String(), "/api/v1/objectives/" + objB.String() + "/kpis", "/api/v1/kpis/" + kpiB.String()} {
+	for _, path := range []string{"/api/v1/objectives/" + objB.String(), "/api/v1/objectives/" + objB.String() + "/kpis", "/api/v1/kpis/" + kpiB.String(), "/api/v1/kpis/" + kpiBStaffPIC.String()} {
 		problemOf(t, do(h, req(http.MethodGet, path, staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
 	}
+	problemOf(t, do(h, withIfMatch(http.MethodPatch, "/api/v1/kpis/"+kpiBStaffPIC.String(), staffC, `{"actual":1}`, "1")), http.StatusNotFound, httpx.CodeNotFound)
 	if w := do(h, req(http.MethodGet, "/api/v1/objectives/"+objA.String(), staffC, "")); w.Code != http.StatusOK {
 		t.Fatalf("staff reads own division objective = %d %s", w.Code, w.Body)
 	}
@@ -178,7 +180,7 @@ func TestObjectiveVisibilityAndEditRights(t *testing.T) {
 		{"other-division supervisor updateObjective", withIfMatch(http.MethodPatch, oA, supBC, `{"name":"X"}`, "1"), 404, httpx.CodeNotFound},
 		{"other-division supervisor updateKpi", withIfMatch(http.MethodPatch, kA, supBC, `{"actual":1}`, "1"), 404, httpx.CodeNotFound},
 		{"other-division supervisor createKpi", idemReq(http.MethodPost, oA+"/kpis", supBC, newKpi), 404, httpx.CodeNotFound},
-		{"other-division supervisor createObjective", idemReq(http.MethodPost, "/api/v1/objectives", supBC, createObjA), 422, httpx.CodeValidation},
+		{"other-division supervisor createObjective", idemReq(http.MethodPost, "/api/v1/objectives", supBC, createObjA), 404, httpx.CodeNotFound},
 		{"other-division supervisor, member of A, updateObjective", withIfMatch(http.MethodPatch, oA, supBXC, `{"name":"X"}`, "1"), 403, authz.CodeForbidden},
 		{"other-division supervisor, member of A, updateKpi", withIfMatch(http.MethodPatch, kA, supBXC, `{"actual":1}`, "1"), 403, authz.CodeForbidden},
 		{"other-division supervisor, member of A, createObjective", idemReq(http.MethodPost, "/api/v1/objectives", supBXC, createObjA), 403, authz.CodeForbidden},

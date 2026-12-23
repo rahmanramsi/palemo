@@ -15,7 +15,7 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
   const source = page.getByRole("main").getByText(/^Measured \d+ of \d+ KPIs?/);
   let before = "";
 
-  await j.step(1, "Siapkan objective JRN dengan dua KPI dan realisasi (50 dan 80)", async () => {
+  await j.step(1, "Siapkan objective JRN dengan dua KPI dan realisasi (50 dan 80); \"Measured 1 of 2\" selama KPI B belum terisi", async () => {
     await page.getByRole("button", { name: "Create objective", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Create objective" });
     await dialog.getByRole("textbox", { name: /Objective name/ }).fill(objective);
@@ -33,6 +33,7 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
       await page.getByRole("textbox", { name: "Target" }).fill("100");
       await page.getByRole("main").getByRole("button", { name: "Add KPI", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
+      if (name === kpiB) await expect(source).toHaveText(/^Measured 1 of 2 KPIs/);
       await page.getByRole("button", { name: `Record actual for ${name}` }).click();
       const checkin = page.getByRole("dialog", { name: "Record actual" });
       await checkin.getByRole("textbox", { name: /^Value/ }).fill(value);
@@ -41,9 +42,9 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
     }
   });
 
-  await j.step(2, "Catat capaian objective dan cakupan \"Measured 2 of 2\"", async () => {
-    await expect(source).toHaveText(/^Measured 2 of 2 KPIs/);
+  await j.step(2, "Semua KPI terukur: capaian objective tampil tanpa cakupan \"Measured\"", async () => {
     await expect(bar).toHaveAttribute("aria-valuetext", /\d+%/);
+    await expect(source).toHaveCount(0);
     before = (await bar.getAttribute("aria-valuetext")) ?? "";
   });
 
@@ -56,18 +57,22 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
     await expect(page.getByText("KPI saved")).toBeVisible();
   });
 
-  await j.step(4, "Kembali ke objective: KPI B \"Monitoring\"/\"Not scored\", Measured 1 of 1, capaian berubah", async () => {
+  await j.step(4, "Kembali ke objective: KPI B \"Monitoring\" tanpa capaian, capaian objective berubah", async () => {
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
-    await expect(kpiItem(page, kpiB)).toContainText("Not scored");
     await expect(kpiItem(page, kpiB)).toContainText("Monitoring");
-    await expect(source).toHaveText(/^Measured 1 of 1 KPI/);
+    await expect(kpiItem(page, kpiB).getByRole("progressbar")).toHaveCount(0);
+    await expect(kpiItem(page, kpiA).getByRole("progressbar", { name: `Achievement of ${kpiA}` })).toHaveAttribute("aria-valuetext", /\d+%/);
+    await expect(bar).toHaveAttribute("aria-valuetext", /\d+%/);
     await expect(bar).not.toHaveAttribute("aria-valuetext", before);
+    await expect(source).toHaveCount(0);
   });
 
   await j.step(5, "Muat ulang: penanda dan capaian tetap", async () => {
     await j.reload();
     await expect(kpiItem(page, kpiB)).toContainText("Monitoring");
-    await expect(source).toHaveText(/^Measured 1 of 1 KPI/);
+    await expect(kpiItem(page, kpiB).getByRole("progressbar")).toHaveCount(0);
+    await expect(bar).toHaveAttribute("aria-valuetext", /\d+%/);
     await expect(bar).not.toHaveAttribute("aria-valuetext", before);
+    await expect(source).toHaveCount(0);
   });
 });

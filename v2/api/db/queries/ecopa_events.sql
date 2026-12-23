@@ -23,23 +23,23 @@ FROM auth_ecopa_user_refs_by_sub(@ecopa_sub::text) AS r;
 SELECT set_config('app.tenant_id', @tenant_id::text, true);
 
 -- name: EcopaEventGetUserForUpdate :one
-SELECT id, role, email, display_name, platform_admin, identity_status, app_access_status,
+SELECT id, tenant_role, email, display_name, platform_admin, identity_status, app_access_status,
        ecopa_identity_event_at, ecopa_access_event_at
 FROM users
 WHERE tenant_id = @tenant_id AND ecopa_sub = @ecopa_sub::text
 FOR UPDATE;
 
 -- name: EcopaEventGetUserByIDForUpdate :one
-SELECT id, role, email, display_name, platform_admin, identity_status, app_access_status,
+SELECT id, tenant_role, email, display_name, platform_admin, identity_status, app_access_status,
        ecopa_identity_event_at, ecopa_access_event_at
 FROM users
 WHERE tenant_id = @tenant_id AND id = @id
 FOR UPDATE;
 
 -- name: EcopaEventInsertUser :one
-INSERT INTO users (tenant_id, email, display_name, role, ecopa_sub, app_access_status,
+INSERT INTO users (tenant_id, email, display_name, tenant_role, ecopa_sub, app_access_status,
                    ecopa_access_event_at, ecopa_synced_at)
-VALUES (@tenant_id, @email, @display_name, @role, @ecopa_sub, 'active', sqlc.narg(ecopa_access_event_at)::timestamptz, now())
+VALUES (@tenant_id, @email, @display_name, sqlc.narg(tenant_role)::text, @ecopa_sub, 'active', sqlc.narg(ecopa_access_event_at)::timestamptz, now())
 ON CONFLICT (tenant_id, ecopa_sub) DO NOTHING
 RETURNING id;
 
@@ -72,7 +72,7 @@ WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: EcopaEventPromoteAdmin :exec
 UPDATE users
-SET role = 'admin',
+SET tenant_role = 'admin',
     ecopa_synced_at = now(),
     version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id;

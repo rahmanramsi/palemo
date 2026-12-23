@@ -10,6 +10,7 @@ import {
   AuditAction,
   AuditActor,
   AuditEntityLink,
+  auditLinkTarget,
   AuditTime,
 } from "@/features/audit/components/audit-cells";
 import { AuditDiff } from "@/features/audit/components/audit-diff";
@@ -52,6 +53,8 @@ export default function AuditEventSheet({
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
+  const target = event ? auditLinkTarget(event) : null;
+  const linksToOtherRecord = target !== null && target.id !== event?.entity_id;
 
   return (
     <SideSheet
@@ -78,7 +81,7 @@ export default function AuditEventSheet({
                       },
                     ]
                   : []),
-                ...(entityNameOf(event)
+                ...(entityNameOf(event) || linksToOtherRecord
                   ? [{ label: t`Entity`, value: <AuditEntityLink event={event} /> }]
                   : []),
                 ...(event.request_id

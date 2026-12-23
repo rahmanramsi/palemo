@@ -8,12 +8,10 @@ export type TaskParent =
       id: string;
       name: string;
       divisionId: string;
-      reviewRequired?: boolean | undefined;
     }
   | {
       kind: "kpi";
       id: string;
       name: string;
       divisionId: string;
-      reviewRequired?: boolean | undefined;
     };

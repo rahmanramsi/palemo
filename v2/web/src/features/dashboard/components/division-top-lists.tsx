@@ -2,6 +2,7 @@ import { Plural, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivision } from "@/api/generated/model/dashboardDivision";
 import type { DashboardKpiItem } from "@/api/generated/model/dashboardKpiItem";
 import { KpiLink } from "@/shared/display/kpi-link";
@@ -139,10 +140,10 @@ export function DivisionTopLists({
   const topObjectives = data ? data.top_objectives : [];
   const topKpis = data ? data.top_kpis : [];
   const attention = (c: { at_risk: number; late: number }) => c.at_risk + c.late;
-  const shownOf = (shown: number, total: number) => {
-    if (total <= shown) return null;
+  const shownOf = (shown: number, risk: { at_risk: number; late: number }) => {
+    if (risk.late === 0 || risk.at_risk === 0) return null;
     const n = format.number(shown);
-    const all = format.number(total);
+    const all = format.number(attention(risk));
     return <span className="font-numeric tabular-nums">{t`${n} of ${all} shown`}</span>;
   };
   let objectivesMore: ReactNode = null;
@@ -157,28 +158,30 @@ export function DivisionTopLists({
       const late = format.number(data.objectives.late);
       const atRisk = format.number(data.objectives.at_risk);
       const objectivesLink = (risk: "late" | "at_risk", label: string) => (
-        <Link
+        <ActiveDivisionLink
+          divisionId={divisionId}
           to="/division"
-          search={{ from: "overview", division: divisionId, year: data.year, risk }}
+          search={{ from: "overview", year: data.year, risk }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {label}
-        </Link>
+        </ActiveDivisionLink>
       );
       objectivesMore = (
         <>
-          {shownOf(topObjectives.length, objectivesTotal)}
+          {shownOf(topObjectives.length, data.objectives)}
           {data.objectives.late > 0 ? objectivesLink("late", t`All late (${late})`) : null}
           {data.objectives.at_risk > 0
             ? objectivesLink("at_risk", t`All at risk (${atRisk})`)
             : null}
-          <Link
+          <ActiveDivisionLink
+            divisionId={divisionId}
             to="/division"
-            search={{ from: "overview", division: divisionId, year: data.year }}
+            search={{ from: "overview", year: data.year }}
             className="font-medium text-foreground underline underline-offset-4"
           >
             {t`All objectives (${all})`}
-          </Link>
+          </ActiveDivisionLink>
         </>
       );
     }
@@ -187,17 +190,18 @@ export function DivisionTopLists({
       const late = format.number(data.projects.late);
       const atRisk = format.number(data.projects.at_risk);
       const projectsLink = (risk: "late" | "at_risk", label: string) => (
-        <Link
+        <ActiveDivisionLink
+          divisionId={divisionId}
           to="/projects"
-          search={{ from: "overview", division_id: divisionId, status: "active", risk }}
+          search={{ from: "overview", status: "active", risk }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {label}
-        </Link>
+        </ActiveDivisionLink>
       );
       projectsMore = (
         <>
-          {shownOf(data.top_projects.length, projectsTotal)}
+          {shownOf(data.top_projects.length, data.projects)}
           {data.projects.late > 0 ? projectsLink("late", t`All late (${late})`) : null}
           {data.projects.at_risk > 0 ? projectsLink("at_risk", t`All at risk (${atRisk})`) : null}
         </>
@@ -209,22 +213,22 @@ export function DivisionTopLists({
       const late = format.number(data.kpis.late);
       const atRisk = format.number(data.kpis.at_risk);
       const kpisLink = (risk: "late" | "at_risk" | undefined, label: string) => (
-        <Link
+        <ActiveDivisionLink
+          divisionId={divisionId}
           to="/division/kpis"
           search={{
             from: "overview",
-            division: divisionId,
             year: data.year,
             ...(risk ? { risk } : {}),
           }}
           className="font-medium text-foreground underline underline-offset-4"
         >
           {label}
-        </Link>
+        </ActiveDivisionLink>
       );
       kpisMore = (
         <>
-          {shownOf(topKpis.length, kpisTotal)}
+          {shownOf(topKpis.length, data.kpis)}
           {data.kpis.late > 0 ? kpisLink("late", t`All late (${late})`) : null}
           {data.kpis.at_risk > 0 ? kpisLink("at_risk", t`All at risk (${atRisk})`) : null}
           {kpisLink(undefined, t`All KPIs (${all})`)}
@@ -234,22 +238,20 @@ export function DivisionTopLists({
     if (data.overdue_task_count > data.top_overdue_tasks.length) {
       const all = format.number(data.overdue_task_count);
       tasksMore = (
-        <>
-          {shownOf(data.top_overdue_tasks.length, data.overdue_task_count)}
-          <Link
-            to="/overview/overdue-tasks"
-            search={{ division: divisionId }}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            {t`All overdue tasks (${all})`}
-          </Link>
-        </>
+        <ActiveDivisionLink
+          divisionId={divisionId}
+          to="/overview/overdue-tasks"
+          search={{}}
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          {t`All overdue tasks (${all})`}
+        </ActiveDivisionLink>
       );
     }
   }
 
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6">
       <Section<DashboardObjectiveItem>
         id="top-objectives"
         title={t`Objectives needing attention`}
@@ -435,7 +437,7 @@ export function DivisionTopLists({
             id: "status",
             header: t`Status`,
             skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusMark status={task.status} />,
+            cell: (task) => <TaskStatusMark status={task.status} showTodo />,
           },
         ]}
         card={(task) => (
@@ -443,7 +445,7 @@ export function DivisionTopLists({
             {taskLink(task)}
             <span className="text-sm text-muted-foreground">{assignee(task)}</span>
             <DueDate dueDate={task.due_date} overdueAs="text" className="text-sm" />
-            <TaskStatusMark status={task.status} />
+            <TaskStatusMark status={task.status} showTodo />
           </>
         )}
       />

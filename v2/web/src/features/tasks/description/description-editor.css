@@ -1,0 +1,120 @@
+.description-editor .ProseMirror {
+  position: relative;
+  outline: none;
+  white-space: break-spaces;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+}
+.description-editor .ProseMirror [contenteditable="false"] {
+  white-space: normal;
+}
+.description-editor .ProseMirror [contenteditable="false"] [contenteditable="true"] {
+  white-space: break-spaces;
+}
+.description-editor .ProseMirror pre {
+  white-space: pre;
+}
+.description-editor .ProseMirror pre > code {
+  font-size: 0.875em;
+}
+.description-editor .ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.description-editor .ProseMirror-hideselection {
+  caret-color: transparent;
+}
+.description-editor .ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.description-editor .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.description-editor .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--foreground);
+}
+.description-editor .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.description-editor .ProseMirror li > p,
+.description-editor .ProseMirror li > div > p {
+  margin-block: 0;
+}
+.description-editor .ProseMirror [data-loose] > li > p,
+.description-editor .ProseMirror [data-loose] > li > div > p {
+  margin-block: calc(var(--spacing) * 3);
+}
+.description-editor .ProseMirror li[data-checked] > label {
+  position: absolute;
+  inset-inline-start: calc(var(--spacing) * 1);
+  height: 1lh;
+  display: flex;
+  align-items: center;
+}
+.description-editor .ProseMirror [data-loose] > li[data-checked] > label {
+  margin-top: calc(var(--spacing) * 3);
+}
+.description-editor .ProseMirror li[data-checked] > label input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--primary);
+}
+@media (pointer: coarse) {
+  .description-editor .ProseMirror li[data-checked] > label::after {
+    content: "";
+    position: absolute;
+    inset: -0.375rem -0.5rem;
+  }
+}
+.description-editor .ProseMirror [data-type="details"] {
+  position: relative;
+}
+.description-editor .ProseMirror [data-type="details"] > button {
+  position: absolute;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 1rem;
+  height: 1lh;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.description-editor .ProseMirror [data-type="details"] > button::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-block-start: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.description-editor .ProseMirror [data-type="details"].is-open > button::before {
+  transform: rotate(135deg);
+}
+.description-editor .ProseMirror [data-type="details"] > button::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem -0.5rem;
+}
+.description-editor .ProseMirror [data-type="details"] summary {
+  display: block;
+  padding-inline-start: calc(var(--spacing) * 5);
+  font-weight: 500;
+}
+.description-editor .ProseMirror [data-type="details"] [hidden] {
+  display: none;
+}
+.description-editor .ProseMirror .is-empty[data-placeholder]::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--placeholder);
+}

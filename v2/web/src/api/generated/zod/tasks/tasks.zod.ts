@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -197,7 +197,7 @@ export const DeleteLabelParams = zod.object({
 export const DeleteLabelResponse = zod.void()
 
 /**
- * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Visibility: tasks of the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`, with or without `overdue`; previously an empty list). The other id filters (`kpi_id`, `project_id`, `assignee_id`) still narrow the list without revealing anything: an unreadable id gives an empty list. Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id`, `kpi_id` or `project_id` (`assignee_id`, `q`, `overdue` alone are not a scope).
+ * Ordered by position, then id when filtered by `kpi_id` or `project_id`; otherwise by due date (nulls last), then id. With `overdue=true` the order is due date ascending (oldest first), then id. Only tasks of the required `division_id` (see the parameter for 404/400). The other id filters (`kpi_id`, `project_id`, `assignee_id`) narrow the list within that division without revealing anything: an id of another division or an unreadable id gives an empty list. Open tasks are tasks with status `backlog`, `todo`, `in_progress`, `review` or `blocked` (SQL function `task_is_open`). Sub-tasks (`parent_task_id` set) never appear, except with `parent_id`, which returns only the direct sub-tasks of one parent.
  * @summary List tasks
  */
 export const listTasksQueryDivisionIdMax = 36;
@@ -207,6 +207,11 @@ export const listTasksQueryKpiIdMax = 36;
 export const listTasksQueryProjectIdMax = 36;
 
 export const listTasksQueryAssigneeIdMax = 36;
+
+export const listTasksQueryStatusMin = 1;
+export const listTasksQueryStatusMax = 7;
+
+export const listTasksQueryParentIdMax = 36;
 
 export const listTasksQueryQMin = 1;
 export const listTasksQueryQMax = 200;
@@ -224,18 +229,21 @@ export const listTasksQueryLimitMax = 100;
 
 
 export const ListTasksQueryParams = zod.object({
-  "division_id": zod.uuid().max(listTasksQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
+  "division_id": zod.uuid().max(listTasksQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
   "kpi_id": zod.uuid().max(listTasksQueryKpiIdMax).optional().describe('Only tasks of this KPI (ordered by position).'),
   "project_id": zod.uuid().max(listTasksQueryProjectIdMax).optional().describe('Only tasks of this project (ordered by position).'),
   "assignee_id": zod.uuid().max(listTasksQueryAssigneeIdMax).optional().describe('Only tasks assigned to this user.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).optional().describe('Only tasks with this status.'),
+  "status": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).min(listTasksQueryStatusMin).max(listTasksQueryStatusMax).optional().describe('Only tasks with one of these statuses; repeat the parameter for more than one (`status=todo&status=in_progress`). Absent = every status. Duplicates are ignored. With `overdue` or `open` only the open statuses of the list count (none gives an empty list). Part of the cursor filter set.'),
   "standalone": zod.boolean().optional().describe('When true, only tasks without KPI and project.'),
-  "overdue": zod.boolean().optional().describe('When true, only open tasks (status todo, in_progress or review) whose `due_date` is before today in the organization time zone (tasks without a due date are excluded), ordered by `due_date` ascending (most overdue first), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `overdue`). `false` or absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). Tasks of projects that are not active (cancelled or completed) are left out. This is the full list behind `DashboardDivision.overdue_task_count` / `top_overdue_tasks`.'),
-  "open": zod.boolean().optional().describe('When true, only open tasks (status todo, in_progress or review) that are not in a project that is not active (cancelled or completed), ordered by `due_date` (nulls last), then id. Combines (AND) with `division_id`, `project_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `overdue` and `q`; with `project_id` the default order is the due-date order; combining with `kpi_id` → 400 `invalid_parameter` (field `open`). `false` or absent = no such filter. Part of the cursor filter set. With `division_id` and `assignee_id` this is the list behind a `DashboardWorkloadPerson` row.'),
-  "q": zod.string().min(listTasksQueryQMin).max(listTasksQueryQMax).optional().describe('Title search (1–200 characters after trimming; 400 `invalid_parameter` otherwise). Case-insensitive word-prefix match: the text is split into words (letters/digits; punctuation separates words) and every word must be the start of some word of the title, e.g. `rep q3` matches `Quarterly report Q3`. Text without any letter or digit matches nothing. Combined with the other filters (AND) and part of the cursor filter set. Rate limited as a search endpoint when set.'),
-  "sort": zod.enum(['board', 'due', 'newest', 'title']).optional().describe('`board` orders by the card order of the task board (set with `POST /tasks/{id}/move`), then id, with every other filter. `due`: due date ascending (tasks without a due date last), then id. `newest`: creation time descending, then id. `title`: title A–Z (case-insensitive), then id. Combining any `sort` with `overdue=true` → 400 `invalid_parameter`. Absent = the default order described above. Part of the cursor filter set.'),
+  "no_project": zod.boolean().optional().describe('When true, only tasks without a project (KPI tasks and standalone tasks). Combining with `project_id` or `board_column_id` → 400 `invalid_parameter` (field `no_project`). `false` or absent = no such filter. Part of the cursor filter set.'),
+  "parent_id": zod.uuid().max(listTasksQueryParentIdMax).optional().describe('Only the direct sub-tasks of this task; the only list that returns sub-tasks. Archived sub-tasks are left out, except when the parent itself is archived (then its archived sub-tasks are listed). Default order `number` ascending, then id. A parent of another division, or an unknown, deleted or unreadable id, gives an empty list. Combines only with `status`, `sort` (not `board`), `cursor` and `limit`; any other filter, or `sort=board` → 400 `invalid_parameter` (field `parent_id`). Part of the cursor filter set.'),
+  "followed": zod.boolean().optional().describe('When true, only tasks the caller (from the session) follows and has not muted (`task_followers` row of the caller with `muted_at` null). There is no parameter for another user\'s follows. Combines (AND) with every other filter. `false` or absent = no such filter. Part of the cursor filter set.'),
+  "overdue": zod.boolean().optional().describe('When true, only open tasks (status backlog, todo, in_progress, review or blocked) whose `due_date` is before today in the organization time zone (tasks without a due date are excluded), ordered by `due_date` ascending (most overdue first), then id. Combines (AND) with `division_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `followed` and `q`; combining with `kpi_id` or `project_id` → 400 `invalid_parameter` (field `overdue`). `false` or absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued). Tasks of projects that are not active (cancelled or completed) are left out. This is the full list behind `DashboardDivision.overdue_task_count` / `top_overdue_tasks`.'),
+  "open": zod.boolean().optional().describe('When true, only open tasks (status backlog, todo, in_progress, review or blocked) that are not in a project that is not active (cancelled or completed), ordered by `due_date` (nulls last), then id. Combines (AND) with `division_id`, `project_id`, `assignee_id`, `status` (a non-open status gives an empty list), `standalone`, `followed`, `overdue` and `q`; with `project_id` the default order is the due-date order; combining with `kpi_id` → 400 `invalid_parameter` (field `open`). `false` or absent = no such filter. Part of the cursor filter set. With `division_id` and `assignee_id` this is the list behind a `DashboardWorkloadPerson` row.'),
+  "q": zod.string().min(listTasksQueryQMin).max(listTasksQueryQMax).optional().describe('Task number or title search (1–200 characters after trimming; 400 `invalid_parameter` otherwise). Number: when the trimmed text has the form `PREFIX-n` (`^[A-Za-z0-9]{1,10}-[1-9][0-9]{0,15}$`, case-insensitive, normalized to upper case) and `PREFIX` equals the current `task_prefix` of `division_id`, only the task with number `n` of that division matches (exact match, no title search; no match gives an empty list). Any other text, including that form with another or an old prefix, is a title search: case-insensitive word-prefix match: the text is split into words (letters/digits; punctuation separates words) and every word must be the start of some word of the title, e.g. `rep q3` matches `Quarterly report Q3`. Text without any letter or digit matches nothing. Combined with the other filters (AND) and part of the cursor filter set. Rate limited as a search endpoint when set.'),
+  "sort": zod.enum(['board', 'due', 'newest', 'title', 'updated', 'priority', 'status']).optional().describe('`board` orders by the card order of the task board (set with `POST /tasks/{id}/move`), then id, with every other filter. `due`: due date ascending (tasks without a due date last), then id. `newest`: creation time descending, then id. `title`: title A–Z (case-insensitive), then id. `updated`: last change (`updated_at`) descending, then id descending. `priority`: `urgent`, `high`, `normal`, `low`, then id. `status`: in `TaskStatus` order (`backlog` first, `rejected` last), then id. Combining any `sort` with `overdue=true` → 400 `invalid_parameter`. Absent = the default order described above. Part of the cursor filter set.'),
   "unassigned": zod.boolean().optional().describe('When true, only tasks without any PIC. Combining with `assignee_id` → 400 `invalid_parameter` (field `unassigned`). `false` or absent = no such filter. Part of the cursor filter set.'),
-  "due": zod.enum(['today', 'overdue', 'week', 'none']).optional().describe('Due window in the organization time zone (`Tenant.timezone`). `today`: due today; `overdue`: open tasks (todo, in_progress, review) due before today; `week`: due within the current ISO week; `none`: tasks without a due date. Combining with `overdue=true` → 400 `invalid_parameter` (field `due`). Absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued).'),
+  "due": zod.enum(['today', 'overdue', 'week', 'none']).optional().describe('Due window in the organization time zone (`Tenant.timezone`). `today`: due today; `overdue`: open tasks (backlog, todo, in_progress, review, blocked) due before today; `week`: due within the current ISO week; `none`: tasks without a due date. Combining with `overdue=true` → 400 `invalid_parameter` (field `due`). Absent = no due filter. Part of the cursor filter set (the cursor is also bound to the day it was issued).'),
   "label_id": zod.uuid().max(listTasksQueryLabelIdMax).optional().describe('Only tasks with this label. With any `sort`, `unassigned=true` or `due`, any number of tasks; otherwise a label on more than 1000 tasks → 422 `label_filter_too_broad`. Part of the cursor filter set.'),
   "archived": zod.boolean().optional().describe('`false` leaves out archived cards, `true` returns only archived cards; absent returns both. Only with `sort=board` (400 `invalid_parameter` otherwise). Part of the cursor filter set.'),
   "board_column_id": zod.uuid().max(listTasksQueryBoardColumnIdMax).optional().describe('Cards of one custom project board column (`GET /projects/{id}/board-columns`); requires `project_id` of the same project and `sort=board` (400 `invalid_parameter` otherwise; unknown column → 422 `not_found`). The first column of a category also holds the cards without a column. Part of the cursor filter set.'),
@@ -248,6 +256,14 @@ export const listTasksResponseItemsItemTitleMax = 200;
 export const listTasksResponseItemsItemDescriptionMax = 10000;
 
 export const listTasksResponseItemsItemPriorityDefault = `normal`;
+export const listTasksResponseItemsItemNumberMin = 1;
+export const listTasksResponseItemsItemNumberMax = 9007199254740991;
+
+export const listTasksResponseItemsItemKeyMin = 3;
+export const listTasksResponseItemsItemKeyMax = 27;
+
+
+export const listTasksResponseItemsItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const listTasksResponseItemsItemAssigneeOneNameMax = 200;
 
 export const listTasksResponseItemsItemAssigneeOneDivisionIdsMax = 200;
@@ -266,12 +282,6 @@ export const listTasksResponseItemsItemDueDateMax = 10;
 
 export const listTasksResponseItemsItemPositionMin = 0;
 export const listTasksResponseItemsItemPositionMax = 1000000;
-
-export const listTasksResponseItemsItemChecklistTotalMin = 0;
-export const listTasksResponseItemsItemChecklistTotalMax = 200;
-
-export const listTasksResponseItemsItemChecklistDoneMin = 0;
-export const listTasksResponseItemsItemChecklistDoneMax = 200;
 
 export const listTasksResponseItemsItemAttachmentCountMin = 0;
 export const listTasksResponseItemsItemAttachmentCountMax = 1000;
@@ -293,7 +303,7 @@ export const listTasksResponseItemsItemCreatedAtMax = 35;
 
 export const listTasksResponseItemsItemUpdatedAtMax = 35;
 
-export const listTasksResponseItemsItemPermissionsMoveTargetsMax = 5;
+export const listTasksResponseItemsItemPermissionsMoveTargetsMax = 6;
 
 export const listTasksResponseItemsItemLabelsItemIdMax = 36;
 
@@ -304,6 +314,14 @@ export const listTasksResponseItemsItemLabelsMax = 10;
 export const listTasksResponseItemsItemBoardColumnIdMax = 36;
 
 export const listTasksResponseItemsItemArchivedAtMax = 35;
+
+export const listTasksResponseItemsItemParentTaskIdMax = 36;
+
+export const listTasksResponseItemsItemSubtaskProgressDoneMin = 0;
+export const listTasksResponseItemsItemSubtaskProgressDoneMax = 2147483647;
+
+export const listTasksResponseItemsItemSubtaskProgressTotalMin = 0;
+export const listTasksResponseItemsItemSubtaskProgressTotalMax = 2147483647;
 
 export const listTasksResponseItemsMax = 100;
 
@@ -321,30 +339,29 @@ export const ListTasksResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(listTasksResponseItemsItemTitleMax),
   "description": zod.string().max(listTasksResponseItemsItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(listTasksResponseItemsItemPriorityDefault),
+  "number": zod.int().min(listTasksResponseItemsItemNumberMin).max(listTasksResponseItemsItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(listTasksResponseItemsItemKeyMin).max(listTasksResponseItemsItemKeyMax).regex(listTasksResponseItemsItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTasksResponseItemsItemAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTasksResponseItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTasksResponseItemsItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTasksResponseItemsItemAssigneeOneTeamsItemNameMax)
 })).max(listTasksResponseItemsItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTasksResponseItemsItemAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(listTasksResponseItemsItemAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(listTasksResponseItemsItemStartDateMax).nullable(),
   "due_date": zod.iso.date().max(listTasksResponseItemsItemDueDateMax).nullable(),
   "position": zod.int().min(listTasksResponseItemsItemPositionMin).max(listTasksResponseItemsItemPositionMax),
-  "checklist_total": zod.int().min(listTasksResponseItemsItemChecklistTotalMin).max(listTasksResponseItemsItemChecklistTotalMax),
-  "checklist_done": zod.int().min(listTasksResponseItemsItemChecklistDoneMin).max(listTasksResponseItemsItemChecklistDoneMax),
   "attachment_count": zod.int().min(listTasksResponseItemsItemAttachmentCountMin).max(listTasksResponseItemsItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -354,7 +371,7 @@ export const ListTasksResponse = zod.object({
   "objective_name": zod.string().max(listTasksResponseItemsItemContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(listTasksResponseItemsItemContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(listTasksResponseItemsItemContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
@@ -364,36 +381,44 @@ export const ListTasksResponse = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).max(listTasksResponseItemsItemCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(listTasksResponseItemsItemUpdatedAtMax),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(listTasksResponseItemsItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(listTasksResponseItemsItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(listTasksResponseItemsItemLabelsItemIdMax),
   "name": zod.string().max(listTasksResponseItemsItemLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(listTasksResponseItemsItemLabelsMax),
   "board_column_id": zod.uuid().max(listTasksResponseItemsItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(listTasksResponseItemsItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.')
+  "archived_at": zod.iso.datetime({"offset":true}).max(listTasksResponseItemsItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(listTasksResponseItemsItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(listTasksResponseItemsItemSubtaskProgressDoneMin).max(listTasksResponseItemsItemSubtaskProgressDoneMax),
+  "total": zod.int().min(listTasksResponseItemsItemSubtaskProgressTotalMin).max(listTasksResponseItemsItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
 })).max(listTasksResponseItemsMax),
   "next_cursor": zod.string().max(listTasksResponseNextCursorMax).nullable().describe('Opaque cursor for the next page; null on the last page.'),
   "prev_cursor": zod.string().max(listTasksResponsePrevCursorMax).nullable().describe('Opaque cursor for the previous page; null on the first page.')
 })
 
 /**
- * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Request body limit 512 KiB (413 `payload_too_large`). Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division.
- * @summary Create a task (KPI, project or standalone)
+ * Requires `Idempotency-Key`. A task belongs to a KPI, a project, or neither (standalone); both → 422 `task_parent_conflict`. Any member of the division, a manager or an admin may create one, also directly under a KPI of the division (KPI of a past objective year: admin only, 403 `objective_year_closed`). Request body limit 512 KiB (413 `payload_too_large`). The task gets the next number of its division (`Task.number`, from the division counter in the same transaction; numbers are never reused; an Idempotency-Key replay returns the same task and number). `status` may be any `TaskStatus` (default `todo`): `review` creates the task and then submits it for review in the same transaction, with the rules of moving a card to `review` (`moveTask`: reviewer chain, empty note; 422 `no_eligible_reviewer` and nothing is created); `done` with `review_required` creates the task `done` and opens a review; `done` sets `completed_at`. Audited as `task.create` (with `number` in `after`), plus `review.submit` when created in `review`. Returns the created task with `ETag` and `Location`. 409 `division_archived` when `division_id` is an archived division. Sub-task: `parent_task_id` (see `TaskCreate`) creates a direct sub-task of that task; allowed to whoever may create a task in the parent's context (its KPI, project or standalone) and read the parent; it takes the parent's `kpi_id` and `project_id`; audited `task.create` with `parent_task_id` in `after`.
+ * @summary Create a task (KPI, project or standalone) in any status
  */
 export const createTaskHeaderIdempotencyKeyMin = 8;
 export const createTaskHeaderIdempotencyKeyMax = 255;
@@ -405,6 +430,8 @@ export const createTaskHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$
 export const CreateTaskHeader = zod.object({
   "Idempotency-Key": zod.string().min(createTaskHeaderIdempotencyKeyMin).max(createTaskHeaderIdempotencyKeyMax).regex(createTaskHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
 })
+
+export const createTaskBodyParentTaskIdMax = 36;
 
 export const createTaskBodyDivisionIdMax = 36;
 
@@ -432,33 +459,26 @@ export const createTaskBodyStartDateMax = 10;
 
 export const createTaskBodyDueDateMax = 10;
 
-export const createTaskBodyChecklistItemTitleMin = 1;
-export const createTaskBodyChecklistItemTitleMax = 500;
-
-export const createTaskBodyChecklistMax = 200;
-
 export const createTaskBodyBoardColumnIdMax = 36;
 
 
 
 export const CreateTaskBody = zod.object({
+  "parent_task_id": zod.uuid().max(createTaskBodyParentTaskIdMax).nullish().describe('Creates a sub-task of this task. The parent must be a live task of `division_id` that the caller can read (422 `not_found` on `parent_task_id` otherwise, the same answer for every case) and must not be a sub-task itself (422 `subtask_depth_exceeded`) and must not be archived (422 `subtask_parent_archived`). The sub-task takes the parent\'s `kpi_id` and `project_id`; sending another value → 422 `subtask_context_locked`. `board_column_id` with `parent_task_id` → 422 `not_allowed` on `board_column_id`. The web prefills the PIC with the parent\'s PIC; the request decides.'),
   "division_id": zod.uuid().max(createTaskBodyDivisionIdMax),
   "kpi_id": zod.uuid().max(createTaskBodyKpiIdMax).nullish(),
   "project_id": zod.uuid().max(createTaskBodyProjectIdMax).nullish(),
   "title": zod.string().min(createTaskBodyTitleMin).max(createTaskBodyTitleMax),
   "description": zod.string().max(createTaskBodyDescriptionMax).nullish(),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(createTaskBodyPriorityDefault),
-  "assignee_id": zod.uuid().max(createTaskBodyAssigneeIdMax).nullish().describe('Deprecated: use `assignee_ids`. The primary PIC; must be an active member of the division (422 `assignee_not_in_division`).'),
-  "assignee_ids": zod.array(zod.uuid().max(createTaskBodyAssigneeIdsItemMax)).max(createTaskBodyAssigneeIdsMax).optional().describe('All PICs, primary first (at most 10). Each must be an active member of the division (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.'),
-  "reviewer_ids": zod.array(zod.uuid().max(createTaskBodyReviewerIdsItemMax)).max(createTaskBodyReviewerIdsMax).optional().describe('Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), and never a PIC (422 `reviewer_is_pic`). Set by a division supervisor, manager, admin or the creator, never by a PIC of the task (403).'),
+  "assignee_id": zod.uuid().max(createTaskBodyAssigneeIdMax).nullish().describe('Deprecated: use `assignee_ids`. The primary PIC; must be an active member of the division, or an active manager or admin (422 `assignee_not_in_division`).'),
+  "assignee_ids": zod.array(zod.uuid().max(createTaskBodyAssigneeIdsItemMax)).max(createTaskBodyAssigneeIdsMax).optional().describe('All PICs, primary first (at most 10). Each must be an active member of the division, or an active manager or admin (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.'),
+  "reviewer_ids": zod.array(zod.uuid().max(createTaskBodyReviewerIdsItemMax)).max(createTaskBodyReviewerIdsMax).optional().describe('Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), never a PIC (422 `reviewer_is_pic`), and never yourself unless you are already a reviewer of this task (422 `reviewer_is_self`). Set by any member of the task\'s division, a manager or an admin, PICs included.'),
   "start_date": zod.iso.date().max(createTaskBodyStartDateMax).nullish(),
   "due_date": zod.iso.date().max(createTaskBodyDueDateMax).nullish(),
-  "checklist": zod.array(zod.object({
-  "title": zod.string().min(createTaskBodyChecklistItemTitleMin).max(createTaskBodyChecklistItemTitleMax)
-})).max(createTaskBodyChecklistMax).optional(),
-  "review_required": zod.boolean().optional().describe('Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise).'),
-  "status": zod.enum(['todo', 'in_progress', 'done']).optional().describe('Starting column of a new task.'),
-  "board_column_id": zod.uuid().max(createTaskBodyBoardColumnIdMax).optional().describe('Custom column of the project board (`GET /projects/{id}/board-columns`); requires `project_id` of that project (422 `not_found`). The status becomes the category of the column; an `in review` column is refused (409 `invalid_status_transition`). New cards go to the bottom of their column.')
+  "review_required": zod.boolean().optional().describe('Mark the task as review requested (an indicator; it blocks nothing). Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager or admin who is not a PIC, to the creator who has not been a PIC since the review was required, or to the person who switched it on (403 otherwise).'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).optional().describe('Starting column of a new task: any task status (see `createTask` for `review` and `done`). Default `todo`.'),
+  "board_column_id": zod.uuid().max(createTaskBodyBoardColumnIdMax).optional().describe('Custom column of the project board (`GET /projects/{id}/board-columns`); requires `project_id` of that project (422 `not_found`). The status becomes the category of the column; a `review` column creates the task and submits it for review as `status: review` does. New cards go to the bottom of their column.')
 }).describe('At most one of `kpi_id` and `project_id` may be set (422 `task_parent_conflict`); both null = standalone task. The KPI/project must belong to `division_id` (422 `parent_division_mismatch`).')
 
 export const createTaskResponseRecurrenceOneSeriesIdMax = 36;
@@ -478,6 +498,14 @@ export const createTaskResponseTitleMax = 200;
 export const createTaskResponseDescriptionMax = 10000;
 
 export const createTaskResponsePriorityDefault = `normal`;
+export const createTaskResponseNumberMin = 1;
+export const createTaskResponseNumberMax = 9007199254740991;
+
+export const createTaskResponseKeyMin = 3;
+export const createTaskResponseKeyMax = 27;
+
+
+export const createTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const createTaskResponseAssigneeOneNameMax = 200;
 
 export const createTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -497,12 +525,6 @@ export const createTaskResponseDueDateMax = 10;
 export const createTaskResponsePositionMin = 0;
 export const createTaskResponsePositionMax = 1000000;
 
-export const createTaskResponseChecklistTotalMin = 0;
-export const createTaskResponseChecklistTotalMax = 200;
-
-export const createTaskResponseChecklistDoneMin = 0;
-export const createTaskResponseChecklistDoneMax = 200;
-
 export const createTaskResponseAttachmentCountMin = 0;
 export const createTaskResponseAttachmentCountMax = 1000;
 
@@ -519,25 +541,17 @@ export const createTaskResponseCompletedAtMax = 35;
 export const createTaskResponseVersionMin = 1;
 export const createTaskResponseVersionMax = 2147483647;
 
+export const createTaskResponseCreatedByUserOneNameMax = 200;
+
+export const createTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const createTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const createTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const createTaskResponseCreatedAtMax = 35;
 
 export const createTaskResponseUpdatedAtMax = 35;
-
-export const createTaskResponseChecklistItemTitleMax = 500;
-
-export const createTaskResponseChecklistItemPositionMin = 0;
-export const createTaskResponseChecklistItemPositionMax = 1000;
-
-export const createTaskResponseChecklistItemDoneAtMax = 35;
-
-export const createTaskResponseChecklistItemVersionMin = 1;
-export const createTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const createTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const createTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const createTaskResponseChecklistMax = 200;
 
 export const createTaskResponseReviewsItemSubmissionNoMin = 1;
 export const createTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -588,11 +602,7 @@ export const createTaskResponseReviewersItemTeamsMax = 20;
 
 export const createTaskResponseReviewersMax = 50;
 
-export const createTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const createTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const createTaskResponseRelatedKnowledgeMax = 10;
+export const createTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const createTaskResponseLabelsItemIdMax = 36;
 
@@ -603,6 +613,97 @@ export const createTaskResponseLabelsMax = 10;
 export const createTaskResponseBoardColumnIdMax = 36;
 
 export const createTaskResponseArchivedAtMax = 35;
+
+export const createTaskResponseParentTaskIdMax = 36;
+
+export const createTaskResponseSubtaskProgressDoneMin = 0;
+export const createTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const createTaskResponseSubtaskProgressTotalMin = 0;
+export const createTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const createTaskResponseSubtasksItemTitleMax = 200;
+
+export const createTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const createTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const createTaskResponseSubtasksItemNumberMin = 1;
+export const createTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const createTaskResponseSubtasksItemKeyMin = 3;
+export const createTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const createTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const createTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const createTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const createTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const createTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const createTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const createTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const createTaskResponseSubtasksItemStartDateMax = 10;
+
+export const createTaskResponseSubtasksItemDueDateMax = 10;
+
+export const createTaskResponseSubtasksItemPositionMin = 0;
+export const createTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const createTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const createTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const createTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const createTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const createTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const createTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const createTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const createTaskResponseSubtasksItemVersionMin = 1;
+export const createTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const createTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const createTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const createTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const createTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const createTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const createTaskResponseSubtasksItemLabelsMax = 10;
+
+export const createTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const createTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const createTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const createTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const createTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const createTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const createTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const createTaskResponseSubtasksMax = 50;
+
+export const createTaskResponseParentOneKeyMin = 3;
+export const createTaskResponseParentOneKeyMax = 27;
+
+
+export const createTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const createTaskResponseParentOneTitleMax = 200;
+
+export const createTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -622,30 +723,29 @@ export const CreateTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(createTaskResponseTitleMax),
   "description": zod.string().max(createTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(createTaskResponsePriorityDefault),
+  "number": zod.int().min(createTaskResponseNumberMin).max(createTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(createTaskResponseKeyMin).max(createTaskResponseKeyMax).regex(createTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(createTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(createTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(createTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(createTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(createTaskResponsePositionMin).max(createTaskResponsePositionMax),
-  "checklist_total": zod.int().min(createTaskResponseChecklistTotalMin).max(createTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(createTaskResponseChecklistDoneMin).max(createTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(createTaskResponseAttachmentCountMin).max(createTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -655,65 +755,63 @@ export const CreateTaskResponse = zod.object({
   "objective_name": zod.string().max(createTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(createTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(createTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(createTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(createTaskResponseVersionMin).max(createTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(createTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(createTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(createTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(createTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(createTaskResponseChecklistItemPositionMin).max(createTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(createTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(createTaskResponseChecklistItemVersionMin).max(createTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(createTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(createTaskResponseChecklistItemUpdatedAtMax)
-})).max(createTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(createTaskResponseReviewsItemSubmissionNoMin).max(createTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(createTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(createTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(createTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(createTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(createTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(createTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(createTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -724,51 +822,622 @@ export const CreateTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskResponseReviewersItemTeamsItemNameMax)
 })).max(createTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(createTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(createTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(createTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(createTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(createTaskResponseLabelsItemIdMax),
   "name": zod.string().max(createTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(createTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(createTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(createTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(createTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(createTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(createTaskResponseSubtaskProgressDoneMin).max(createTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(createTaskResponseSubtaskProgressTotalMin).max(createTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(createTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(createTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(createTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(createTaskResponseSubtasksItemNumberMin).max(createTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(createTaskResponseSubtasksItemKeyMin).max(createTaskResponseSubtasksItemKeyMax).regex(createTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(createTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(createTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(createTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(createTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(createTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(createTaskResponseSubtasksItemPositionMin).max(createTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(createTaskResponseSubtasksItemAttachmentCountMin).max(createTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(createTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(createTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(createTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(createTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(createTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(createTaskResponseSubtasksItemVersionMin).max(createTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(createTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(createTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(createTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(createTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(createTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(createTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(createTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(createTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(createTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(createTaskResponseSubtasksItemSubtaskProgressDoneMin).max(createTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(createTaskResponseSubtasksItemSubtaskProgressTotalMin).max(createTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(createTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(createTaskResponseParentOneKeyMin).max(createTaskResponseParentOneKeyMax).regex(createTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(createTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(createTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * Returns the task with its checklist, review history, display-only permission flags and `ETag`.
- * @summary Get a task with checklist and review history
+ * Resolves the task number `key` (`PREFIX-n`) in the required `division_id` (the active division; see the parameter for 404/400) and returns the same body and `ETag` as `getTask`. The key is matched case-insensitively (normalized to upper case). Matches only when `PREFIX` is the current `task_prefix` of that division and the division has a live task with number `n`; an old prefix, a prefix of another division, a deleted task or a task the caller cannot read → 404 `not_found` (one indistinguishable answer). A malformed key → 400 `invalid_parameter`. Read only; not audited.
+ * @summary Get a task by its number (route resolver)
+ */
+export const getTaskByKeyQueryDivisionIdMax = 36;
+
+export const getTaskByKeyQueryKeyMin = 3;
+export const getTaskByKeyQueryKeyMax = 27;
+
+
+export const getTaskByKeyQueryKeyRegExp = new RegExp('^[A-Za-z0-9]{1,10}-[1-9][0-9]{0,15}$');
+
+
+export const GetTaskByKeyQueryParams = zod.object({
+  "division_id": zod.uuid().max(getTaskByKeyQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
+  "key": zod.string().min(getTaskByKeyQueryKeyMin).max(getTaskByKeyQueryKeyMax).regex(getTaskByKeyQueryKeyRegExp).describe('Task number `PREFIX-n` (e.g. `KEU-123`): the division prefix, a hyphen and the task number. Case-insensitive (`keu-123` is normalized to `KEU-123`); anything else or a missing key → 400 `invalid_parameter`.')
+})
+
+export const getTaskByKeyResponseRecurrenceOneSeriesIdMax = 36;
+
+export const getTaskByKeyResponseRecurrenceOneOccurrenceDateMax = 10;
+
+export const getTaskByKeyResponseRecurrenceOneWeekdaysItemMin = 1;
+export const getTaskByKeyResponseRecurrenceOneWeekdaysItemMax = 7;
+
+export const getTaskByKeyResponseRecurrenceOneWeekdaysMax = 7;
+
+export const getTaskByKeyResponseRecurrenceOneMonthDayMin = 1;
+export const getTaskByKeyResponseRecurrenceOneMonthDayMax = 31;
+
+export const getTaskByKeyResponseTitleMax = 200;
+
+export const getTaskByKeyResponseDescriptionMax = 10000;
+
+export const getTaskByKeyResponsePriorityDefault = `normal`;
+export const getTaskByKeyResponseNumberMin = 1;
+export const getTaskByKeyResponseNumberMax = 9007199254740991;
+
+export const getTaskByKeyResponseKeyMin = 3;
+export const getTaskByKeyResponseKeyMax = 27;
+
+
+export const getTaskByKeyResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskByKeyResponseAssigneeOneNameMax = 200;
+
+export const getTaskByKeyResponseAssigneeOneDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseAssigneeOneTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseAssigneeOneTeamsMax = 20;
+
+export const getTaskByKeyResponseAssigneesItemNameMax = 200;
+
+export const getTaskByKeyResponseAssigneesMax = 10;
+
+export const getTaskByKeyResponseStartDateMax = 10;
+
+export const getTaskByKeyResponseDueDateMax = 10;
+
+export const getTaskByKeyResponsePositionMin = 0;
+export const getTaskByKeyResponsePositionMax = 1000000;
+
+export const getTaskByKeyResponseAttachmentCountMin = 0;
+export const getTaskByKeyResponseAttachmentCountMax = 1000;
+
+export const getTaskByKeyResponseContextKpiNameMax = 200;
+
+export const getTaskByKeyResponseContextObjectiveNameMax = 200;
+
+export const getTaskByKeyResponseContextProjectNameMax = 200;
+
+export const getTaskByKeyResponseContextDivisionNameMax = 200;
+
+export const getTaskByKeyResponseCompletedAtMax = 35;
+
+export const getTaskByKeyResponseVersionMin = 1;
+export const getTaskByKeyResponseVersionMax = 2147483647;
+
+export const getTaskByKeyResponseCreatedByUserOneNameMax = 200;
+
+export const getTaskByKeyResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseCreatedByUserOneTeamsMax = 20;
+
+export const getTaskByKeyResponseCreatedAtMax = 35;
+
+export const getTaskByKeyResponseUpdatedAtMax = 35;
+
+export const getTaskByKeyResponseReviewsItemSubmissionNoMin = 1;
+export const getTaskByKeyResponseReviewsItemSubmissionNoMax = 10000;
+
+export const getTaskByKeyResponseReviewsItemReviewersItemNameMax = 200;
+
+export const getTaskByKeyResponseReviewsItemReviewersItemDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseReviewsItemReviewersItemTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseReviewsItemReviewersItemTeamsMax = 20;
+
+export const getTaskByKeyResponseReviewsItemReviewersMax = 50;
+
+export const getTaskByKeyResponseReviewsItemSubmittedByNameMax = 200;
+
+export const getTaskByKeyResponseReviewsItemSubmittedByDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseReviewsItemSubmittedByTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseReviewsItemSubmittedByTeamsMax = 20;
+
+export const getTaskByKeyResponseReviewsItemSubmittedAtMax = 35;
+
+export const getTaskByKeyResponseReviewsItemSubmitNotesMax = 4000;
+
+export const getTaskByKeyResponseReviewsItemDecidedByOneNameMax = 200;
+
+export const getTaskByKeyResponseReviewsItemDecidedByOneDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseReviewsItemDecidedByOneTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseReviewsItemDecidedByOneTeamsMax = 20;
+
+export const getTaskByKeyResponseReviewsItemDecidedAtMax = 35;
+
+export const getTaskByKeyResponseReviewsItemDecisionNotesMax = 4000;
+
+export const getTaskByKeyResponseReviewsMax = 100;
+
+export const getTaskByKeyResponseReviewersItemNameMax = 200;
+
+export const getTaskByKeyResponseReviewersItemDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseReviewersItemTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseReviewersItemTeamsMax = 20;
+
+export const getTaskByKeyResponseReviewersMax = 50;
+
+export const getTaskByKeyResponsePermissionsMoveTargetsMax = 6;
+
+export const getTaskByKeyResponseLabelsItemIdMax = 36;
+
+export const getTaskByKeyResponseLabelsItemNameMax = 40;
+
+export const getTaskByKeyResponseLabelsMax = 10;
+
+export const getTaskByKeyResponseBoardColumnIdMax = 36;
+
+export const getTaskByKeyResponseArchivedAtMax = 35;
+
+export const getTaskByKeyResponseParentTaskIdMax = 36;
+
+export const getTaskByKeyResponseSubtaskProgressDoneMin = 0;
+export const getTaskByKeyResponseSubtaskProgressDoneMax = 2147483647;
+
+export const getTaskByKeyResponseSubtaskProgressTotalMin = 0;
+export const getTaskByKeyResponseSubtaskProgressTotalMax = 2147483647;
+
+export const getTaskByKeyResponseSubtasksItemTitleMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemDescriptionMax = 10000;
+
+export const getTaskByKeyResponseSubtasksItemPriorityDefault = `normal`;
+export const getTaskByKeyResponseSubtasksItemNumberMin = 1;
+export const getTaskByKeyResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const getTaskByKeyResponseSubtasksItemKeyMin = 3;
+export const getTaskByKeyResponseSubtasksItemKeyMax = 27;
+
+
+export const getTaskByKeyResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskByKeyResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const getTaskByKeyResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemAssigneesMax = 10;
+
+export const getTaskByKeyResponseSubtasksItemStartDateMax = 10;
+
+export const getTaskByKeyResponseSubtasksItemDueDateMax = 10;
+
+export const getTaskByKeyResponseSubtasksItemPositionMin = 0;
+export const getTaskByKeyResponseSubtasksItemPositionMax = 1000000;
+
+export const getTaskByKeyResponseSubtasksItemAttachmentCountMin = 0;
+export const getTaskByKeyResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const getTaskByKeyResponseSubtasksItemContextKpiNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemContextProjectNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const getTaskByKeyResponseSubtasksItemCompletedAtMax = 35;
+
+export const getTaskByKeyResponseSubtasksItemVersionMin = 1;
+export const getTaskByKeyResponseSubtasksItemVersionMax = 2147483647;
+
+export const getTaskByKeyResponseSubtasksItemCreatedAtMax = 35;
+
+export const getTaskByKeyResponseSubtasksItemUpdatedAtMax = 35;
+
+export const getTaskByKeyResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const getTaskByKeyResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const getTaskByKeyResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const getTaskByKeyResponseSubtasksItemLabelsMax = 10;
+
+export const getTaskByKeyResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const getTaskByKeyResponseSubtasksItemArchivedAtMax = 35;
+
+export const getTaskByKeyResponseSubtasksItemParentTaskIdMax = 36;
+
+export const getTaskByKeyResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const getTaskByKeyResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const getTaskByKeyResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const getTaskByKeyResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const getTaskByKeyResponseSubtasksMax = 50;
+
+export const getTaskByKeyResponseParentOneKeyMin = 3;
+export const getTaskByKeyResponseParentOneKeyMax = 27;
+
+
+export const getTaskByKeyResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskByKeyResponseParentOneTitleMax = 200;
+
+export const getTaskByKeyResponseSubtasksNextCursorMax = 512;
+
+
+
+export const GetTaskByKeyResponse = zod.object({
+  "recurrence": zod.union([zod.object({
+  "series_id": zod.uuid().max(getTaskByKeyResponseRecurrenceOneSeriesIdMax),
+  "occurrence_date": zod.iso.date().max(getTaskByKeyResponseRecurrenceOneOccurrenceDateMax),
+  "frequency": zod.enum(['daily', 'weekly', 'monthly']),
+  "weekdays": zod.array(zod.int().min(getTaskByKeyResponseRecurrenceOneWeekdaysItemMin).max(getTaskByKeyResponseRecurrenceOneWeekdaysItemMax)).max(getTaskByKeyResponseRecurrenceOneWeekdaysMax).describe('ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise.'),
+  "month_day": zod.int().min(getTaskByKeyResponseRecurrenceOneMonthDayMin).max(getTaskByKeyResponseRecurrenceOneMonthDayMax).nullable(),
+  "non_working_day_rule": zod.enum(['none', 'next_working_day']).describe('`next_working_day`: an occurrence on Saturday or Sunday moves to the next Monday.'),
+  "active": zod.boolean().describe('False once the series has ended.')
+}).describe('The series a task was created by.'),zod.null()]).describe('The recurring series that created this task; null for other tasks.'),
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(getTaskByKeyResponseTitleMax),
+  "description": zod.string().max(getTaskByKeyResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(getTaskByKeyResponsePriorityDefault),
+  "number": zod.int().min(getTaskByKeyResponseNumberMin).max(getTaskByKeyResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(getTaskByKeyResponseKeyMin).max(getTaskByKeyResponseKeyMax).regex(getTaskByKeyResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseAssigneeOneTeamsItemNameMax)
+})).max(getTaskByKeyResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getTaskByKeyResponseAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(getTaskByKeyResponseStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(getTaskByKeyResponseDueDateMax).nullable(),
+  "position": zod.int().min(getTaskByKeyResponsePositionMin).max(getTaskByKeyResponsePositionMax),
+  "attachment_count": zod.int().min(getTaskByKeyResponseAttachmentCountMin).max(getTaskByKeyResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(getTaskByKeyResponseContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(getTaskByKeyResponseContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(getTaskByKeyResponseContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(getTaskByKeyResponseContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseCompletedAtMax).nullable(),
+  "version": zod.int().min(getTaskByKeyResponseVersionMin).max(getTaskByKeyResponseVersionMax),
+  "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseCreatedByUserOneTeamsItemNameMax)
+})).max(getTaskByKeyResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
+  "created_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseUpdatedAtMax),
+  "reviews": zod.array(zod.object({
+  "id": zod.uuid(),
+  "task_id": zod.uuid(),
+  "submission_no": zod.int().min(getTaskByKeyResponseReviewsItemSubmissionNoMin).max(getTaskByKeyResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
+  "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewers": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewsItemReviewersItemTeamsItemNameMax)
+})).max(getTaskByKeyResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTaskByKeyResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+  "submitted_by": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewsItemSubmittedByTeamsItemNameMax)
+})).max(getTaskByKeyResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "submitted_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseReviewsItemSubmittedAtMax),
+  "submit_notes": zod.string().max(getTaskByKeyResponseReviewsItemSubmitNotesMax).nullable(),
+  "decided_by": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewsItemDecidedByOneTeamsItemNameMax)
+})).max(getTaskByKeyResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+  "decided_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseReviewsItemDecidedAtMax).nullable(),
+  "decision_notes": zod.string().max(getTaskByKeyResponseReviewsItemDecisionNotesMax).nullable(),
+  "permissions": zod.object({
+  "can_decide": zod.boolean().describe('`POST /reviews/{id}/decision`: the review is `pending`, the caller is currently an eligible reviewer, and is neither the assignee nor the submitter.'),
+  "can_approve": zod.boolean().describe('`decision: approve` is allowed: equals `can_decide`, except false when the task\'s KPI belongs to an objective of a past year (organization calendar) and the caller is not admin (approving answers 403 `objective_year_closed`; `request_revision` and `reject` stay allowed).')
+}).optional().describe('Display hints for the caller.')
+}).describe('One submission of a task. Append-only; a resubmission creates a new review.')).max(getTaskByKeyResponseReviewsMax).describe('Review history, newest first. Never overwritten.'),
+  "reviewers": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewersItemNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseReviewersItemTeamsItemNameMax)
+})).max(getTaskByKeyResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTaskByKeyResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(getTaskByKeyResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller.'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(getTaskByKeyResponseLabelsItemIdMax),
+  "name": zod.string().max(getTaskByKeyResponseLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(getTaskByKeyResponseLabelsMax),
+  "board_column_id": zod.uuid().max(getTaskByKeyResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(getTaskByKeyResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(getTaskByKeyResponseSubtaskProgressDoneMin).max(getTaskByKeyResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(getTaskByKeyResponseSubtaskProgressTotalMin).max(getTaskByKeyResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(getTaskByKeyResponseSubtasksItemTitleMax),
+  "description": zod.string().max(getTaskByKeyResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(getTaskByKeyResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(getTaskByKeyResponseSubtasksItemNumberMin).max(getTaskByKeyResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(getTaskByKeyResponseSubtasksItemKeyMin).max(getTaskByKeyResponseSubtasksItemKeyMax).regex(getTaskByKeyResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskByKeyResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(getTaskByKeyResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskByKeyResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getTaskByKeyResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(getTaskByKeyResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(getTaskByKeyResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(getTaskByKeyResponseSubtasksItemPositionMin).max(getTaskByKeyResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(getTaskByKeyResponseSubtasksItemAttachmentCountMin).max(getTaskByKeyResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(getTaskByKeyResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(getTaskByKeyResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(getTaskByKeyResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(getTaskByKeyResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(getTaskByKeyResponseSubtasksItemVersionMin).max(getTaskByKeyResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(getTaskByKeyResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(getTaskByKeyResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(getTaskByKeyResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(getTaskByKeyResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(getTaskByKeyResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getTaskByKeyResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(getTaskByKeyResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(getTaskByKeyResponseSubtasksItemSubtaskProgressDoneMin).max(getTaskByKeyResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(getTaskByKeyResponseSubtasksItemSubtaskProgressTotalMin).max(getTaskByKeyResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(getTaskByKeyResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(getTaskByKeyResponseParentOneKeyMin).max(getTaskByKeyResponseParentOneKeyMax).regex(getTaskByKeyResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(getTaskByKeyResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(getTaskByKeyResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
+})
+
+/**
+ * Returns the task with its parent (`parent`), its first direct sub-tasks (`subtasks`, `subtasks_next_cursor`), review history, display-only permission flags and `ETag`. A sub-task is readable here, through `getTaskByKey` and through links like any task.
+ * @summary Get a task with sub-tasks and review history
  */
 export const getTaskPathTaskIdMax = 36;
 
@@ -795,6 +1464,14 @@ export const getTaskResponseTitleMax = 200;
 export const getTaskResponseDescriptionMax = 10000;
 
 export const getTaskResponsePriorityDefault = `normal`;
+export const getTaskResponseNumberMin = 1;
+export const getTaskResponseNumberMax = 9007199254740991;
+
+export const getTaskResponseKeyMin = 3;
+export const getTaskResponseKeyMax = 27;
+
+
+export const getTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const getTaskResponseAssigneeOneNameMax = 200;
 
 export const getTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -814,12 +1491,6 @@ export const getTaskResponseDueDateMax = 10;
 export const getTaskResponsePositionMin = 0;
 export const getTaskResponsePositionMax = 1000000;
 
-export const getTaskResponseChecklistTotalMin = 0;
-export const getTaskResponseChecklistTotalMax = 200;
-
-export const getTaskResponseChecklistDoneMin = 0;
-export const getTaskResponseChecklistDoneMax = 200;
-
 export const getTaskResponseAttachmentCountMin = 0;
 export const getTaskResponseAttachmentCountMax = 1000;
 
@@ -836,25 +1507,17 @@ export const getTaskResponseCompletedAtMax = 35;
 export const getTaskResponseVersionMin = 1;
 export const getTaskResponseVersionMax = 2147483647;
 
+export const getTaskResponseCreatedByUserOneNameMax = 200;
+
+export const getTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const getTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const getTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const getTaskResponseCreatedAtMax = 35;
 
 export const getTaskResponseUpdatedAtMax = 35;
-
-export const getTaskResponseChecklistItemTitleMax = 500;
-
-export const getTaskResponseChecklistItemPositionMin = 0;
-export const getTaskResponseChecklistItemPositionMax = 1000;
-
-export const getTaskResponseChecklistItemDoneAtMax = 35;
-
-export const getTaskResponseChecklistItemVersionMin = 1;
-export const getTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const getTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const getTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const getTaskResponseChecklistMax = 200;
 
 export const getTaskResponseReviewsItemSubmissionNoMin = 1;
 export const getTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -905,11 +1568,7 @@ export const getTaskResponseReviewersItemTeamsMax = 20;
 
 export const getTaskResponseReviewersMax = 50;
 
-export const getTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const getTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const getTaskResponseRelatedKnowledgeMax = 10;
+export const getTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const getTaskResponseLabelsItemIdMax = 36;
 
@@ -920,6 +1579,97 @@ export const getTaskResponseLabelsMax = 10;
 export const getTaskResponseBoardColumnIdMax = 36;
 
 export const getTaskResponseArchivedAtMax = 35;
+
+export const getTaskResponseParentTaskIdMax = 36;
+
+export const getTaskResponseSubtaskProgressDoneMin = 0;
+export const getTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const getTaskResponseSubtaskProgressTotalMin = 0;
+export const getTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const getTaskResponseSubtasksItemTitleMax = 200;
+
+export const getTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const getTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const getTaskResponseSubtasksItemNumberMin = 1;
+export const getTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const getTaskResponseSubtasksItemKeyMin = 3;
+export const getTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const getTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const getTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const getTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const getTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const getTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const getTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const getTaskResponseSubtasksItemStartDateMax = 10;
+
+export const getTaskResponseSubtasksItemDueDateMax = 10;
+
+export const getTaskResponseSubtasksItemPositionMin = 0;
+export const getTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const getTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const getTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const getTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const getTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const getTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const getTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const getTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const getTaskResponseSubtasksItemVersionMin = 1;
+export const getTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const getTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const getTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const getTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const getTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const getTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const getTaskResponseSubtasksItemLabelsMax = 10;
+
+export const getTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const getTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const getTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const getTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const getTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const getTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const getTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const getTaskResponseSubtasksMax = 50;
+
+export const getTaskResponseParentOneKeyMin = 3;
+export const getTaskResponseParentOneKeyMax = 27;
+
+
+export const getTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const getTaskResponseParentOneTitleMax = 200;
+
+export const getTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -939,30 +1689,29 @@ export const GetTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(getTaskResponseTitleMax),
   "description": zod.string().max(getTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(getTaskResponsePriorityDefault),
+  "number": zod.int().min(getTaskResponseNumberMin).max(getTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(getTaskResponseKeyMin).max(getTaskResponseKeyMax).regex(getTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(getTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(getTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(getTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(getTaskResponsePositionMin).max(getTaskResponsePositionMax),
-  "checklist_total": zod.int().min(getTaskResponseChecklistTotalMin).max(getTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(getTaskResponseChecklistDoneMin).max(getTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(getTaskResponseAttachmentCountMin).max(getTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -972,65 +1721,63 @@ export const GetTaskResponse = zod.object({
   "objective_name": zod.string().max(getTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(getTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(getTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(getTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(getTaskResponseVersionMin).max(getTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(getTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(getTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(getTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(getTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(getTaskResponseChecklistItemPositionMin).max(getTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(getTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(getTaskResponseChecklistItemVersionMin).max(getTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(getTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(getTaskResponseChecklistItemUpdatedAtMax)
-})).max(getTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(getTaskResponseReviewsItemSubmissionNoMin).max(getTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(getTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(getTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(getTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(getTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(getTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(getTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(getTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -1041,50 +1788,135 @@ export const GetTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTaskResponseReviewersItemTeamsItemNameMax)
 })).max(getTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(getTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(getTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(getTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(getTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(getTaskResponseLabelsItemIdMax),
   "name": zod.string().max(getTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(getTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(getTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(getTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(getTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(getTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(getTaskResponseSubtaskProgressDoneMin).max(getTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(getTaskResponseSubtaskProgressTotalMin).max(getTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(getTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(getTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(getTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(getTaskResponseSubtasksItemNumberMin).max(getTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(getTaskResponseSubtasksItemKeyMin).max(getTaskResponseSubtasksItemKeyMax).regex(getTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(getTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(getTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(getTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(getTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(getTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(getTaskResponseSubtasksItemPositionMin).max(getTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(getTaskResponseSubtasksItemAttachmentCountMin).max(getTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(getTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(getTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(getTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(getTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(getTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(getTaskResponseSubtasksItemVersionMin).max(getTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(getTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(getTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(getTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(getTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(getTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(getTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(getTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(getTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(getTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(getTaskResponseSubtasksItemSubtaskProgressDoneMin).max(getTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(getTaskResponseSubtasksItemSubtaskProgressTotalMin).max(getTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(getTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(getTaskResponseParentOneKeyMin).max(getTaskResponseParentOneKeyMax).regex(getTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(getTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(getTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * While the task is in `review` the submitted work is frozen: only `position` may change; any other member → 409 `task_in_review`. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived.
+ * `status` may be set to `backlog`, `todo`, `in_progress` or `blocked`; other statuses change through `POST /tasks/{id}/move`, submit and review decisions. While the task is in `review` the submitted work is frozen: only `position`, `reviewer_ids` and `review_required` may change; any other member → 409 `task_in_review`. Allowed for every member of the task's division, managers and admins (`permissions.can_edit`), also for project tasks of a project they are not in; `parent_task_id` and switching off `review_required` keep narrower rules. 409 `task_closed` for done/rejected tasks and `project_closed` in a completed/cancelled project. 409 `division_archived` when the task's division (or a new `division_id`) is archived. `parent_task_id` sets, changes or removes the parent (division supervisor, manager, admin or the creator; `permissions.can_set_parent`; rules in `TaskUpdate`); audited `task.parent` with the parent before and after. Changing `kpi_id` or `project_id` of a parent changes them on all its sub-tasks in the same transaction.
  * @summary Update a task
  */
 export const updateTaskPathTaskIdMax = 36;
@@ -1102,6 +1934,8 @@ export const updateTaskHeaderIfMatchMax = 64;
 export const UpdateTaskHeader = zod.object({
   "If-Match": zod.string().max(updateTaskHeaderIfMatchMax).describe('ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.')
 })
+
+export const updateTaskBodyParentTaskIdMax = 36;
 
 export const updateTaskBodyTitleMin = 1;
 export const updateTaskBodyTitleMax = 200;
@@ -1133,19 +1967,21 @@ export const updateTaskBodyPositionMax = 1000000;
 
 
 export const UpdateTaskBody = zod.object({
+  "parent_task_id": zod.uuid().max(updateTaskBodyParentTaskIdMax).nullish().describe('Sets, changes or (null) removes the parent. The parent must be a live task of the same division that the caller can read (422 `not_found` on `parent_task_id` otherwise); not the task itself (422 `subtask_cycle`); not archived (422 `subtask_parent_archived`); not a sub-task, and the task must not have sub-tasks, archived ones included (422 `subtask_depth_exceeded`). Setting a parent gives the task the parent\'s `kpi_id` and `project_id`; a removed parent leaves them as they are. On a sub-task, `kpi_id` or `project_id` other than the parent\'s → 422 `subtask_context_locked`. Audited `task.parent`.'),
   "title": zod.string().min(updateTaskBodyTitleMin).max(updateTaskBodyTitleMax).optional(),
   "description": zod.string().max(updateTaskBodyDescriptionMax).nullish(),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(updateTaskBodyPriorityDefault),
-  "status": zod.enum(['todo', 'in_progress']).optional().describe('Other statuses change only through submit and review decisions (409 `invalid_status_transition`).'),
-  "assignee_id": zod.uuid().max(updateTaskBodyAssigneeIdMax).nullish().describe('Deprecated: use `assignee_ids`. Sets the primary PIC and keeps the other PICs; null removes every PIC.'),
-  "assignee_ids": zod.array(zod.uuid().max(updateTaskBodyAssigneeIdsItemMax)).max(updateTaskBodyAssigneeIdsMax).optional().describe('All PICs, primary first (at most 10). Each must be an active member of the division (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.'),
-  "reviewer_ids": zod.array(zod.uuid().max(updateTaskBodyReviewerIdsItemMax)).max(updateTaskBodyReviewerIdsMax).optional().describe('Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), and never a PIC (422 `reviewer_is_pic`). Set by a division supervisor, manager, admin or the creator, never by a PIC of the task (403).'),
-  "kpi_id": zod.uuid().max(updateTaskBodyKpiIdMax).nullish(),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'blocked']).optional().describe('Other statuses change only through `POST /tasks/{id}/move`, submit and review decisions (409 `invalid_status_transition`).'),
+  "assignee_id": zod.uuid().max(updateTaskBodyAssigneeIdMax).nullish().describe('Deprecated: use `assignee_ids`. Sets the primary PIC. A supporting PIC is promoted and the old primary becomes the first supporting PIC; anyone else replaces the primary and the supporting PICs stay. null removes every PIC.'),
+  "assignee_ids": zod.array(zod.uuid().max(updateTaskBodyAssigneeIdsItemMax)).max(updateTaskBodyAssigneeIdsMax).optional().describe('All PICs, primary first (at most 10). Each must be an active member of the division, or an active manager or admin (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.'),
+  "reviewer_ids": zod.array(zod.uuid().max(updateTaskBodyReviewerIdsItemMax)).max(updateTaskBodyReviewerIdsMax).optional().describe('Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), never a PIC (422 `reviewer_is_pic`), and never yourself unless you are already a reviewer of this task (422 `reviewer_is_self`). Set by any member of the task\'s division, a manager or an admin, PICs included.'),
+  "kpi_id": zod.uuid().max(updateTaskBodyKpiIdMax).nullish().describe('Moves the task to a KPI of the same division (null unlinks it). Allowed for every member of the division, managers and admins; when the old or new KPI belongs to a past objective year, admin only (403 `objective_year_closed`).'),
   "project_id": zod.uuid().max(updateTaskBodyProjectIdMax).nullish(),
   "start_date": zod.iso.date().max(updateTaskBodyStartDateMax).nullish(),
   "due_date": zod.iso.date().max(updateTaskBodyDueDateMax).nullish(),
   "position": zod.int().min(updateTaskBodyPositionMin).max(updateTaskBodyPositionMax).optional(),
-  "review_required": zod.boolean().optional().describe('Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise).')
+  "undo_context_change": zod.boolean().optional().describe('Undo of the caller\'s own last change of `kpi_id` or `project_id`. Send it with the previous `kpi_id` and `project_id`. Besides the KPI and project it restores the board column from before that change, for the task and for the sub-tasks that followed it and were not changed since. Accepted only when that change made the current version, by the same person, and the values sent are the ones before it (412 `version_mismatch` otherwise). `review_required` is never changed by it. Not together with `review_required` or `parent_task_id` (422).'),
+  "review_required": zod.boolean().optional().describe('Mark the task as review requested (an indicator; it blocks nothing). Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager or admin who is not a PIC, to the creator who has not been a PIC since the review was required, or to the person who switched it on (403 otherwise).')
 }).describe('Same parent rules as create (422 `task_parent_conflict`).')
 
 export const updateTaskResponseRecurrenceOneSeriesIdMax = 36;
@@ -1165,6 +2001,14 @@ export const updateTaskResponseTitleMax = 200;
 export const updateTaskResponseDescriptionMax = 10000;
 
 export const updateTaskResponsePriorityDefault = `normal`;
+export const updateTaskResponseNumberMin = 1;
+export const updateTaskResponseNumberMax = 9007199254740991;
+
+export const updateTaskResponseKeyMin = 3;
+export const updateTaskResponseKeyMax = 27;
+
+
+export const updateTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const updateTaskResponseAssigneeOneNameMax = 200;
 
 export const updateTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -1184,12 +2028,6 @@ export const updateTaskResponseDueDateMax = 10;
 export const updateTaskResponsePositionMin = 0;
 export const updateTaskResponsePositionMax = 1000000;
 
-export const updateTaskResponseChecklistTotalMin = 0;
-export const updateTaskResponseChecklistTotalMax = 200;
-
-export const updateTaskResponseChecklistDoneMin = 0;
-export const updateTaskResponseChecklistDoneMax = 200;
-
 export const updateTaskResponseAttachmentCountMin = 0;
 export const updateTaskResponseAttachmentCountMax = 1000;
 
@@ -1206,25 +2044,17 @@ export const updateTaskResponseCompletedAtMax = 35;
 export const updateTaskResponseVersionMin = 1;
 export const updateTaskResponseVersionMax = 2147483647;
 
+export const updateTaskResponseCreatedByUserOneNameMax = 200;
+
+export const updateTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const updateTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const updateTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const updateTaskResponseCreatedAtMax = 35;
 
 export const updateTaskResponseUpdatedAtMax = 35;
-
-export const updateTaskResponseChecklistItemTitleMax = 500;
-
-export const updateTaskResponseChecklistItemPositionMin = 0;
-export const updateTaskResponseChecklistItemPositionMax = 1000;
-
-export const updateTaskResponseChecklistItemDoneAtMax = 35;
-
-export const updateTaskResponseChecklistItemVersionMin = 1;
-export const updateTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const updateTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const updateTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const updateTaskResponseChecklistMax = 200;
 
 export const updateTaskResponseReviewsItemSubmissionNoMin = 1;
 export const updateTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -1275,11 +2105,7 @@ export const updateTaskResponseReviewersItemTeamsMax = 20;
 
 export const updateTaskResponseReviewersMax = 50;
 
-export const updateTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const updateTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const updateTaskResponseRelatedKnowledgeMax = 10;
+export const updateTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const updateTaskResponseLabelsItemIdMax = 36;
 
@@ -1290,6 +2116,97 @@ export const updateTaskResponseLabelsMax = 10;
 export const updateTaskResponseBoardColumnIdMax = 36;
 
 export const updateTaskResponseArchivedAtMax = 35;
+
+export const updateTaskResponseParentTaskIdMax = 36;
+
+export const updateTaskResponseSubtaskProgressDoneMin = 0;
+export const updateTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const updateTaskResponseSubtaskProgressTotalMin = 0;
+export const updateTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const updateTaskResponseSubtasksItemTitleMax = 200;
+
+export const updateTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const updateTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const updateTaskResponseSubtasksItemNumberMin = 1;
+export const updateTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const updateTaskResponseSubtasksItemKeyMin = 3;
+export const updateTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const updateTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const updateTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const updateTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const updateTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const updateTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const updateTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const updateTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const updateTaskResponseSubtasksItemStartDateMax = 10;
+
+export const updateTaskResponseSubtasksItemDueDateMax = 10;
+
+export const updateTaskResponseSubtasksItemPositionMin = 0;
+export const updateTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const updateTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const updateTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const updateTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const updateTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const updateTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const updateTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const updateTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const updateTaskResponseSubtasksItemVersionMin = 1;
+export const updateTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const updateTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const updateTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const updateTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const updateTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const updateTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const updateTaskResponseSubtasksItemLabelsMax = 10;
+
+export const updateTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const updateTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const updateTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const updateTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const updateTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const updateTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const updateTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const updateTaskResponseSubtasksMax = 50;
+
+export const updateTaskResponseParentOneKeyMin = 3;
+export const updateTaskResponseParentOneKeyMax = 27;
+
+
+export const updateTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const updateTaskResponseParentOneTitleMax = 200;
+
+export const updateTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -1309,30 +2226,29 @@ export const UpdateTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(updateTaskResponseTitleMax),
   "description": zod.string().max(updateTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(updateTaskResponsePriorityDefault),
+  "number": zod.int().min(updateTaskResponseNumberMin).max(updateTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(updateTaskResponseKeyMin).max(updateTaskResponseKeyMax).regex(updateTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(updateTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(updateTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(updateTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(updateTaskResponsePositionMin).max(updateTaskResponsePositionMax),
-  "checklist_total": zod.int().min(updateTaskResponseChecklistTotalMin).max(updateTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(updateTaskResponseChecklistDoneMin).max(updateTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(updateTaskResponseAttachmentCountMin).max(updateTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -1342,65 +2258,63 @@ export const UpdateTaskResponse = zod.object({
   "objective_name": zod.string().max(updateTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(updateTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(updateTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(updateTaskResponseVersionMin).max(updateTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(updateTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(updateTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(updateTaskResponseChecklistItemPositionMin).max(updateTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(updateTaskResponseChecklistItemVersionMin).max(updateTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseChecklistItemUpdatedAtMax)
-})).max(updateTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(updateTaskResponseReviewsItemSubmissionNoMin).max(updateTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(updateTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(updateTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(updateTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(updateTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(updateTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -1411,50 +2325,135 @@ export const UpdateTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskResponseReviewersItemTeamsItemNameMax)
 })).max(updateTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(updateTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(updateTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(updateTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(updateTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(updateTaskResponseLabelsItemIdMax),
   "name": zod.string().max(updateTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(updateTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(updateTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(updateTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(updateTaskResponseSubtaskProgressDoneMin).max(updateTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(updateTaskResponseSubtaskProgressTotalMin).max(updateTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(updateTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(updateTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(updateTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(updateTaskResponseSubtasksItemNumberMin).max(updateTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(updateTaskResponseSubtasksItemKeyMin).max(updateTaskResponseSubtasksItemKeyMax).regex(updateTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(updateTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(updateTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(updateTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(updateTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(updateTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(updateTaskResponseSubtasksItemPositionMin).max(updateTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(updateTaskResponseSubtasksItemAttachmentCountMin).max(updateTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(updateTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(updateTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(updateTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(updateTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(updateTaskResponseSubtasksItemVersionMin).max(updateTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(updateTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(updateTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(updateTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(updateTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(updateTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(updateTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(updateTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(updateTaskResponseSubtasksItemSubtaskProgressDoneMin).max(updateTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(updateTaskResponseSubtasksItemSubtaskProgressTotalMin).max(updateTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(updateTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(updateTaskResponseParentOneKeyMin).max(updateTaskResponseParentOneKeyMax).regex(updateTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(updateTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(updateTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived.
+ * Allowed to the creator, a supervisor of the division, a manager or an admin, also for a task under a KPI (KPI of a past objective year: admin only, 403 `objective_year_closed`). 409 `task_in_review` while a review is pending. 409 `division_archived` when the division of the target is archived. Deleting a parent does not delete its sub-tasks: their `parent_task_id` becomes null and they become ordinary tasks that keep their KPI and project.
  * @summary Delete (soft) a task
  */
 export const deleteTaskPathTaskIdMax = 36;
@@ -1470,13 +2469,13 @@ export const deleteTaskHeaderIfMatchMax = 64;
 
 
 export const DeleteTaskHeader = zod.object({
-  "If-Match": zod.string().max(deleteTaskHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412. Missing is accepted (no 428) on these deletes and `submitTask` for compatibility; clients should always send it.')
+  "If-Match": zod.string().max(deleteTaskHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
 })
 
 export const DeleteTaskResponse = zod.void()
 
 /**
- * Events of the task itself (create, update, submit, review decision), of its checklist items (also deleted ones; `entity.type` `checklist_item`) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of the task itself (create, update, submit, review decision) and of its reviews (`entity.type` `review`). Timer (time entry) events are not included: they are personal time records. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as the record itself: a record the caller may not read, a deleted record or a record of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a task
  */
 export const listTaskActivityPathTaskIdMax = 36;
@@ -1570,18 +2569,18 @@ export const ListTaskActivityResponse = zod.object({
   "actor": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTaskActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskActivityResponseItemsItemActorOneTeamsItemNameMax)
 })).max(listTaskActivityResponseItemsItemActorOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
-  "action": zod.string().max(listTaskActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
+  "action": zod.string().max(listTaskActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. The set the server records plus `project_template` (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable. `project_template` is no longer recorded; it stays filterable to find events from before the removal of project templates. Events of the removed checklists carry the legacy value `checklist_item`, which is not filterable.'),
   "id": zod.uuid(),
-  "name": zod.string().max(listTaskActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
+  "name": zod.string().max(listTaskActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task title, KPI/team/project/objective/division name). Null when the record no longer exists or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
   "fields": zod.array(zod.string().max(listTaskActivityResponseItemsItemFieldsItemMax)).max(listTaskActivityResponseItemsItemFieldsMax).describe('Names of the business fields this event changed (sorted; for creates the fields that were set, for deletes the fields recorded before deletion). Internal fields such as `version` are omitted; a free-text field is listed by its name (e.g. `title`, `description`).'),
   "changes": zod.array(zod.object({
@@ -1592,7 +2591,7 @@ export const ListTaskActivityResponse = zod.object({
   "after": zod.union([zod.string().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.number().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.boolean().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.array(zod.unknown()).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.looseObject({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
-  "before_name": zod.string().max(listTaskActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
+  "before_name": zod.string().max(listTaskActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; older `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
   "after_name": zod.string().max(listTaskActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
   "before_people": zod.array(zod.object({
   "user_id": zod.uuid(),
@@ -1604,7 +2603,7 @@ export const ListTaskActivityResponse = zod.object({
   "name": zod.string().max(listTaskActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
   "role": zod.string().max(listTaskActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
 }).describe('One person of a `people` change.')).max(listTaskActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listTaskActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (older knowledge link entries) is a change with the knowledge item\'s id.')).max(listTaskActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listTaskActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({
@@ -1619,6 +2618,214 @@ export const ListTaskActivityResponse = zod.object({
 }).describe('One recorded change of a record or of one of its children, derived from the audit trail.')).max(listTaskActivityResponseItemsMax),
   "next_cursor": zod.string().max(listTaskActivityResponseNextCursorMax).nullable().describe('Opaque cursor for older entries; null on the last page.'),
   "prev_cursor": zod.string().max(listTaskActivityResponsePrevCursorMax).nullable().describe('Opaque cursor for newer entries; null on the first page.')
+})
+
+/**
+ * The comments of `listTaskComments` and the entries of `listTaskActivity` merged, newest first (`at` DESC, then id), cursor-paged towards older items (`limit` 1–50, default 30). Same read rule and same content as those two lists: a task the caller may not read, a deleted task or a task of another tenant → 404 `not_found`. Consecutive identical activity by the same person (same action, record, fields and values, with nothing in between) is returned once with `count`. Submitting for review writes two events in one transaction (`review.submit` and `task.submit`); they are returned as one `review.submit` item and never split across pages. Reordering a card inside its column (`task.reorder`) is left out; `listTaskActivity` and the audit log keep it. A page may hold fewer items than `limit` while `next_cursor` is set.
+ * @summary Comments and activity of a task in one list
+ */
+export const listTaskFeedPathTaskIdMax = 36;
+
+
+
+export const ListTaskFeedParams = zod.object({
+  "task_id": zod.uuid().max(listTaskFeedPathTaskIdMax).describe('Task id.')
+})
+
+export const listTaskFeedQueryCursorMax = 512;
+
+export const listTaskFeedQueryLimitDefault = 30;
+export const listTaskFeedQueryLimitMin = 1;
+export const listTaskFeedQueryLimitMax = 50;
+
+
+
+export const ListTaskFeedQueryParams = zod.object({
+  "cursor": zod.string().max(listTaskFeedQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
+  "limit": zod.int().min(listTaskFeedQueryLimitMin).max(listTaskFeedQueryLimitMax).default(listTaskFeedQueryLimitDefault).describe('Page size of a task feed (1–50; outside → 400 `invalid_parameter`).')
+})
+
+export const listTaskFeedResponseItemsItemAtMax = 35;
+
+export const listTaskFeedResponseItemsItemCountMin = 1;
+export const listTaskFeedResponseItemsItemCountMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneAuthorNameMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneAuthorDivisionIdsMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneAuthorTeamsItemNameMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneAuthorTeamsMax = 20;
+
+export const listTaskFeedResponseItemsItemCommentOneBodyMax = 4000;
+
+export const listTaskFeedResponseItemsItemCommentOneVersionMin = 1;
+export const listTaskFeedResponseItemsItemCommentOneVersionMax = 2147483647;
+
+export const listTaskFeedResponseItemsItemCommentOneMentionsItemNameMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneMentionsItemDivisionIdsMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneMentionsItemTeamsItemNameMax = 200;
+
+export const listTaskFeedResponseItemsItemCommentOneMentionsItemTeamsMax = 20;
+
+export const listTaskFeedResponseItemsItemCommentOneMentionsMax = 20;
+
+export const listTaskFeedResponseItemsItemActivityOneAtMax = 35;
+
+export const listTaskFeedResponseItemsItemActivityOneActorOneNameMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneActorOneDivisionIdsMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneActorOneTeamsItemNameMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneActorOneTeamsMax = 20;
+
+export const listTaskFeedResponseItemsItemActivityOneActionMax = 100;
+
+export const listTaskFeedResponseItemsItemActivityOneEntityNameMax = 500;
+
+export const listTaskFeedResponseItemsItemActivityOneFieldsItemMax = 64;
+
+export const listTaskFeedResponseItemsItemActivityOneFieldsMax = 100;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemFieldMax = 64;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemBeforeNameMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemAfterNameMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemBeforePeopleItemNameMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemBeforePeopleItemRoleMax = 32;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemBeforePeopleMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemAfterPeopleItemNameMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemAfterPeopleItemRoleMax = 32;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesItemAfterPeopleMax = 200;
+
+export const listTaskFeedResponseItemsItemActivityOneChangesMax = 100;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodStartMax = 10;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneStartMax = 10;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneEndMax = 10;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneIndexMin = 1;
+export const listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneIndexMax = 12;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneLabelMax = 16;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOneValueBeforeMin = -1000000000000;
+export const listTaskFeedResponseItemsItemActivityOneCheckinOneValueBeforeMax = 1000000000000;
+
+export const listTaskFeedResponseItemsItemActivityOneCheckinOneValueAfterMin = -1000000000000;
+export const listTaskFeedResponseItemsItemActivityOneCheckinOneValueAfterMax = 1000000000000;
+
+export const listTaskFeedResponseItemsMax = 50;
+
+export const listTaskFeedResponseNextCursorMax = 512;
+
+
+
+export const ListTaskFeedResponse = zod.object({
+  "items": zod.array(zod.object({
+  "kind": zod.enum(['comment', 'activity']),
+  "at": zod.iso.datetime({"offset":true}).max(listTaskFeedResponseItemsItemAtMax).describe('`created_at` of the comment or `at` of the newest collapsed activity entry.'),
+  "count": zod.int().min(listTaskFeedResponseItemsItemCountMin).max(listTaskFeedResponseItemsItemCountMax).describe('Number of identical consecutive activity entries in this item; 1 for comments.'),
+  "comment": zod.union([zod.object({
+  "id": zod.uuid(),
+  "task_id": zod.uuid(),
+  "author": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemCommentOneAuthorNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskFeedResponseItemsItemCommentOneAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemCommentOneAuthorTeamsItemNameMax)
+})).max(listTaskFeedResponseItemsItemCommentOneAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "body": zod.string().max(listTaskFeedResponseItemsItemCommentOneBodyMax).describe('Markdown; empty when `deleted`. Render with the safe Markdown renderer; resolve `@[user:<id>]` with `mentions`.'),
+  "created_at": zod.iso.datetime({"offset":true}),
+  "edited_at": zod.iso.datetime({"offset":true}).nullable().describe('Time of the last edit; null when never edited.'),
+  "deleted": zod.boolean(),
+  "version": zod.int().min(listTaskFeedResponseItemsItemCommentOneVersionMin).max(listTaskFeedResponseItemsItemCommentOneVersionMax).describe('Optimistic concurrency version; the ETag is `"<version>"`.'),
+  "can_edit": zod.boolean().describe('Display hint; the server re-checks.'),
+  "can_delete": zod.boolean().describe('Display hint; the server re-checks.'),
+  "mentions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemCommentOneMentionsItemNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskFeedResponseItemsItemCommentOneMentionsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemCommentOneMentionsItemTeamsItemNameMax)
+})).max(listTaskFeedResponseItemsItemCommentOneMentionsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listTaskFeedResponseItemsItemCommentOneMentionsMax).describe('People mentioned in `body`, with current display names.')
+}),zod.null()]),
+  "activity": zod.union([zod.object({
+  "id": zod.uuid().describe('Audit event id.'),
+  "at": zod.iso.datetime({"offset":true}).max(listTaskFeedResponseItemsItemActivityOneAtMax),
+  "actor": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemActivityOneActorOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskFeedResponseItemsItemActivityOneActorOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemActivityOneActorOneTeamsItemNameMax)
+})).max(listTaskFeedResponseItemsItemActivityOneActorOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
+  "action": zod.string().max(listTaskFeedResponseItemsItemActivityOneActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
+  "entity": zod.object({
+  "type": zod.enum(['division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. The set the server records plus `project_template` (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable. `project_template` is no longer recorded; it stays filterable to find events from before the removal of project templates. Events of the removed checklists carry the legacy value `checklist_item`, which is not filterable.'),
+  "id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemActivityOneEntityNameMax).nullable().describe('Current name of the record (task title, KPI/team/project/objective/division name). Null when the record no longer exists or has no name (reviews).')
+}).describe('The record an activity entry is about (the requested record or one of its children).'),
+  "fields": zod.array(zod.string().max(listTaskFeedResponseItemsItemActivityOneFieldsItemMax)).max(listTaskFeedResponseItemsItemActivityOneFieldsMax).describe('Names of the business fields this event changed (sorted; for creates the fields that were set, for deletes the fields recorded before deletion). Internal fields such as `version` are omitted; a free-text field is listed by its name (e.g. `title`, `description`).'),
+  "changes": zod.array(zod.object({
+  "field": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemFieldMax),
+  "before": zod.union([zod.string().describe('Value before the change (any JSON value; null when the field was empty or the entry is a create).'),zod.number().describe('Value before the change (any JSON value; null when the field was empty or the entry is a create).'),zod.boolean().describe('Value before the change (any JSON value; null when the field was empty or the entry is a create).'),zod.array(zod.unknown()).describe('Value before the change (any JSON value; null when the field was empty or the entry is a create).'),zod.looseObject({
+
+}).describe('Value before the change (any JSON value; null when the field was empty or the entry is a create).')]).nullable().describe('Value before the change (any JSON value; null when the field was empty or the entry is a create).'),
+  "after": zod.union([zod.string().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.number().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.boolean().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.array(zod.unknown()).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.looseObject({
+
+}).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
+  "before_name": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; older `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
+  "after_name": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
+  "before_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemBeforePeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemBeforePeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listTaskFeedResponseItemsItemActivityOneChangesItemBeforePeopleMax).nullish().describe('For the `people` field of projects and objectives (`project.set_people`, `objective.set_people`): the people before the change, each with user id, display name and role, in the order of `before`. Null for every other field. Compare with `after_people` to show who was added, removed or got another role.'),
+  "after_people": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "name": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
+  "role": zod.string().max(listTaskFeedResponseItemsItemActivityOneChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
+}).describe('One person of a `people` change.')).max(listTaskFeedResponseItemsItemActivityOneChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (older knowledge link entries) is a change with the knowledge item\'s id.')).max(listTaskFeedResponseItemsItemActivityOneChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+  "checkin": zod.union([zod.object({
+  "period_start": zod.iso.date().max(listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
+  "period": zod.union([zod.object({
+  "start": zod.iso.date().max(listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneStartMax).describe('First day (the check-in `period_start`).'),
+  "end": zod.iso.date().max(listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneEndMax).describe('Last day (inclusive).'),
+  "index": zod.int().min(listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneIndexMin).max(listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneIndexMax).describe('1-based position in the year (month 1–12, quarter 1–4, year 1).'),
+  "label": zod.string().max(listTaskFeedResponseItemsItemActivityOneCheckinOnePeriodOneLabelMax).describe('Canonical label: `2027-01` (monthly), `2027-Q1` (quarterly), `2027` (yearly). Clients format their own display text.')
+}).describe('One check-in period of a KPI\'s objective year.'),zod.null()]).describe('The period (with its canonical `label`) under the KPI frequency recorded with the change (entries recorded before 2026-12-14 carry none: the KPI\'s current `frequency` is used); null when `period_start` is not a period start of that frequency or the frequency is unknown.'),
+  "value_before": zod.number().min(listTaskFeedResponseItemsItemActivityOneCheckinOneValueBeforeMin).max(listTaskFeedResponseItemsItemActivityOneCheckinOneValueBeforeMax).nullable().describe('Value before the change; null when the entry created the period\'s check-in.'),
+  "value_after": zod.number().min(listTaskFeedResponseItemsItemActivityOneCheckinOneValueAfterMin).max(listTaskFeedResponseItemsItemActivityOneCheckinOneValueAfterMax).nullable().describe('Value after the change; null when the entry deleted the check-in.')
+}).describe('Period and values of a KPI check-in change (from the audit trail).'),zod.null()]).describe('Set on KPI check-in entries (`kpi.checkin_upsert`, `kpi.checkin_update`, `kpi.checkin_delete`, entity `kpi`; in the KPI and the objective activity): the period and the value before and after. Null on every other entry. The note is never included (it is free text; `fields` lists `checkin`).')
+}).describe('One recorded change of a record or of one of its children, derived from the audit trail.'),zod.null()])
+}).describe('One comment or one recorded change of a task. Exactly one of `comment` and `activity` is set, matching `kind`.')).max(listTaskFeedResponseItemsMax),
+  "next_cursor": zod.string().max(listTaskFeedResponseNextCursorMax).nullable().describe('Opaque cursor for older items; null on the last page.'),
+  "can_comment": zod.boolean().describe('Whether the caller may add comments (task team). Display hint; the server re-checks.')
 })
 
 /**
@@ -1684,13 +2891,13 @@ export const ListTaskCommentsResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskCommentsResponseItemsItemAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTaskCommentsResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskCommentsResponseItemsItemAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskCommentsResponseItemsItemAuthorTeamsItemNameMax)
 })).max(listTaskCommentsResponseItemsItemAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "body": zod.string().max(listTaskCommentsResponseItemsItemBodyMax).describe('Markdown; empty when `deleted`. Render with the safe Markdown renderer; resolve `@[user:<id>]` with `mentions`.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "edited_at": zod.iso.datetime({"offset":true}).nullable().describe('Time of the last edit; null when never edited.'),
@@ -1701,13 +2908,13 @@ export const ListTaskCommentsResponse = zod.object({
   "mentions": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskCommentsResponseItemsItemMentionsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTaskCommentsResponseItemsItemMentionsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskCommentsResponseItemsItemMentionsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskCommentsResponseItemsItemMentionsItemTeamsItemNameMax)
 })).max(listTaskCommentsResponseItemsItemMentionsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listTaskCommentsResponseItemsItemMentionsMax).describe('People mentioned in `body`, with current display names.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listTaskCommentsResponseItemsItemMentionsMax).describe('People mentioned in `body`, with current display names.')
 })).max(listTaskCommentsResponseItemsMax),
   "next_cursor": zod.string().max(listTaskCommentsResponseNextCursorMax).nullable().describe('Opaque cursor for newer comments; null on the last page.'),
   "prev_cursor": zod.string().max(listTaskCommentsResponsePrevCursorMax).nullable().describe('Opaque cursor for older comments; null on the first page.'),
@@ -1777,13 +2984,13 @@ export const CreateTaskCommentResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskCommentResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskCommentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskCommentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskCommentResponseAuthorTeamsItemNameMax)
 })).max(createTaskCommentResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "body": zod.string().max(createTaskCommentResponseBodyMax).describe('Markdown; empty when `deleted`. Render with the safe Markdown renderer; resolve `@[user:<id>]` with `mentions`.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "edited_at": zod.iso.datetime({"offset":true}).nullable().describe('Time of the last edit; null when never edited.'),
@@ -1794,13 +3001,13 @@ export const CreateTaskCommentResponse = zod.object({
   "mentions": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskCommentResponseMentionsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskCommentResponseMentionsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskCommentResponseMentionsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskCommentResponseMentionsItemTeamsItemNameMax)
 })).max(createTaskCommentResponseMentionsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTaskCommentResponseMentionsMax).describe('People mentioned in `body`, with current display names.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTaskCommentResponseMentionsMax).describe('People mentioned in `body`, with current display names.')
 })
 
 /**
@@ -1866,13 +3073,13 @@ export const UpdateTaskCommentResponse = zod.object({
   "author": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskCommentResponseAuthorNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskCommentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskCommentResponseAuthorDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskCommentResponseAuthorTeamsItemNameMax)
 })).max(updateTaskCommentResponseAuthorTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "body": zod.string().max(updateTaskCommentResponseBodyMax).describe('Markdown; empty when `deleted`. Render with the safe Markdown renderer; resolve `@[user:<id>]` with `mentions`.'),
   "created_at": zod.iso.datetime({"offset":true}),
   "edited_at": zod.iso.datetime({"offset":true}).nullable().describe('Time of the last edit; null when never edited.'),
@@ -1883,13 +3090,13 @@ export const UpdateTaskCommentResponse = zod.object({
   "mentions": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskCommentResponseMentionsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTaskCommentResponseMentionsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTaskCommentResponseMentionsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTaskCommentResponseMentionsItemTeamsItemNameMax)
 })).max(updateTaskCommentResponseMentionsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTaskCommentResponseMentionsMax).describe('People mentioned in `body`, with current display names.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTaskCommentResponseMentionsMax).describe('People mentioned in `body`, with current display names.')
 })
 
 /**
@@ -1912,7 +3119,7 @@ export const deleteTaskCommentHeaderIfMatchMax = 64;
 
 
 export const DeleteTaskCommentHeader = zod.object({
-  "If-Match": zod.string().max(deleteTaskCommentHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412. Missing is accepted (no 428) on these deletes and `submitTask` for compatibility; clients should always send it.')
+  "If-Match": zod.string().max(deleteTaskCommentHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
 })
 
 export const DeleteTaskCommentResponse = zod.void()
@@ -2008,13 +3215,13 @@ export const ListTaskAttachmentsResponse = zod.object({
   "uploaded_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskAttachmentsResponseItemsItemUploadedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTaskAttachmentsResponseItemsItemUploadedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskAttachmentsResponseItemsItemUploadedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskAttachmentsResponseItemsItemUploadedByTeamsItemNameMax)
 })).max(listTaskAttachmentsResponseItemsItemUploadedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "created_at": zod.iso.datetime({"offset":true}).max(listTaskAttachmentsResponseItemsItemCreatedAtMax),
   "can_delete": zod.boolean().describe('Display hint; the server re-checks.')
 })).max(listTaskAttachmentsResponseItemsMax),
@@ -2031,7 +3238,7 @@ export const ListTaskAttachmentsResponse = zod.object({
  * Body: the raw file bytes (not multipart), streamed to object storage without being held in memory. `Content-Length` is required (411 `length_required`). Accepted types are decided from the content and the extension of `name` together, never from `Content-Type` (which may be any value; `application/octet-stream` is declared): JPEG (`.jpg`, `.jpeg`), PNG (`.png`), WebP (`.webp`), PDF (`.pdf`), Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`) and CSV (`.csv`, UTF-8 text). The signature must match the extension, Office files must be OOXML packages whose `[Content_Types].xml` declares the main part of that format without macros and whose uncompressed size stays within 250 MiB and 10000 entries, and CSV must be valid UTF-8 without NUL bytes or markup. Anything else (HTML, SVG, executables, ZIP or other archives, a `.pdf` holding HTML, a fake `.docx`) → 415 `file_type_not_allowed`.
  * Limits are instance settings: `PALEMO_UPLOAD_MAX_BYTES` (default 26214400, 25 MiB) per file → 413 `payload_too_large`; `PALEMO_UPLOAD_TENANT_QUOTA_BYTES` (default 5368709120, 5 GiB) for all live files of the organization → 409 `storage_quota_exceeded`.
  * Requires `Idempotency-Key`; the key's fingerprint includes the SHA-256 of the streamed bytes, so a retry with the same file replays the first answer and a different file with the same key → 422 `idempotency_key_reused`.
- * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Followers of the task (except the uploader) receive an `attachment_added` notification. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
+ * When malware scanning is enabled on the instance (`PALEMO_UPLOAD_CLAMD_ADDR`), the file is stored with `status` `pending` until the scan passes; otherwise `available`. Audited as `task_attachment.create` with size, media type and SHA-256, never the file name or content. Rate limited (upload class).
  * @summary Upload a file to a task
  */
 export const createTaskAttachmentPathTaskIdMax = 36;
@@ -2099,13 +3306,13 @@ export const CreateTaskAttachmentResponse = zod.object({
   "uploaded_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskAttachmentResponseUploadedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTaskAttachmentResponseUploadedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTaskAttachmentResponseUploadedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTaskAttachmentResponseUploadedByTeamsItemNameMax)
 })).max(createTaskAttachmentResponseUploadedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "created_at": zod.iso.datetime({"offset":true}).max(createTaskAttachmentResponseCreatedAtMax),
   "can_delete": zod.boolean().describe('Display hint; the server re-checks.')
 })
@@ -2235,13 +3442,13 @@ export const ListTaskFollowersResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskFollowersResponseItemsItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listTaskFollowersResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listTaskFollowersResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listTaskFollowersResponseItemsItemUserTeamsItemNameMax)
 })).max(listTaskFollowersResponseItemsItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "reason": zod.enum(['creator', 'pic', 'reviewer', 'commenter', 'mention', 'manual', 'added']).describe('Why the user follows the task; absent when not following. `added`: added by a PIC, the division supervisor or an admin.'),
   "added_by": zod.uuid().max(listTaskFollowersResponseItemsItemAddedByMax).nullable().describe('Who added the follower, for `added`.')
 })).max(listTaskFollowersResponseItemsMax),
@@ -2282,13 +3489,13 @@ export const AddTaskFollowerResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(addTaskFollowerResponseItemsItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(addTaskFollowerResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(addTaskFollowerResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(addTaskFollowerResponseItemsItemUserTeamsItemNameMax)
 })).max(addTaskFollowerResponseItemsItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "reason": zod.enum(['creator', 'pic', 'reviewer', 'commenter', 'mention', 'manual', 'added']).describe('Why the user follows the task; absent when not following. `added`: added by a PIC, the division supervisor or an admin.'),
   "added_by": zod.uuid().max(addTaskFollowerResponseItemsItemAddedByMax).nullable().describe('Who added the follower, for `added`.')
 })).max(addTaskFollowerResponseItemsMax),
@@ -2329,13 +3536,13 @@ export const RemoveTaskFollowerResponse = zod.object({
   "user": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(removeTaskFollowerResponseItemsItemUserNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(removeTaskFollowerResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(removeTaskFollowerResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(removeTaskFollowerResponseItemsItemUserTeamsItemNameMax)
 })).max(removeTaskFollowerResponseItemsItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "reason": zod.enum(['creator', 'pic', 'reviewer', 'commenter', 'mention', 'manual', 'added']).describe('Why the user follows the task; absent when not following. `added`: added by a PIC, the division supervisor or an admin.'),
   "added_by": zod.uuid().max(removeTaskFollowerResponseItemsItemAddedByMax).nullable().describe('Who added the follower, for `added`.')
 })).max(removeTaskFollowerResponseItemsMax),
@@ -2384,13 +3591,13 @@ export const ListMentionCandidatesResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMentionCandidatesResponseItemsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listMentionCandidatesResponseItemsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listMentionCandidatesResponseItemsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listMentionCandidatesResponseItemsItemTeamsItemNameMax)
 })).max(listMentionCandidatesResponseItemsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listMentionCandidatesResponseItemsMax)
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listMentionCandidatesResponseItemsMax)
 })
 
 /**
@@ -2416,7 +3623,7 @@ export const submitTaskHeaderIfMatchMax = 64;
 
 export const SubmitTaskHeader = zod.object({
   "Idempotency-Key": zod.string().min(submitTaskHeaderIdempotencyKeyMin).max(submitTaskHeaderIdempotencyKeyMax).regex(submitTaskHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.'),
-  "If-Match": zod.string().max(submitTaskHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412. Missing is accepted (no 428) on these deletes and `submitTask` for compatibility; clients should always send it.')
+  "If-Match": zod.string().max(submitTaskHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
 })
 
 export const submitTaskBodyNotesMax = 4000;
@@ -2444,6 +3651,14 @@ export const submitTaskResponseTitleMax = 200;
 export const submitTaskResponseDescriptionMax = 10000;
 
 export const submitTaskResponsePriorityDefault = `normal`;
+export const submitTaskResponseNumberMin = 1;
+export const submitTaskResponseNumberMax = 9007199254740991;
+
+export const submitTaskResponseKeyMin = 3;
+export const submitTaskResponseKeyMax = 27;
+
+
+export const submitTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const submitTaskResponseAssigneeOneNameMax = 200;
 
 export const submitTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -2463,12 +3678,6 @@ export const submitTaskResponseDueDateMax = 10;
 export const submitTaskResponsePositionMin = 0;
 export const submitTaskResponsePositionMax = 1000000;
 
-export const submitTaskResponseChecklistTotalMin = 0;
-export const submitTaskResponseChecklistTotalMax = 200;
-
-export const submitTaskResponseChecklistDoneMin = 0;
-export const submitTaskResponseChecklistDoneMax = 200;
-
 export const submitTaskResponseAttachmentCountMin = 0;
 export const submitTaskResponseAttachmentCountMax = 1000;
 
@@ -2485,25 +3694,17 @@ export const submitTaskResponseCompletedAtMax = 35;
 export const submitTaskResponseVersionMin = 1;
 export const submitTaskResponseVersionMax = 2147483647;
 
+export const submitTaskResponseCreatedByUserOneNameMax = 200;
+
+export const submitTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const submitTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const submitTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const submitTaskResponseCreatedAtMax = 35;
 
 export const submitTaskResponseUpdatedAtMax = 35;
-
-export const submitTaskResponseChecklistItemTitleMax = 500;
-
-export const submitTaskResponseChecklistItemPositionMin = 0;
-export const submitTaskResponseChecklistItemPositionMax = 1000;
-
-export const submitTaskResponseChecklistItemDoneAtMax = 35;
-
-export const submitTaskResponseChecklistItemVersionMin = 1;
-export const submitTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const submitTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const submitTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const submitTaskResponseChecklistMax = 200;
 
 export const submitTaskResponseReviewsItemSubmissionNoMin = 1;
 export const submitTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -2554,11 +3755,7 @@ export const submitTaskResponseReviewersItemTeamsMax = 20;
 
 export const submitTaskResponseReviewersMax = 50;
 
-export const submitTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const submitTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const submitTaskResponseRelatedKnowledgeMax = 10;
+export const submitTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const submitTaskResponseLabelsItemIdMax = 36;
 
@@ -2569,6 +3766,97 @@ export const submitTaskResponseLabelsMax = 10;
 export const submitTaskResponseBoardColumnIdMax = 36;
 
 export const submitTaskResponseArchivedAtMax = 35;
+
+export const submitTaskResponseParentTaskIdMax = 36;
+
+export const submitTaskResponseSubtaskProgressDoneMin = 0;
+export const submitTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const submitTaskResponseSubtaskProgressTotalMin = 0;
+export const submitTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const submitTaskResponseSubtasksItemTitleMax = 200;
+
+export const submitTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const submitTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const submitTaskResponseSubtasksItemNumberMin = 1;
+export const submitTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const submitTaskResponseSubtasksItemKeyMin = 3;
+export const submitTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const submitTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const submitTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const submitTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const submitTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const submitTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const submitTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const submitTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const submitTaskResponseSubtasksItemStartDateMax = 10;
+
+export const submitTaskResponseSubtasksItemDueDateMax = 10;
+
+export const submitTaskResponseSubtasksItemPositionMin = 0;
+export const submitTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const submitTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const submitTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const submitTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const submitTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const submitTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const submitTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const submitTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const submitTaskResponseSubtasksItemVersionMin = 1;
+export const submitTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const submitTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const submitTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const submitTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const submitTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const submitTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const submitTaskResponseSubtasksItemLabelsMax = 10;
+
+export const submitTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const submitTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const submitTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const submitTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const submitTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const submitTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const submitTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const submitTaskResponseSubtasksMax = 50;
+
+export const submitTaskResponseParentOneKeyMin = 3;
+export const submitTaskResponseParentOneKeyMax = 27;
+
+
+export const submitTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const submitTaskResponseParentOneTitleMax = 200;
+
+export const submitTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -2588,30 +3876,29 @@ export const SubmitTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(submitTaskResponseTitleMax),
   "description": zod.string().max(submitTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(submitTaskResponsePriorityDefault),
+  "number": zod.int().min(submitTaskResponseNumberMin).max(submitTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(submitTaskResponseKeyMin).max(submitTaskResponseKeyMax).regex(submitTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(submitTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(submitTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(submitTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(submitTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(submitTaskResponsePositionMin).max(submitTaskResponsePositionMax),
-  "checklist_total": zod.int().min(submitTaskResponseChecklistTotalMin).max(submitTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(submitTaskResponseChecklistDoneMin).max(submitTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(submitTaskResponseAttachmentCountMin).max(submitTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -2621,65 +3908,63 @@ export const SubmitTaskResponse = zod.object({
   "objective_name": zod.string().max(submitTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(submitTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(submitTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(submitTaskResponseVersionMin).max(submitTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(submitTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(submitTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(submitTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(submitTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(submitTaskResponseChecklistItemPositionMin).max(submitTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(submitTaskResponseChecklistItemVersionMin).max(submitTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseChecklistItemUpdatedAtMax)
-})).max(submitTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(submitTaskResponseReviewsItemSubmissionNoMin).max(submitTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(submitTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(submitTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(submitTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(submitTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(submitTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(submitTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(submitTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -2690,50 +3975,135 @@ export const SubmitTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(submitTaskResponseReviewersItemTeamsItemNameMax)
 })).max(submitTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(submitTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(submitTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(submitTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(submitTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(submitTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(submitTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(submitTaskResponseLabelsItemIdMax),
   "name": zod.string().max(submitTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(submitTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(submitTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(submitTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(submitTaskResponseSubtaskProgressDoneMin).max(submitTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(submitTaskResponseSubtaskProgressTotalMin).max(submitTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(submitTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(submitTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(submitTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(submitTaskResponseSubtasksItemNumberMin).max(submitTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(submitTaskResponseSubtasksItemKeyMin).max(submitTaskResponseSubtasksItemKeyMax).regex(submitTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(submitTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(submitTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(submitTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(submitTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(submitTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(submitTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(submitTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(submitTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(submitTaskResponseSubtasksItemPositionMin).max(submitTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(submitTaskResponseSubtasksItemAttachmentCountMin).max(submitTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(submitTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(submitTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(submitTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(submitTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(submitTaskResponseSubtasksItemVersionMin).max(submitTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(submitTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(submitTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(submitTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(submitTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(submitTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(submitTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(submitTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(submitTaskResponseSubtasksItemSubtaskProgressDoneMin).max(submitTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(submitTaskResponseSubtasksItemSubtaskProgressTotalMin).max(submitTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(submitTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(submitTaskResponseParentOneKeyMin).max(submitTaskResponseParentOneKeyMax).regex(submitTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(submitTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(submitTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * Requires `Idempotency-Key`. Changes the status and/or the card order. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_move`); actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. Reordering alone does not change `version`.
+ * Requires `Idempotency-Key`. Changes the status and/or the card order. An open task may be moved by every member of its division, managers and admins (`permissions.can_move`). A `done` or `rejected` task may be moved by a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin. Actor and audit come from the session. The task moves freely between all statuses, with or without a PIC and whatever `review_required` says. `review` submits the task for review through the reviewer chain with an empty note (same rules as `submitTask`: 422 `no_eligible_reviewer`). Moving a task out of `review` withdraws its pending review (`withdrawn`, audited `review.withdraw`). Moving a `done` or `rejected` task elsewhere reopens it (`completed_at` cleared); moving to `done` or `rejected` stops running timers. Moving to `review` or `done` clears `revision_requested`. Moving to or from `done` under a KPI of a past objective year is admin only (403 `objective_year_closed`). 409 `project_closed`, `division_archived`. `undo_move` lets the person who made the last move to `done` take back exactly that move (see `TaskMove`). Reordering alone does not change `version`. `If-Match` is optional: when present it must match the task `version` (same ETag as `updateTask`), otherwise 412 `version_mismatch` and nothing changes; without it the move is not version-checked.
  * @summary Move a task on the board
  */
 export const moveTaskPathTaskIdMax = 36;
@@ -2749,10 +4119,13 @@ export const moveTaskHeaderIdempotencyKeyMax = 255;
 
 
 export const moveTaskHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+export const moveTaskHeaderIfMatchMax = 64;
+
 
 
 export const MoveTaskHeader = zod.object({
-  "Idempotency-Key": zod.string().min(moveTaskHeaderIdempotencyKeyMin).max(moveTaskHeaderIdempotencyKeyMax).regex(moveTaskHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+  "Idempotency-Key": zod.string().min(moveTaskHeaderIdempotencyKeyMin).max(moveTaskHeaderIdempotencyKeyMax).regex(moveTaskHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.'),
+  "If-Match": zod.string().max(moveTaskHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412 `version_mismatch`. Missing is accepted (no 428) on these deletes, `submitTask` and `moveTask`.')
 })
 
 export const moveTaskBodyAfterIdMax = 36;
@@ -2764,10 +4137,11 @@ export const moveTaskBodyColumnIdMax = 36;
 
 
 export const MoveTaskBody = zod.object({
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).optional().describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).optional().describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "after_id": zod.uuid().max(moveTaskBodyAfterIdMax).nullish(),
   "before_id": zod.uuid().max(moveTaskBodyBeforeIdMax).nullish(),
-  "column_id": zod.uuid().max(moveTaskBodyColumnIdMax).optional().describe('Target custom column of the project board; the status becomes the category of the column (`status`, when also sent, must match: 422 `not_allowed` on `column_id`). Unknown column or a task outside that project → 422 `not_found`.')
+  "column_id": zod.uuid().max(moveTaskBodyColumnIdMax).optional().describe('Target custom column of the project board; the status becomes the category of the column (`status`, when also sent, must match: 422 `not_allowed` on `column_id`). Unknown column or a task outside that project → 422 `not_found`.'),
+  "undo_move": zod.boolean().optional().describe('Undo of the caller\'s own move of this task to `done`. Send it with the previous `status` or `column_id`. It is allowed to whoever may move an open task, also when a `done` task is otherwise closed to them. Accepted only when the caller\'s move made the current version, nothing else changed the task since, no review was decided since, and the target is the status from before that move (412 `version_mismatch` otherwise). The closed project and past objective year rules still apply.')
 }).describe('Move a card on the task board. `status` changes the column; `after_id`/`before_id` place it between neighbouring cards (the card directly above / below it). With `after_id` the card goes right after that card; `before_id` alone puts it right before that card. Neighbours must be live tasks of the same organization (422 `board_neighbor_invalid`).')
 
 export const moveTaskResponseRecurrenceOneSeriesIdMax = 36;
@@ -2787,6 +4161,14 @@ export const moveTaskResponseTitleMax = 200;
 export const moveTaskResponseDescriptionMax = 10000;
 
 export const moveTaskResponsePriorityDefault = `normal`;
+export const moveTaskResponseNumberMin = 1;
+export const moveTaskResponseNumberMax = 9007199254740991;
+
+export const moveTaskResponseKeyMin = 3;
+export const moveTaskResponseKeyMax = 27;
+
+
+export const moveTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const moveTaskResponseAssigneeOneNameMax = 200;
 
 export const moveTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -2806,12 +4188,6 @@ export const moveTaskResponseDueDateMax = 10;
 export const moveTaskResponsePositionMin = 0;
 export const moveTaskResponsePositionMax = 1000000;
 
-export const moveTaskResponseChecklistTotalMin = 0;
-export const moveTaskResponseChecklistTotalMax = 200;
-
-export const moveTaskResponseChecklistDoneMin = 0;
-export const moveTaskResponseChecklistDoneMax = 200;
-
 export const moveTaskResponseAttachmentCountMin = 0;
 export const moveTaskResponseAttachmentCountMax = 1000;
 
@@ -2828,25 +4204,17 @@ export const moveTaskResponseCompletedAtMax = 35;
 export const moveTaskResponseVersionMin = 1;
 export const moveTaskResponseVersionMax = 2147483647;
 
+export const moveTaskResponseCreatedByUserOneNameMax = 200;
+
+export const moveTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const moveTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const moveTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const moveTaskResponseCreatedAtMax = 35;
 
 export const moveTaskResponseUpdatedAtMax = 35;
-
-export const moveTaskResponseChecklistItemTitleMax = 500;
-
-export const moveTaskResponseChecklistItemPositionMin = 0;
-export const moveTaskResponseChecklistItemPositionMax = 1000;
-
-export const moveTaskResponseChecklistItemDoneAtMax = 35;
-
-export const moveTaskResponseChecklistItemVersionMin = 1;
-export const moveTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const moveTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const moveTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const moveTaskResponseChecklistMax = 200;
 
 export const moveTaskResponseReviewsItemSubmissionNoMin = 1;
 export const moveTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -2897,11 +4265,7 @@ export const moveTaskResponseReviewersItemTeamsMax = 20;
 
 export const moveTaskResponseReviewersMax = 50;
 
-export const moveTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const moveTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const moveTaskResponseRelatedKnowledgeMax = 10;
+export const moveTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const moveTaskResponseLabelsItemIdMax = 36;
 
@@ -2912,6 +4276,97 @@ export const moveTaskResponseLabelsMax = 10;
 export const moveTaskResponseBoardColumnIdMax = 36;
 
 export const moveTaskResponseArchivedAtMax = 35;
+
+export const moveTaskResponseParentTaskIdMax = 36;
+
+export const moveTaskResponseSubtaskProgressDoneMin = 0;
+export const moveTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const moveTaskResponseSubtaskProgressTotalMin = 0;
+export const moveTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const moveTaskResponseSubtasksItemTitleMax = 200;
+
+export const moveTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const moveTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const moveTaskResponseSubtasksItemNumberMin = 1;
+export const moveTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const moveTaskResponseSubtasksItemKeyMin = 3;
+export const moveTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const moveTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const moveTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const moveTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const moveTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const moveTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const moveTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const moveTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const moveTaskResponseSubtasksItemStartDateMax = 10;
+
+export const moveTaskResponseSubtasksItemDueDateMax = 10;
+
+export const moveTaskResponseSubtasksItemPositionMin = 0;
+export const moveTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const moveTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const moveTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const moveTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const moveTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const moveTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const moveTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const moveTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const moveTaskResponseSubtasksItemVersionMin = 1;
+export const moveTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const moveTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const moveTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const moveTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const moveTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const moveTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const moveTaskResponseSubtasksItemLabelsMax = 10;
+
+export const moveTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const moveTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const moveTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const moveTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const moveTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const moveTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const moveTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const moveTaskResponseSubtasksMax = 50;
+
+export const moveTaskResponseParentOneKeyMin = 3;
+export const moveTaskResponseParentOneKeyMax = 27;
+
+
+export const moveTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const moveTaskResponseParentOneTitleMax = 200;
+
+export const moveTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -2931,30 +4386,29 @@ export const MoveTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(moveTaskResponseTitleMax),
   "description": zod.string().max(moveTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(moveTaskResponsePriorityDefault),
+  "number": zod.int().min(moveTaskResponseNumberMin).max(moveTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(moveTaskResponseKeyMin).max(moveTaskResponseKeyMax).regex(moveTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(moveTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(moveTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(moveTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(moveTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(moveTaskResponsePositionMin).max(moveTaskResponsePositionMax),
-  "checklist_total": zod.int().min(moveTaskResponseChecklistTotalMin).max(moveTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(moveTaskResponseChecklistDoneMin).max(moveTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(moveTaskResponseAttachmentCountMin).max(moveTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -2964,65 +4418,63 @@ export const MoveTaskResponse = zod.object({
   "objective_name": zod.string().max(moveTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(moveTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(moveTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(moveTaskResponseVersionMin).max(moveTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(moveTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(moveTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(moveTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(moveTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(moveTaskResponseChecklistItemPositionMin).max(moveTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(moveTaskResponseChecklistItemVersionMin).max(moveTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseChecklistItemUpdatedAtMax)
-})).max(moveTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(moveTaskResponseReviewsItemSubmissionNoMin).max(moveTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(moveTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(moveTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(moveTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(moveTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(moveTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(moveTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(moveTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -3033,50 +4485,135 @@ export const MoveTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(moveTaskResponseReviewersItemTeamsItemNameMax)
 })).max(moveTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(moveTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(moveTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(moveTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(moveTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(moveTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(moveTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(moveTaskResponseLabelsItemIdMax),
   "name": zod.string().max(moveTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(moveTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(moveTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(moveTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(moveTaskResponseSubtaskProgressDoneMin).max(moveTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(moveTaskResponseSubtaskProgressTotalMin).max(moveTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(moveTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(moveTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(moveTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(moveTaskResponseSubtasksItemNumberMin).max(moveTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(moveTaskResponseSubtasksItemKeyMin).max(moveTaskResponseSubtasksItemKeyMax).regex(moveTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(moveTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(moveTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(moveTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(moveTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(moveTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(moveTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(moveTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(moveTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(moveTaskResponseSubtasksItemPositionMin).max(moveTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(moveTaskResponseSubtasksItemAttachmentCountMin).max(moveTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(moveTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(moveTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(moveTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(moveTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(moveTaskResponseSubtasksItemVersionMin).max(moveTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(moveTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(moveTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(moveTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(moveTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(moveTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(moveTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(moveTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(moveTaskResponseSubtasksItemSubtaskProgressDoneMin).max(moveTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(moveTaskResponseSubtasksItemSubtaskProgressTotalMin).max(moveTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(moveTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(moveTaskResponseParentOneKeyMin).max(moveTaskResponseParentOneKeyMax).regex(moveTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(moveTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(moveTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * Requires `Idempotency-Key`. Same people as `moveTask` (`permissions.can_move`). Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
+ * Requires `Idempotency-Key`. Allowed for a PIC, the creator, a team member (project member or project creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin (`permissions.can_label`). 409 `project_closed` in a completed or cancelled project. Every label must belong to the division of the task (422 `not_allowed` on `label_ids`); at most 10 labels. Audited as `task.labels` with the label ids before and after. Does not change `version`.
  * @summary Replace the labels of a task
  */
 export const setTaskLabelsPathTaskIdMax = 36;
@@ -3125,6 +4662,14 @@ export const setTaskLabelsResponseTitleMax = 200;
 export const setTaskLabelsResponseDescriptionMax = 10000;
 
 export const setTaskLabelsResponsePriorityDefault = `normal`;
+export const setTaskLabelsResponseNumberMin = 1;
+export const setTaskLabelsResponseNumberMax = 9007199254740991;
+
+export const setTaskLabelsResponseKeyMin = 3;
+export const setTaskLabelsResponseKeyMax = 27;
+
+
+export const setTaskLabelsResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const setTaskLabelsResponseAssigneeOneNameMax = 200;
 
 export const setTaskLabelsResponseAssigneeOneDivisionIdsMax = 200;
@@ -3144,12 +4689,6 @@ export const setTaskLabelsResponseDueDateMax = 10;
 export const setTaskLabelsResponsePositionMin = 0;
 export const setTaskLabelsResponsePositionMax = 1000000;
 
-export const setTaskLabelsResponseChecklistTotalMin = 0;
-export const setTaskLabelsResponseChecklistTotalMax = 200;
-
-export const setTaskLabelsResponseChecklistDoneMin = 0;
-export const setTaskLabelsResponseChecklistDoneMax = 200;
-
 export const setTaskLabelsResponseAttachmentCountMin = 0;
 export const setTaskLabelsResponseAttachmentCountMax = 1000;
 
@@ -3166,25 +4705,17 @@ export const setTaskLabelsResponseCompletedAtMax = 35;
 export const setTaskLabelsResponseVersionMin = 1;
 export const setTaskLabelsResponseVersionMax = 2147483647;
 
+export const setTaskLabelsResponseCreatedByUserOneNameMax = 200;
+
+export const setTaskLabelsResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const setTaskLabelsResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const setTaskLabelsResponseCreatedByUserOneTeamsMax = 20;
+
 export const setTaskLabelsResponseCreatedAtMax = 35;
 
 export const setTaskLabelsResponseUpdatedAtMax = 35;
-
-export const setTaskLabelsResponseChecklistItemTitleMax = 500;
-
-export const setTaskLabelsResponseChecklistItemPositionMin = 0;
-export const setTaskLabelsResponseChecklistItemPositionMax = 1000;
-
-export const setTaskLabelsResponseChecklistItemDoneAtMax = 35;
-
-export const setTaskLabelsResponseChecklistItemVersionMin = 1;
-export const setTaskLabelsResponseChecklistItemVersionMax = 2147483647;
-
-export const setTaskLabelsResponseChecklistItemCreatedAtMax = 35;
-
-export const setTaskLabelsResponseChecklistItemUpdatedAtMax = 35;
-
-export const setTaskLabelsResponseChecklistMax = 200;
 
 export const setTaskLabelsResponseReviewsItemSubmissionNoMin = 1;
 export const setTaskLabelsResponseReviewsItemSubmissionNoMax = 10000;
@@ -3235,11 +4766,7 @@ export const setTaskLabelsResponseReviewersItemTeamsMax = 20;
 
 export const setTaskLabelsResponseReviewersMax = 50;
 
-export const setTaskLabelsResponsePermissionsMoveTargetsMax = 5;
-
-export const setTaskLabelsResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const setTaskLabelsResponseRelatedKnowledgeMax = 10;
+export const setTaskLabelsResponsePermissionsMoveTargetsMax = 6;
 
 export const setTaskLabelsResponseLabelsItemIdMax = 36;
 
@@ -3250,6 +4777,97 @@ export const setTaskLabelsResponseLabelsMax = 10;
 export const setTaskLabelsResponseBoardColumnIdMax = 36;
 
 export const setTaskLabelsResponseArchivedAtMax = 35;
+
+export const setTaskLabelsResponseParentTaskIdMax = 36;
+
+export const setTaskLabelsResponseSubtaskProgressDoneMin = 0;
+export const setTaskLabelsResponseSubtaskProgressDoneMax = 2147483647;
+
+export const setTaskLabelsResponseSubtaskProgressTotalMin = 0;
+export const setTaskLabelsResponseSubtaskProgressTotalMax = 2147483647;
+
+export const setTaskLabelsResponseSubtasksItemTitleMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemDescriptionMax = 10000;
+
+export const setTaskLabelsResponseSubtasksItemPriorityDefault = `normal`;
+export const setTaskLabelsResponseSubtasksItemNumberMin = 1;
+export const setTaskLabelsResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const setTaskLabelsResponseSubtasksItemKeyMin = 3;
+export const setTaskLabelsResponseSubtasksItemKeyMax = 27;
+
+
+export const setTaskLabelsResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const setTaskLabelsResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const setTaskLabelsResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemAssigneesMax = 10;
+
+export const setTaskLabelsResponseSubtasksItemStartDateMax = 10;
+
+export const setTaskLabelsResponseSubtasksItemDueDateMax = 10;
+
+export const setTaskLabelsResponseSubtasksItemPositionMin = 0;
+export const setTaskLabelsResponseSubtasksItemPositionMax = 1000000;
+
+export const setTaskLabelsResponseSubtasksItemAttachmentCountMin = 0;
+export const setTaskLabelsResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const setTaskLabelsResponseSubtasksItemContextKpiNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemContextProjectNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const setTaskLabelsResponseSubtasksItemCompletedAtMax = 35;
+
+export const setTaskLabelsResponseSubtasksItemVersionMin = 1;
+export const setTaskLabelsResponseSubtasksItemVersionMax = 2147483647;
+
+export const setTaskLabelsResponseSubtasksItemCreatedAtMax = 35;
+
+export const setTaskLabelsResponseSubtasksItemUpdatedAtMax = 35;
+
+export const setTaskLabelsResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const setTaskLabelsResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const setTaskLabelsResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const setTaskLabelsResponseSubtasksItemLabelsMax = 10;
+
+export const setTaskLabelsResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const setTaskLabelsResponseSubtasksItemArchivedAtMax = 35;
+
+export const setTaskLabelsResponseSubtasksItemParentTaskIdMax = 36;
+
+export const setTaskLabelsResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const setTaskLabelsResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const setTaskLabelsResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const setTaskLabelsResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const setTaskLabelsResponseSubtasksMax = 50;
+
+export const setTaskLabelsResponseParentOneKeyMin = 3;
+export const setTaskLabelsResponseParentOneKeyMax = 27;
+
+
+export const setTaskLabelsResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const setTaskLabelsResponseParentOneTitleMax = 200;
+
+export const setTaskLabelsResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -3269,30 +4887,29 @@ export const SetTaskLabelsResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(setTaskLabelsResponseTitleMax),
   "description": zod.string().max(setTaskLabelsResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(setTaskLabelsResponsePriorityDefault),
+  "number": zod.int().min(setTaskLabelsResponseNumberMin).max(setTaskLabelsResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(setTaskLabelsResponseKeyMin).max(setTaskLabelsResponseKeyMax).regex(setTaskLabelsResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseAssigneeOneTeamsItemNameMax)
 })).max(setTaskLabelsResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(setTaskLabelsResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(setTaskLabelsResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(setTaskLabelsResponseDueDateMax).nullable(),
   "position": zod.int().min(setTaskLabelsResponsePositionMin).max(setTaskLabelsResponsePositionMax),
-  "checklist_total": zod.int().min(setTaskLabelsResponseChecklistTotalMin).max(setTaskLabelsResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(setTaskLabelsResponseChecklistDoneMin).max(setTaskLabelsResponseChecklistDoneMax),
   "attachment_count": zod.int().min(setTaskLabelsResponseAttachmentCountMin).max(setTaskLabelsResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -3302,65 +4919,63 @@ export const SetTaskLabelsResponse = zod.object({
   "objective_name": zod.string().max(setTaskLabelsResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(setTaskLabelsResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(setTaskLabelsResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseCompletedAtMax).nullable(),
   "version": zod.int().min(setTaskLabelsResponseVersionMin).max(setTaskLabelsResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setTaskLabelsResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setTaskLabelsResponseCreatedByUserOneTeamsItemNameMax)
+})).max(setTaskLabelsResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(setTaskLabelsResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(setTaskLabelsResponseChecklistItemPositionMin).max(setTaskLabelsResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(setTaskLabelsResponseChecklistItemVersionMin).max(setTaskLabelsResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseChecklistItemUpdatedAtMax)
-})).max(setTaskLabelsResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(setTaskLabelsResponseReviewsItemSubmissionNoMin).max(setTaskLabelsResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(setTaskLabelsResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setTaskLabelsResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setTaskLabelsResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(setTaskLabelsResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(setTaskLabelsResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(setTaskLabelsResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(setTaskLabelsResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -3371,50 +4986,135 @@ export const SetTaskLabelsResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTaskLabelsResponseReviewersItemTeamsItemNameMax)
 })).max(setTaskLabelsResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setTaskLabelsResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setTaskLabelsResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(setTaskLabelsResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(setTaskLabelsResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(setTaskLabelsResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(setTaskLabelsResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(setTaskLabelsResponseLabelsItemIdMax),
   "name": zod.string().max(setTaskLabelsResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(setTaskLabelsResponseLabelsMax),
   "board_column_id": zod.uuid().max(setTaskLabelsResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(setTaskLabelsResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(setTaskLabelsResponseSubtaskProgressDoneMin).max(setTaskLabelsResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(setTaskLabelsResponseSubtaskProgressTotalMin).max(setTaskLabelsResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(setTaskLabelsResponseSubtasksItemTitleMax),
+  "description": zod.string().max(setTaskLabelsResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(setTaskLabelsResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(setTaskLabelsResponseSubtasksItemNumberMin).max(setTaskLabelsResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(setTaskLabelsResponseSubtasksItemKeyMin).max(setTaskLabelsResponseSubtasksItemKeyMax).regex(setTaskLabelsResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setTaskLabelsResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTaskLabelsResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setTaskLabelsResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(setTaskLabelsResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(setTaskLabelsResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(setTaskLabelsResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(setTaskLabelsResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(setTaskLabelsResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(setTaskLabelsResponseSubtasksItemPositionMin).max(setTaskLabelsResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(setTaskLabelsResponseSubtasksItemAttachmentCountMin).max(setTaskLabelsResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(setTaskLabelsResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(setTaskLabelsResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(setTaskLabelsResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(setTaskLabelsResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(setTaskLabelsResponseSubtasksItemVersionMin).max(setTaskLabelsResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(setTaskLabelsResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(setTaskLabelsResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(setTaskLabelsResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(setTaskLabelsResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(setTaskLabelsResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(setTaskLabelsResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(setTaskLabelsResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(setTaskLabelsResponseSubtasksItemSubtaskProgressDoneMin).max(setTaskLabelsResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(setTaskLabelsResponseSubtasksItemSubtaskProgressTotalMin).max(setTaskLabelsResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(setTaskLabelsResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(setTaskLabelsResponseParentOneKeyMin).max(setTaskLabelsResponseParentOneKeyMax).regex(setTaskLabelsResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(setTaskLabelsResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(setTaskLabelsResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * Requires `Idempotency-Key`. Same people as `moveTask`. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive.
+ * Requires `Idempotency-Key`. Same people as `setTaskLabels` (`permissions.can_archive`). 409 `project_closed` in a completed or cancelled project. Hides the card from board columns (`GET /tasks?archived=false`); status, lists, KPI and reports are unchanged. Only `done` or `rejected` tasks (409 `task_not_closed`). Archiving an archived task changes nothing. Moving the task out of `done` clears the archive. Archiving a parent also archives every sub-task that is not archived yet, whatever its status (audited `task.archive` per sub-task); a sub-task archived with its parent is the only archived task that may be in another status. Moving the parent out of `done` restores those sub-tasks with it.
  * @summary Archive a done or rejected task
  */
 export const archiveTaskPathTaskIdMax = 36;
@@ -3453,6 +5153,14 @@ export const archiveTaskResponseTitleMax = 200;
 export const archiveTaskResponseDescriptionMax = 10000;
 
 export const archiveTaskResponsePriorityDefault = `normal`;
+export const archiveTaskResponseNumberMin = 1;
+export const archiveTaskResponseNumberMax = 9007199254740991;
+
+export const archiveTaskResponseKeyMin = 3;
+export const archiveTaskResponseKeyMax = 27;
+
+
+export const archiveTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const archiveTaskResponseAssigneeOneNameMax = 200;
 
 export const archiveTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -3472,12 +5180,6 @@ export const archiveTaskResponseDueDateMax = 10;
 export const archiveTaskResponsePositionMin = 0;
 export const archiveTaskResponsePositionMax = 1000000;
 
-export const archiveTaskResponseChecklistTotalMin = 0;
-export const archiveTaskResponseChecklistTotalMax = 200;
-
-export const archiveTaskResponseChecklistDoneMin = 0;
-export const archiveTaskResponseChecklistDoneMax = 200;
-
 export const archiveTaskResponseAttachmentCountMin = 0;
 export const archiveTaskResponseAttachmentCountMax = 1000;
 
@@ -3494,25 +5196,17 @@ export const archiveTaskResponseCompletedAtMax = 35;
 export const archiveTaskResponseVersionMin = 1;
 export const archiveTaskResponseVersionMax = 2147483647;
 
+export const archiveTaskResponseCreatedByUserOneNameMax = 200;
+
+export const archiveTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const archiveTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const archiveTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const archiveTaskResponseCreatedAtMax = 35;
 
 export const archiveTaskResponseUpdatedAtMax = 35;
-
-export const archiveTaskResponseChecklistItemTitleMax = 500;
-
-export const archiveTaskResponseChecklistItemPositionMin = 0;
-export const archiveTaskResponseChecklistItemPositionMax = 1000;
-
-export const archiveTaskResponseChecklistItemDoneAtMax = 35;
-
-export const archiveTaskResponseChecklistItemVersionMin = 1;
-export const archiveTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const archiveTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const archiveTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const archiveTaskResponseChecklistMax = 200;
 
 export const archiveTaskResponseReviewsItemSubmissionNoMin = 1;
 export const archiveTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -3563,11 +5257,7 @@ export const archiveTaskResponseReviewersItemTeamsMax = 20;
 
 export const archiveTaskResponseReviewersMax = 50;
 
-export const archiveTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const archiveTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const archiveTaskResponseRelatedKnowledgeMax = 10;
+export const archiveTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const archiveTaskResponseLabelsItemIdMax = 36;
 
@@ -3578,6 +5268,97 @@ export const archiveTaskResponseLabelsMax = 10;
 export const archiveTaskResponseBoardColumnIdMax = 36;
 
 export const archiveTaskResponseArchivedAtMax = 35;
+
+export const archiveTaskResponseParentTaskIdMax = 36;
+
+export const archiveTaskResponseSubtaskProgressDoneMin = 0;
+export const archiveTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const archiveTaskResponseSubtaskProgressTotalMin = 0;
+export const archiveTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const archiveTaskResponseSubtasksItemTitleMax = 200;
+
+export const archiveTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const archiveTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const archiveTaskResponseSubtasksItemNumberMin = 1;
+export const archiveTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const archiveTaskResponseSubtasksItemKeyMin = 3;
+export const archiveTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const archiveTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const archiveTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const archiveTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const archiveTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const archiveTaskResponseSubtasksItemStartDateMax = 10;
+
+export const archiveTaskResponseSubtasksItemDueDateMax = 10;
+
+export const archiveTaskResponseSubtasksItemPositionMin = 0;
+export const archiveTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const archiveTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const archiveTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const archiveTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const archiveTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const archiveTaskResponseSubtasksItemVersionMin = 1;
+export const archiveTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const archiveTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const archiveTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const archiveTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const archiveTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const archiveTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const archiveTaskResponseSubtasksItemLabelsMax = 10;
+
+export const archiveTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const archiveTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const archiveTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const archiveTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const archiveTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const archiveTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const archiveTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const archiveTaskResponseSubtasksMax = 50;
+
+export const archiveTaskResponseParentOneKeyMin = 3;
+export const archiveTaskResponseParentOneKeyMax = 27;
+
+
+export const archiveTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const archiveTaskResponseParentOneTitleMax = 200;
+
+export const archiveTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -3597,30 +5378,29 @@ export const ArchiveTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(archiveTaskResponseTitleMax),
   "description": zod.string().max(archiveTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(archiveTaskResponsePriorityDefault),
+  "number": zod.int().min(archiveTaskResponseNumberMin).max(archiveTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(archiveTaskResponseKeyMin).max(archiveTaskResponseKeyMax).regex(archiveTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(archiveTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(archiveTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(archiveTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(archiveTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(archiveTaskResponsePositionMin).max(archiveTaskResponsePositionMax),
-  "checklist_total": zod.int().min(archiveTaskResponseChecklistTotalMin).max(archiveTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(archiveTaskResponseChecklistDoneMin).max(archiveTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(archiveTaskResponseAttachmentCountMin).max(archiveTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -3630,65 +5410,63 @@ export const ArchiveTaskResponse = zod.object({
   "objective_name": zod.string().max(archiveTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(archiveTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(archiveTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(archiveTaskResponseVersionMin).max(archiveTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(archiveTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(archiveTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(archiveTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(archiveTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(archiveTaskResponseChecklistItemPositionMin).max(archiveTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(archiveTaskResponseChecklistItemVersionMin).max(archiveTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseChecklistItemUpdatedAtMax)
-})).max(archiveTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(archiveTaskResponseReviewsItemSubmissionNoMin).max(archiveTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(archiveTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(archiveTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(archiveTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(archiveTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(archiveTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(archiveTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(archiveTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -3699,50 +5477,135 @@ export const ArchiveTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveTaskResponseReviewersItemTeamsItemNameMax)
 })).max(archiveTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(archiveTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(archiveTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(archiveTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(archiveTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(archiveTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(archiveTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(archiveTaskResponseLabelsItemIdMax),
   "name": zod.string().max(archiveTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(archiveTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(archiveTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
+  "archived_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(archiveTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(archiveTaskResponseSubtaskProgressDoneMin).max(archiveTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(archiveTaskResponseSubtaskProgressTotalMin).max(archiveTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
+  "id": zod.uuid(),
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(archiveTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(archiveTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(archiveTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(archiveTaskResponseSubtasksItemNumberMin).max(archiveTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(archiveTaskResponseSubtasksItemKeyMin).max(archiveTaskResponseSubtasksItemKeyMax).regex(archiveTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(archiveTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(archiveTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(archiveTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(archiveTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(archiveTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(archiveTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(archiveTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(archiveTaskResponseSubtasksItemPositionMin).max(archiveTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(archiveTaskResponseSubtasksItemAttachmentCountMin).max(archiveTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(archiveTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(archiveTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(archiveTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(archiveTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(archiveTaskResponseSubtasksItemVersionMin).max(archiveTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(archiveTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(archiveTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(archiveTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(archiveTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(archiveTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(archiveTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(archiveTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(archiveTaskResponseSubtasksItemSubtaskProgressDoneMin).max(archiveTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(archiveTaskResponseSubtasksItemSubtaskProgressTotalMin).max(archiveTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(archiveTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(archiveTaskResponseParentOneKeyMin).max(archiveTaskResponseParentOneKeyMax).regex(archiveTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(archiveTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(archiveTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
 /**
- * Requires `Idempotency-Key`. Same people as `moveTask`. Restoring a task that is not archived changes nothing.
+ * Requires `Idempotency-Key`. Same people as `setTaskLabels` (`permissions.can_archive`). 409 `project_closed` in a completed or cancelled project. Restoring a task that is not archived changes nothing. Restoring a parent also restores the sub-tasks that were archived together with it.
  * @summary Restore an archived task to the board
  */
 export const unarchiveTaskPathTaskIdMax = 36;
@@ -3781,6 +5644,14 @@ export const unarchiveTaskResponseTitleMax = 200;
 export const unarchiveTaskResponseDescriptionMax = 10000;
 
 export const unarchiveTaskResponsePriorityDefault = `normal`;
+export const unarchiveTaskResponseNumberMin = 1;
+export const unarchiveTaskResponseNumberMax = 9007199254740991;
+
+export const unarchiveTaskResponseKeyMin = 3;
+export const unarchiveTaskResponseKeyMax = 27;
+
+
+export const unarchiveTaskResponseKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
 export const unarchiveTaskResponseAssigneeOneNameMax = 200;
 
 export const unarchiveTaskResponseAssigneeOneDivisionIdsMax = 200;
@@ -3800,12 +5671,6 @@ export const unarchiveTaskResponseDueDateMax = 10;
 export const unarchiveTaskResponsePositionMin = 0;
 export const unarchiveTaskResponsePositionMax = 1000000;
 
-export const unarchiveTaskResponseChecklistTotalMin = 0;
-export const unarchiveTaskResponseChecklistTotalMax = 200;
-
-export const unarchiveTaskResponseChecklistDoneMin = 0;
-export const unarchiveTaskResponseChecklistDoneMax = 200;
-
 export const unarchiveTaskResponseAttachmentCountMin = 0;
 export const unarchiveTaskResponseAttachmentCountMax = 1000;
 
@@ -3822,25 +5687,17 @@ export const unarchiveTaskResponseCompletedAtMax = 35;
 export const unarchiveTaskResponseVersionMin = 1;
 export const unarchiveTaskResponseVersionMax = 2147483647;
 
+export const unarchiveTaskResponseCreatedByUserOneNameMax = 200;
+
+export const unarchiveTaskResponseCreatedByUserOneDivisionIdsMax = 200;
+
+export const unarchiveTaskResponseCreatedByUserOneTeamsItemNameMax = 200;
+
+export const unarchiveTaskResponseCreatedByUserOneTeamsMax = 20;
+
 export const unarchiveTaskResponseCreatedAtMax = 35;
 
 export const unarchiveTaskResponseUpdatedAtMax = 35;
-
-export const unarchiveTaskResponseChecklistItemTitleMax = 500;
-
-export const unarchiveTaskResponseChecklistItemPositionMin = 0;
-export const unarchiveTaskResponseChecklistItemPositionMax = 1000;
-
-export const unarchiveTaskResponseChecklistItemDoneAtMax = 35;
-
-export const unarchiveTaskResponseChecklistItemVersionMin = 1;
-export const unarchiveTaskResponseChecklistItemVersionMax = 2147483647;
-
-export const unarchiveTaskResponseChecklistItemCreatedAtMax = 35;
-
-export const unarchiveTaskResponseChecklistItemUpdatedAtMax = 35;
-
-export const unarchiveTaskResponseChecklistMax = 200;
 
 export const unarchiveTaskResponseReviewsItemSubmissionNoMin = 1;
 export const unarchiveTaskResponseReviewsItemSubmissionNoMax = 10000;
@@ -3891,11 +5748,7 @@ export const unarchiveTaskResponseReviewersItemTeamsMax = 20;
 
 export const unarchiveTaskResponseReviewersMax = 50;
 
-export const unarchiveTaskResponsePermissionsMoveTargetsMax = 5;
-
-export const unarchiveTaskResponseRelatedKnowledgeItemTitleMax = 200;
-
-export const unarchiveTaskResponseRelatedKnowledgeMax = 10;
+export const unarchiveTaskResponsePermissionsMoveTargetsMax = 6;
 
 export const unarchiveTaskResponseLabelsItemIdMax = 36;
 
@@ -3906,6 +5759,97 @@ export const unarchiveTaskResponseLabelsMax = 10;
 export const unarchiveTaskResponseBoardColumnIdMax = 36;
 
 export const unarchiveTaskResponseArchivedAtMax = 35;
+
+export const unarchiveTaskResponseParentTaskIdMax = 36;
+
+export const unarchiveTaskResponseSubtaskProgressDoneMin = 0;
+export const unarchiveTaskResponseSubtaskProgressDoneMax = 2147483647;
+
+export const unarchiveTaskResponseSubtaskProgressTotalMin = 0;
+export const unarchiveTaskResponseSubtaskProgressTotalMax = 2147483647;
+
+export const unarchiveTaskResponseSubtasksItemTitleMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemDescriptionMax = 10000;
+
+export const unarchiveTaskResponseSubtasksItemPriorityDefault = `normal`;
+export const unarchiveTaskResponseSubtasksItemNumberMin = 1;
+export const unarchiveTaskResponseSubtasksItemNumberMax = 9007199254740991;
+
+export const unarchiveTaskResponseSubtasksItemKeyMin = 3;
+export const unarchiveTaskResponseSubtasksItemKeyMax = 27;
+
+
+export const unarchiveTaskResponseSubtasksItemKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const unarchiveTaskResponseSubtasksItemAssigneeOneNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemAssigneeOneDivisionIdsMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemAssigneeOneTeamsMax = 20;
+
+export const unarchiveTaskResponseSubtasksItemAssigneesItemNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemAssigneesMax = 10;
+
+export const unarchiveTaskResponseSubtasksItemStartDateMax = 10;
+
+export const unarchiveTaskResponseSubtasksItemDueDateMax = 10;
+
+export const unarchiveTaskResponseSubtasksItemPositionMin = 0;
+export const unarchiveTaskResponseSubtasksItemPositionMax = 1000000;
+
+export const unarchiveTaskResponseSubtasksItemAttachmentCountMin = 0;
+export const unarchiveTaskResponseSubtasksItemAttachmentCountMax = 1000;
+
+export const unarchiveTaskResponseSubtasksItemContextKpiNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemContextObjectiveNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemContextProjectNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemContextDivisionNameMax = 200;
+
+export const unarchiveTaskResponseSubtasksItemCompletedAtMax = 35;
+
+export const unarchiveTaskResponseSubtasksItemVersionMin = 1;
+export const unarchiveTaskResponseSubtasksItemVersionMax = 2147483647;
+
+export const unarchiveTaskResponseSubtasksItemCreatedAtMax = 35;
+
+export const unarchiveTaskResponseSubtasksItemUpdatedAtMax = 35;
+
+export const unarchiveTaskResponseSubtasksItemPermissionsMoveTargetsMax = 6;
+
+export const unarchiveTaskResponseSubtasksItemLabelsItemIdMax = 36;
+
+export const unarchiveTaskResponseSubtasksItemLabelsItemNameMax = 40;
+
+export const unarchiveTaskResponseSubtasksItemLabelsMax = 10;
+
+export const unarchiveTaskResponseSubtasksItemBoardColumnIdMax = 36;
+
+export const unarchiveTaskResponseSubtasksItemArchivedAtMax = 35;
+
+export const unarchiveTaskResponseSubtasksItemParentTaskIdMax = 36;
+
+export const unarchiveTaskResponseSubtasksItemSubtaskProgressDoneMin = 0;
+export const unarchiveTaskResponseSubtasksItemSubtaskProgressDoneMax = 2147483647;
+
+export const unarchiveTaskResponseSubtasksItemSubtaskProgressTotalMin = 0;
+export const unarchiveTaskResponseSubtasksItemSubtaskProgressTotalMax = 2147483647;
+
+export const unarchiveTaskResponseSubtasksMax = 50;
+
+export const unarchiveTaskResponseParentOneKeyMin = 3;
+export const unarchiveTaskResponseParentOneKeyMax = 27;
+
+
+export const unarchiveTaskResponseParentOneKeyRegExp = new RegExp('^[A-Z0-9]{1,10}-[1-9][0-9]{0,15}$');
+export const unarchiveTaskResponseParentOneTitleMax = 200;
+
+export const unarchiveTaskResponseSubtasksNextCursorMax = 512;
 
 
 
@@ -3925,30 +5869,29 @@ export const UnarchiveTaskResponse = zod.object({
   "project_id": zod.uuid().nullable(),
   "title": zod.string().max(unarchiveTaskResponseTitleMax),
   "description": zod.string().max(unarchiveTaskResponseDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
-  "status": zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
   "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(unarchiveTaskResponsePriorityDefault),
+  "number": zod.int().min(unarchiveTaskResponseNumberMin).max(unarchiveTaskResponseNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(unarchiveTaskResponseKeyMin).max(unarchiveTaskResponseKeyMax).regex(unarchiveTaskResponseKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
   "assignee_id": zod.uuid().nullable(),
   "assignee": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseAssigneeOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseAssigneeOneTeamsItemNameMax)
 })).max(unarchiveTaskResponseAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseAssigneesItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
   "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
 }).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(unarchiveTaskResponseAssigneesMax).describe('All PICs of the task, primary first.'),
   "start_date": zod.iso.date().max(unarchiveTaskResponseStartDateMax).nullable(),
   "due_date": zod.iso.date().max(unarchiveTaskResponseDueDateMax).nullable(),
   "position": zod.int().min(unarchiveTaskResponsePositionMin).max(unarchiveTaskResponsePositionMax),
-  "checklist_total": zod.int().min(unarchiveTaskResponseChecklistTotalMin).max(unarchiveTaskResponseChecklistTotalMax),
-  "checklist_done": zod.int().min(unarchiveTaskResponseChecklistDoneMin).max(unarchiveTaskResponseChecklistDoneMax),
   "attachment_count": zod.int().min(unarchiveTaskResponseAttachmentCountMin).max(unarchiveTaskResponseAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
   "context": zod.object({
   "type": zod.enum(['kpi', 'project', 'standalone']),
@@ -3958,65 +5901,63 @@ export const UnarchiveTaskResponse = zod.object({
   "objective_name": zod.string().max(unarchiveTaskResponseContextObjectiveNameMax).nullable(),
   "project_id": zod.uuid().nullable(),
   "project_name": zod.string().max(unarchiveTaskResponseContextProjectNameMax).nullable(),
-  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task to be done or rejected and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
   "division_id": zod.uuid(),
   "division_name": zod.string().max(unarchiveTaskResponseContextDivisionNameMax)
 }).describe('Where the task belongs, with names for display.'),
   "completed_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseCompletedAtMax).nullable(),
   "version": zod.int().min(unarchiveTaskResponseVersionMin).max(unarchiveTaskResponseVersionMax),
   "created_by": zod.uuid(),
+  "created_by_user": zod.union([zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unarchiveTaskResponseCreatedByUserOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseCreatedByUserOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unarchiveTaskResponseCreatedByUserOneTeamsItemNameMax)
+})).max(unarchiveTaskResponseCreatedByUserOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Creator (`id`, `name`) of `created_by`. Null when the user no longer exists.'),
   "created_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseCreatedAtMax),
   "updated_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseUpdatedAtMax),
-  "checklist": zod.array(zod.object({
-  "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(unarchiveTaskResponseChecklistItemTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(unarchiveTaskResponseChecklistItemPositionMin).max(unarchiveTaskResponseChecklistItemPositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseChecklistItemDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(unarchiveTaskResponseChecklistItemVersionMin).max(unarchiveTaskResponseChecklistItemVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseChecklistItemCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseChecklistItemUpdatedAtMax)
-})).max(unarchiveTaskResponseChecklistMax),
   "reviews": zod.array(zod.object({
   "id": zod.uuid(),
   "task_id": zod.uuid(),
   "submission_no": zod.int().min(unarchiveTaskResponseReviewsItemSubmissionNoMin).max(unarchiveTaskResponseReviewsItemSubmissionNoMax).describe('1 for the first submission, +1 for every resubmission after a revision request.'),
   "status": zod.enum(['pending', 'approved', 'revision_requested', 'rejected', 'withdrawn']).describe('`withdrawn`: the task was moved out of `review` before a decision.'),
-  "reviewer_scope": zod.enum(['assigned_reviewers', 'division_supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s role: staff → `division_supervisors` of the task\'s division (shared queue), supervisor → `managers` (shared queue of all managers), manager or admin → `admins`. An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
+  "reviewer_scope": zod.enum(['assigned_reviewers', 'supervisors', 'managers', 'admins']).describe('Which queue the review sits in, resolved at submission (PLAN Q4): `assigned_reviewers` = named reviewers: those set on the task itself (`reviewer_ids`, checked live when deciding, so changing them moves a pending review), otherwise those designated on the task\'s objective (via its KPI) or project; otherwise by the assignee\'s roles: tenant manager or admin → `admins`; supervisor of the task\'s division → `managers` (shared queue of all managers); otherwise → `supervisors` (members with division role `supervisor` in the task\'s division, shared queue). An empty pool falls through to the next level (supervisors → managers → admins); nobody eligible → 422 `no_eligible_reviewer`. Every PIC of the task and the submitter are always excluded; eligibility is re-checked when deciding.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewsItemReviewersItemTeamsItemNameMax)
 })).max(unarchiveTaskResponseReviewsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(unarchiveTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(unarchiveTaskResponseReviewsItemReviewersMax).optional().describe('Only for `assigned_reviewers`: the designated reviewers snapshotted at submission. Omitted for shared queues.'),
   "submitted_by": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewsItemSubmittedByNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewsItemSubmittedByDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewsItemSubmittedByTeamsItemNameMax)
 })).max(unarchiveTaskResponseReviewsItemSubmittedByTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
   "submitted_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseReviewsItemSubmittedAtMax),
   "submit_notes": zod.string().max(unarchiveTaskResponseReviewsItemSubmitNotesMax).nullable(),
   "decided_by": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewsItemDecidedByOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewsItemDecidedByOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewsItemDecidedByOneTeamsItemNameMax)
 })).max(unarchiveTaskResponseReviewsItemDecidedByOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]),
   "decided_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseReviewsItemDecidedAtMax).nullable(),
   "decision_notes": zod.string().max(unarchiveTaskResponseReviewsItemDecisionNotesMax).nullable(),
   "permissions": zod.object({
@@ -4027,274 +5968,135 @@ export const UnarchiveTaskResponse = zod.object({
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveTaskResponseReviewersItemTeamsItemNameMax)
 })).max(unarchiveTaskResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(unarchiveTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
-  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'division_supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; otherwise the PLAN Q4 chain by the primary PIC\'s role (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(unarchiveTaskResponseReviewersMax).describe('Effective reviewers of the next or pending submission: the task\'s own `reviewer_ids` when set, otherwise the PLAN Q4 chain (see `reviewer_source`). PICs are never listed. A pending review routed to `assigned_reviewers` keeps the reviewers it was submitted to.'),
+  "reviewer_source": zod.union([zod.enum(['task', 'project', 'objective', 'supervisors', 'managers', 'admins']).describe('Where the effective reviewers come from: `task` = set on the task (`reviewer_ids`); `project`/`objective` = reviewers of the task\'s project or of the objective of its KPI; `supervisors` = supervisors of the task\'s division; otherwise the PLAN Q4 chain by the primary PIC\'s roles (see `ReviewerScope`) (by the staff chain for a task without a PIC; a submission without a PIC follows the submitter\'s role). Null when nobody may review the task.'),zod.null()]),
   "permissions": zod.object({
-  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (division supervisor, manager, admin, creator; never a PIC of the task); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
-  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, assignee, dates, priority, parent (division supervisor, manager, admin, creator; not the assignee alone); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
-  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`, or the assignee); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
   "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
-  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. For a task under a live KPI it also requires the KPI rule of `deleteTask` (admin, manager, supervisor of the KPI division, or the KPI PIC; past-year objective: admin only).'),
-  "can_manage_checklist": zod.boolean().describe('Create, toggle, edit and delete checklist items (same rule as `can_change_status`).'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
   "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
-  "can_link_knowledge": zod.boolean().describe('`POST`/`DELETE /tasks/{id}/knowledge-links`: division supervisor, manager, admin, the creator, or the assignee; regardless of the task status.'),
-  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
-  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller.'),
-  "move_targets": zod.array(zod.enum(['todo', 'in_progress', 'review', 'done', 'rejected']).describe('PATCH sets only `todo`/`in_progress`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review.')).max(unarchiveTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status except the current one; empty when `can_move` is false. `review` means submitting for review.')
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(unarchiveTaskResponsePermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
 }).optional().describe('Display hints for the caller.'),
-  "related_knowledge": zod.array(zod.object({
-  "id": zod.uuid(),
-  "title": zod.string().max(unarchiveTaskResponseRelatedKnowledgeItemTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid(),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).'),
-  "inherited_from": zod.enum(['task', 'kpi', 'project']).describe('`task`: linked directly on the task (removable there); `kpi` / `project`: inherited from the task\'s KPI or project (managed there).')
-}).describe('A knowledge item related to a task, directly or inherited.')).max(unarchiveTaskResponseRelatedKnowledgeMax).describe('Knowledge for this task: its direct links (`inherited_from: task`) plus the links of its KPI and of its project, deduplicated by item (a direct link wins over an inherited one, then KPI over project), direct links first, then by link time newest first; at most 10. Only items the caller may read (same rule as `GET /knowledge`); unreadable or deleted items are silently omitted. Computed in one query. Manage direct links with `POST/DELETE /tasks/{id}/knowledge-links` (`permissions.can_link_knowledge`).'),
   "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
   "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
-  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
   "labels": zod.array(zod.object({
   "id": zod.uuid().max(unarchiveTaskResponseLabelsItemIdMax),
   "name": zod.string().max(unarchiveTaskResponseLabelsItemNameMax),
   "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
 })).max(unarchiveTaskResponseLabelsMax),
   "board_column_id": zod.uuid().max(unarchiveTaskResponseBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
-  "archived_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board.'),
-  "review_required_by_parent": zod.boolean().describe('The task\'s project, or the objective of its KPI, requires a review. Then `review_required` cannot be switched off (422 `review_required_by_parent`).')
-})
-
-/**
- * 409 `task_in_review` while the task is in review (the checklist is part of the submitted work), `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Add a checklist item
- */
-export const createChecklistItemPathTaskIdMax = 36;
-
-
-
-export const CreateChecklistItemParams = zod.object({
-  "task_id": zod.uuid().max(createChecklistItemPathTaskIdMax).describe('Task id.')
-})
-
-export const createChecklistItemHeaderIdempotencyKeyMin = 8;
-export const createChecklistItemHeaderIdempotencyKeyMax = 255;
-
-
-export const createChecklistItemHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
-
-
-export const CreateChecklistItemHeader = zod.object({
-  "Idempotency-Key": zod.string().min(createChecklistItemHeaderIdempotencyKeyMin).max(createChecklistItemHeaderIdempotencyKeyMax).regex(createChecklistItemHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
-})
-
-export const createChecklistItemBodyTitleMin = 1;
-export const createChecklistItemBodyTitleMax = 500;
-
-export const createChecklistItemBodyPositionMin = 0;
-export const createChecklistItemBodyPositionMax = 1000;
-
-
-
-export const CreateChecklistItemBody = zod.object({
-  "title": zod.string().min(createChecklistItemBodyTitleMin).max(createChecklistItemBodyTitleMax),
-  "position": zod.int().min(createChecklistItemBodyPositionMin).max(createChecklistItemBodyPositionMax).optional()
-}).describe('A task holds at most 200 items (422 `checklist_limit_reached`).')
-
-export const createChecklistItemResponseTitleMax = 500;
-
-export const createChecklistItemResponsePositionMin = 0;
-export const createChecklistItemResponsePositionMax = 1000;
-
-export const createChecklistItemResponseDoneAtMax = 35;
-
-export const createChecklistItemResponseVersionMin = 1;
-export const createChecklistItemResponseVersionMax = 2147483647;
-
-export const createChecklistItemResponseCreatedAtMax = 35;
-
-export const createChecklistItemResponseUpdatedAtMax = 35;
-
-
-
-export const CreateChecklistItemResponse = zod.object({
+  "archived_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(unarchiveTaskResponseParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(unarchiveTaskResponseSubtaskProgressDoneMin).max(unarchiveTaskResponseSubtaskProgressDoneMax),
+  "total": zod.int().min(unarchiveTaskResponseSubtaskProgressTotalMin).max(unarchiveTaskResponseSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.'),
+  "subtasks": zod.array(zod.object({
   "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(createChecklistItemResponseTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(createChecklistItemResponsePositionMin).max(createChecklistItemResponsePositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(createChecklistItemResponseDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(createChecklistItemResponseVersionMin).max(createChecklistItemResponseVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(createChecklistItemResponseCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(createChecklistItemResponseUpdatedAtMax)
-})
-
-/**
- * If-Match uses the item `version` (`"<version>"`). 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Rename, reorder or tick a checklist item
- */
-export const updateChecklistItemPathTaskIdMax = 36;
-
-export const updateChecklistItemPathItemIdMax = 36;
-
-
-
-export const UpdateChecklistItemParams = zod.object({
-  "task_id": zod.uuid().max(updateChecklistItemPathTaskIdMax).describe('Task id.'),
-  "item_id": zod.uuid().max(updateChecklistItemPathItemIdMax).describe('Checklist item id.')
-})
-
-export const updateChecklistItemHeaderIfMatchMax = 64;
-
-
-
-export const UpdateChecklistItemHeader = zod.object({
-  "If-Match": zod.string().max(updateChecklistItemHeaderIfMatchMax).describe('ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.')
-})
-
-export const updateChecklistItemBodyTitleMin = 1;
-export const updateChecklistItemBodyTitleMax = 500;
-
-export const updateChecklistItemBodyPositionMin = 0;
-export const updateChecklistItemBodyPositionMax = 1000;
-
-
-
-export const UpdateChecklistItemBody = zod.object({
-  "title": zod.string().min(updateChecklistItemBodyTitleMin).max(updateChecklistItemBodyTitleMax).optional(),
-  "done": zod.boolean().optional(),
-  "position": zod.int().min(updateChecklistItemBodyPositionMin).max(updateChecklistItemBodyPositionMax).optional()
-})
-
-export const updateChecklistItemResponseTitleMax = 500;
-
-export const updateChecklistItemResponsePositionMin = 0;
-export const updateChecklistItemResponsePositionMax = 1000;
-
-export const updateChecklistItemResponseDoneAtMax = 35;
-
-export const updateChecklistItemResponseVersionMin = 1;
-export const updateChecklistItemResponseVersionMax = 2147483647;
-
-export const updateChecklistItemResponseCreatedAtMax = 35;
-
-export const updateChecklistItemResponseUpdatedAtMax = 35;
-
-
-
-export const UpdateChecklistItemResponse = zod.object({
+  "division_id": zod.uuid(),
+  "kpi_id": zod.uuid().nullable(),
+  "project_id": zod.uuid().nullable(),
+  "title": zod.string().max(unarchiveTaskResponseSubtasksItemTitleMax),
+  "description": zod.string().max(unarchiveTaskResponseSubtasksItemDescriptionMax).nullable().describe('Markdown, sanitized on the server. Render without raw HTML.'),
+  "status": zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).'),
+  "priority": zod.enum(['low', 'normal', 'high', 'urgent']).default(unarchiveTaskResponseSubtasksItemPriorityDefault),
+  "number": zod.int().min(unarchiveTaskResponseSubtasksItemNumberMin).max(unarchiveTaskResponseSubtasksItemNumberMax).describe('Number of the task in its division, from 1, never reused and never changed (not by a move to another project, KPI, status or board position). Unique per division.'),
+  "key": zod.string().min(unarchiveTaskResponseSubtasksItemKeyMin).max(unarchiveTaskResponseSubtasksItemKeyMax).regex(unarchiveTaskResponseSubtasksItemKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "assignee_id": zod.uuid().nullable(),
+  "assignee": zod.union([zod.object({
   "id": zod.uuid(),
-  "task_id": zod.uuid(),
-  "title": zod.string().max(updateChecklistItemResponseTitleMax),
-  "done": zod.boolean(),
-  "position": zod.int().min(updateChecklistItemResponsePositionMin).max(updateChecklistItemResponsePositionMax),
-  "done_at": zod.iso.datetime({"offset":true}).max(updateChecklistItemResponseDoneAtMax).nullable(),
-  "done_by": zod.uuid().nullable(),
-  "version": zod.int().min(updateChecklistItemResponseVersionMin).max(updateChecklistItemResponseVersionMax),
-  "created_at": zod.iso.datetime({"offset":true}).max(updateChecklistItemResponseCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(updateChecklistItemResponseUpdatedAtMax)
-})
-
-/**
- * 409 `task_in_review` while the task is in review, `task_closed`, `project_closed`. 409 `division_archived` when the division of the target is archived.
- * @summary Delete a checklist item
- */
-export const deleteChecklistItemPathTaskIdMax = 36;
-
-export const deleteChecklistItemPathItemIdMax = 36;
-
-
-
-export const DeleteChecklistItemParams = zod.object({
-  "task_id": zod.uuid().max(deleteChecklistItemPathTaskIdMax).describe('Task id.'),
-  "item_id": zod.uuid().max(deleteChecklistItemPathItemIdMax).describe('Checklist item id.')
-})
-
-export const deleteChecklistItemHeaderIfMatchMax = 64;
-
-
-
-export const DeleteChecklistItemHeader = zod.object({
-  "If-Match": zod.string().max(deleteChecklistItemHeaderIfMatchMax).optional().describe('Optional ETag; when present and stale → 412. Missing is accepted (no 428) on these deletes and `submitTask` for compatibility; clients should always send it.')
-})
-
-export const DeleteChecklistItemResponse = zod.void()
-
-/**
- * Requires `Idempotency-Key`. `TaskPermissions.can_link_knowledge`: division supervisor, manager, admin, the task's creator, or the task's assignee (owner decision 4a: assignees may link knowledge to their own task). Allowed in every task status. Links on the task's KPI or project are inherited on read (`TaskDetail.related_knowledge`) and are managed on the KPI/project, not here. The task must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per task (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The task's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this task
- */
-export const addTaskKnowledgeLinkPathTaskIdMax = 36;
-
-
-
-export const AddTaskKnowledgeLinkParams = zod.object({
-  "task_id": zod.uuid().max(addTaskKnowledgeLinkPathTaskIdMax).describe('Task id.')
-})
-
-export const addTaskKnowledgeLinkHeaderIdempotencyKeyMin = 8;
-export const addTaskKnowledgeLinkHeaderIdempotencyKeyMax = 255;
-
-
-export const addTaskKnowledgeLinkHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
-
-
-export const AddTaskKnowledgeLinkHeader = zod.object({
-  "Idempotency-Key": zod.string().min(addTaskKnowledgeLinkHeaderIdempotencyKeyMin).max(addTaskKnowledgeLinkHeaderIdempotencyKeyMax).regex(addTaskKnowledgeLinkHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
-})
-
-export const addTaskKnowledgeLinkBodyKnowledgeIdMax = 36;
-
-
-
-export const AddTaskKnowledgeLinkBody = zod.object({
-  "knowledge_id": zod.uuid().max(addTaskKnowledgeLinkBodyKnowledgeIdMax)
-})
-
-export const addTaskKnowledgeLinkResponseKnowledgeTitleMax = 200;
-
-export const addTaskKnowledgeLinkResponseLinkedAtMax = 35;
-
-
-
-export const AddTaskKnowledgeLinkResponse = zod.object({
-  "target_type": zod.enum(['objective', 'kpi', 'project', 'task']).describe('Clients should ignore unknown future values.'),
-  "target_id": zod.uuid(),
-  "knowledge": zod.object({
+  "name": zod.string().max(unarchiveTaskResponseSubtasksItemAssigneeOneNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveTaskResponseSubtasksItemAssigneeOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
   "id": zod.uuid(),
-  "title": zod.string().max(addTaskKnowledgeLinkResponseKnowledgeTitleMax),
-  "kind": zod.enum(['sop', 'guide', 'reference', 'note']).describe('`sop`: standard operating procedure; `guide`: how-to; `reference`: reference material; `note`: anything else.'),
-  "division_id": zod.uuid().describe('Owning division.'),
-  "format": zod.enum(['markdown', 'docx']).describe('How the item\'s content is stored. `docx`: a document was uploaded (`PUT /knowledge/{id}/document`); open it in the editor from `GET /knowledge/{id}/document`. `markdown`: legacy item (or a new item without a document yet) whose content is `body_markdown`; the web imports it into the editor and saves it as .docx (no server conversion).')
-}).describe('A knowledge item the caller may read, as shown in link lists.'),
-  "linked_at": zod.iso.datetime({"offset":true}).max(addTaskKnowledgeLinkResponseLinkedAtMax),
-  "linked_by": zod.uuid()
-}).describe('Result of linking a knowledge item to a target.')
-
-/**
- * Same permission as `addTaskKnowledgeLink`. Removes only the direct link on this task (the knowledge item itself is unchanged). The task not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The task's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this task
- */
-export const removeTaskKnowledgeLinkPathTaskIdMax = 36;
-
-export const removeTaskKnowledgeLinkPathKnowledgeIdMax = 36;
-
-
-
-export const RemoveTaskKnowledgeLinkParams = zod.object({
-  "task_id": zod.uuid().max(removeTaskKnowledgeLinkPathTaskIdMax).describe('Task id.'),
-  "knowledge_id": zod.uuid().max(removeTaskKnowledgeLinkPathKnowledgeIdMax).describe('Knowledge item id.')
+  "name": zod.string().max(unarchiveTaskResponseSubtasksItemAssigneeOneTeamsItemNameMax)
+})).max(unarchiveTaskResponseSubtasksItemAssigneeOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('Deprecated. The primary PIC; use `assignees`.'),
+  "assignees": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(unarchiveTaskResponseSubtasksItemAssigneesItemNameMax),
+  "is_primary": zod.boolean().describe('The primary PIC, accountable for the result. Same person as `assignee`.')
+}).describe('One PIC of a task. Exactly one entry has `is_primary` true when the task has PICs; it is listed first.')).max(unarchiveTaskResponseSubtasksItemAssigneesMax).describe('All PICs of the task, primary first.'),
+  "start_date": zod.iso.date().max(unarchiveTaskResponseSubtasksItemStartDateMax).nullable(),
+  "due_date": zod.iso.date().max(unarchiveTaskResponseSubtasksItemDueDateMax).nullable(),
+  "position": zod.int().min(unarchiveTaskResponseSubtasksItemPositionMin).max(unarchiveTaskResponseSubtasksItemPositionMax),
+  "attachment_count": zod.int().min(unarchiveTaskResponseSubtasksItemAttachmentCountMin).max(unarchiveTaskResponseSubtasksItemAttachmentCountMax).describe('Live attachments of the task (`listTaskAttachments`).'),
+  "context": zod.object({
+  "type": zod.enum(['kpi', 'project', 'standalone']),
+  "kpi_id": zod.uuid().nullable(),
+  "kpi_name": zod.string().max(unarchiveTaskResponseSubtasksItemContextKpiNameMax).nullable(),
+  "objective_id": zod.uuid().nullable(),
+  "objective_name": zod.string().max(unarchiveTaskResponseSubtasksItemContextObjectiveNameMax).nullable(),
+  "project_id": zod.uuid().nullable(),
+  "project_name": zod.string().max(unarchiveTaskResponseSubtasksItemContextProjectNameMax).nullable(),
+  "project_status": zod.union([zod.enum(['active', 'completed', 'cancelled']).describe('Clients close an active project with PATCH `status: completed` or `cancelled` and reopen it with `active` (the server sets/clears `completed_at`). Completing requires every live task that is not a sub-task to be done or rejected (unfinished sub-tasks never block) and no pending review (`permissions.can_complete`). There is no automatic completion when every task is done or approved. Reopening a completed project is admin/manager only.'),zod.null()]).describe('Status of the parent project (null without a project), read with the task in the same query.'),
+  "division_id": zod.uuid(),
+  "division_name": zod.string().max(unarchiveTaskResponseSubtasksItemContextDivisionNameMax)
+}).describe('Where the task belongs, with names for display.'),
+  "completed_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseSubtasksItemCompletedAtMax).nullable(),
+  "version": zod.int().min(unarchiveTaskResponseSubtasksItemVersionMin).max(unarchiveTaskResponseSubtasksItemVersionMax),
+  "created_by": zod.uuid(),
+  "created_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseSubtasksItemCreatedAtMax),
+  "updated_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseSubtasksItemUpdatedAtMax),
+  "permissions": zod.object({
+  "can_change_context": zod.boolean().describe('`PATCH /tasks/{id}` with `kpi_id` or `project_id`: as `can_edit`, and false for a sub-task (`parent_task_id` is set: it always has the KPI and project of its parent, 422 `subtask_context_locked`) and, unless the caller is admin, while the current KPI belongs to a past objective year (403 `objective_year_closed`).'),
+  "can_label": zod.boolean().describe('`POST /tasks/{id}/labels`: a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_archive": zod.boolean().describe('`POST /tasks/{id}/archive` or `/unarchive`: same people as `can_label`; false when the task is neither `done`, `rejected` nor archived, or the project is completed or cancelled.'),
+  "can_set_parent": zod.boolean().describe('`PATCH /tasks/{id}` with a non-null `parent_task_id` (set or change the parent): division supervisor, manager, admin or the creator, while `can_edit`, and the task has no sub-tasks (archived ones included). Removing the parent (null) needs the same people. Candidate parents: live, unarchived tasks of the same division that are not sub-tasks and not this task (`listTasks` without `parent_id` and without `archived`).'),
+  "can_create_subtask": zod.boolean().describe('`POST /tasks` with `parent_task_id` of this task: the caller may create a task in this task\'s context (its KPI, project or standalone) and the task is not a sub-task.'),
+  "can_set_reviewers": zod.boolean().describe('`PATCH /tasks/{id}` with `reviewer_ids` (every member of the task\'s division, PICs included, managers and admins); false when the status is `done` or `rejected` or the project is completed/cancelled. Allowed while the task is in `review`: the pending review moves to the new reviewers.'),
+  "can_edit": zod.boolean().describe('`PATCH /tasks/{id}` for title, description, PICs, dates, priority, KPI and project (every member of the task\'s division, managers and admins); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled.'),
+  "can_change_status": zod.boolean().describe('`PATCH /tasks/{id}` with `status`/`position` only (as `can_edit`); false when the status is `review`, `done` or `rejected` or the project is completed/cancelled. The board uses `can_move` and `move_targets`.'),
+  "can_submit": zod.boolean().describe('`POST /tasks/{id}/submit`: allowed for the caller (same people as `can_move`; a PIC is not required), its status is not `review`, and the project (if any) is not completed/cancelled.'),
+  "can_delete": zod.boolean().describe('`DELETE /tasks/{id}`; false while a review is pending or the project is completed/cancelled. Creator, division supervisor, manager or admin; under a KPI of a past objective year: admin only.'),
+  "can_track_time": zod.boolean().describe('`POST /time-entries/start` for this task: the caller is the assignee, the task is not `done`/`rejected` (a task in `review` may still be tracked), and the project (if any) is not completed/cancelled.'),
+  "can_move": zod.boolean().describe('`POST /tasks/{id}/move` (reorder or change status from the board): every member of the task\'s division, managers and admins while the task is open; for a `done` or `rejected` task a PIC, the creator, a team member (project member or creator for project tasks; division member for KPI and standalone tasks), a division supervisor, manager or admin; false when the project is completed or cancelled.'),
+  "can_change_review_required": zod.boolean().describe('`PATCH /tasks/{id}` with `review_required` set to the opposite of the current value is allowed for the caller. Exact in `TaskDetail`; rows of a list do not take into account who switched it on.'),
+  "move_targets": zod.array(zod.enum(['backlog', 'todo', 'in_progress', 'review', 'blocked', 'done', 'rejected']).describe('In board and picker order. `backlog` (Backlog): recorded, not started yet. `blocked` (Blocked): cannot continue for now because of missing information or something outside the team; set and cleared manually. `rejected` (Rejected): the work is not continued or was declined; the final status that is not a success (cancelled work uses it too); the record and its discussion stay. Open tasks are `backlog`, `todo`, `in_progress`, `review` and `blocked`. No status changes to or from `backlog` or `blocked` automatically. Progress leaves `rejected` out of both the numerator and the denominator. PATCH sets only `backlog`/`todo`/`in_progress`/`blocked`. `POST /tasks/{id}/move` sets any status; `review` submits the task for review. `POST /tasks` accepts any status (see `createTask`).')).max(unarchiveTaskResponseSubtasksItemPermissionsMoveTargetsMax).describe('Statuses the caller may move the task to with `POST /tasks/{id}/move`: every status (`TaskStatus`, seven values) except the current one; empty when `can_move` is false. `review` means submitting for review.')
+}).optional().describe('Display hints for the caller, computed from the row (no extra query).'),
+  "review_required": zod.boolean().describe('Review requested: an indicator that the work should be reviewed. It never blocks a move or `done` (see `POST /tasks/{id}/move`).'),
+  "revision_requested": zod.boolean().describe('A reviewer requested a revision and the task went back to `in_progress`. Cleared when the task moves to `review` or `done`. The reviewer note is in the review history.'),
+  "awaiting_approval": zod.boolean().describe('Not yet approved: the task is `done` and `review_required`, but its latest review is not approved, or the title, description, PIC, project or KPI changed after that approval before the task was moved to `done` again. It does not count toward KPI, objective, mission, project or dashboard progress until a reviewer approves it.'),
+  "labels": zod.array(zod.object({
+  "id": zod.uuid().max(unarchiveTaskResponseSubtasksItemLabelsItemIdMax),
+  "name": zod.string().max(unarchiveTaskResponseSubtasksItemLabelsItemNameMax),
+  "color": zod.enum(['gray', 'blue', 'green', 'yellow', 'orange', 'red']).describe('Label color, shown with the status tone tokens.')
+})).max(unarchiveTaskResponseSubtasksItemLabelsMax),
+  "board_column_id": zod.uuid().max(unarchiveTaskResponseSubtasksItemBoardColumnIdMax).nullable().describe('Custom project board column of the card; null means the first column of its status category.'),
+  "archived_at": zod.iso.datetime({"offset":true}).max(unarchiveTaskResponseSubtasksItemArchivedAtMax).nullable().describe('Set when the done or rejected card is archived from the board, or when the sub-task was archived together with its parent.'),
+  "parent_task_id": zod.uuid().max(unarchiveTaskResponseSubtasksItemParentTaskIdMax).nullable().describe('The parent when this task is a sub-task (one level only); null for other tasks. Sub-tasks appear only in their parent (`TaskDetail.subtasks`, `GET /tasks?parent_id=`), never in other lists, boards, panels or counts.'),
+  "subtask_progress": zod.object({
+  "done": zod.int().min(unarchiveTaskResponseSubtasksItemSubtaskProgressDoneMin).max(unarchiveTaskResponseSubtasksItemSubtaskProgressDoneMax),
+  "total": zod.int().min(unarchiveTaskResponseSubtasksItemSubtaskProgressTotalMin).max(unarchiveTaskResponseSubtasksItemSubtaskProgressTotalMax)
+}).describe('Progress of a parent over the same direct sub-tasks that `TaskDetail.subtasks` and `GET /tasks?parent_id=` show (archived sub-tasks left out unless the parent is archived; deleted sub-tasks never): `done` = those with status `done` (also while a review decision is still open); `total` = those that are not `rejected`. 0/0 for a task without such sub-tasks and for a sub-task.')
+})).max(unarchiveTaskResponseSubtasksMax).describe('The first direct sub-tasks (the first page of `GET /tasks?division_id=&parent_id=` with the default order and limit 50), read with the same visibility as `listTasks`; archived sub-tasks are left out unless this task is archived. Empty for a sub-task.'),
+  "parent": zod.union([zod.object({
+  "id": zod.uuid(),
+  "key": zod.string().min(unarchiveTaskResponseParentOneKeyMin).max(unarchiveTaskResponseParentOneKeyMax).regex(unarchiveTaskResponseParentOneKeyRegExp).describe('Display number `PREFIX-n`: the current `task_prefix` of the task\'s division, a hyphen and `number`. Computed on read; after a prefix change every task shows the new prefix with the same number.'),
+  "title": zod.string().max(unarchiveTaskResponseParentOneTitleMax)
+}).describe('Compact reference to the parent of a sub-task.'),zod.null()]).describe('The parent of a sub-task, for the link back to it; null for other tasks and when the caller cannot read the parent.'),
+  "subtasks_next_cursor": zod.string().max(unarchiveTaskResponseSubtasksNextCursorMax).nullable().describe('Cursor for the next page of `GET /tasks?division_id=&parent_id=<this task>`; null when `subtasks` holds them all.')
 })
 
-export const RemoveTaskKnowledgeLinkResponse = zod.void()
-
 /**
- * Active series (not ended) of the divisions the caller may read, ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `division_id` the caller cannot read → 404 `not_found`; `project_id` or `kpi_id` filters narrow the list without revealing anything.
+ * Active series (not ended) of the required `division_id` (see the parameter for 404/400), ordered by title, then id. At most 500 items: an organization has at most 500 active series (`createRecurringSeries` refuses more). `project_id` or `kpi_id` filters narrow the list without revealing anything.
  * @summary List active recurring task series
  */
 export const listRecurringSeriesQueryDivisionIdMax = 36;
@@ -4306,7 +6108,7 @@ export const listRecurringSeriesQueryKpiIdMax = 36;
 
 
 export const ListRecurringSeriesQueryParams = zod.object({
-  "division_id": zod.uuid().max(listRecurringSeriesQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
+  "division_id": zod.uuid().max(listRecurringSeriesQueryDivisionIdMax).describe('The division the request works in (the active division of the web app); required. Only records of this division are returned. A division the caller cannot read (not a member, manager or admin), an unknown or deleted id, or another organization\'s id → 404 `not_found`; missing or malformed → 400 `invalid_parameter`. Archived divisions stay readable.'),
   "project_id": zod.uuid().max(listRecurringSeriesQueryProjectIdMax).optional().describe('Only series of this project.'),
   "kpi_id": zod.uuid().max(listRecurringSeriesQueryKpiIdMax).optional().describe('Only series of this KPI.')
 })
@@ -4395,23 +6197,23 @@ export const ListRecurringSeriesResponse = zod.object({
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listRecurringSeriesResponseItemsItemAssigneesItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listRecurringSeriesResponseItemsItemAssigneesItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listRecurringSeriesResponseItemsItemAssigneesItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listRecurringSeriesResponseItemsItemAssigneesItemTeamsItemNameMax)
 })).max(listRecurringSeriesResponseItemsItemAssigneesItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listRecurringSeriesResponseItemsItemAssigneesMax).describe('PICs of each new task, primary first.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listRecurringSeriesResponseItemsItemAssigneesMax).describe('PICs of each new task, primary first.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listRecurringSeriesResponseItemsItemReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listRecurringSeriesResponseItemsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listRecurringSeriesResponseItemsItemReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listRecurringSeriesResponseItemsItemReviewersItemTeamsItemNameMax)
 })).max(listRecurringSeriesResponseItemsItemReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listRecurringSeriesResponseItemsItemReviewersMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listRecurringSeriesResponseItemsItemReviewersMax),
   "review_required": zod.boolean(),
   "frequency": zod.enum(['daily', 'weekly', 'monthly']),
   "weekdays": zod.array(zod.int().min(listRecurringSeriesResponseItemsItemWeekdaysItemMin).max(listRecurringSeriesResponseItemsItemWeekdaysItemMax)).max(listRecurringSeriesResponseItemsItemWeekdaysMax).describe('ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise.'),
@@ -4586,23 +6388,23 @@ export const CreateRecurringSeriesResponse = zod.object({
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createRecurringSeriesResponseAssigneesItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createRecurringSeriesResponseAssigneesItemTeamsItemNameMax)
 })).max(createRecurringSeriesResponseAssigneesItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createRecurringSeriesResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createRecurringSeriesResponseReviewersItemTeamsItemNameMax)
 })).max(createRecurringSeriesResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createRecurringSeriesResponseReviewersMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createRecurringSeriesResponseReviewersMax),
   "review_required": zod.boolean(),
   "frequency": zod.enum(['daily', 'weekly', 'monthly']),
   "weekdays": zod.array(zod.int().min(createRecurringSeriesResponseWeekdaysItemMin).max(createRecurringSeriesResponseWeekdaysItemMax)).max(createRecurringSeriesResponseWeekdaysMax).describe('ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise.'),
@@ -4716,23 +6518,23 @@ export const GetRecurringSeriesResponse = zod.object({
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getRecurringSeriesResponseAssigneesItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getRecurringSeriesResponseAssigneesItemTeamsItemNameMax)
 })).max(getRecurringSeriesResponseAssigneesItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getRecurringSeriesResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getRecurringSeriesResponseReviewersItemTeamsItemNameMax)
 })).max(getRecurringSeriesResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getRecurringSeriesResponseReviewersMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getRecurringSeriesResponseReviewersMax),
   "review_required": zod.boolean(),
   "frequency": zod.enum(['daily', 'weekly', 'monthly']),
   "weekdays": zod.array(zod.int().min(getRecurringSeriesResponseWeekdaysItemMin).max(getRecurringSeriesResponseWeekdaysItemMax)).max(getRecurringSeriesResponseWeekdaysMax).describe('ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise.'),
@@ -4898,23 +6700,23 @@ export const UpdateRecurringSeriesResponse = zod.object({
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateRecurringSeriesResponseAssigneesItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateRecurringSeriesResponseAssigneesItemTeamsItemNameMax)
 })).max(updateRecurringSeriesResponseAssigneesItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateRecurringSeriesResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateRecurringSeriesResponseReviewersItemTeamsItemNameMax)
 })).max(updateRecurringSeriesResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateRecurringSeriesResponseReviewersMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateRecurringSeriesResponseReviewersMax),
   "review_required": zod.boolean(),
   "frequency": zod.enum(['daily', 'weekly', 'monthly']),
   "weekdays": zod.array(zod.int().min(updateRecurringSeriesResponseWeekdaysItemMin).max(updateRecurringSeriesResponseWeekdaysItemMax)).max(updateRecurringSeriesResponseWeekdaysMax).describe('ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise.'),
@@ -5039,23 +6841,23 @@ export const EndRecurringSeriesResponse = zod.object({
   "assignees": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(endRecurringSeriesResponseAssigneesItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(endRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(endRecurringSeriesResponseAssigneesItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(endRecurringSeriesResponseAssigneesItemTeamsItemNameMax)
 })).max(endRecurringSeriesResponseAssigneesItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(endRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(endRecurringSeriesResponseAssigneesMax).describe('PICs of each new task, primary first.'),
   "reviewers": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(endRecurringSeriesResponseReviewersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(endRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(endRecurringSeriesResponseReviewersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(endRecurringSeriesResponseReviewersItemTeamsItemNameMax)
 })).max(endRecurringSeriesResponseReviewersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(endRecurringSeriesResponseReviewersMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(endRecurringSeriesResponseReviewersMax),
   "review_required": zod.boolean(),
   "frequency": zod.enum(['daily', 'weekly', 'monthly']),
   "weekdays": zod.array(zod.int().min(endRecurringSeriesResponseWeekdaysItemMin).max(endRecurringSeriesResponseWeekdaysItemMax)).max(endRecurringSeriesResponseWeekdaysMax).describe('ISO weekdays, 1 = Monday … 7 = Sunday, ascending without duplicates. Required (at least one) for `weekly`, empty otherwise.'),

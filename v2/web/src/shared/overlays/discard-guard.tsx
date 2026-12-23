@@ -1,16 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useBlocker } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 import { consumeDiscardGuardBypass } from "@/shared/overlays/use-overlay-param";
 
 export function DiscardChangesGuard({
@@ -23,7 +15,6 @@ export function DiscardChangesGuard({
   cancel?: DiscardCancelRequest;
 }) {
   const { t } = useLingui();
-  const keepEditingRef = useRef<HTMLButtonElement>(null);
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
       allowSamePath && current.pathname === next.pathname ? false : !consumeDiscardGuardBypass(),
@@ -33,35 +24,22 @@ export function DiscardChangesGuard({
   });
   const blocked = blocker.status === "blocked";
   const asking = cancel?.requested === true && !blocked;
-  const keepEditing = () => (asking ? cancel.onKeep() : blocker.reset?.());
   const discard = () => (asking ? cancel.onDiscard() : blocker.proceed?.());
 
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={blocked || asking}
       onOpenChange={(open) => {
         if (open) return;
         if (blocker.status === "blocked") blocker.reset();
         else if (asking) cancel.onKeep();
       }}
-    >
-      <AlertDialogContent initialFocus={keepEditingRef}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t`Discard changes?`}</AlertDialogTitle>
-          <AlertDialogDescription>
-            <Trans>Unsaved changes will be lost.</Trans>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <Button ref={keepEditingRef} type="button" variant="outline" onClick={keepEditing}>
-            <Trans>Cancel</Trans>
-          </Button>
-          <Button type="button" variant="destructive" onClick={discard}>
-            <Trans>Discard changes</Trans>
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={t`Discard changes?`}
+      description={<Trans>Unsaved changes will be lost.</Trans>}
+      confirmLabel={<Trans>Discard changes</Trans>}
+      destructive
+      onConfirm={discard}
+    />
   );
 }
 

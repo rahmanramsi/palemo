@@ -1,0 +1,2 @@
+# operationIds added by the G4 contract (2026-12-17) that still answer 501 (handlers.Unimplemented).
+# Remove an id when its handler ships.

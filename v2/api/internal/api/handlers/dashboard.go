@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/oapi-codegen/nullable"
 
@@ -86,36 +84,6 @@ func (h *DashboardHandlers) GetDashboardWorkload(ctx context.Context, req gen.Ge
 		})}
 	return gen.GetDashboardWorkload200JSONResponse{Body: body,
 		Headers: gen.GetDashboardWorkload200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *DashboardHandlers) GetDashboardDurations(ctx context.Context, req gen.GetDashboardDurationsRequestObject) (gen.GetDashboardDurationsResponseObject, error) {
-	pr := req.Params
-	f := dashboard.DurationsFilter{DivisionID: pr.DivisionId}
-	if pr.ProjectType != nil {
-		t := strings.TrimSpace(*pr.ProjectType)
-		if n := utf8.RuneCountInString(t); n < 1 || n > 100 {
-			return nil, errParam("project_type", "project_type must be 1–100 characters.")
-		}
-		f.ProjectType = &t
-	}
-	if pr.From != nil {
-		f.From = &pr.From.Time
-	}
-	if pr.To != nil {
-		f.To = &pr.To.Time
-	}
-	d, err := h.svc().Durations(ctx, f)
-	if err != nil {
-		return nil, dashErr(err)
-	}
-	body := gen.DashboardDurations{From: dateOut(d.From), To: dateOut(d.To), Truncated: d.Truncated,
-		Groups: mapItems(d.Groups, func(g dashboard.DurationGroup) gen.DashboardDurationGroup {
-			return gen.DashboardDurationGroup{ProjectType: nullableStr(g.ProjectType), ProjectCount: i32(g.ProjectCount),
-				AverageDays: round1(g.AverageDays), MedianDays: round1(g.MedianDays), MinDays: i32(g.MinDays), MaxDays: i32(g.MaxDays),
-				AveragePlannedDays: round1(g.AvgPlannedDays), OnTimeCount: i32(g.OnTimeCount)}
-		})}
-	return gen.GetDashboardDurations200JSONResponse{Body: body,
-		Headers: gen.GetDashboardDurations200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 const floatNoiseScale = 1e6

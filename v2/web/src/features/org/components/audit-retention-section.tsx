@@ -58,8 +58,8 @@ export function AuditRetentionSection() {
           <SettingsSummarySkeleton />
         ) : (
           <SettingsSummary>
-            <dt className="text-muted-foreground">{t`Retention period`}</dt>
-            <dd className="font-numeric font-medium tabular-nums">
+            <dt className="sr-only">{t`Retention period`}</dt>
+            <dd className="col-span-full font-numeric font-medium tabular-nums">
               <Plural value={days} one="# day" other="# days" />
             </dd>
           </SettingsSummary>

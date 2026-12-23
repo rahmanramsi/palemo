@@ -10,7 +10,7 @@ import (
 )
 
 func staff(tenant, division uuid.UUID) authz.Principal {
-	return authz.Principal{TenantID: tenant, UserID: uuid.NewV7(), Role: authz.RoleStaff, MemberDivisionIDs: []uuid.UUID{division}}
+	return authz.Principal{TenantID: tenant, UserID: uuid.NewV7(), Memberships: []authz.Membership{{DivisionID: division, Role: authz.DivisionRoleStaff}}}
 }
 
 func drain(c *realtime.Conn) []realtime.Event {

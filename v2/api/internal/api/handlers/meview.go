@@ -28,21 +28,23 @@ func LoadMe(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, error) {
 		return gen.Me{}, fmt.Errorf("load tenant: %w", err)
 	}
 	me := MeFrom(id, t)
-	n, err := reviews.PendingCount(ctx, tx, id.Principal)
+	me.ActiveDivisionId = nullable.NewNullNullable[uuid.UUID]()
+	var active *uuid.UUID
+	activeDivision, err := q.New(tx).ResolveActiveDivision(ctx, q.ResolveActiveDivisionParams{
+		TenantID: id.Principal.TenantID, UserID: id.Principal.UserID, SeesAllDivisions: id.Principal.SeesAllDivisions(),
+	})
+	switch {
+	case err == nil:
+		me.ActiveDivisionId = nullable.NewNullableWithValue(activeDivision)
+		active = &activeDivision
+	case !errors.Is(err, pgx.ErrNoRows):
+		return gen.Me{}, fmt.Errorf("resolve active division: %w", err)
+	}
+	n, err := reviews.PendingCount(ctx, tx, id.Principal, active)
 	if err != nil {
 		return gen.Me{}, err
 	}
 	me.PendingReviewsCount = intconv.SaturateInt32(n)
-	me.DefaultDivisionId = nullable.NewNullNullable[uuid.UUID]()
-	defaultDivision, err := q.New(tx).UserDefaultDivision(ctx, q.UserDefaultDivisionParams{
-		TenantID: id.Principal.TenantID, UserID: id.Principal.UserID,
-	})
-	switch {
-	case err == nil:
-		me.DefaultDivisionId = nullable.NewNullableWithValue(defaultDivision)
-	case !errors.Is(err, pgx.ErrNoRows):
-		return gen.Me{}, fmt.Errorf("load default division: %w", err)
-	}
 	if n > 0 {
 		me.Permissions.ReviewTasks = true
 	}
@@ -63,54 +65,37 @@ func MeFrom(id auth.Identity, t q.GetTenantRow) gen.Me {
 	g := authz.Global(p)
 	return gen.Me{
 		User: gen.MeUser{Id: p.UserID, Name: id.Name, Email: openapi_types.Email(id.Email)},
-		Tenant: gen.Tenant{Id: t.ID, Name: t.Name, Tone: gen.Tone(t.Tone), Timezone: t.Timezone,
+		Tenant: gen.Tenant{Id: t.ID, Name: t.Name, Timezone: t.Timezone,
 			AuditRetentionDays: t.AuditRetentionDays, Version: t.Version},
-		Role:   gen.Role(p.Role),
-		Locale: gen.Locale(id.ResolvedLocale()),
+		TenantRole:  tenantRoleOut((*string)(&p.TenantRole)),
+		Memberships: membershipsOut(p.Memberships),
+		Locale:      gen.Locale(id.ResolvedLocale()),
 		LocalePreference: func() nullable.Nullable[gen.Locale] {
 			if id.LocaleFollowBrowser {
 				return nullable.NewNullNullable[gen.Locale]()
 			}
 			return nullable.NewNullableWithValue(gen.Locale(id.Locale))
 		}(),
-		Theme:         gen.ThemeMode(id.Theme),
-		Tone:          gen.Tone(t.Tone),
-		WorkspaceTabs: id.WorkspaceTabs,
+		Theme: gen.ThemeMode(id.Theme),
 		Permissions: gen.MePermissions{
-			ManageOrganization:  g.ManageOrganization,
-			ManageUsers:         g.ManageUsers,
-			ManageObjectives:    g.ManageObjectives,
-			CreateProjects:      g.CreateProjects,
-			ReviewTasks:         g.ReviewTasks,
-			ViewAllDivisions:    g.ViewAllDivisions,
-			ViewAudit:           g.ViewAudit,
-			ManageTemplates:     g.ManageTemplates,
-			ManageTenant:        g.ManageTenant,
-			CreateTasks:         g.CreateTasks,
-			CreateKnowledge:     g.CreateKnowledge,
-			ViewDashboard:       g.ViewDashboard,
-			ManagePlatform:      g.ManagePlatform,
-			SuggestProjectTypes: g.SuggestProjectTypes,
+			ManageOrganization: g.ManageOrganization,
+			ManageUsers:        g.ManageUsers,
+			ManageObjectives:   g.ManageObjectives,
+			CreateProjects:     g.CreateProjects,
+			ReviewTasks:        g.ReviewTasks,
+			ViewAllDivisions:   g.ViewAllDivisions,
+			ViewAudit:          g.ViewAudit,
+			ManageTenant:       g.ManageTenant,
+			CreateTasks:        g.CreateTasks,
+			CreateKnowledge:    g.CreateKnowledge,
+			ViewDashboard:      g.ViewDashboard,
+			ManagePlatform:     g.ManagePlatform,
 		},
-		PlatformAdmin:         p.PlatformAdmin,
-		IdentityProvider:      identityProvider(id.Provider),
-		EcopaProfileUrl:       nullable.NewNullNullable[string](),
-		SupervisedDivisionIds: nonNil(activeDivisions(p, p.SupervisedDivisionIDs)),
-		MemberDivisionIds:     nonNil(activeDivisions(p, p.MemberDivisionIDs)),
+		PlatformAdmin:    p.PlatformAdmin,
+		IdentityProvider: identityProvider(id.Provider),
+		EcopaProfileUrl:  nullable.NewNullNullable[string](),
+		ActiveDivisionId: nullable.NewNullNullable[uuid.UUID](),
 	}
-}
-
-func activeDivisions(p authz.Principal, ids []uuid.UUID) []uuid.UUID {
-	if len(p.ArchivedDivisionIDs) == 0 {
-		return ids
-	}
-	out := make([]uuid.UUID, 0, len(ids))
-	for _, id := range ids {
-		if !p.DivisionArchived(id) {
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 func identityProvider(p auth.Provider) gen.IdentityProvider {
@@ -131,16 +116,4 @@ func (d *Deps) Me(ctx context.Context, tx pgx.Tx, id auth.Identity) (gen.Me, err
 		}
 	}
 	return me, nil
-}
-
-const contractMaxDivisionIDs = 100
-
-func nonNil(ids []uuid.UUID) []uuid.UUID {
-	if ids == nil {
-		return []uuid.UUID{}
-	}
-	if len(ids) > contractMaxDivisionIDs {
-		return ids[:contractMaxDivisionIDs]
-	}
-	return ids
 }

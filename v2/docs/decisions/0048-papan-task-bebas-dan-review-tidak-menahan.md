@@ -1,6 +1,6 @@
 # 0048. Papan task bebas dan review yang tidak menahan pekerjaan
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md), [0059](0059-anggota-divisi-boleh-mengubah-task.md), dan [0062](0062-perlu-review-hanya-di-task.md)
 
 Keputusan ini mengganti bagian ketat [0037](0037-review-opsional-dan-urutan-papan-task.md): tabel
 transisi status, larangan `done` untuk task yang wajib review, kartu yang terkunci di `review`,
@@ -59,7 +59,8 @@ Batasan yang tetap berlaku: isolasi tenant, otorisasi di backend, audit dengan a
   sendiri dan hak baca review tetap berlaku tanpa perubahan skema. Alternatif yang ditolak: kolom
   `assignee_id` nullable, karena constraint `decided_by IS DISTINCT FROM assignee_id`, routing, dan
   notifikasi semuanya mengandalkan subjek yang terisi.
-- **Siapa yang boleh mengajukan** (`ActionTaskSubmit`) sama dengan siapa yang boleh memindahkan.
+- **Siapa yang boleh mengajukan** (`ActionTaskSubmit`) sama dengan siapa yang boleh memindahkan; sejak
+  [0059](0059-anggota-divisi-boleh-mengubah-task.md) setiap anggota divisi untuk task terbuka.
   Sebelumnya `submitTask` lebih sempit daripada `moveTask`, padahal pindah ke In review sudah
   mengajukan review.
 - **Pindah keluar dari In review** menarik review `pending`: statusnya menjadi `withdrawn`
@@ -76,14 +77,17 @@ Batasan yang tetap berlaku: isolasi tenant, otorisasi di backend, audit dengan a
 ### Review wajib menjadi penanda dan aturan hitung progres
 
 `review_required` dipertahankan, tetapi tidak lagi menahan perpindahan. Aturan menyalakan dan
-mematikannya dari 0037 tetap berlaku. Tanda ini dipakai untuk dua hal:
+mematikannya dari 0037 tetap berlaku untuk tanda di task; sejak [0062](0062-perlu-review-hanya-di-task.md) project dan objective tidak punya
+tanda ini. Tanda ini dipakai untuk dua hal:
 
 - **Penanda**: kartu yang wajib review dan belum di `review`, `done`, atau `rejected` menampilkan
   **Review requested**.
 - **Persetujuan sebelum dihitung**: task `review_required` yang dipindah ke `done` tetap `done`, tetapi
   review `pending`-nya tidak ditarik. Bila belum ada review `pending` dan review terakhir bukan
   `approved`, server membuka review baru (juga untuk kartu cepat yang dibuat langsung di Done). Bila
-  tidak ada reviewer yang memenuhi syarat, kartu tetap pindah tanpa review.
+  tidak ada reviewer yang memenuhi syarat, kartu tetap pindah tanpa review. Sejak
+  [0059](0059-anggota-divisi-boleh-mengubah-task.md) persetujuan lama tidak dipakai lagi bila isi task
+  berubah setelah disetujui.
 - `Task.awaiting_approval` bernilai true untuk task `done` yang wajib review dan review terakhirnya
   bukan `approved`. Field ini hanya untuk perhitungan; kartu dan sheet tidak menampilkan penanda
   apa pun (keputusan pemilik produk, 16 Desember 2026), dan tidak ada dialog atau langkah tambahan

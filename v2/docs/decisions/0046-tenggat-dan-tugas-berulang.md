@@ -1,6 +1,8 @@
 # 0046. Notifikasi tenggat dan tugas berulang
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md), [0055](0055-sub-task-menggantikan-checklist.md), dan [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti 0058: rencana menyalin tautan knowledge ke tugas berulang. Tautan itu dihapus.
 
 ## Konteks
 

@@ -3,6 +3,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { CursorPagination } from "@/shared/data-table/cursor-pagination";
+import { framedTableClass } from "@/shared/data-table/framed-table";
 import { SortableHeader } from "@/shared/data-table/sortable-header";
 import type { DataTableColumn, ListQueryState, SortState } from "@/shared/data-table/types";
 import { useInvalidCursorReset, useListSearch } from "@/shared/data-table/use-list-search";
@@ -148,6 +149,7 @@ export function DataTable<T>({
         : {})}
       className={cn(
         "relative w-full overflow-x-auto rounded-xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        framedTableClass,
         renderCard && (cardsBelow === "md" ? "hidden md:block" : "hidden @3xl/datatable:block"),
       )}
     >
@@ -285,7 +287,7 @@ export function DataTable<T>({
           aria-label={typeof caption === "string" ? caption : undefined}
           aria-busy={busy || undefined}
           className={cn(
-            "grid grid-cols-1 gap-3 transition-opacity duration-150",
+            "grid grid-cols-1 gap-2 transition-opacity duration-150",
             busy && "opacity-60",
           )}
         >

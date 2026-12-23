@@ -92,9 +92,9 @@ func reviewerIDs(tk picTask) []string {
 	return out
 }
 
-func pendingQueueIDs(t *testing.T, h http.Handler, cookie string) []string {
+func pendingQueueIDs(t *testing.T, h http.Handler, cookie string, division uuid.UUID) []string {
 	t.Helper()
-	return listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?status=pending", cookie, "")))
+	return listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?status=pending&division_id="+division.String(), cookie, "")))
 }
 
 func TestTaskMultiplePICsAndReviewerOverride(t *testing.T) {
@@ -119,7 +119,7 @@ func TestTaskMultiplePICsAndReviewerOverride(t *testing.T) {
 	problemOf(t, create(supC, `,"assignee_ids":`+idList(s1, outsider)), http.StatusUnprocessableEntity, tasks.CodeAssigneeNotInDivision)
 	problemOf(t, create(supC, `,"assignee_ids":`+idList(s1, s2)+`,"reviewer_ids":`+idList(s2)), http.StatusUnprocessableEntity, tasks.CodeReviewerIsPIC)
 	problemOf(t, create(supC, `,"assignee_id":"`+s2.String()+`","assignee_ids":`+idList(s1, s2)), http.StatusUnprocessableEntity, tasks.CodeAssigneeConflict)
-	problemOf(t, create(s1C, `,"assignee_ids":`+idList(s1)+`,"reviewer_ids":`+idList(s3)), http.StatusForbidden, authz.CodeForbidden)
+	decodeTask(t, create(s1C, `,"assignee_ids":`+idList(s1)+`,"reviewer_ids":`+idList(s3)), http.StatusCreated)
 	problemOf(t, create(supC, `,"reviewer_ids":`+idList(outsider)), http.StatusUnprocessableEntity, tasks.CodeReviewerNotAllowed)
 
 	tk := decodeTask(t, create(supC, `,"assignee_ids":`+idList(s1, s2)+`,"reviewer_ids":`+idList(s3)), http.StatusCreated)
@@ -137,20 +137,19 @@ func TestTaskMultiplePICsAndReviewerOverride(t *testing.T) {
 		user   uuid.UUID
 		cookie string
 	}{{s1, s1C}, {s2, s2C}} {
-		ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?assignee_id="+c.user.String(), c.cookie, "")))
+		ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+div.String()+"&assignee_id="+c.user.String(), c.cookie, "")))
 		if n := countOf(ids, tk.ID); n != 1 {
 			t.Fatalf("my tasks has the shared task %d times: %v", n, ids)
 		}
 	}
-	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?assignee_id="+s2.String(), supC, ""))); !slices.Contains(ids, tk.ID) {
+	if ids := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+div.String()+"&assignee_id="+s2.String(), supC, ""))); !slices.Contains(ids, tk.ID) {
 		t.Fatalf("assignee filter misses the secondary PIC: %v", ids)
 	}
 
 	got := decodeTask(t, do(h, req(http.MethodGet, tp, s2C, "")), http.StatusOK)
-	if got.Permissions.CanSetReviewers || !got.Permissions.CanSubmit {
+	if !got.Permissions.CanSetReviewers || !got.Permissions.CanSubmit {
 		t.Fatalf("secondary PIC permissions = %+v", got.Permissions)
 	}
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, tp, s2C, `{"reviewer_ids":[]}`, strconv.Itoa(got.Version))), http.StatusForbidden, authz.CodeForbidden)
 	got = decodeTask(t, do(h, withIfMatch(http.MethodPatch, tp, s2C, `{"status":"in_progress"}`, strconv.Itoa(got.Version))), http.StatusOK)
 
 	rv, scope := submitOK(t, h, taskID, s2C)
@@ -166,7 +165,7 @@ func TestTaskMultiplePICsAndReviewerOverride(t *testing.T) {
 	approve := `{"decision":"approve"}`
 	problemOf(t, do(h, decideReq(rv, s1C, approve)), http.StatusForbidden, authz.CodeSelfReviewForbidden)
 	problemOf(t, do(h, decideReq(rv, supC, approve)), http.StatusForbidden, authz.CodeNotAReviewer)
-	if !slices.Contains(pendingQueueIDs(t, h, s3C), rv) || slices.Contains(pendingQueueIDs(t, h, supC), rv) || slices.Contains(pendingQueueIDs(t, h, s1C), rv) {
+	if !slices.Contains(pendingQueueIDs(t, h, s3C, div), rv) || slices.Contains(pendingQueueIDs(t, h, supC, div), rv) || slices.Contains(pendingQueueIDs(t, h, s1C, div), rv) {
 		t.Fatal("pending queues do not follow the task reviewers")
 	}
 
@@ -180,22 +179,22 @@ func TestTaskMultiplePICsAndReviewerOverride(t *testing.T) {
 		t.Fatalf("review reviewers after change = %v", reviewReviewerIDs(t, h, rv, supC))
 	}
 	problemOf(t, do(h, decideReq(rv, s3C, approve)), http.StatusForbidden, authz.CodeNotAReviewer)
-	if slices.Contains(pendingQueueIDs(t, h, s3C), rv) || !slices.Contains(pendingQueueIDs(t, h, mgrC), rv) {
+	if slices.Contains(pendingQueueIDs(t, h, s3C, div), rv) || !slices.Contains(pendingQueueIDs(t, h, mgrC, div), rv) {
 		t.Fatal("pending queues did not move with the reviewer change")
 	}
 
 	got = decodeTask(t, do(h, withIfMatch(http.MethodPatch, tp, supC, `{"reviewer_ids":[]}`, strconv.Itoa(got.Version))), http.StatusOK)
-	if got.ReviewerSource == nil || *got.ReviewerSource != "division_supervisors" || !slices.Equal(reviewerIDs(got), []string{sup.String()}) {
+	if got.ReviewerSource == nil || *got.ReviewerSource != "supervisors" || !slices.Equal(reviewerIDs(got), []string{sup.String()}) {
 		t.Fatalf("fallback reviewers = %v source %v", reviewerIDs(got), got.ReviewerSource)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM reviews WHERE id = $1 AND reviewer_pool = 'division_supervisors' AND status = 'pending'`, uuid.MustParse(rv)); n != 1 {
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM reviews WHERE id = $1 AND reviewer_pool = 'supervisors' AND status = 'pending'`, uuid.MustParse(rv)); n != 1 {
 		t.Fatal("pending review was not rerouted to the chain")
 	}
 	problemOf(t, do(h, decideReq(rv, mgrC, approve)), http.StatusForbidden, authz.CodeNotAReviewer)
 	if w := do(h, decideReq(rv, supC, approve)); w.Code != http.StatusOK {
 		t.Fatalf("supervisor approve = %d %s", w.Code, w.Body)
 	}
-	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND action = 'review.reroute'`, uuid.MustParse(rv)); n != 1 {
+	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND action = 'review.reroute'`, uuid.MustParse(rv)); n != 2 {
 		t.Fatalf("review.reroute audit rows = %d", n)
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND action = 'task.update'
@@ -227,8 +226,8 @@ func TestTaskPICChangesAndReviewerConflicts(t *testing.T) {
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, tp, supC, `{"assignee_ids":`+idList(s1, s2)+`}`, v)), http.StatusUnprocessableEntity, tasks.CodeReviewerIsPIC)
 	tk = decodeTask(t, do(h, withIfMatch(http.MethodPatch, tp, supC, `{"assignee_ids":`+idList(s1, s2)+`,"reviewer_ids":[]}`, v)), http.StatusOK)
 	tk = decodeTask(t, do(h, withIfMatch(http.MethodPatch, tp, supC, `{"assignee_id":"`+s2.String()+`"}`, strconv.Itoa(tk.Version))), http.StatusOK)
-	if len(tk.Assignees) != 1 || tk.Assignees[0].ID != s2.String() || !tk.Assignees[0].IsPrimary {
-		t.Fatalf("legacy assignee_id should replace the primary and keep others: %+v", tk.Assignees)
+	if len(tk.Assignees) != 2 || tk.Assignees[0].ID != s2.String() || !tk.Assignees[0].IsPrimary || tk.Assignees[1].ID != s1.String() {
+		t.Fatalf("assignee_id of a supporting PIC should swap the primary: %+v", tk.Assignees)
 	}
 	tk = decodeTask(t, do(h, withIfMatch(http.MethodPatch, tp, supC, `{"assignee_ids":[]}`, strconv.Itoa(tk.Version))), http.StatusOK)
 	if len(tk.Assignees) != 0 || tk.AssigneeID != nil {
@@ -327,7 +326,7 @@ func TestKpiMultiplePICsMayUpdateActual(t *testing.T) {
 	}
 	v = etagOf(t, do(h, req(http.MethodGet, kp, f.cookie, "")))
 	problemOf(t, do(h, withIfMatch(http.MethodPatch, kp, f.login(t, s3), `{"actual":6}`, strings.Trim(v, `"`))), http.StatusForbidden, authz.CodeForbidden)
-	if w := do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me", f.login(t, s2), "")); !strings.Contains(w.Body.String(), kpi.String()) {
+	if w := do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&division_id="+div.String(), f.login(t, s2), "")); !strings.Contains(w.Body.String(), kpi.String()) {
 		ids := w.Body.String()
 		t.Fatalf("pic_id=me misses the secondary PIC: %v", ids)
 	}

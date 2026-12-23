@@ -1,5 +1,11 @@
 {
-  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in v2/docs/journeys/ get { tag: '@mobile' }. Merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) are never reused.",
+  "note": "Spec writers: one file per journey in specs/‹ID›.spec.ts; journeys marked 'Ponsel: ya' in v2/docs/journeys/ get { tag: '@mobile' }. IDs are never reused: merged ids (J-S2, J-S5, J-V1, J-K4, J-K7) and retired ids (J-M4, J-M5, J-W1, J-W7, J-W10). Journeys in 'paused' keep their spec and catalog entry but playwright.config.ts leaves them out of every run; remove the entry to bring one back.",
+  "paused": [
+    {
+      "id": "J-S3",
+      "reason": "Timer disembunyikan (ADR 0058)"
+    }
+  ],
   "groups": [
     {
       "key": "staff",
@@ -23,10 +29,19 @@
         "J-K3",
         "J-K8",
         "J-K10",
-        "J-W1",
         "J-W2",
         "J-W5",
-        "J-W6"
+        "J-W6",
+        "J-S16",
+        "J-S17",
+        "J-S18",
+        "J-S19",
+        "J-S20",
+        "J-S21",
+        "J-S22",
+        "J-W9",
+        "J-W11",
+        "J-W12"
       ]
     },
     {
@@ -47,8 +62,13 @@
         "J-V6",
         "J-V7",
         "J-W3",
-        "J-W7",
-        "J-W8"
+        "J-W8",
+        "J-N4",
+        "J-V8",
+        "J-W13",
+        "J-T1",
+        "J-T2",
+        "J-T3"
       ]
     },
     {
@@ -62,9 +82,7 @@
         "J-K2",
         "J-K9",
         "J-M2",
-        "J-M5",
-        "J-M3",
-        "J-M4"
+        "J-M3"
       ]
     },
     {

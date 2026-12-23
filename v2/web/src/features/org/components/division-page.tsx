@@ -5,6 +5,7 @@ import type { Division } from "@/api/generated/model/division";
 import { DivisionFrame } from "@/features/objectives/components/division-header";
 import { TeamsSection } from "@/features/org/components/teams-section";
 import { useDivision, usePrefetchDivisionTeams } from "@/features/org/queries";
+import { useCanManageOrg } from "@/features/org/use-can-manage-org";
 import { isRecordId } from "@/shared/detail/detail-nav";
 import { DetailFallback } from "@/shared/detail/detail-states";
 
@@ -17,10 +18,15 @@ function DivisionView({
   division: Division | undefined;
   divisionId: string;
 }) {
+  const canManageOrg = useCanManageOrg();
   const canManage = division?.permissions.can_manage_teams === true;
   return (
     <DivisionFrame division={division} divisionId={divisionId} section="teams">
-      <TeamsSection divisionId={divisionId} canManage={canManage} />
+      <TeamsSection
+        divisionId={divisionId}
+        canManage={canManage}
+        reserveActions={!division && canManageOrg}
+      />
     </DivisionFrame>
   );
 }

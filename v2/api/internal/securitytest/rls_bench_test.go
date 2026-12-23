@@ -40,7 +40,7 @@ func TestRLSOverhead(t *testing.T) {
 			for i := range 50 {
 				id := uuid.NewV7()
 				td.users = append(td.users, id)
-				if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, role) VALUES ($1, $2, $3, $4, 'staff')`,
+				if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name) VALUES ($1, $2, $3, $4)`,
 					id, tenant, fmt.Sprintf("u%d-%d@bench.test", ti, i), fmt.Sprintf("User %d", i)); err != nil {
 					return err
 				}
@@ -48,15 +48,15 @@ func TestRLSOverhead(t *testing.T) {
 			for i := range 10 {
 				id := uuid.NewV7()
 				td.divisions = append(td.divisions, id)
-				if _, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name) VALUES ($1, $2, $3)`, id, tenant, fmt.Sprintf("Division %d", i)); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name, task_prefix) VALUES ($1, $2, $3, upper(substr(md5($1::uuid::text), 1, 10)))`, id, tenant, fmt.Sprintf("Division %d", i)); err != nil {
 					return err
 				}
 			}
 			_, err := tx.Exec(ctx, `
-				INSERT INTO tasks (tenant_id, division_id, title, assignee_id, status, due_date, completed_at, created_by)
+				INSERT INTO tasks (tenant_id, division_id, title, assignee_id, status, due_date, completed_at, created_by, number)
 				SELECT $1, ($2::uuid[])[1 + g % 10], 'Task ' || g, ($3::uuid[])[1 + g % 50],
 				       s.status, date '2026-01-01' + (g % 365),
-				       CASE WHEN s.status = 'done' THEN now() END, ($3::uuid[])[1]
+				       CASE WHEN s.status = 'done' THEN now() END, ($3::uuid[])[1], g
 				FROM generate_series(1, $4::int) g
 				CROSS JOIN LATERAL (SELECT (ARRAY['todo','in_progress','review','done','done','done'])[1 + g % 6] AS status) s`,
 				tenant, td.divisions, td.users, rowsPerTenant)

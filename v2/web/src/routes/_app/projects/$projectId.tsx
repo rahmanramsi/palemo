@@ -1,6 +1,7 @@
 import { msg } from "@lingui/core/macro";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { TaskStatus } from "@/api/generated/model/taskStatus";
 import { keepNavigationOrigin, originSearchParam } from "@/app/navigation-origin";
 import { ProjectDetailPage } from "@/features/projects/components/project-detail-page";
 import { picParam, taskDueValues, taskSortValues } from "@/features/tasks/filters/filter-model";
@@ -24,7 +25,7 @@ const searchSchema = listSearchSchema({
   label: uuid,
   pic: picParam,
   due: optionalEnum(taskDueValues),
-  status: optionalEnum(["todo", "in_progress", "review", "done", "rejected"]),
+  status: optionalEnum(TaskStatus),
   sort: optionalEnum(taskSortValues),
   people: optionalEnum(["edit"]),
   new: optionalEnum(["task"]),
@@ -38,6 +39,16 @@ export const Route = createFileRoute("/_app/projects/$projectId")({
   validateSearch: searchSchema,
   search: {
     middlewares: [...listSearchMiddlewares<ProjectSearch>(), keepNavigationOrigin<ProjectSearch>()],
+  },
+  beforeLoad: ({ search }) => {
+    if (search.task) {
+      throw redirect({
+        to: "/tasks/$taskId",
+        params: { taskId: search.task },
+        search: { from: "projects" },
+        replace: true,
+      });
+    }
   },
   staticData: { title },
   component: ProjectDetailPage,

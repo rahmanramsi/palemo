@@ -11,6 +11,7 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/org"
+	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
 )
@@ -38,12 +39,16 @@ func parseTSKey(after []string) (pgtype.Timestamptz, error) {
 	return pgtype.Timestamptz{Time: t, Valid: true}, nil
 }
 
-func (s *Service) ListMine(ctx context.Context, status string, lq org.ListQuery) (pagination.Page[Review], error) {
+func (s *Service) ListMine(ctx context.Context, divisionID uuid.UUID, status string, lq org.ListQuery) (pagination.Page[Review], error) {
 	p, err := authz.MustPrincipal(ctx)
 	if err != nil {
 		return pagination.Page[Review]{}, err
 	}
-	if err := authz.Require(ctx, authz.ActionMyReviews, authz.Resource{}); err != nil {
+	sc, err := authz.DivisionScope(ctx, divisionID)
+	if err != nil {
+		return pagination.Page[Review]{}, err
+	}
+	if err := authz.Require(ctx, authz.ActionMyReviews, authz.Resource{DivisionID: sc.DivisionID}); err != nil {
 		return pagination.Page[Review]{}, err
 	}
 	if status == "" {
@@ -52,18 +57,24 @@ func (s *Service) ListMine(ctx context.Context, status string, lq org.ListQuery)
 	var out pagination.Page[Review]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
+		live, err := qq.RefDivisions(ctx, q.RefDivisionsParams{TenantID: p.TenantID, Ids: []uuid.UUID{sc.DivisionID}})
+		if err != nil {
+			return err
+		}
+		if len(live) == 0 {
+			return apperr.ErrNotFound
+		}
 		var page pagination.Page[ctxRow]
-		var err error
 		if status == QueueDecided {
-			page, err = s.decided(ctx, qq, p, lq)
+			page, err = s.decided(ctx, qq, p, sc.DivisionID, lq)
 		} else {
-			page, err = s.pending(ctx, qq, p, lq)
+			page, err = s.pending(ctx, qq, p, sc.DivisionID, lq)
 		}
 		if err != nil {
 			return err
 		}
 		out = pagination.MapPage(page, s.detailFrom)
-		return nil
+		return attachTaskAssignees(ctx, qq, p.TenantID, out.Items)
 	})
 	return out, err
 }
@@ -76,8 +87,8 @@ func convRows[A any](in []A, f func(A) ctxRow) []ctxRow {
 	return out
 }
 
-func (s *Service) pending(ctx context.Context, qq *q.Queries, p authz.Principal, lq org.ListQuery) (pagination.Page[ctxRow], error) {
-	divisions, rolePool := queueScope(p)
+func (s *Service) pending(ctx context.Context, qq *q.Queries, p authz.Principal, divisionID uuid.UUID, lq org.ListQuery) (pagination.Page[ctxRow], error) {
+	supervises, rolePool := queueScope(p, divisionID)
 	fh := pagination.FilterHash("my_reviews:submitted_at_id", pagination.Filters{"status": QueuePending})
 	key := func(r ctxRow) ([]string, uuid.UUID) { return []string{tsKey(r.SubmittedAt)}, r.ID }
 	fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]ctxRow, error) {
@@ -90,17 +101,17 @@ func (s *Service) pending(ctx context.Context, qq *q.Queries, p authz.Principal,
 		}
 		if !backward {
 			rs, err := qq.ListPendingReviews(ctx, q.ListPendingReviewsParams{TenantID: p.TenantID, UserID: p.UserID,
-				BoundaryAt: at, BoundaryID: id, DivisionIds: divisions, RolePool: rolePool, RowLimit: limit})
+				BoundaryAt: at, BoundaryID: id, DivisionID: divisionID, Supervises: supervises, RolePool: rolePool, RowLimit: limit})
 			return convRows(rs, func(r q.ListPendingReviewsRow) ctxRow { return ctxRow(r) }), err
 		}
 		rs, err := qq.ListPendingReviewsBefore(ctx, q.ListPendingReviewsBeforeParams{TenantID: p.TenantID, UserID: p.UserID,
-			BoundaryAt: at, BoundaryID: id, DivisionIds: divisions, RolePool: rolePool, RowLimit: limit})
+			BoundaryAt: at, BoundaryID: id, DivisionID: divisionID, Supervises: supervises, RolePool: rolePool, RowLimit: limit})
 		return convRows(rs, func(r q.ListPendingReviewsBeforeRow) ctxRow { return ctxRow(r) }), err
 	}
 	return pagination.Keyset(lq.Cursor, lq.Limit, fh, key, nil, fetch)
 }
 
-func (s *Service) decided(ctx context.Context, qq *q.Queries, p authz.Principal, lq org.ListQuery) (pagination.Page[ctxRow], error) {
+func (s *Service) decided(ctx context.Context, qq *q.Queries, p authz.Principal, divisionID uuid.UUID, lq org.ListQuery) (pagination.Page[ctxRow], error) {
 	fh := pagination.FilterHash("my_reviews:decided_at_desc_id_desc", pagination.Filters{"status": QueueDecided})
 	key := func(r ctxRow) ([]string, uuid.UUID) { return []string{tsKey(r.DecidedAt)}, r.ID }
 	fetch := func(after []string, id uuid.UUID, limit int32, backward bool) ([]ctxRow, error) {
@@ -113,36 +124,36 @@ func (s *Service) decided(ctx context.Context, qq *q.Queries, p authz.Principal,
 		}
 		if !backward {
 			rs, err := qq.ListDecidedReviews(ctx, q.ListDecidedReviewsParams{TenantID: p.TenantID, UserID: p.UserID,
-				BoundaryAt: at, BoundaryID: id, RowLimit: limit})
+				BoundaryAt: at, BoundaryID: id, DivisionID: divisionID, RowLimit: limit})
 			return convRows(rs, func(r q.ListDecidedReviewsRow) ctxRow { return ctxRow(r) }), err
 		}
 		rs, err := qq.ListDecidedReviewsBefore(ctx, q.ListDecidedReviewsBeforeParams{TenantID: p.TenantID, UserID: p.UserID,
-			BoundaryAt: at, BoundaryID: id, RowLimit: limit})
+			BoundaryAt: at, BoundaryID: id, DivisionID: divisionID, RowLimit: limit})
 		return convRows(rs, func(r q.ListDecidedReviewsBeforeRow) ctxRow { return ctxRow(r) }), err
 	}
 	return pagination.Keyset(lq.Cursor, lq.Limit, fh, key, nil, fetch)
 }
 
-func queueScope(p authz.Principal) ([]uuid.UUID, string) {
-	divisions := []uuid.UUID{}
-	if p.Role == authz.RoleSupervisor {
-		divisions = append(divisions, p.SupervisedDivisionIDs...)
+func queueScope(p authz.Principal, divisionID uuid.UUID) (bool, string) {
+	supervises := p.Supervises(divisionID)
+	switch {
+	case p.IsManager():
+		return supervises, string(PoolManagers)
+	case p.IsAdmin():
+		return supervises, string(PoolAdmins)
 	}
-	switch p.Role {
-	case authz.RoleManager:
-		return divisions, string(PoolManagers)
-	case authz.RoleAdmin:
-		return divisions, string(PoolAdmins)
-	}
-	return divisions, ""
+	return supervises, ""
 }
 
 const PendingCountCap = 100
 
-func PendingCount(ctx context.Context, tx q.DBTX, p authz.Principal) (int, error) {
-	divisions, rolePool := queueScope(p)
+func PendingCount(ctx context.Context, tx q.DBTX, p authz.Principal, activeDivisionID *uuid.UUID) (int, error) {
+	if activeDivisionID == nil || !p.CanReadDivision(*activeDivisionID) {
+		return 0, nil
+	}
+	supervises, rolePool := queueScope(p, *activeDivisionID)
 	n, err := q.New(tx).CountPendingReviews(ctx, q.CountPendingReviewsParams{TenantID: p.TenantID, UserID: p.UserID,
-		DivisionIds: divisions, RolePool: rolePool, RowLimit: PendingCountCap})
+		DivisionID: *activeDivisionID, Supervises: supervises, RolePool: rolePool, RowLimit: PendingCountCap})
 	if err != nil {
 		return 0, fmt.Errorf("count pending reviews: %w", err)
 	}

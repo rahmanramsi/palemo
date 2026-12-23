@@ -7,6 +7,8 @@ Uji Playwright yang menjalankan setiap user journey Palemo v2 seperti user sungg
 
 - Satu file spec per journey: `specs/ID.spec.ts`, dengan `ID` adalah id journey di katalog (mis.
   `J-S1`). Contoh spec: [`specs/J-N2.spec.ts`](specs/J-N2.spec.ts).
+- Journey di `paused` pada [`groups.json`](groups.json) tidak ikut dijalankan. Alasannya ada di
+  [Journey yang dijeda](../docs/journeys/README.md#journey-yang-dijeda).
 - Aplikasi yang diuji berjalan di `http://localhost:8098`: API yang dibangun dengan tag `devlogin`
   ditambah aplikasi web, dari satu origin, memakai database salinan `palemo_v2_journeys`.
 - Navigasi hanya lewat UI. Bila tujuan hanya tercapai lewat URL, kontrol tersembunyi, atau teks
@@ -56,7 +58,7 @@ punya API, database, dan prefix object store sendiri. Langkah, lock pool, dan ju
 | `scripts/api.sh status` / `start` / `stop` | Menampilkan status `/readyz`, menjalankan, atau menghentikan API uji di `127.0.0.1:8098`. |
 | `scripts/api.sh build` | Membangun binary API dengan tag `devlogin`. |
 | `scripts/api.sh web` | Membangun salinan web mode development ke `.web-dist/`. Jalankan ulang setelah kode web berubah. |
-| `scripts/reset-db.sh` | Membuat ulang database `palemo_v2_journeys` dan menyalin dokumen knowledge ke prefix uji. `JOURNEYS_DB` mengganti nama database (harus berawalan `palemo_v2_journeys`). |
+| `scripts/reset-db.sh` | Membuat ulang database `palemo_v2_journeys`, menjalankan migrasi dan devseed, menyimpan Operations sebagai divisi aktif akun dev, lalu menyalin dokumen knowledge ke prefix uji. `JOURNEYS_DB` mengganti nama database (harus berawalan `palemo_v2_journeys`). |
 | `scripts/pool.sh up [N]` | Menyiapkan pool `N` worker dengan database dan API baru. |
 | `scripts/pool.sh status` | Menampilkan pemegang lock, run aktif, status setiap worker, dan template. |
 | `scripts/pool.sh run -- ARGS` | Menjalankan Playwright di pool. |

@@ -13,7 +13,6 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/kpiperiod"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
@@ -245,7 +244,11 @@ func (s *Service) GetKPI(ctx context.Context, id uuid.UUID) (KPI, error) {
 		if err := authz.Require(ctx, authz.ActionKpiRead, s.kpiRes(p, r, today)); err != nil {
 			return err
 		}
-		k, err = loadSingleKPI(ctx, qq, p.TenantID, r, today)
+		if k, err = loadSingleKPI(ctx, qq, p.TenantID, r, today); err != nil {
+			return err
+		}
+		has, err := qq.KpiHasTasks(ctx, q.KpiHasTasksParams{TenantID: p.TenantID, KpiID: &id})
+		k.HasTasks = &has
 		return err
 	})
 	return k, err
@@ -262,12 +265,10 @@ func loadSingleKPI(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, r q.G
 	}
 	checkins := make([]Checkin, 0, len(cs))
 	for _, c := range cs {
-		checkins = append(checkins, checkinFromList(q.ListKpiCheckinsForKpisRow(c), k.Frequency))
+		checkins = append(checkins, checkinFromList(c, k.Frequency))
 	}
 	k.Periods = periodsOf(k, checkins, today)
-	links, err := linksOf(ctx, qq, knowledgelinks.TargetKpi, k.ID)
-	k.KnowledgeLinks = &links
-	return k, err
+	return k, nil
 }
 
 func periodsOf(k KPI, checkins []Checkin, today time.Time) []PeriodValue {
@@ -502,7 +503,6 @@ func (s *Service) CreateKPI(ctx context.Context, objectiveID uuid.UUID, in KPIIn
 			return err
 		}
 		k.Periods = periodsOf(k, nil, today)
-		k.KnowledgeLinks = &[]knowledgelinks.Link{}
 		after := st.audit()
 		after["objective_id"] = objectiveID.String()
 		after["weight"] = g.Weight

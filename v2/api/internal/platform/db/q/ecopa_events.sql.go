@@ -13,7 +13,7 @@ import (
 )
 
 const ecopaEventGetUserByIDForUpdate = `-- name: EcopaEventGetUserByIDForUpdate :one
-SELECT id, role, email, display_name, platform_admin, identity_status, app_access_status,
+SELECT id, tenant_role, email, display_name, platform_admin, identity_status, app_access_status,
        ecopa_identity_event_at, ecopa_access_event_at
 FROM users
 WHERE tenant_id = $1 AND id = $2
@@ -27,7 +27,7 @@ type EcopaEventGetUserByIDForUpdateParams struct {
 
 type EcopaEventGetUserByIDForUpdateRow struct {
 	ID                   uuid.UUID
-	Role                 string
+	TenantRole           pgtype.Text
 	Email                string
 	DisplayName          string
 	PlatformAdmin        bool
@@ -42,7 +42,7 @@ func (q *Queries) EcopaEventGetUserByIDForUpdate(ctx context.Context, arg EcopaE
 	var i EcopaEventGetUserByIDForUpdateRow
 	err := row.Scan(
 		&i.ID,
-		&i.Role,
+		&i.TenantRole,
 		&i.Email,
 		&i.DisplayName,
 		&i.PlatformAdmin,
@@ -55,7 +55,7 @@ func (q *Queries) EcopaEventGetUserByIDForUpdate(ctx context.Context, arg EcopaE
 }
 
 const ecopaEventGetUserForUpdate = `-- name: EcopaEventGetUserForUpdate :one
-SELECT id, role, email, display_name, platform_admin, identity_status, app_access_status,
+SELECT id, tenant_role, email, display_name, platform_admin, identity_status, app_access_status,
        ecopa_identity_event_at, ecopa_access_event_at
 FROM users
 WHERE tenant_id = $1 AND ecopa_sub = $2::text
@@ -69,7 +69,7 @@ type EcopaEventGetUserForUpdateParams struct {
 
 type EcopaEventGetUserForUpdateRow struct {
 	ID                   uuid.UUID
-	Role                 string
+	TenantRole           pgtype.Text
 	Email                string
 	DisplayName          string
 	PlatformAdmin        bool
@@ -84,7 +84,7 @@ func (q *Queries) EcopaEventGetUserForUpdate(ctx context.Context, arg EcopaEvent
 	var i EcopaEventGetUserForUpdateRow
 	err := row.Scan(
 		&i.ID,
-		&i.Role,
+		&i.TenantRole,
 		&i.Email,
 		&i.DisplayName,
 		&i.PlatformAdmin,
@@ -97,9 +97,9 @@ func (q *Queries) EcopaEventGetUserForUpdate(ctx context.Context, arg EcopaEvent
 }
 
 const ecopaEventInsertUser = `-- name: EcopaEventInsertUser :one
-INSERT INTO users (tenant_id, email, display_name, role, ecopa_sub, app_access_status,
+INSERT INTO users (tenant_id, email, display_name, tenant_role, ecopa_sub, app_access_status,
                    ecopa_access_event_at, ecopa_synced_at)
-VALUES ($1, $2, $3, $4, $5, 'active', $6::timestamptz, now())
+VALUES ($1, $2, $3, $4::text, $5, 'active', $6::timestamptz, now())
 ON CONFLICT (tenant_id, ecopa_sub) DO NOTHING
 RETURNING id
 `
@@ -108,7 +108,7 @@ type EcopaEventInsertUserParams struct {
 	TenantID           uuid.UUID
 	Email              string
 	DisplayName        string
-	Role               string
+	TenantRole         pgtype.Text
 	EcopaSub           pgtype.Text
 	EcopaAccessEventAt pgtype.Timestamptz
 }
@@ -118,7 +118,7 @@ func (q *Queries) EcopaEventInsertUser(ctx context.Context, arg EcopaEventInsert
 		arg.TenantID,
 		arg.Email,
 		arg.DisplayName,
-		arg.Role,
+		arg.TenantRole,
 		arg.EcopaSub,
 		arg.EcopaAccessEventAt,
 	)
@@ -129,7 +129,7 @@ func (q *Queries) EcopaEventInsertUser(ctx context.Context, arg EcopaEventInsert
 
 const ecopaEventPromoteAdmin = `-- name: EcopaEventPromoteAdmin :exec
 UPDATE users
-SET role = 'admin',
+SET tenant_role = 'admin',
     ecopa_synced_at = now(),
     version = version + 1
 WHERE tenant_id = $1 AND id = $2

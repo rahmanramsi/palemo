@@ -77,7 +77,7 @@ func (f *fixture) user(tenant uuid.UUID, sub, role string) uuid.UUID {
 	id := uuid.NewV7()
 	f.db.Seed(f.t, tenant, func(tx pgx.Tx) error {
 		ctx := context.Background()
-		if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, role, ecopa_sub) VALUES ($1,$2,$3,$4,$5,$6)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, tenant_role, ecopa_sub) VALUES ($1,$2,$3,$4,CASE WHEN $5::text IN ('admin','manager') THEN $5::text END,$6)`,
 			id, tenant, "u"+sub+"@example.com", "User "+sub, role, sub); err != nil {
 			return err
 		}
@@ -270,11 +270,11 @@ func TestAdminBootstrapStaysInItsTenant(t *testing.T) {
 	if r := f.send(webhook.EventAdminBootstrap, body, keyIntegration); r.Receipt != "applied" {
 		t.Fatalf("bootstrap: %+v", r)
 	}
-	if f.text(tA, `SELECT role FROM users WHERE tenant_id=$1 AND id=$2`, tA, existing) != "admin" ||
-		f.text(tA, `SELECT role||'|'||email FROM users WHERE tenant_id=$1 AND ecopa_sub='101'`, tA) != "admin|new@example.com" {
+	if f.text(tA, `SELECT coalesce(tenant_role,'staff') FROM users WHERE tenant_id=$1 AND id=$2`, tA, existing) != "admin" ||
+		f.text(tA, `SELECT coalesce(tenant_role,'staff')||'|'||email FROM users WHERE tenant_id=$1 AND ecopa_sub='101'`, tA) != "admin|new@example.com" {
 		t.Fatal("bootstrap did not promote/create in tenant A")
 	}
-	if f.text(tB, `SELECT role FROM users WHERE tenant_id=$1 AND id=$2`, tB, inB) != "staff" ||
+	if f.text(tB, `SELECT coalesce(tenant_role,'staff') FROM users WHERE tenant_id=$1 AND id=$2`, tB, inB) != "staff" ||
 		f.scalar(tB, `SELECT count(*) FROM users WHERE tenant_id=$1`, tB) != 1 {
 		t.Fatal("bootstrap for org A changed tenant B")
 	}
@@ -438,7 +438,7 @@ func TestAdminBootstrapOutsideFreshnessBoundIsStaleAndPromotesNobody(t *testing.
 			t.Fatalf("out-of-bound bootstrap %d: %+v", i, r)
 		}
 	}
-	if f.text(tA, `SELECT role FROM users WHERE tenant_id=$1 AND id=$2`, tA, u) != "staff" {
+	if f.text(tA, `SELECT coalesce(tenant_role,'staff') FROM users WHERE tenant_id=$1 AND id=$2`, tA, u) != "staff" {
 		t.Fatal("stale bootstrap promoted the user")
 	}
 	if r := f.send(webhook.EventAdminBootstrap, envelope(webhook.EventAdminBootstrap, "ev-f-now", time.Now(), subject), keyIntegration); r.Receipt != "applied" {
@@ -506,7 +506,7 @@ func TestAdminBootstrapLocksActiveAdminsFirstLikeUsersUpdateSoConcurrentDemotion
 	if res.err != nil || res.r.Receipt != "applied" {
 		t.Fatalf("bootstrap: %+v %v", res.r, res.err)
 	}
-	if f.text(tA, `SELECT role FROM users WHERE tenant_id=$1 AND id=$2`, tA, staff) != "admin" {
+	if f.text(tA, `SELECT coalesce(tenant_role,'staff') FROM users WHERE tenant_id=$1 AND id=$2`, tA, staff) != "admin" {
 		t.Fatal("bootstrap did not promote the staff subject")
 	}
 }

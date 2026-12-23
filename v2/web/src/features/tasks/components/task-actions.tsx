@@ -1,74 +1,78 @@
+import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import {
-  CalendarClockIcon,
+  AlarmClockIcon,
+  ArchiveIcon,
   CircleCheckIcon,
-  ClipboardCheckIcon,
-  CircleDashedIcon,
   CircleDotIcon,
-  PencilIcon,
-  RotateCcwIcon,
+  ClipboardCheckIcon,
+  ListTreeIcon,
   Trash2Icon,
-  UserCheckIcon,
+  UnlinkIcon,
   UserPlusIcon,
 } from "lucide-react";
-import { createContext, Suspense, useContext, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { usePinDetailAction } from "@/app/shell/pins-section/pin-menu";
+import { useActiveDivisionId } from "@/app/active-division";
+import { createIdempotencyKey } from "@/api/client";
+import {
+  archiveTask,
+  getListTasksQueryKey,
+  unarchiveTask,
+} from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import type { TaskStatus } from "@/api/generated/model/taskStatus";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { TaskReviewAction, useIsTaskAssignee, useSubmitOnBehalfAction } from "@/features/reviews";
-import { useTaskAccess } from "@/features/tasks/access";
-import { isClosedStatus, statusMoveActions } from "@/features/tasks/labels";
-import { useMoveTask } from "@/features/tasks/mutations";
-import { fetchLatestTask } from "@/features/tasks/queries";
-import type { DetailAction } from "@/shared/detail/detail-actions";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast-manager";
 import {
-  type OverlayParam,
-  useMountAfterFirstOpen,
-  useOverlayParam,
-} from "@/shared/overlays/use-overlay-param";
+  compactActionClass,
+  TaskReviewAction,
+  useCanDecideTask,
+  useIsTaskAssignee,
+} from "@/features/reviews";
+import { useTaskAccess } from "@/features/tasks/access";
+import { canArchive } from "@/features/tasks/board/board-model";
+import { canToggleReviewRequired } from "@/features/tasks/edit-model";
+import { useDirectSave } from "@/features/tasks/inline/use-direct-save";
+import { isClosedStatus } from "@/features/tasks/labels";
+import { useMoveTask, usePatchTask } from "@/features/tasks/mutations";
+import { fetchLatestTask, storeTask } from "@/features/tasks/queries";
+import { parentActions } from "@/features/tasks/subtasks/subtask-model";
+import { useTaskUndo } from "@/features/tasks/undo/use-task-undo";
+import { taskStatusLabels } from "@/shared/display/task-status";
+import { taskPrimaryAction } from "@/features/tasks/primary-action-model";
+import { markerUntil, readsTaskSnooze } from "@/features/tasks/snooze/snooze-marker-model";
+import { SnoozeMenuItems, useSnoozeDialog, useTaskSnooze } from "@/features/collaboration/snooze";
+import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
+import type { DetailAction } from "@/shared/detail/detail-actions";
+import { useMountAfterFirstOpen } from "@/shared/overlays/use-overlay-param";
 import { useActionErrorToast } from "@/shared/async/action-error-toast";
 
 const DeleteTaskDialog = lazyWithRetry(
   () => import("@/features/tasks/components/delete-task-dialog"),
 );
-const TaskDetailsDialog = lazyWithRetry(
-  () => import("@/features/tasks/components/task-details-dialog"),
+const ParentDialog = lazyWithRetry(() => import("@/features/tasks/subtasks/parent-dialog"));
+const AssigneeEditor = lazyWithRetry(
+  () => import("@/features/projects/components/project-task-assignee-editor"),
 );
-const TaskPlanningDialog = lazyWithRetry(
-  () => import("@/features/tasks/components/task-planning-dialog"),
-);
-
-const TaskEditOverlayContext = createContext<OverlayParam | null>(null);
-
-export const TaskEditOverlayProvider = TaskEditOverlayContext;
-
-function useEditOverlay(): OverlayParam {
-  const inUrl = useOverlayParam("edit");
-  return useContext(TaskEditOverlayContext) ?? inUrl;
-}
-
-export function useLocalEditOverlay(): OverlayParam {
-  const [value, setValue] = useState<string | undefined>(undefined);
-  return {
-    value,
-    isOpen: value !== undefined,
-    open: (next = "1") => setValue(next),
-    close: () => setValue(undefined),
-  };
-}
+const preloadAssigneeEditor = () => void AssigneeEditor.preload();
 
 function useMoveStatus(task: TaskDetail) {
+  const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
   const showError = useActionErrorToast();
   const queryClient = useQueryClient();
   const { move: moveTask, isPending } = useMoveTask();
+  const { offerMove } = useTaskUndo();
   const move = async (status: TaskStatus) => {
     if (isPending) return;
+    const statusName = i18n._(taskStatusLabels[status]);
     try {
-      await moveTask(task, { status });
+      const updated = await moveTask(task, { status });
+      offerMove(t`Moved to ${statusName}`, task, updated);
     } catch (e) {
       showError(e, () => fetchLatestTask(queryClient, task.id));
     }
@@ -78,68 +82,72 @@ function useMoveStatus(task: TaskDetail) {
 
 export function useTaskPrimaryAvailability(task: TaskDetail) {
   const access = useTaskAccess(task);
-  const latest = task.reviews[0];
-  const decidable =
-    task.status === "review" &&
-    latest?.status === "pending" &&
-    latest.permissions?.can_decide === true
-      ? latest
-      : null;
+  const decidable = useCanDecideTask(task);
   const canAssign = access.canManage && !isClosedStatus(task.status) && !task.assignee;
   const isAssignee = useIsTaskAssignee(task);
   const canSubmit = task.permissions?.can_submit === true && isAssignee;
-  const moves = statusMoveActions(task.status, task.permissions?.move_targets ?? []);
-  const canStart = moves.some((m) => m.action === "start");
-  const canFinish = moves.some((m) => m.action === "mark_done");
-  const primary = decidable
-    ? ("review" as const)
-    : canAssign
-      ? ("assign" as const)
-      : canSubmit
-        ? ("submit" as const)
-        : canStart && isAssignee
-          ? ("start" as const)
-          : canFinish && isAssignee
-            ? ("done" as const)
-            : null;
-  return { canAssign, canSubmit, canStart, decidable, moves, primary, any: primary !== null };
+  const moveTargets = task.permissions?.move_targets ?? [];
+  const canStart = moveTargets.includes("in_progress");
+  const canFinish = moveTargets.includes("done");
+  const primary = taskPrimaryAction({
+    status: task.status,
+    decidable,
+    canAssign,
+    canSubmit,
+    canStart,
+    canFinish,
+    isAssignee,
+  });
+  return { primary, any: primary !== null };
 }
 
-export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
+function AssignTaskButton({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
-  const { move, isPending } = useMoveStatus(task);
-  const overlay = useEditOverlay();
-  const { primary, decidable } = useTaskPrimaryAvailability(task);
-  if (primary === "review" && decidable) {
-    return (
-      <Link
-        to="/reviews/$reviewId"
-        params={{ reviewId: decidable.id }}
-        className={buttonVariants({ className: "pointer-coarse:h-11 max-md:w-full" })}
-      >
-        <ClipboardCheckIcon aria-hidden="true" data-icon="inline-start" />
-        {t`Open review`}
-      </Link>
-    );
-  }
-  if (primary === "assign") {
-    return (
+  const [editing, setEditing] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const editor = editing ? (
+    <Suspense fallback={null}>
+      <AssigneeEditor
+        task={task}
+        anchor={buttonRef}
+        onDone={() => {
+          setEditing(false);
+          requestAnimationFrame(() => buttonRef.current?.focus());
+        }}
+      />
+    </Suspense>
+  ) : null;
+  return (
+    <>
+      {editor}
       <Button
+        ref={buttonRef}
         type="button"
-        className="pointer-coarse:h-11 max-md:w-full"
-        onClick={() => overlay.open("planning")}
+        className={compactActionClass}
+        onPointerEnter={preloadAssigneeEditor}
+        onFocus={preloadAssigneeEditor}
+        onClick={() => setEditing(true)}
+        data-task-assign=""
       >
         <UserPlusIcon aria-hidden="true" data-icon="inline-start" />
         {t`Assign task`}
       </Button>
-    );
-  }
+    </>
+  );
+}
+
+export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
+  const { t } = useLingui();
+  const { i18n } = useLinguiRuntime();
+  const { move, isPending } = useMoveStatus(task);
+  const { primary } = useTaskPrimaryAvailability(task);
+  if (primary === "assign") return <AssignTaskButton task={task} />;
   if (primary === "submit") return <TaskReviewAction task={task} />;
   if (primary === "done") {
     return (
       <Button
         type="button"
-        className="pointer-coarse:h-11 max-md:w-full"
+        className={compactActionClass}
         aria-disabled={isPending || undefined}
         onClick={() => void move("done")}
       >
@@ -152,12 +160,16 @@ export function TaskPrimaryActions({ task }: { task: TaskDetail }) {
   return (
     <Button
       type="button"
-      className="pointer-coarse:h-11 max-md:w-full"
+      className={compactActionClass}
       aria-disabled={isPending || undefined}
       onClick={() => void move("in_progress")}
     >
       <CircleDotIcon aria-hidden="true" data-icon="inline-start" />
-      {t`Move to In progress`}
+      <span className="max-sm:hidden">{t`Move to In progress`}</span>
+      <span className="sm:hidden">
+        {t({ message: "Start", context: "start working on a task" })}
+        <span className="sr-only">: {t`Move to In progress`}</span>
+      </span>
     </Button>
   );
 }
@@ -168,82 +180,56 @@ export function useTaskOverflow(task: TaskDetail): {
 } {
   const { t } = useLingui();
   const access = useTaskAccess(task);
-  const { move } = useMoveStatus(task);
-  const { moves, primary } = useTaskPrimaryAvailability(task);
-  const submitOnBehalf = useSubmitOnBehalfAction(task);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteMounted, setDeleteMounted] = useState(false);
-  const overlay = useEditOverlay();
-  const editable = access.canManage && !isClosedStatus(task.status);
-  const detailsOpen = editable && overlay.value === "details";
-  const canSetReviewers = task.permissions?.can_set_reviewers === true;
-  const inReview = task.status === "review";
-  const planningOpen =
-    (editable && !inReview && overlay.value === "planning") ||
-    (canSetReviewers && overlay.value === "reviewer");
-  const detailsMounted = useMountAfterFirstOpen(detailsOpen);
-  const planningMounted = useMountAfterFirstOpen(planningOpen);
+  const saveDirectly = useDirectSave(task.id);
+  const archive = useArchiveTask(task);
+  const removeParent = useRemoveParent(task);
+  const [parentOpen, setParentOpen] = useState(false);
+  const parentMounted = useMountAfterFirstOpen(parentOpen);
+  const pinAction = usePinDetailAction({
+    itemType: "task",
+    itemId: task.id,
+    divisionId: task.division_id,
+    parentTaskId: task.parent_task_id,
+  });
+  const snoozeAction = useSnoozeDetailAction(task);
   const actions: DetailAction[] = [];
-  if (submitOnBehalf.action) actions.push(submitOnBehalf.action);
-  for (const { action, target } of moves) {
-    if (action === "start" && primary !== "start") {
-      actions.push({
-        id: "start",
-        label: t`Move to In progress`,
-        icon: CircleDotIcon,
-        onSelect: () => void move(target),
-      });
-    }
-    if (action === "mark_done" && primary !== "done") {
-      actions.push({
-        id: "done",
-        label: t`Mark done`,
-        icon: CircleCheckIcon,
-        onSelect: () => void move(target),
-      });
-    }
-  }
-  if (editable) {
+  if (pinAction) actions.push(pinAction);
+  if (snoozeAction.action) actions.push(snoozeAction.action);
+  if (canToggleReviewRequired(task)) {
     actions.push({
-      id: "details",
-      label: t`Edit details`,
-      icon: PencilIcon,
-      onSelect: () => overlay.open("details"),
-    });
-    if (primary !== "assign" && !inReview) {
-      actions.push({
-        id: "planning",
-        label: canSetReviewers ? t`Edit PIC, reviewer and dates` : t`Edit PIC and dates`,
-        icon: CalendarClockIcon,
-        onSelect: () => overlay.open("planning"),
-      });
-    }
-  }
-  if (canSetReviewers && inReview) {
-    actions.push({
-      id: "reviewer",
-      label: t`Change reviewer`,
-      icon: UserCheckIcon,
-      onSelect: () => overlay.open("reviewer"),
+      id: "review-required",
+      label: t`Requires review`,
+      icon: ClipboardCheckIcon,
+      checked: task.review_required,
+      onSelect: () => void saveDirectly(task, { review_required: !task.review_required }),
     });
   }
-  for (const { action, target } of moves) {
-    if (action === "back_to_todo") {
+  for (const action of parentActions(task)) {
+    if (action === "remove") {
       actions.push({
-        id: "todo",
-        label: t`Move back to To do`,
-        icon: CircleDashedIcon,
-        onSelect: () => void move(target),
+        id: "parent-remove",
+        label: t`Remove from parent`,
+        icon: UnlinkIcon,
+        onSelect: () => void removeParent(),
+      });
+    } else {
+      actions.push({
+        id: "parent-set",
+        label: t`Make sub-task`,
+        icon: ListTreeIcon,
+        onSelect: () => setParentOpen(true),
       });
     }
-    if (action === "reopen") {
-      actions.push({
-        id: "reopen",
-        label: t`Reopen`,
-        icon: RotateCcwIcon,
-        onSelect: () => void move(target),
-      });
-    }
+  }
+  if (canArchive(task)) {
+    actions.push({
+      id: "archive",
+      label: t`Archive`,
+      icon: ArchiveIcon,
+      onSelect: () => void archive(),
+    });
   }
   if (access.canDelete) {
     actions.push({
@@ -259,24 +245,92 @@ export function useTaskOverflow(task: TaskDetail): {
   }
   const dialogs = (
     <Suspense fallback={null}>
-      {submitOnBehalf.dialog}
+      {snoozeAction.dialog}
       {deleteMounted ? (
         <DeleteTaskDialog task={task} open={deleteOpen} onOpenChange={setDeleteOpen} />
       ) : null}
-      {detailsMounted ? (
-        <TaskDetailsDialog task={task} open={detailsOpen} onClose={overlay.close} />
-      ) : null}
-      {planningMounted ? (
-        <TaskPlanningDialog
-          task={task}
-          open={planningOpen}
-          reviewerOnly={overlay.value === "reviewer"}
-          onClose={overlay.close}
-        />
+      {parentMounted ? (
+        <ParentDialog task={task} open={parentOpen} onClose={() => setParentOpen(false)} />
       ) : null}
     </Suspense>
   );
   return { actions, dialogs };
+}
+
+function useSnoozeDetailAction(task: TaskDetail): {
+  action: DetailAction | null;
+  dialog: React.ReactNode;
+} {
+  const { t } = useLingui();
+  const activeDivisionId = useActiveDivisionId();
+  const readable = readsTaskSnooze(task.division_id, activeDivisionId);
+  const query = useTaskSnooze(task.id, readable);
+  const dialog = useSnoozeDialog();
+  if (!readable) return { action: null, dialog: null };
+  return {
+    action: {
+      id: "snooze",
+      label: markerUntil(query.data) ? t`Change snooze time` : t`Snooze`,
+      icon: AlarmClockIcon,
+      submenu: <SnoozeMenuItems taskId={task.id} onPickDate={dialog.pickDate} />,
+    },
+    dialog: dialog.node,
+  };
+}
+
+function useRemoveParent(task: TaskDetail) {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const showError = useActionErrorToast();
+  const { patch, isPending } = usePatchTask();
+  return async () => {
+    if (isPending) return;
+    try {
+      await patch(task, { parent_task_id: null });
+      toast.add({ type: "success", title: t`Removed from parent` });
+    } catch (e) {
+      showError(e, () => fetchLatestTask(queryClient, task.id));
+    }
+  };
+}
+
+function useArchiveTask(task: TaskDetail) {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const showError = useActionErrorToast();
+  const refreshLists = () => queryClient.invalidateQueries({ queryKey: getListTasksQueryKey() });
+  const restore = async () => {
+    try {
+      const updated = await unarchiveTask(task.id, { "Idempotency-Key": createIdempotencyKey() });
+      storeTask(queryClient, updated);
+      toast.add({ type: "success", title: t`Restored` });
+    } catch (e) {
+      showError(e, () => fetchLatestTask(queryClient, task.id));
+    } finally {
+      void refreshLists();
+    }
+  };
+  return async () => {
+    const archivedText = t`Archived`;
+    const undoText = t`Undo`;
+    try {
+      const updated = await archiveTask(task.id, { "Idempotency-Key": createIdempotencyKey() });
+      storeTask(queryClient, updated);
+      void invalidateAfterTaskChange(queryClient, updated);
+      toast.add({
+        type: "success",
+        title: archivedText,
+        ...(updated.permissions?.can_archive === true
+          ? {
+              timeout: 8000,
+              actionProps: { children: undoText, onClick: () => void restore() },
+            }
+          : {}),
+      });
+    } catch (e) {
+      showError(e, () => fetchLatestTask(queryClient, task.id));
+    }
+  };
 }
 
 export function useStartWorkWithTimer(task: TaskDetail) {
@@ -284,12 +338,14 @@ export function useStartWorkWithTimer(task: TaskDetail) {
   const showError = useActionErrorToast();
   const queryClient = useQueryClient();
   const { move } = useMoveTask();
+  const { offerMove } = useTaskUndo();
   const canStart = task.permissions?.move_targets.includes("in_progress") === true;
   if (!canStart || task.status !== "todo") return undefined;
   return async (): Promise<string | null> => {
     try {
-      await move(task, { status: "in_progress" });
-      return t`Timer started · Status: In progress`;
+      const updated = await move(task, { status: "in_progress" });
+      const startedText = t`Timer started · Status: In progress`;
+      return offerMove(startedText, task, updated) ? null : startedText;
     } catch (e) {
       showError(e, () => fetchLatestTask(queryClient, task.id));
       return null;

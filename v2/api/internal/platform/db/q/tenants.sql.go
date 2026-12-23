@@ -13,7 +13,7 @@ import (
 )
 
 const getTenant = `-- name: GetTenant :one
-SELECT id, name, tone, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
+SELECT id, name, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
 FROM tenants
 WHERE id = $1
 `
@@ -21,7 +21,6 @@ WHERE id = $1
 type GetTenantRow struct {
 	ID                  uuid.UUID
 	Name                string
-	Tone                string
 	Timezone            string
 	AuditRetentionDays  int32
 	EcopaOrganizationID pgtype.Text
@@ -36,7 +35,6 @@ func (q *Queries) GetTenant(ctx context.Context, tenantID uuid.UUID) (GetTenantR
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Tone,
 		&i.Timezone,
 		&i.AuditRetentionDays,
 		&i.EcopaOrganizationID,
@@ -50,16 +48,14 @@ func (q *Queries) GetTenant(ctx context.Context, tenantID uuid.UUID) (GetTenantR
 const updateTenant = `-- name: UpdateTenant :one
 UPDATE tenants
 SET name = coalesce($1::text, name),
-    tone = coalesce($2::text, tone),
-    audit_retention_days = coalesce($3::integer, audit_retention_days),
+    audit_retention_days = coalesce($2::integer, audit_retention_days),
     version = version + 1
-WHERE id = $4 AND version = $5
-RETURNING id, name, tone, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
+WHERE id = $3 AND version = $4
+RETURNING id, name, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
 `
 
 type UpdateTenantParams struct {
 	Name               pgtype.Text
-	Tone               pgtype.Text
 	AuditRetentionDays pgtype.Int4
 	TenantID           uuid.UUID
 	Version            int32
@@ -68,7 +64,6 @@ type UpdateTenantParams struct {
 type UpdateTenantRow struct {
 	ID                  uuid.UUID
 	Name                string
-	Tone                string
 	Timezone            string
 	AuditRetentionDays  int32
 	EcopaOrganizationID pgtype.Text
@@ -80,7 +75,6 @@ type UpdateTenantRow struct {
 func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (UpdateTenantRow, error) {
 	row := q.db.QueryRow(ctx, updateTenant,
 		arg.Name,
-		arg.Tone,
 		arg.AuditRetentionDays,
 		arg.TenantID,
 		arg.Version,
@@ -89,7 +83,6 @@ func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (Upd
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Tone,
 		&i.Timezone,
 		&i.AuditRetentionDays,
 		&i.EcopaOrganizationID,
@@ -104,7 +97,7 @@ const updateTenantTimezone = `-- name: UpdateTenantTimezone :one
 UPDATE tenants
 SET timezone = $1
 WHERE id = $2
-RETURNING id, name, tone, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
+RETURNING id, name, timezone, audit_retention_days, ecopa_organization_id, created_at, updated_at, version
 `
 
 type UpdateTenantTimezoneParams struct {
@@ -115,7 +108,6 @@ type UpdateTenantTimezoneParams struct {
 type UpdateTenantTimezoneRow struct {
 	ID                  uuid.UUID
 	Name                string
-	Tone                string
 	Timezone            string
 	AuditRetentionDays  int32
 	EcopaOrganizationID pgtype.Text
@@ -130,7 +122,6 @@ func (q *Queries) UpdateTenantTimezone(ctx context.Context, arg UpdateTenantTime
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
-		&i.Tone,
 		&i.Timezone,
 		&i.AuditRetentionDays,
 		&i.EcopaOrganizationID,

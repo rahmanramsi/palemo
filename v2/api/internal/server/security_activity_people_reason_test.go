@@ -92,7 +92,7 @@ func TestAuditEventsNameTheirEntity(t *testing.T) {
 	}
 }
 
-func TestMeDefaultDivisionIsTheFirstSupervisedThenFirstTeamDivision(t *testing.T) {
+func TestMeActiveDivisionDefaultsToTheFirstReadableDivisionByName(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
@@ -100,26 +100,29 @@ func TestMeDefaultDivisionIsTheFirstSupervisedThenFirstTeamDivision(t *testing.T
 		f.seedDivision(t, f.tenant, "Archived")
 	sup := f.addUser(t, f.tenant, "sup@example.test", "supervisor")
 	staff := f.addUser(t, f.tenant, "staff@example.test", "staff")
-	f.exec(t, f.tenant, `INSERT INTO division_supervisors (tenant_id, division_id, user_id, created_by, created_at)
-		VALUES ($1, $2, $4, $5, now() - interval '3 days'), ($1, $3, $4, $5, now() - interval '1 day'),
-		       ($1, $6, $4, $5, now() - interval '9 days')`, f.tenant, first, later, sup, f.admin, archived)
-	f.exec(t, f.tenant, `UPDATE divisions SET archived_at = now() WHERE id = $1`, archived)
+	other := f.addUser(t, f.tenant, "other@example.test", "staff")
+	f.addMember(t, f.tenant, first, sup, "supervisor")
+	f.addMember(t, f.tenant, archived, sup, "supervisor")
+	f.addMember(t, f.tenant, first, staff, "staff")
 	f.seedTeam(t, f.tenant, later, "Alpha Team", staff)
+	f.addMember(t, f.tenant, archived, other, "staff")
+	f.exec(t, f.tenant, `UPDATE divisions SET archived_at = now() WHERE id = $1`, archived)
 
 	type me struct {
-		DefaultDivisionID *string `json:"default_division_id"`
+		ActiveDivisionID *string `json:"active_division_id"`
 	}
 	for name, c := range map[string]struct {
 		cookie string
 		want   *string
 	}{
-		"supervisor": {f.login(t, sup), new(first.String())},
-		"staff":      {f.login(t, staff), new(later.String())},
-		"admin":      {f.cookie, nil},
+		"supervisor":          {f.login(t, sup), new(first.String())},
+		"staff":               {f.login(t, staff), new(later.String())},
+		"admin":               {f.cookie, new(later.String())},
+		"archived-only staff": {f.login(t, other), nil},
 	} {
 		got := decodeJSON[me](t, do(h, req(http.MethodGet, "/api/v1/me", c.cookie, "")), http.StatusOK)
-		if (got.DefaultDivisionID == nil) != (c.want == nil) || (c.want != nil && *got.DefaultDivisionID != *c.want) {
-			t.Errorf("%s default_division_id = %v, want %v", name, got.DefaultDivisionID, c.want)
+		if (got.ActiveDivisionID == nil) != (c.want == nil) || (c.want != nil && *got.ActiveDivisionID != *c.want) {
+			t.Errorf("%s active_division_id = %v, want %v", name, got.ActiveDivisionID, c.want)
 		}
 	}
 }

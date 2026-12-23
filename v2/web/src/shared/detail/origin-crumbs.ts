@@ -2,9 +2,9 @@ import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 
-import { navigationFor, type NavItem } from "@/app/navigation";
 import { areaOfOrigin, listPathOfOrigin, type NavigationOrigin } from "@/app/navigation-origin";
 import { useSession } from "@/app/session";
+import { areasFor, type Area } from "@/app/shell/shell-model";
 import { useNavigationOrigin } from "@/app/shell/use-page-title";
 import type { DetailCrumb } from "@/shared/detail/detail-page";
 import { recallListSearch } from "@/shared/lib/list-memory";
@@ -57,10 +57,7 @@ export function useListOriginCrumbs(listArea: string): DetailCrumb[] {
   const origin = useNavigationOrigin();
   const nameOf = useOverviewDivisionNames(origin);
   if (!origin || areaOfOrigin[origin] === listArea) return [];
-  const nav = navigationFor(role, me?.permissions);
-  const areaItem = [...nav.primary, ...nav.secondary, ...nav.installation].find(
-    (item) => item.to === areaOfOrigin[origin],
-  );
+  const areaItem = areasFor(role, me).find((area) => area.to === areaOfOrigin[origin]);
   return areaItem ? crumbsFor(origin, areaItem, undefined, nameOf, i18n) : [];
 }
 
@@ -75,10 +72,7 @@ export function useOriginCrumbs(
   if (!origin) return ownerCrumbs;
   const listPath = listPathOfOrigin(origin);
   if (ownerCrumbs[0]?.link.to === listPath) return ownerCrumbs;
-  const nav = navigationFor(role, me?.permissions);
-  const areaItem = [...nav.primary, ...nav.secondary, ...nav.installation].find(
-    (item) => item.to === areaOfOrigin[origin],
-  );
+  const areaItem = areasFor(role, me).find((area) => area.to === areaOfOrigin[origin]);
   if (!areaItem) return ownerCrumbs;
   const division = recordDivision ?? divisionOfOwnerCrumbs(ownerCrumbs);
   return crumbsFor(origin, areaItem, division, nameOf, i18n);
@@ -86,7 +80,7 @@ export function useOriginCrumbs(
 
 function crumbsFor(
   origin: NavigationOrigin,
-  area: NavItem,
+  area: Area,
   division: OriginDivision | undefined,
   nameOf: DivisionNameOf,
   i18n: I18n,
@@ -104,7 +98,7 @@ function crumbsFor(
       },
       {
         label: i18n._(msg`Overdue tasks`),
-        link: { to: "/overview/overdue-tasks", search: { division: divisionId } },
+        link: { to: "/overview/overdue-tasks" },
       },
     ];
   }
@@ -129,7 +123,7 @@ function crumbsFor(
     return [
       {
         label: division.name || areaLabel,
-        link: { to: "/division", search: { division: division.id } },
+        link: { to: "/division" },
       },
     ];
   }

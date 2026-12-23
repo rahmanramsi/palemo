@@ -1,6 +1,10 @@
 # 0023. Hak akses struktur kerja
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0049](0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)
+dan [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti 0058: hak menautkan knowledge ke KPI (`ActionKpiLinkKnowledge`) dan ke task
+(`ActionTaskLinkKnowledge`). Tautan itu dihapus. Hak berbagi knowledge tetap berlaku.
 
 ## Konteks
 

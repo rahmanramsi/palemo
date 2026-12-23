@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -193,7 +193,6 @@ export const createEcopaWorkspaceResponseUserEmailMax = 254;
 
 export const createEcopaWorkspaceResponseTenantNameMax = 200;
 
-export const createEcopaWorkspaceResponseTenantToneDefault = `forest`;
 export const createEcopaWorkspaceResponseTenantTimezoneDefault = `Asia/Jakarta`;
 export const createEcopaWorkspaceResponseTenantTimezoneMin = 1;
 export const createEcopaWorkspaceResponseTenantTimezoneMax = 64;
@@ -207,14 +206,13 @@ export const createEcopaWorkspaceResponseTenantAuditRetentionDaysMax = 3650;
 export const createEcopaWorkspaceResponseTenantVersionMin = 1;
 export const createEcopaWorkspaceResponseTenantVersionMax = 2147483647;
 
+export const createEcopaWorkspaceResponseMembershipsItemDivisionIdMax = 36;
+
+export const createEcopaWorkspaceResponseMembershipsMax = 1000;
+
 export const createEcopaWorkspaceResponseLocaleDefault = `en`;
 export const createEcopaWorkspaceResponseLocalePreferenceOneDefault = `en`;
 export const createEcopaWorkspaceResponseThemeDefault = `system`;
-export const createEcopaWorkspaceResponseToneDefault = `forest`;
-export const createEcopaWorkspaceResponseSupervisedDivisionIdsMax = 100;
-
-export const createEcopaWorkspaceResponseMemberDivisionIdsMax = 100;
-
 export const createEcopaWorkspaceResponseEcopaProfileUrlMax = 2048;
 
 export const createEcopaWorkspaceResponsePendingReviewsCountMin = 0;
@@ -231,39 +229,36 @@ export const CreateEcopaWorkspaceResponse = zod.object({
   "tenant": zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createEcopaWorkspaceResponseTenantNameMax),
-  "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(createEcopaWorkspaceResponseTenantToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
   "timezone": zod.string().min(createEcopaWorkspaceResponseTenantTimezoneMin).max(createEcopaWorkspaceResponseTenantTimezoneMax).regex(createEcopaWorkspaceResponseTenantTimezoneRegExp).default(createEcopaWorkspaceResponseTenantTimezoneDefault).describe('Organization time zone, an IANA name such as `Asia/Jakarta` (default), `Asia/Makassar`, `Asia/Jayapura`. Used for "today", due filters, weeks and risk. Unknown names and `Local` → 422 field `timezone` code `not_allowed`.'),
   "audit_retention_days": zod.int().min(createEcopaWorkspaceResponseTenantAuditRetentionDaysMin).max(createEcopaWorkspaceResponseTenantAuditRetentionDaysMax).default(createEcopaWorkspaceResponseTenantAuditRetentionDaysDefault).describe('Audit log retention of this organization in days (Ecopa standard, default 365). Older audit events are purged daily by a background job.'),
   "version": zod.int().min(createEcopaWorkspaceResponseTenantVersionMin).max(createEcopaWorkspaceResponseTenantVersionMax).describe('Optimistic concurrency version; the ETag is `"<version>"`.')
 }),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).describe('Organization-wide role; null when the user only has rights through division memberships.'),
+  "memberships": zod.array(zod.object({
+  "division_id": zod.uuid().max(createEcopaWorkspaceResponseMembershipsItemDivisionIdMax),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})).max(createEcopaWorkspaceResponseMembershipsMax).describe('The user\'s division memberships with their role in each division. Archived divisions are included; deleted divisions are left out.'),
+  "active_division_id": zod.uuid().nullable().describe('The division the web app shows work for. The stored choice (`PATCH /me` `active_division_id`) while the caller can still read it and it is neither archived nor deleted; otherwise the default: for members, the first of their non-archived membership divisions by name; for managers and admins who are not a member of any non-archived division, the first non-archived division of the organization by name. Null when there is none. Reading `/me` never stores the default.'),
   "locale": zod.enum(['en', 'id']).default(createEcopaWorkspaceResponseLocaleDefault).describe('Resolved UI language: `locale_preference` when set; otherwise the best match of the request\'s `Accept-Language` header (`en` or `id`), falling back to `en` (also `en` in responses built without a request header, e.g. right after an Ecopa onboarding).'),
   "locale_preference": zod.union([zod.enum(['en', 'id']).default(createEcopaWorkspaceResponseLocalePreferenceOneDefault).describe('UI language. Default `en`.'),zod.null()]).describe('The user\'s explicit language choice; null = follow the browser language (`PATCH /me` with `"locale": null`).'),
   "theme": zod.enum(['light', 'dark', 'system']).default(createEcopaWorkspaceResponseThemeDefault).describe('Per-user colour scheme preference. Default `system`.'),
-  "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(createEcopaWorkspaceResponseToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
-  "workspace_tabs": zod.boolean().describe('Show the open-pages tab strip (workspace tabs) in the web shell. Off by default; the tabs themselves are stored by `/me/workspace-tabs` either way.'),
   "permissions": zod.object({
-  "manage_organization": zod.boolean().describe('Divisions, teams, supervisors (admin). Nav entry "Organization".'),
-  "manage_users": zod.boolean().describe('Users and roles (admin).'),
-  "manage_objectives": zod.boolean().describe('True when the user may edit objectives/KPIs in at least one division (admin, manager, supervisor of ≥1 division).'),
-  "create_projects": zod.boolean().describe('True when `POST /projects` is allowed in at least one division (division member or supervisor, manager). Always false for admins (admins do not create projects).'),
-  "review_tasks": zod.boolean().describe('True when the user can have a review queue: role rule (admin/manager, or supervisor of at least one division) OR a designated reviewer (`project_people`/`objective_people` role `reviewer` on a live project/objective) OR listed on a pending designated review. Display hint only; `GET /me/reviews` is always allowed.'),
+  "manage_organization": zod.boolean().describe('Divisions, teams, division members (admin). Nav entry "Organization".'),
+  "manage_users": zod.boolean().describe('Users and tenant roles (admin).'),
+  "manage_objectives": zod.boolean().describe('True when the user may edit objectives/KPIs in at least one division (admin, manager, division role `supervisor` in ≥1 division).'),
+  "create_projects": zod.boolean().describe('True when `POST /projects` is allowed in at least one division (manager, or a member of the division with any division role, admins included).'),
+  "review_tasks": zod.boolean().describe('True when the user can have a review queue: role rule (admin/manager, or division role `supervisor` in at least one division) OR a designated reviewer (`project_people`/`objective_people` role `reviewer` on a live project/objective) OR listed on a pending designated review. Display hint only; `GET /me/reviews` is always allowed.'),
   "view_all_divisions": zod.boolean(),
   "view_audit": zod.boolean().describe('Nav entry "Audit" (`GET /audit`); same rule as `listAuditEvents` (admin).'),
-  "manage_templates": zod.boolean().describe('Create, edit and delete project templates (manager, admin). Every user may read templates.'),
   "manage_tenant": zod.boolean().describe('Organization settings such as time zone (`PATCH /tenant`, admin).'),
   "create_tasks": zod.boolean().describe('True when the user may create tasks in at least one division (Q6).'),
   "create_knowledge": zod.boolean().describe('True when the user may create knowledge items in at least one division.'),
-  "view_dashboard": zod.boolean().describe('Nav entry "Dashboard" (`/dashboard/*`; admin, manager, supervisor).'),
-  "suggest_project_types": zod.boolean().describe('`GET /project-types` is allowed (same rule as that endpoint): admin, manager, supervisor, or a user who may create projects in at least one division (`create_projects`). Use it to decide whether the project type field loads suggestions.'),
+  "view_dashboard": zod.boolean().describe('Nav entry "Dashboard" and `GET /dashboard/overview` (admin, manager, or division role `supervisor` in ≥1 division; a supervisor sees only the divisions they supervise).'),
   "manage_platform": zod.boolean().describe('Nav entry "Platform" (`/platform/*`; users with `platform_admin`).')
 }).describe('Display-only hints for the UI. The server re-checks authorization on every request; these flags grant nothing.'),
-  "supervised_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseSupervisedDivisionIdsMax).describe('Divisions this user supervises (empty unless role is supervisor). Archived divisions are left out (they stay readable by id).'),
-  "member_division_ids": zod.array(zod.uuid()).max(createEcopaWorkspaceResponseMemberDivisionIdsMax).describe('Divisions the user belongs to through team membership. Archived divisions are left out (they stay readable by id).'),
-  "default_division_id": zod.uuid().nullable().describe('The user\'s home division for screens that open on one division (e.g. Workload, My division) when no division was chosen yet: the division the user was first made supervisor of (supervisors), else the division of the team the user joined first. Archived and deleted divisions are skipped. Null when the user supervises and belongs to no division (admins and managers usually; they pick one).'),
   "platform_admin": zod.boolean().describe('Instance administrator (from Ecopa). Display only; grants no tenant data access.'),
   "identity_provider": zod.enum(['ecopa', 'dev']).describe('How the current session was authenticated.'),
   "ecopa_profile_url": zod.url().max(createEcopaWorkspaceResponseEcopaProfileUrlMax).nullable().describe('Ecopa profile edit page (`{ecopa_url}/profile/edit`); null when the integration is off. Plain link (new tab).'),
-  "pending_reviews_count": zod.int().min(createEcopaWorkspaceResponsePendingReviewsCountMin).max(createEcopaWorkspaceResponsePendingReviewsCountMax).describe('Pending reviews the caller can decide now, by the same rules as `GET /me/reviews?status=pending` and `ReviewPermissions.can_decide` (designated reviews, supervised divisions, the shared managers/admins queue; never the caller\'s own work). Capped at 100: show "99+" when the value exceeds 99. Computed when the Me resource is built (GET/PATCH /me, login); refetch /me to refresh.')
+  "pending_reviews_count": zod.int().min(createEcopaWorkspaceResponsePendingReviewsCountMin).max(createEcopaWorkspaceResponsePendingReviewsCountMax).describe('Pending reviews of the active division (`active_division_id`) the caller can decide now, by the same rules as `GET /me/reviews?status=pending` and `ReviewPermissions.can_decide` (designated reviews, the supervisors queue of a division the caller supervises, the shared managers/admins queue; never the caller\'s own work). 0 when `active_division_id` is null. Capped at 100: show "99+" when the value exceeds 99. Computed when the Me resource is built (GET/PATCH /me, login); refetch /me to refresh.')
 })
 

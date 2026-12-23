@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import type { DivisionPermissions } from "@/api/generated/model/divisionPermissions";
 import { Label } from "@/components/ui/label";
+import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import type { FieldControlProps } from "@/shared/forms/form-field";
 import { cn } from "@/shared/lib/utils";
 import { divisionsWhere, useDivisionLookup, useDivisionSearch } from "@/shared/lookups/divisions";
@@ -75,9 +76,12 @@ export function DivisionSelectField({
   ...props
 }: Omit<DivisionSelectControlProps, "id"> & { label: string }) {
   const id = useId();
+  const labelHidden = useFilterLabelsHidden();
   return (
     <div className={cn("grid content-start gap-1.5", className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={labelHidden ? "sr-only" : undefined}>
+        {label}
+      </Label>
       <DivisionSelectControl id={id} {...props} />
     </div>
   );

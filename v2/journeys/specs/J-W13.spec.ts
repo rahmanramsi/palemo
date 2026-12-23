@@ -1,6 +1,7 @@
 import { expect, test } from "../lib/journey";
 import {
   closeEditor,
+  documentMore,
   closeSheet,
   documentText,
   editorText,
@@ -59,11 +60,10 @@ test("J-W13 Pembaca membuka dokumen dari beranda dalam Viewing dan tidak bisa me
     const bar = page.getByRole("banner");
     await expect(bar.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
     await expect(bar.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
-    await expect(bar.getByRole("button", { name: "Link to work" })).toHaveCount(0);
   });
 
-  await j.step(3, "More actions: hanya aksi baca; Info menampilkan penulis", async () => {
-    await page.getByRole("button", { name: "More actions" }).first().click();
+  await j.step(3, "More: hanya aksi baca; Info menampilkan penulis", async () => {
+    await documentMore(page).click();
     await expect(page.getByRole("menuitem")).toHaveText([
       "Info",
       "Comments",

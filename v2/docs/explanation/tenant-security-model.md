@@ -69,7 +69,7 @@ sebagai berikut:
 - `audit.Event.System` mencatat event sebagai aksi sistem (`actor_type` `system`, `actor_id`
   `NULL`) walaupun ada user di konteks, mis. auto-close timer 12 jam. ID request tetap disimpan.
   `RecordMany` menolak event sistem.
-- Telemetri (`reportClientError`, `recordEvent`) tidak pernah disimpan ke database, hanya dicatat
+- Telemetri (`reportClientError`) tidak pernah disimpan ke database, hanya dicatat
   di log setelah dibersihkan: email menjadi `[email]`, deretan 9 digit atau lebih menjadi `[number]`,
   dan query atau fragmen URL menjadi `[redacted]`. Stack dipotong (40 baris, 4000 karakter); field
   lain divalidasi panjangnya (`422`), bukan dipotong.

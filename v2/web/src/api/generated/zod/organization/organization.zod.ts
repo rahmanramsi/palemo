@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -33,7 +33,6 @@ import * as zod from 'zod';
  */
 export const getTenantResponseNameMax = 200;
 
-export const getTenantResponseToneDefault = `forest`;
 export const getTenantResponseTimezoneDefault = `Asia/Jakarta`;
 export const getTenantResponseTimezoneMin = 1;
 export const getTenantResponseTimezoneMax = 64;
@@ -52,14 +51,13 @@ export const getTenantResponseVersionMax = 2147483647;
 export const GetTenantResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTenantResponseNameMax),
-  "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(getTenantResponseToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
   "timezone": zod.string().min(getTenantResponseTimezoneMin).max(getTenantResponseTimezoneMax).regex(getTenantResponseTimezoneRegExp).default(getTenantResponseTimezoneDefault).describe('Organization time zone, an IANA name such as `Asia/Jakarta` (default), `Asia/Makassar`, `Asia/Jayapura`. Used for "today", due filters, weeks and risk. Unknown names and `Local` → 422 field `timezone` code `not_allowed`.'),
   "audit_retention_days": zod.int().min(getTenantResponseAuditRetentionDaysMin).max(getTenantResponseAuditRetentionDaysMax).default(getTenantResponseAuditRetentionDaysDefault).describe('Audit log retention of this organization in days (Ecopa standard, default 365). Older audit events are purged daily by a background job.'),
   "version": zod.int().min(getTenantResponseVersionMin).max(getTenantResponseVersionMax).describe('Optimistic concurrency version; the ETag is `"<version>"`.')
 })
 
 /**
- * Admin only. Changes the organization name, the tenant-wide tone preset (K-UX3) and/or the organization time zone. Audited.
+ * Admin only. Changes the organization name, the organization time zone and/or the audit retention. Audited.
  * @summary Update organization settings (admin)
  */
 export const updateTenantHeaderIfMatchMax = 64;
@@ -73,7 +71,6 @@ export const UpdateTenantHeader = zod.object({
 export const updateTenantBodyNameMin = 1;
 export const updateTenantBodyNameMax = 200;
 
-export const updateTenantBodyToneDefault = `forest`;
 export const updateTenantBodyTimezoneDefault = `Asia/Jakarta`;
 export const updateTenantBodyTimezoneMin = 1;
 export const updateTenantBodyTimezoneMax = 64;
@@ -87,14 +84,12 @@ export const updateTenantBodyAuditRetentionDaysMax = 3650;
 
 export const UpdateTenantBody = zod.object({
   "name": zod.string().min(updateTenantBodyNameMin).max(updateTenantBodyNameMax).optional(),
-  "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(updateTenantBodyToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
   "timezone": zod.string().min(updateTenantBodyTimezoneMin).max(updateTenantBodyTimezoneMax).regex(updateTenantBodyTimezoneRegExp).default(updateTenantBodyTimezoneDefault).describe('Organization time zone, an IANA name such as `Asia/Jakarta` (default), `Asia/Makassar`, `Asia/Jayapura`. Used for "today", due filters, weeks and risk. Unknown names and `Local` → 422 field `timezone` code `not_allowed`.'),
   "audit_retention_days": zod.int().min(updateTenantBodyAuditRetentionDaysMin).max(updateTenantBodyAuditRetentionDaysMax).optional().describe('Audit log retention in days (30–3650; admin = Organization Owner). Out of range → 422 field `audit_retention_days` code `out_of_range`.')
 }).describe('Send at least one field; omitted fields are unchanged.')
 
 export const updateTenantResponseNameMax = 200;
 
-export const updateTenantResponseToneDefault = `forest`;
 export const updateTenantResponseTimezoneDefault = `Asia/Jakarta`;
 export const updateTenantResponseTimezoneMin = 1;
 export const updateTenantResponseTimezoneMax = 64;
@@ -113,7 +108,6 @@ export const updateTenantResponseVersionMax = 2147483647;
 export const UpdateTenantResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTenantResponseNameMax),
-  "tone": zod.enum(['forest', 'ocean', 'indigo', 'terracotta', 'slate', 'gradient_aurora', 'gradient_ocean', 'gradient_sunset']).default(updateTenantResponseToneDefault).describe('Tenant-wide tone preset (K-UX3). Default `forest`. Read-only in `/me`; admins change it with `PATCH /tenant`.'),
   "timezone": zod.string().min(updateTenantResponseTimezoneMin).max(updateTenantResponseTimezoneMax).regex(updateTenantResponseTimezoneRegExp).default(updateTenantResponseTimezoneDefault).describe('Organization time zone, an IANA name such as `Asia/Jakarta` (default), `Asia/Makassar`, `Asia/Jayapura`. Used for "today", due filters, weeks and risk. Unknown names and `Local` → 422 field `timezone` code `not_allowed`.'),
   "audit_retention_days": zod.int().min(updateTenantResponseAuditRetentionDaysMin).max(updateTenantResponseAuditRetentionDaysMax).default(updateTenantResponseAuditRetentionDaysDefault).describe('Audit log retention of this organization in days (Ecopa standard, default 365). Older audit events are purged daily by a background job.'),
   "version": zod.int().min(updateTenantResponseVersionMin).max(updateTenantResponseVersionMax).describe('Optimistic concurrency version; the ETag is `"<version>"`.')
@@ -145,6 +139,11 @@ export const ListDivisionsQueryParams = zod.object({
 
 export const listDivisionsResponseItemsItemNameMax = 200;
 
+export const listDivisionsResponseItemsItemTaskPrefixMin = 1;
+export const listDivisionsResponseItemsItemTaskPrefixMax = 10;
+
+
+export const listDivisionsResponseItemsItemTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const listDivisionsResponseItemsItemArchivedAtMax = 35;
 
 export const listDivisionsResponseItemsItemMemberCountMin = 0;
@@ -198,8 +197,9 @@ export const ListDivisionsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listDivisionsResponseItemsItemNameMax),
+  "task_prefix": zod.string().min(listDivisionsResponseItemsItemTaskPrefixMin).max(listDivisionsResponseItemsItemTaskPrefixMax).regex(listDivisionsResponseItemsItemTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
   "archived_at": zod.iso.datetime({"offset":true}).max(listDivisionsResponseItemsItemArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(listDivisionsResponseItemsItemMemberCountMin).max(listDivisionsResponseItemsItemMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
+  "member_count": zod.int().min(listDivisionsResponseItemsItemMemberCountMin).max(listDivisionsResponseItemsItemMemberCountMax).describe('Number of active (not deactivated) members of the division (`GET /divisions/{division_id}/members`, any division role). Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
   "objective_count": zod.int().min(listDivisionsResponseItemsItemObjectiveCountMin).max(listDivisionsResponseItemsItemObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid(),
@@ -213,18 +213,20 @@ export const ListDivisionsResponse = zod.object({
   "supervisors": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listDivisionsResponseItemsItemSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listDivisionsResponseItemsItemSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listDivisionsResponseItemsItemSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listDivisionsResponseItemsItemSupervisorsItemTeamsItemNameMax)
 })).max(listDivisionsResponseItemsItemSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listDivisionsResponseItemsItemSupervisorsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listDivisionsResponseItemsItemSupervisorsMax).describe('Members of the division with division role `supervisor`, ordered by name.'),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
   "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
   "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
   "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
   "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
@@ -282,6 +284,11 @@ export const CreateDivisionBody = zod.object({
 
 export const createDivisionResponseNameMax = 200;
 
+export const createDivisionResponseTaskPrefixMin = 1;
+export const createDivisionResponseTaskPrefixMax = 10;
+
+
+export const createDivisionResponseTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const createDivisionResponseArchivedAtMax = 35;
 
 export const createDivisionResponseMemberCountMin = 0;
@@ -328,8 +335,9 @@ export const createDivisionResponseUpdatedAtMax = 35;
 export const CreateDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createDivisionResponseNameMax),
+  "task_prefix": zod.string().min(createDivisionResponseTaskPrefixMin).max(createDivisionResponseTaskPrefixMax).regex(createDivisionResponseTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
   "archived_at": zod.iso.datetime({"offset":true}).max(createDivisionResponseArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(createDivisionResponseMemberCountMin).max(createDivisionResponseMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
+  "member_count": zod.int().min(createDivisionResponseMemberCountMin).max(createDivisionResponseMemberCountMax).describe('Number of active (not deactivated) members of the division (`GET /divisions/{division_id}/members`, any division role). Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
   "objective_count": zod.int().min(createDivisionResponseObjectiveCountMin).max(createDivisionResponseObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid(),
@@ -343,18 +351,20 @@ export const CreateDivisionResponse = zod.object({
   "supervisors": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createDivisionResponseSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createDivisionResponseSupervisorsItemTeamsItemNameMax)
 })).max(createDivisionResponseSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createDivisionResponseSupervisorsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createDivisionResponseSupervisorsMax).describe('Members of the division with division role `supervisor`, ordered by name.'),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
   "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
   "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
   "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
   "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
@@ -380,6 +390,11 @@ export const GetDivisionParams = zod.object({
 
 export const getDivisionResponseNameMax = 200;
 
+export const getDivisionResponseTaskPrefixMin = 1;
+export const getDivisionResponseTaskPrefixMax = 10;
+
+
+export const getDivisionResponseTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const getDivisionResponseArchivedAtMax = 35;
 
 export const getDivisionResponseMemberCountMin = 0;
@@ -426,8 +441,9 @@ export const getDivisionResponseUpdatedAtMax = 35;
 export const GetDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDivisionResponseNameMax),
+  "task_prefix": zod.string().min(getDivisionResponseTaskPrefixMin).max(getDivisionResponseTaskPrefixMax).regex(getDivisionResponseTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
   "archived_at": zod.iso.datetime({"offset":true}).max(getDivisionResponseArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(getDivisionResponseMemberCountMin).max(getDivisionResponseMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
+  "member_count": zod.int().min(getDivisionResponseMemberCountMin).max(getDivisionResponseMemberCountMax).describe('Number of active (not deactivated) members of the division (`GET /divisions/{division_id}/members`, any division role). Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
   "objective_count": zod.int().min(getDivisionResponseObjectiveCountMin).max(getDivisionResponseObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid(),
@@ -441,18 +457,20 @@ export const GetDivisionResponse = zod.object({
   "supervisors": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDivisionResponseSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getDivisionResponseSupervisorsItemTeamsItemNameMax)
 })).max(getDivisionResponseSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getDivisionResponseSupervisorsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getDivisionResponseSupervisorsMax).describe('Members of the division with division role `supervisor`, ordered by name.'),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
   "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
   "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
   "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
   "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
@@ -465,7 +483,7 @@ export const GetDivisionResponse = zod.object({
 })
 
 /**
- * Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming requires admin. `missions` replaces the active mission list (see `DivisionUpdate.missions`). 409 `division_archived` while the division is archived.
+ * Requires `If-Match`. Vision and missions: division supervisor, manager or admin; renaming and `task_prefix` require admin (403 `forbidden` otherwise). `missions` replaces the active mission list (see `DivisionUpdate.missions`). `task_prefix` changes the prefix of every task number of the division at once (`KEU-5` becomes `FIN-5`; numbers stay); the old prefix no longer resolves. A prefix already used by another division of the organization → 409 `task_prefix_taken`; a prefix outside `^[A-Z0-9]{1,10}$` → 422 `validation_failed` (field `task_prefix`, code `invalid_format`). Audited as `division.update` with before/after (including `task_prefix`). 409 `division_archived` while the division is archived.
  * @summary Update name, vision, mission list (admin, manager, supervisor of the division)
  */
 export const updateDivisionPathDivisionIdMax = 36;
@@ -489,6 +507,11 @@ export const updateDivisionBodyNameMax = 200;
 
 export const updateDivisionBodyVisionMax = 2000;
 
+export const updateDivisionBodyTaskPrefixMin = 1;
+export const updateDivisionBodyTaskPrefixMax = 10;
+
+
+export const updateDivisionBodyTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const updateDivisionBodyMissionsItemIdMax = 36;
 
 export const updateDivisionBodyMissionsItemTextMin = 1;
@@ -503,6 +526,7 @@ export const updateDivisionBodyMissionMax = 4000;
 export const UpdateDivisionBody = zod.object({
   "name": zod.string().min(updateDivisionBodyNameMin).max(updateDivisionBodyNameMax).optional(),
   "vision": zod.string().max(updateDivisionBodyVisionMax).nullish(),
+  "task_prefix": zod.string().min(updateDivisionBodyTaskPrefixMin).max(updateDivisionBodyTaskPrefixMax).regex(updateDivisionBodyTaskPrefixRegExp).optional().describe('Admin only (403 `forbidden`). Unique within the organization (409 `task_prefix_taken`). Audited in `division.update` with before/after.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid().max(updateDivisionBodyMissionsItemIdMax).optional().describe('An active mission of this division to keep; omit to add a new mission.'),
   "text": zod.string().min(updateDivisionBodyMissionsItemTextMin).max(updateDivisionBodyMissionsItemTextMax).describe('Trimmed; one line of 1–1000 characters.')
@@ -512,6 +536,11 @@ export const UpdateDivisionBody = zod.object({
 
 export const updateDivisionResponseNameMax = 200;
 
+export const updateDivisionResponseTaskPrefixMin = 1;
+export const updateDivisionResponseTaskPrefixMax = 10;
+
+
+export const updateDivisionResponseTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const updateDivisionResponseArchivedAtMax = 35;
 
 export const updateDivisionResponseMemberCountMin = 0;
@@ -558,8 +587,9 @@ export const updateDivisionResponseUpdatedAtMax = 35;
 export const UpdateDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateDivisionResponseNameMax),
+  "task_prefix": zod.string().min(updateDivisionResponseTaskPrefixMin).max(updateDivisionResponseTaskPrefixMax).regex(updateDivisionResponseTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
   "archived_at": zod.iso.datetime({"offset":true}).max(updateDivisionResponseArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(updateDivisionResponseMemberCountMin).max(updateDivisionResponseMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
+  "member_count": zod.int().min(updateDivisionResponseMemberCountMin).max(updateDivisionResponseMemberCountMax).describe('Number of active (not deactivated) members of the division (`GET /divisions/{division_id}/members`, any division role). Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
   "objective_count": zod.int().min(updateDivisionResponseObjectiveCountMin).max(updateDivisionResponseObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid(),
@@ -573,18 +603,20 @@ export const UpdateDivisionResponse = zod.object({
   "supervisors": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateDivisionResponseSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateDivisionResponseSupervisorsItemTeamsItemNameMax)
 })).max(updateDivisionResponseSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateDivisionResponseSupervisorsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateDivisionResponseSupervisorsMax).describe('Members of the division with division role `supervisor`, ordered by name.'),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
   "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
   "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
   "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
   "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
@@ -598,8 +630,8 @@ export const UpdateDivisionResponse = zod.object({
 
 /**
  * **Admin only** (`x-required-role: admin`); other roles get 403 `forbidden`; a division of another organization, unknown or deleted → 404 `not_found`. Requires `Idempotency-Key` and `If-Match` (the division `ETag`; missing → 428, stale → 412). Sets `archived_at` to the server's clock, increments `version` and records one audit event (`division.archive`, before/after `archived_at` and `version`). Returns the updated division with its new `ETag`.
- * Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, supervisors, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that demotes a supervisor or disables a user still removes that user's supervisor assignments and team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
- * While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `GET /dashboard/durations`, `GET /objectives`, `GET /kpis`, `GET /projects`, `GET /tasks`, `GET /knowledge`, `GET /me/reviews`, `division_ids` of people/users, `GET /me` division ids). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
+ * Archiving changes nothing inside the division: objectives, KPIs, check-ins, projects, tasks, reviews, teams, division members, knowledge and running timers are kept as they are, and `unarchiveDivision` restores everything. Exception: user lifecycle wins over the archive. An admin `updateUser` that disables a user still removes that user's team memberships in archived divisions too (and increments those divisions' and teams' `version`); unarchiving does not bring them back (the `user.update` audit event lists them).
+ * While archived the division and its records are hidden by default from these lists and aggregates that span several divisions (`GET /divisions`, `GET /teams`, `GET /share-targets`, `GET /dashboard/overview`, `division_ids` of people/users), and `GET /me` never resolves `active_division_id` to it (`memberships` still lists it). Deliberate exceptions that keep showing them: `GET /me/time-entries` (personal history), `GET /audit`, and `GET /people` (people reachable only through an archived division are still listed; only their `division_ids` leave it out). They stay readable with the normal read rules when opened directly (by id, or a list scoped to the division with `division_id`, or to one of its records with `objective_id`, `kpi_id`, `project_id`, `mission_id`). Every change to the division or to a record of it → 409 `division_archived` (see `Conflict`); stopping a running timer and the `updateUser` lifecycle exception above stay allowed. The division name stays taken (creating or renaming another division to it → 409 `conflict`).
  * Already archived → 409 `division_archived` (a retry with the same `Idempotency-Key` returns the stored response instead).
  * @summary Archive a division (admin)
  */
@@ -627,6 +659,11 @@ export const ArchiveDivisionHeader = zod.object({
 
 export const archiveDivisionResponseNameMax = 200;
 
+export const archiveDivisionResponseTaskPrefixMin = 1;
+export const archiveDivisionResponseTaskPrefixMax = 10;
+
+
+export const archiveDivisionResponseTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const archiveDivisionResponseArchivedAtMax = 35;
 
 export const archiveDivisionResponseMemberCountMin = 0;
@@ -673,8 +710,9 @@ export const archiveDivisionResponseUpdatedAtMax = 35;
 export const ArchiveDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveDivisionResponseNameMax),
+  "task_prefix": zod.string().min(archiveDivisionResponseTaskPrefixMin).max(archiveDivisionResponseTaskPrefixMax).regex(archiveDivisionResponseTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
   "archived_at": zod.iso.datetime({"offset":true}).max(archiveDivisionResponseArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(archiveDivisionResponseMemberCountMin).max(archiveDivisionResponseMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
+  "member_count": zod.int().min(archiveDivisionResponseMemberCountMin).max(archiveDivisionResponseMemberCountMax).describe('Number of active (not deactivated) members of the division (`GET /divisions/{division_id}/members`, any division role). Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
   "objective_count": zod.int().min(archiveDivisionResponseObjectiveCountMin).max(archiveDivisionResponseObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid(),
@@ -688,18 +726,20 @@ export const ArchiveDivisionResponse = zod.object({
   "supervisors": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveDivisionResponseSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(archiveDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(archiveDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(archiveDivisionResponseSupervisorsItemTeamsItemNameMax)
 })).max(archiveDivisionResponseSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(archiveDivisionResponseSupervisorsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(archiveDivisionResponseSupervisorsMax).describe('Members of the division with division role `supervisor`, ordered by name.'),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
   "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
   "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
   "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
   "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
@@ -740,6 +780,11 @@ export const UnarchiveDivisionHeader = zod.object({
 
 export const unarchiveDivisionResponseNameMax = 200;
 
+export const unarchiveDivisionResponseTaskPrefixMin = 1;
+export const unarchiveDivisionResponseTaskPrefixMax = 10;
+
+
+export const unarchiveDivisionResponseTaskPrefixRegExp = new RegExp('^[A-Z0-9]{1,10}$');
 export const unarchiveDivisionResponseArchivedAtMax = 35;
 
 export const unarchiveDivisionResponseMemberCountMin = 0;
@@ -786,8 +831,9 @@ export const unarchiveDivisionResponseUpdatedAtMax = 35;
 export const UnarchiveDivisionResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveDivisionResponseNameMax),
+  "task_prefix": zod.string().min(unarchiveDivisionResponseTaskPrefixMin).max(unarchiveDivisionResponseTaskPrefixMax).regex(unarchiveDivisionResponseTaskPrefixRegExp).describe('Prefix of the task numbers of a division: upper-case letters A–Z and digits 0–9, 1–10 characters, unique within the organization, never empty. Set automatically when the division is created (the first 3 letters A–Z of the name in upper case, `DIV` when the name has no letter; `2`, `3`, … appended when taken). Only an admin changes it.'),
   "archived_at": zod.iso.datetime({"offset":true}).max(unarchiveDivisionResponseArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(unarchiveDivisionResponseMemberCountMin).max(unarchiveDivisionResponseMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
+  "member_count": zod.int().min(unarchiveDivisionResponseMemberCountMin).max(unarchiveDivisionResponseMemberCountMax).describe('Number of active (not deactivated) members of the division (`GET /divisions/{division_id}/members`, any division role). Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
   "objective_count": zod.int().min(unarchiveDivisionResponseObjectiveCountMin).max(unarchiveDivisionResponseObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
   "missions": zod.array(zod.object({
   "id": zod.uuid(),
@@ -801,18 +847,20 @@ export const UnarchiveDivisionResponse = zod.object({
   "supervisors": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveDivisionResponseSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(unarchiveDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(unarchiveDivisionResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(unarchiveDivisionResponseSupervisorsItemTeamsItemNameMax)
 })).max(unarchiveDivisionResponseSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(unarchiveDivisionResponseSupervisorsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(unarchiveDivisionResponseSupervisorsMax).describe('Members of the division with division role `supervisor`, ordered by name.'),
   "permissions": zod.object({
   "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
+  "can_change_task_prefix": zod.boolean().describe('`PATCH /divisions/{id}` with `task_prefix` (admin).'),
   "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
+  "can_manage_members": zod.boolean().describe('`PUT` and `DELETE /divisions/{id}/members/{user_id}` for `staff` members (admin, supervisor of this division).'),
+  "can_manage_supervisors": zod.boolean().describe('Adding, removing, promoting or demoting supervisors through `PUT` and `DELETE /divisions/{id}/members/{user_id}` (admin).'),
+  "can_create_project": zod.boolean().describe('`POST /projects` in this division (manager, or a member of this division with any division role, admins included).'),
   "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
   "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
   "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
@@ -919,18 +967,18 @@ export const ListDivisionActivityResponse = zod.object({
   "actor": zod.union([zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listDivisionActivityResponseItemsItemActorOneNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listDivisionActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listDivisionActivityResponseItemsItemActorOneDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listDivisionActivityResponseItemsItemActorOneTeamsItemNameMax)
 })).max(listDivisionActivityResponseItemsItemActorOneTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
-  "action": zod.string().max(listDivisionActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `checklist_item.update`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),zod.null()]).describe('The acting user (`id`, `name`). Null for system actions (e.g. a timer stopped automatically) or when the user can no longer be resolved.'),
+  "action": zod.string().max(listDivisionActivityResponseItemsItemActionMax).describe('Audit action code, e.g. `task.create`, `task.update`, `task.submit`, `task.review_decision`, `review.decide`, `project.update`, `project.set_people`, `objective.set_kpi_weights`, `kpi.update`, `division.set_supervisors`, `team.set_members`. Clients should show a neutral label for unknown codes.'),
   "entity": zod.object({
-  "type": zod.enum(['checklist_item', 'division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. Exactly the set the server records (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable.'),
+  "type": zod.enum(['division', 'knowledge_item', 'kpi', 'objective', 'project', 'project_template', 'recurring_series', 'review', 'task', 'task_comment', 'team', 'tenant', 'time_entry', 'user']).describe('Entity type recorded in the audit trail. The set the server records plus `project_template` (a server parity test fails on any difference). Events recorded before 2026-12-11 for knowledge items carry the legacy value `knowledge`, which is not filterable. `project_template` is no longer recorded; it stays filterable to find events from before the removal of project templates. Events of the removed checklists carry the legacy value `checklist_item`, which is not filterable.'),
   "id": zod.uuid(),
-  "name": zod.string().max(listDivisionActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task/checklist item title, KPI/team/project/objective/division name). Null when the record no longer exists (e.g. a deleted checklist item) or has no name (reviews).')
+  "name": zod.string().max(listDivisionActivityResponseItemsItemEntityNameMax).nullable().describe('Current name of the record (task title, KPI/team/project/objective/division name). Null when the record no longer exists or has no name (reviews).')
 }).describe('The record an activity entry is about (the requested record or one of its children).'),
   "fields": zod.array(zod.string().max(listDivisionActivityResponseItemsItemFieldsItemMax)).max(listDivisionActivityResponseItemsItemFieldsMax).describe('Names of the business fields this event changed (sorted; for creates the fields that were set, for deletes the fields recorded before deletion). Internal fields such as `version` are omitted; a free-text field is listed by its name (e.g. `title`, `description`).'),
   "changes": zod.array(zod.object({
@@ -941,7 +989,7 @@ export const ListDivisionActivityResponse = zod.object({
   "after": zod.union([zod.string().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.number().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.boolean().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.array(zod.unknown()).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),zod.looseObject({
 
 }).describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).')]).nullable().describe('Value after the change (any JSON value; null when the field was cleared or the entry is a delete).'),
-  "before_name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `template_id`, `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
+  "before_name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemBeforeNameMax).nullable().describe('Display name of the record or user `before` refers to, for single-id fields: users (`assignee_id`, `decided_by`, `pic_id`, `status_changed_by`), `kpi_id`, `project_id`, `objective_id`, `mission_id` (the mission text, cut to 200 characters), `task_id` (task title), `team_id` (team name) and `knowledge_id` (knowledge title; older `knowledge_link.create`/`knowledge_link.delete` entries of objectives, KPIs, projects and tasks), for every entity type whose entries carry that field. Current name, resolved for the whole page with one query per record type. Null for other fields, for a null id, and when the record was deleted or the caller may not read it (same rule as the record\'s own GET). User names are display names only (as `actor`).'),
   "after_name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterNameMax).nullable().describe('Display name for `after`; same rules as `before_name`.'),
   "before_people": zod.array(zod.object({
   "user_id": zod.uuid(),
@@ -953,7 +1001,7 @@ export const ListDivisionActivityResponse = zod.object({
   "name": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterPeopleItemNameMax).nullable().describe('Display name; null when the user can no longer be resolved or the caller may not read them (same rule as `before_name`).'),
   "role": zod.string().max(listDivisionActivityResponseItemsItemChangesItemAfterPeopleItemRoleMax).describe('The person\'s role on the record as stored (`member` or `reviewer`). A person with both roles appears once per role.')
 }).describe('One person of a `people` change.')).max(listDivisionActivityResponseItemsItemChangesItemAfterPeopleMax).nullish().describe('The people after the change; same rules as `before_people`.')
-}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (knowledge link entries) is a change with the knowledge item\'s id.')).max(listDivisionActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
+}).describe('One changed business field with its value before and after. Only for non-free-text fields: status and other enum values, dates, numbers, weights, booleans and user/record references as ids (e.g. `status`, `priority`, `due_date`, `assignee_id`, `actual`, `weight`, `people`, `supervisor_ids`, `member_ids`, `kpi_weights`). Free-text fields (names, titles, descriptions, notes, reasons, mission/vision texts) appear only by name in `ActivityEntry.fields`, except a project\'s `status_reason` (the cancellation reason, ≤ 500 characters, the same text `Project.status_reason` shows while the project is cancelled): its change carries the text in `before`/`after`. `knowledge_id` (older knowledge link entries) is a change with the knowledge item\'s id.')).max(listDivisionActivityResponseItemsItemChangesMax).describe('Before/after values of the changed fields that are not free text (subset of `fields`, same order). Empty when only free-text fields changed.'),
   "checkin": zod.union([zod.object({
   "period_start": zod.iso.date().max(listDivisionActivityResponseItemsItemCheckinOnePeriodStartMax).describe('The check-in `period_start` (first day of the period).'),
   "period": zod.union([zod.object({
@@ -1061,120 +1109,153 @@ export const GetDivisionMissionSummaryResponse = zod.object({
 })
 
 /**
- * If-Match uses the division ETag; the division version increments. 409 `division_archived` while the division is archived.
- * @summary Replace the supervisors of a division (admin)
+ * Members of the division with their role in it, ordered by name, then user id. Anyone who can read the division (its members, managers, admins); otherwise, and for an unknown, deleted or other-organization division → 404 `not_found`. Deactivated users are left out. Archived divisions stay readable.
+ * @summary List the members of a division
  */
-export const setDivisionSupervisorsPathDivisionIdMax = 36;
+export const listDivisionMembersPathDivisionIdMax = 36;
 
 
 
-export const SetDivisionSupervisorsParams = zod.object({
-  "division_id": zod.uuid().max(setDivisionSupervisorsPathDivisionIdMax).describe('Division id.')
+export const ListDivisionMembersParams = zod.object({
+  "division_id": zod.uuid().max(listDivisionMembersPathDivisionIdMax).describe('Division id.')
 })
 
-export const setDivisionSupervisorsHeaderIfMatchMax = 64;
+export const listDivisionMembersQueryCursorMax = 512;
+
+export const listDivisionMembersQueryLimitDefault = 50;
+export const listDivisionMembersQueryLimitMin = 1;
+export const listDivisionMembersQueryLimitMax = 100;
 
 
 
-export const SetDivisionSupervisorsHeader = zod.object({
-  "If-Match": zod.string().max(setDivisionSupervisorsHeaderIfMatchMax).describe('ETag from the latest read (`"<version>"`). Missing → 428 `precondition_required`; stale → 412 `version_mismatch`.')
+export const ListDivisionMembersQueryParams = zod.object({
+  "cursor": zod.string().max(listDivisionMembersQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
+  "limit": zod.int().min(listDivisionMembersQueryLimitMin).max(listDivisionMembersQueryLimitMax).default(listDivisionMembersQueryLimitDefault).describe('Page size.')
 })
 
-export const setDivisionSupervisorsBodyUserIdsItemMax = 36;
+export const listDivisionMembersResponseItemsItemUserNameMax = 200;
 
-export const setDivisionSupervisorsBodyUserIdsMax = 50;
+export const listDivisionMembersResponseItemsItemUserDivisionIdsMax = 200;
 
+export const listDivisionMembersResponseItemsItemUserTeamsItemNameMax = 200;
 
+export const listDivisionMembersResponseItemsItemUserTeamsMax = 20;
 
-export const SetDivisionSupervisorsBody = zod.object({
-  "user_ids": zod.array(zod.uuid().max(setDivisionSupervisorsBodyUserIdsItemMax)).max(setDivisionSupervisorsBodyUserIdsMax).describe('Complete set. Each user must have role `supervisor` in this tenant (else 422 `supervisor_role_required`).')
-})
+export const listDivisionMembersResponseItemsItemCreatedAtMax = 35;
 
-export const setDivisionSupervisorsResponseNameMax = 200;
+export const listDivisionMembersResponseItemsItemTeamsItemNameMax = 200;
 
-export const setDivisionSupervisorsResponseArchivedAtMax = 35;
+export const listDivisionMembersResponseItemsItemTeamsMax = 20;
 
-export const setDivisionSupervisorsResponseMemberCountMin = 0;
-export const setDivisionSupervisorsResponseMemberCountMax = 2147483647;
+export const listDivisionMembersResponseItemsMax = 100;
 
-export const setDivisionSupervisorsResponseObjectiveCountMin = 0;
-export const setDivisionSupervisorsResponseObjectiveCountMax = 2147483647;
-
-export const setDivisionSupervisorsResponseMissionsItemNumberMin = 1;
-export const setDivisionSupervisorsResponseMissionsItemNumberMax = 20;
-
-export const setDivisionSupervisorsResponseMissionsItemTextMax = 1000;
-
-export const setDivisionSupervisorsResponseMissionsItemArchivedAtMax = 35;
-
-export const setDivisionSupervisorsResponseMissionsMax = 20;
-
-export const setDivisionSupervisorsResponseTeamCountMin = 0;
-export const setDivisionSupervisorsResponseTeamCountMax = 2147483647;
-
-export const setDivisionSupervisorsResponseVisionMax = 2000;
-
-export const setDivisionSupervisorsResponseMissionMax = 4000;
-
-export const setDivisionSupervisorsResponseSupervisorsItemNameMax = 200;
-
-export const setDivisionSupervisorsResponseSupervisorsItemDivisionIdsMax = 200;
-
-export const setDivisionSupervisorsResponseSupervisorsItemTeamsItemNameMax = 200;
-
-export const setDivisionSupervisorsResponseSupervisorsItemTeamsMax = 20;
-
-export const setDivisionSupervisorsResponseSupervisorsMax = 50;
-
-export const setDivisionSupervisorsResponseVersionMin = 1;
-export const setDivisionSupervisorsResponseVersionMax = 2147483647;
-
-export const setDivisionSupervisorsResponseCreatedAtMax = 35;
-
-export const setDivisionSupervisorsResponseUpdatedAtMax = 35;
+export const listDivisionMembersResponseNextCursorMax = 512;
 
 
 
-export const SetDivisionSupervisorsResponse = zod.object({
+export const ListDivisionMembersResponse = zod.object({
+  "items": zod.array(zod.object({
+  "user": zod.object({
   "id": zod.uuid(),
-  "name": zod.string().max(setDivisionSupervisorsResponseNameMax),
-  "archived_at": zod.iso.datetime({"offset":true}).max(setDivisionSupervisorsResponseArchivedAtMax).nullable().describe('Null while active. Set by `archiveDivision` (server clock), cleared by `unarchiveDivision`. An archived division is hidden by default from lists and aggregates across divisions but stays readable by id; every change to it or to its records → 409 `division_archived` (except stopping a timer and the user-lifecycle cleanup of `updateUser`), so all `permissions` flags except `can_view_dashboard` and `can_archive` are false while it is archived.'),
-  "member_count": zod.int().min(setDivisionSupervisorsResponseMemberCountMin).max(setDivisionSupervisorsResponseMemberCountMax).describe('Number of distinct active (not deactivated) users who belong to the division: members of any of its non-deleted teams, plus its division supervisors. Same membership rule as `User.division_ids` and the default `GET /people?division_id=` picker.'),
-  "objective_count": zod.int().min(setDivisionSupervisorsResponseObjectiveCountMin).max(setDivisionSupervisorsResponseObjectiveCountMax).describe('Number of non-deleted objectives of the division whose `year` is the current calendar year in the organization time zone (`Tenant.timezone`) at the time of the request.'),
-  "missions": zod.array(zod.object({
-  "id": zod.uuid(),
-  "number": zod.int().min(setDivisionSupervisorsResponseMissionsItemNumberMin).max(setDivisionSupervisorsResponseMissionsItemNumberMax).nullable().describe('1-based position in the division\'s active list; null when archived.'),
-  "text": zod.string().max(setDivisionSupervisorsResponseMissionsItemTextMax),
-  "archived_at": zod.iso.datetime({"offset":true}).max(setDivisionSupervisorsResponseMissionsItemArchivedAtMax).nullable().describe('Null while active.')
-}).describe('One item of a division\'s numbered mission list (PLAN §2b). Missions are archived, never deleted.')).max(setDivisionSupervisorsResponseMissionsMax).describe('Active missions in order (`number` 1..n). Archived missions are not listed here; they appear in `Objective.mission` and `GET /divisions/{division_id}/mission-summary`.'),
-  "team_count": zod.int().min(setDivisionSupervisorsResponseTeamCountMin).max(setDivisionSupervisorsResponseTeamCountMax).describe('Number of (non-deleted) teams in the division.'),
-  "vision": zod.string().max(setDivisionSupervisorsResponseVisionMax).nullable(),
-  "mission": zod.string().max(setDivisionSupervisorsResponseMissionMax).nullable().describe('Deprecated: use `missions`. The active missions joined as numbered lines (`1. text`), cut to 4000 characters; null when the division has no active mission.'),
-  "supervisors": zod.array(zod.object({
-  "id": zod.uuid(),
-  "name": zod.string().max(setDivisionSupervisorsResponseSupervisorsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setDivisionSupervisorsResponseSupervisorsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "name": zod.string().max(listDivisionMembersResponseItemsItemUserNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listDivisionMembersResponseItemsItemUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
-  "name": zod.string().max(setDivisionSupervisorsResponseSupervisorsItemTeamsItemNameMax)
-})).max(setDivisionSupervisorsResponseSupervisorsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setDivisionSupervisorsResponseSupervisorsMax),
-  "permissions": zod.object({
-  "can_edit": zod.boolean().describe('`PATCH /divisions/{id}`: vision and the mission list (`missions`) (division supervisor, manager, admin); renaming needs admin.'),
-  "can_create_objective": zod.boolean().describe('`POST /objectives` in this division (division supervisor, manager, admin).'),
-  "can_manage_supervisors": zod.boolean().describe('`PUT /divisions/{id}/supervisors` (admin).'),
-  "can_create_project": zod.boolean().describe('`POST /projects` in this division (division member or supervisor, manager). Always false for admins.'),
-  "can_create_task": zod.boolean().describe('`POST /tasks` in this division (division member or supervisor, manager, admin).'),
-  "can_create_knowledge": zod.boolean().describe('`POST /knowledge` owned by this division (division member or supervisor, manager, admin).'),
-  "can_view_dashboard": zod.boolean().describe('`GET /dashboard/divisions/{division_id}` and `GET /dashboard/workload?division_id=` for this division (division supervisor, manager, admin).'),
-  "can_manage_teams": zod.boolean().describe('`POST /teams` in this division, and `PATCH /teams/{id}` and `PUT /teams/{id}/members` for its teams (admin). Same authorization decisions as those endpoints (true only when all three are allowed).'),
-  "can_archive": zod.boolean().describe('`POST /divisions/{id}/archive` and `POST /divisions/{id}/unarchive` (admin). One flag for both: use `archived_at` to pick the action.')
-}).describe('Display-only hints for this division, computed with the same authorization rules as the mutations (the server re-checks every request; these flags grant nothing).'),
-  "version": zod.int().min(setDivisionSupervisorsResponseVersionMin).max(setDivisionSupervisorsResponseVersionMax).describe('Optimistic concurrency version; the ETag is `"<version>"`.'),
-  "created_at": zod.iso.datetime({"offset":true}).max(setDivisionSupervisorsResponseCreatedAtMax),
-  "updated_at": zod.iso.datetime({"offset":true}).max(setDivisionSupervisorsResponseUpdatedAtMax)
+  "name": zod.string().max(listDivisionMembersResponseItemsItemUserTeamsItemNameMax)
+})).max(listDivisionMembersResponseItemsItemUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).'),
+  "created_at": zod.iso.datetime({"offset":true}).max(listDivisionMembersResponseItemsItemCreatedAtMax).describe('When the user became a member of the division.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(listDivisionMembersResponseItemsItemTeamsItemNameMax)
+})).max(listDivisionMembersResponseItemsItemTeamsMax).describe('The member\'s live teams in this division, ordered by name, at most 20; loaded for the whole page in one query. Empty when the member has no team.')
+})).max(listDivisionMembersResponseItemsMax),
+  "next_cursor": zod.string().max(listDivisionMembersResponseNextCursorMax).nullable().describe('Opaque cursor for the next page; null on the last page.')
 })
+
+/**
+ * Adds the user to the division with `role`, or changes the role of an existing member (same role → no change). Admins manage every member and role; a supervisor of the division may add `staff` only (adding a supervisor, or changing anyone's role to or from `supervisor` → 403 `forbidden`); everyone else → 403 `forbidden`. A division the caller cannot read, or an unknown, deleted or other-organization division → 404 `not_found`; the target must be an active user of the organization (otherwise 404 `not_found`). 409 `division_archived` while the division is archived. Requires `Idempotency-Key`. Audited as `division.member_add` or `division.member_role` (before/after role). Division memberships are managed in Palemo only; Ecopa never changes them.
+ * @summary Add a member to a division or change their role
+ */
+export const putDivisionMemberPathDivisionIdMax = 36;
+
+export const putDivisionMemberPathUserIdMax = 36;
+
+
+
+export const PutDivisionMemberParams = zod.object({
+  "division_id": zod.uuid().max(putDivisionMemberPathDivisionIdMax).describe('Division id.'),
+  "user_id": zod.uuid().max(putDivisionMemberPathUserIdMax).describe('User id.')
+})
+
+export const putDivisionMemberHeaderIdempotencyKeyMin = 8;
+export const putDivisionMemberHeaderIdempotencyKeyMax = 255;
+
+
+export const putDivisionMemberHeaderIdempotencyKeyRegExp = new RegExp('^[\\x21-\\x7E]+$');
+
+
+export const PutDivisionMemberHeader = zod.object({
+  "Idempotency-Key": zod.string().min(putDivisionMemberHeaderIdempotencyKeyMin).max(putDivisionMemberHeaderIdempotencyKeyMax).regex(putDivisionMemberHeaderIdempotencyKeyRegExp).describe('Unique key per logical operation (UUID recommended). Scope: tenant + actor + key, kept 24 h. Replay returns the stored response; same key with a different payload → 422 `idempotency_key_reused`; still processing → 409 `idempotency_in_progress`.')
+})
+
+export const PutDivisionMemberBody = zod.object({
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})
+
+export const putDivisionMemberResponseUserNameMax = 200;
+
+export const putDivisionMemberResponseUserDivisionIdsMax = 200;
+
+export const putDivisionMemberResponseUserTeamsItemNameMax = 200;
+
+export const putDivisionMemberResponseUserTeamsMax = 20;
+
+export const putDivisionMemberResponseCreatedAtMax = 35;
+
+export const putDivisionMemberResponseTeamsItemNameMax = 200;
+
+export const putDivisionMemberResponseTeamsMax = 20;
+
+
+
+export const PutDivisionMemberResponse = zod.object({
+  "user": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(putDivisionMemberResponseUserNameMax).describe('Display name.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(putDivisionMemberResponseUserDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(putDivisionMemberResponseUserTeamsItemNameMax)
+})).max(putDivisionMemberResponseUserTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.'),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).'),
+  "created_at": zod.iso.datetime({"offset":true}).max(putDivisionMemberResponseCreatedAtMax).describe('When the user became a member of the division.'),
+  "teams": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string().max(putDivisionMemberResponseTeamsItemNameMax)
+})).max(putDivisionMemberResponseTeamsMax).describe('The member\'s live teams in this division, ordered by name, at most 20; loaded for the whole page in one query. Empty when the member has no team.')
+})
+
+/**
+ * Removes the user from the division. Admins remove anyone; a supervisor of the division removes `staff` only (removing a supervisor → 403 `forbidden`); everyone else → 403 `forbidden`. A division the caller cannot read, or an unknown, deleted or other-organization division → 404 `not_found`. Idempotent: a user who is not a member → 204 without changes. In the same transaction the user's involvement in that division only is released: removed as task PIC (a task left without PICs becomes unassigned), KPI PIC, task reviewer, team member, and objective and project person; pending reviews of the division routed to the removed user are routed again. 409 `division_archived` while the division is archived. Audited as `division.member_remove` (before/after) plus one event per kind of release.
+ * @summary Remove a member from a division
+ */
+export const deleteDivisionMemberPathDivisionIdMax = 36;
+
+export const deleteDivisionMemberPathUserIdMax = 36;
+
+
+
+export const DeleteDivisionMemberParams = zod.object({
+  "division_id": zod.uuid().max(deleteDivisionMemberPathDivisionIdMax).describe('Division id.'),
+  "user_id": zod.uuid().max(deleteDivisionMemberPathUserIdMax).describe('User id.')
+})
+
+export const DeleteDivisionMemberResponse = zod.void()
 
 /**
  * Ordered by `sort` (default name), then id. Optional `q` filters by name. Teams of archived divisions are left out unless `division_id` is given.
@@ -1195,7 +1276,7 @@ export const listTeamsQueryLimitMax = 100;
 
 
 export const ListTeamsQueryParams = zod.object({
-  "division_id": zod.uuid().max(listTeamsQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
+  "division_id": zod.uuid().max(listTeamsQueryDivisionIdMax).optional().describe('Only resources of this division. A division the caller cannot read, an unknown or deleted id, or another organization\'s id gives an empty list.'),
   "q": zod.string().min(listTeamsQueryQMin).max(listTeamsQueryQMax).optional().describe('Case-insensitive (Unicode lower-case) substring match on `name`, after trimming (`ana` matches "Banana Ops"; `%` and `_` are literal). 1–100 characters; blank → 400 `invalid_parameter`. Part of the cursor binding: changing `q` with an old cursor → 400 `invalid_cursor`.'),
   "sort": zod.enum(['name', '-name', 'created_at', '-created_at']).default(listTeamsQuerySortDefault).describe('Sort key; a leading `-` means descending. `id` is always the final tie-breaker in the same direction. Default `name`. The cursor encodes the sort: a cursor issued for another sort → 400 `invalid_cursor`.'),
   "cursor": zod.string().max(listTeamsQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
@@ -1298,13 +1379,13 @@ export const CreateTeamResponse = zod.object({
   "members": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTeamResponseMembersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(createTeamResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(createTeamResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(createTeamResponseMembersItemTeamsItemNameMax)
 })).max(createTeamResponseMembersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTeamResponseMembersMax)
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(createTeamResponseMembersMax)
 })
 
 /**
@@ -1354,13 +1435,13 @@ export const GetTeamResponse = zod.object({
   "members": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTeamResponseMembersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(getTeamResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(getTeamResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(getTeamResponseMembersItemTeamsItemNameMax)
 })).max(getTeamResponseMembersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTeamResponseMembersMax)
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(getTeamResponseMembersMax)
 })
 
 /**
@@ -1427,17 +1508,17 @@ export const UpdateTeamResponse = zod.object({
   "members": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTeamResponseMembersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(updateTeamResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(updateTeamResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(updateTeamResponseMembersItemTeamsItemNameMax)
 })).max(updateTeamResponseMembersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTeamResponseMembersMax)
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(updateTeamResponseMembersMax)
 })
 
 /**
- * Admin only. Requires `If-Match`. Replaces the complete member list. 409 `division_archived` when the division of the target is archived.
+ * Admin only. Requires `If-Match`. Replaces the complete member list. Every user must be a member of the team's division (`PUT /divisions/{id}/members/{user_id}`); otherwise 422 field `user_ids` code `not_allowed`. 409 `division_archived` when the division of the target is archived.
  * @summary Replace team members (admin)
  */
 export const setTeamMembersPathTeamIdMax = 36;
@@ -1463,7 +1544,7 @@ export const setTeamMembersBodyUserIdsMax = 500;
 
 
 export const SetTeamMembersBody = zod.object({
-  "user_ids": zod.array(zod.uuid().max(setTeamMembersBodyUserIdsItemMax)).max(setTeamMembersBodyUserIdsMax).describe('Complete member set.')
+  "user_ids": zod.array(zod.uuid().max(setTeamMembersBodyUserIdsItemMax)).max(setTeamMembersBodyUserIdsMax).describe('Complete member set; every user must be a member of the team\'s division (else 422 `not_allowed` on `user_ids`).')
 })
 
 export const setTeamMembersResponseNameMax = 200;
@@ -1501,12 +1582,12 @@ export const SetTeamMembersResponse = zod.object({
   "members": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTeamMembersResponseMembersItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(setTeamMembersResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(setTeamMembersResponseMembersItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(setTeamMembersResponseMembersItemTeamsItemNameMax)
 })).max(setTeamMembersResponseMembersItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setTeamMembersResponseMembersMax)
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(setTeamMembersResponseMembersMax)
 })
 

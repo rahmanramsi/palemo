@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ClipboardCheckIcon,
   GaugeIcon,
-  LinkIcon,
   MoreHorizontalIcon,
   PencilIcon,
   Trash2Icon,
@@ -17,8 +16,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-const LINK_KNOWLEDGE_HASH = "link-knowledge";
 
 export function KpiRowActions({
   kpi,
@@ -42,8 +39,7 @@ export function KpiRowActions({
   const { t } = useLingui();
   const navigate = useNavigate();
   const checkin = canCheckin && onCheckin ? onCheckin : null;
-  const canLinkKnowledge = kpi.permissions?.can_link_knowledge === true;
-  if (!canEdit && !canDelete && !canUpdateActual && !checkin && !canLinkKnowledge) return null;
+  if (!canEdit && !canDelete && !canUpdateActual && !checkin) return null;
   const name = kpi.name;
   return (
     <DropdownMenu>
@@ -70,20 +66,6 @@ export function KpiRowActions({
           <DropdownMenuItem onClick={() => onUpdateActual(kpi)}>
             <GaugeIcon aria-hidden="true" />
             {t`Update actual`}
-          </DropdownMenuItem>
-        ) : null}
-        {canLinkKnowledge ? (
-          <DropdownMenuItem
-            onClick={() =>
-              void navigate({
-                to: "/kpis/$kpiId",
-                params: { kpiId: kpi.id },
-                hash: LINK_KNOWLEDGE_HASH,
-              })
-            }
-          >
-            <LinkIcon aria-hidden="true" />
-            {t`Link knowledge`}
           </DropdownMenuItem>
         ) : null}
         {canEdit ? (

@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -46,10 +46,6 @@ import type {
 import type {
   ActivityList
 } from '../../model/activityList.ts';
-
-import type {
-  AddKpiKnowledgeLinkHeaders
-} from '../../model/addKpiKnowledgeLinkHeaders.ts';
 
 import type {
   BadRequestResponse
@@ -110,14 +106,6 @@ import type {
 import type {
   InvalidCursorResponse
 } from '../../model/invalidCursorResponse.ts';
-
-import type {
-  KnowledgeLink
-} from '../../model/knowledgeLink.ts';
-
-import type {
-  KnowledgeLinkCreate
-} from '../../model/knowledgeLinkCreate.ts';
 
 import type {
   Kpi
@@ -592,7 +580,7 @@ export const useCreateKpi = <TError = ErrorType<BadRequestResponse | Unauthorize
       > => {
       return useMutation(getCreateKpiMutationOptions(options), queryClient);
     }
-    export const getListKpisUrl = (params?: ListKpisParams,) => {
+    export const getListKpisUrl = (params: ListKpisParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -608,10 +596,10 @@ export const useCreateKpi = <TError = ErrorType<BadRequestResponse | Unauthorize
 }
 
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
-export const listKpis = async (params?: ListKpisParams, options?: Parameters<typeof apiFetch>[1]): Promise<KpiWithObjectiveList> => {
+export const listKpis = async (params: ListKpisParams, options?: Parameters<typeof apiFetch>[1]): Promise<KpiWithObjectiveList> => {
 
   return apiFetch<KpiWithObjectiveList>(getListKpisUrl(params),
   {
@@ -633,7 +621,7 @@ export const getListKpisQueryKey = (params?: ListKpisParams,) => {
     }
 
 
-export const getListKpisQueryOptions = <TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListKpisQueryOptions = <TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -656,11 +644,11 @@ export type ListKpisQueryError = ErrorType<InvalidCursorResponse | UnauthorizedR
 
 
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListKpisParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>> & Pick<
+ params: ListKpisParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listKpis>>,
           TError,
@@ -670,11 +658,11 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>> & Pick<
+ params: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listKpis>>,
           TError,
@@ -684,19 +672,19 @@ export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Cursor page of KPIs of live objectives in the divisions the caller may read (staff/supervisor: their divisions; manager/admin: all; same rule as reading the objective). A `division_id` the caller cannot read, that does not exist (or was deleted), or of another organization → 404 `not_found` (same rule as `getDivision`; previously an empty list). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`). Records of archived divisions (`Division.archived_at` set) are left out unless the request is scoped to one division or record: `division_id` or `objective_id` (`pic_id`, `needs_checkin`, `year`, `risk` alone are not a scope).
+ * Cursor page of KPIs of live objectives of the required `division_id` (see the parameter for 404/400). Ordered by objective year descending, objective name, objective id, then KPI position and id (KPIs grouped under their objective, as in `GET /objectives`). Automatic actuals (`tasks_done`, `tasks_done_percent`), achievement and risk are computed in one aggregate query per page. This is the full list behind `DashboardDivision.top_kpis` (`?division_id=&year=&risk=at_risk` or `late`).
  * @summary List KPIs across objectives with achievement, risk and their objective
  */
 export function useListKpis<TData = Awaited<ReturnType<typeof listKpis>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params: ListKpisParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKpis>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -721,7 +709,7 @@ export const getGetKpiUrl = (kpiId: string,) => {
 }
 
 /**
- * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation`, `periods` (every period of the objective's year with its check-in, expected value and actual to date) and `knowledge_links`.
+ * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation` and `periods` (every period of the objective's year with its check-in, expected value and actual to date).
  * @summary Get a KPI
  */
 export const getKpi = async (kpiId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Kpi> => {
@@ -769,7 +757,7 @@ export type GetKpiQueryError = ErrorType<InvalidCursorResponse | UnauthorizedRes
 
 
 /**
- * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation`, `periods` (every period of the objective's year with its check-in, expected value and actual to date) and `knowledge_links`.
+ * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation` and `periods` (every period of the objective's year with its check-in, expected value and actual to date).
  * @summary Get a KPI
  */
 export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -783,7 +771,7 @@ export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = E
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation`, `periods` (every period of the objective's year with its check-in, expected value and actual to date) and `knowledge_links`.
+ * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation` and `periods` (every period of the objective's year with its check-in, expected value and actual to date).
  * @summary Get a KPI
  */
 export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -797,7 +785,7 @@ export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = E
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation`, `periods` (every period of the objective's year with its check-in, expected value and actual to date) and `knowledge_links`.
+ * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation` and `periods` (every period of the objective's year with its check-in, expected value and actual to date).
  * @summary Get a KPI
  */
 export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -805,7 +793,7 @@ export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = E
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation`, `periods` (every period of the objective's year with its check-in, expected value and actual to date) and `knowledge_links`.
+ * Returns the KPI with its actual value, achievement, risk, task counts, display-only permission flags and `ETag`, plus the KPI detail data (R6): `definition`, `frequency`, `aggregation` and `periods` (every period of the objective's year with its check-in, expected value and actual to date).
  * @summary Get a KPI
  */
 export function useGetKpi<TData = Awaited<ReturnType<typeof getKpi>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -995,7 +983,7 @@ export const useDeleteKpi = <TError = ErrorType<BadRequestResponse | Unauthorize
 }
 
 /**
- * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and knowledge links added to or removed from it (`knowledge_link.create`/`knowledge_link.delete`). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a KPI
  */
 export const listKpiActivity = async (kpiId: string,
@@ -1046,7 +1034,7 @@ export type ListKpiActivityQueryError = ErrorType<InvalidCursorResponse | Unauth
 
 
 /**
- * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and knowledge links added to or removed from it (`knowledge_link.create`/`knowledge_link.delete`). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a KPI
  */
 export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1061,7 +1049,7 @@ export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActi
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and knowledge links added to or removed from it (`knowledge_link.create`/`knowledge_link.delete`). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a KPI
  */
 export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1076,7 +1064,7 @@ export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActi
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and knowledge links added to or removed from it (`knowledge_link.create`/`knowledge_link.delete`). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a KPI
  */
 export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -1085,7 +1073,7 @@ export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActi
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and knowledge links added to or removed from it (`knowledge_link.create`/`knowledge_link.delete`). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
+ * Events of this KPI only (`entity.type` `kpi`, `entity.id` = the KPI): create (with its initial `weight`), update (incl. `actual`), its check-ins (`kpi.checkin_*` actions) and older knowledge link entries (`knowledge_link.create`/`knowledge_link.delete`; knowledge can no longer be linked to a KPI). Weight changes after create (manual weight edits, the automatic equal split when a sibling KPI is added or deleted, import) are objective events (`objective.set_kpi_weights` with all KPI weights before/after) and appear only in `GET /objectives/{objective_id}/activity`; the KPI's own deletion is not listed here either (a deleted KPI → 404; see the objective activity). Same entry shape, order and paging as `GET /objectives/{objective_id}/activity`: newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20), built from the tenant's audit trail with one bounded indexed query per page. Same read rule as `getKpi` (incl. a PIC reading their own KPI): a KPI the caller may not read, a deleted KPI or a KPI of another tenant → 404 `not_found`. Entries never contain free text (titles, descriptions, notes, reasons, Markdown), email addresses, secrets or data of other tenants; see `ActivityEntry`.
  * @summary Activity of a KPI
  */
 export function useListKpiActivity<TData = Awaited<ReturnType<typeof listKpiActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2250,157 +2238,3 @@ export function useGetKpiCheckinEvidenceFile<TData = Awaited<ReturnType<typeof g
 
 
 
-export const getAddKpiKnowledgeLinkUrl = (kpiId: string,) => {
-
-
-
-
-  return `/api/v1/kpis/${kpiId}/knowledge-links`
-}
-
-/**
- * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this KPI
- */
-export const addKpiKnowledgeLink = async (kpiId: string,
-    knowledgeLinkCreate: KnowledgeLinkCreate,
-    headers: AddKpiKnowledgeLinkHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeLink> => {
-
-  return apiFetch<KnowledgeLink>(getAddKpiKnowledgeLinkUrl(kpiId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
-    body: JSON.stringify(knowledgeLinkCreate)
-  }
-);}
-
-
-
-
-
-export const getAddKpiKnowledgeLinkMutationKey = () => ['addKpiKnowledgeLink'] as const;
-
-export const getAddKpiKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addKpiKnowledgeLink>>, TError,AddKpiKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof addKpiKnowledgeLink>>, TError,AddKpiKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getAddKpiKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addKpiKnowledgeLink>>, AddKpiKnowledgeLinkMutationVariables> = (props) => {
-          const {kpiId,data,headers} = props ?? {};
-
-          return  addKpiKnowledgeLink(kpiId,data,headers,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type AddKpiKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof addKpiKnowledgeLink>>>
-    export type AddKpiKnowledgeLinkMutationBody = BodyType<KnowledgeLinkCreate>
-    export type AddKpiKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type AddKpiKnowledgeLinkMutationVariables = {kpiId: string;data: BodyType<KnowledgeLinkCreate>;headers: AddKpiKnowledgeLinkHeaders}
-
-    /**
- * Requires `Idempotency-Key`. `KpiPermissions.can_link_knowledge`: same rule as editing the KPI (division supervisor, manager, admin; past-year objective: admin only), or the KPI's PIC (their own KPI only; a PIC may not link to another person's KPI → 403 when readable). Tenant and knowledge visibility rules are unchanged. The KPI must be readable (404 otherwise; 403 when readable but not allowed). `knowledge_id` must be a live knowledge item the caller can read (otherwise 422 `validation_failed`, field `knowledge_id`, code `not_found`; an unreadable item is reported exactly like a missing one). At most 10 direct links per KPI (422 `knowledge_link_limit`). Linking an item that is already linked is not an error: 200 with the existing link, nothing written. Created → 201 with `Location`. The KPI's `version`/ETag does not change. Audited (`knowledge_link.create`: knowledge id and target, no document content). 409 `division_archived` when the division of the target is archived.
- * @summary Link a knowledge item to this KPI
- */
-export const useAddKpiKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addKpiKnowledgeLink>>, TError,AddKpiKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof addKpiKnowledgeLink>>,
-        TError,
-        AddKpiKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getAddKpiKnowledgeLinkMutationOptions(options), queryClient);
-    }
-    export const getRemoveKpiKnowledgeLinkUrl = (kpiId: string,
-    knowledgeId: string,) => {
-
-
-
-
-  return `/api/v1/kpis/${kpiId}/knowledge-links/${knowledgeId}`
-}
-
-/**
- * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this KPI
- */
-export const removeKpiKnowledgeLink = async (kpiId: string,
-    knowledgeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<NoContentResponse> => {
-
-  return apiFetch<NoContentResponse>(getRemoveKpiKnowledgeLinkUrl(kpiId,knowledgeId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-
-
-
-export const getRemoveKpiKnowledgeLinkMutationKey = () => ['removeKpiKnowledgeLink'] as const;
-
-export const getRemoveKpiKnowledgeLinkMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeKpiKnowledgeLink>>, TError,RemoveKpiKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof removeKpiKnowledgeLink>>, TError,RemoveKpiKnowledgeLinkMutationVariables, TContext> => {
-
-const mutationKey = getRemoveKpiKnowledgeLinkMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeKpiKnowledgeLink>>, RemoveKpiKnowledgeLinkMutationVariables> = (props) => {
-          const {kpiId,knowledgeId} = props ?? {};
-
-          return  removeKpiKnowledgeLink(kpiId,knowledgeId,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type RemoveKpiKnowledgeLinkMutationResult = NonNullable<Awaited<ReturnType<typeof removeKpiKnowledgeLink>>>
-
-    export type RemoveKpiKnowledgeLinkMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
-    export type RemoveKpiKnowledgeLinkMutationVariables = {kpiId: string;knowledgeId: string}
-
-    /**
- * Same permission as `addKpiKnowledgeLink` (so the KPI's PIC may remove any direct link on their own KPI, as a task assignee may on their task). Removes only the direct link on this KPI (the knowledge item itself is unchanged). The KPI not readable, no such link, or the knowledge item not readable by the caller → 404 `not_found` (clients may treat 404 on a retry as success). The KPI's `version`/ETag does not change. Audited (`knowledge_link.delete`). 409 `division_archived` when the division of the target is archived.
- * @summary Remove a knowledge link from this KPI
- */
-export const useRemoveKpiKnowledgeLink = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeKpiKnowledgeLink>>, TError,RemoveKpiKnowledgeLinkMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof removeKpiKnowledgeLink>>,
-        TError,
-        RemoveKpiKnowledgeLinkMutationVariables,
-        TContext
-      > => {
-      return useMutation(getRemoveKpiKnowledgeLinkMutationOptions(options), queryClient);
-    }

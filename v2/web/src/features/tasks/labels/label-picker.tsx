@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast-manager";
+import { usePickerStart } from "@/features/tasks/detail/picker-start";
 import {
   MAX_LABELS_PER_TASK,
   labelToneClass,
@@ -47,16 +48,17 @@ export function LabelPicker({
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const start = usePickerStart();
+  const [open, setOpen] = useState(start !== null);
   const [manageOpen, setManageOpen] = useState(false);
   const [manageMounted, setManageMounted] = useState(false);
   const [draft, setDraft] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const listId = useId();
-  const canMove = task.permissions?.can_move === true;
+  const canLabel = task.permissions?.can_label === true;
   const labels = useDivisionLabels(open || manageOpen ? task.division_id : undefined);
   const { save, isPending } = useSetTaskLabelsAction(task);
-  if (!canMove) return null;
+  if (!canLabel) return null;
 
   const current = task.labels.map((l) => l.id);
   const items = labels.data?.items ?? [];
@@ -88,6 +90,7 @@ export function LabelPicker({
       void commit(draft);
     }
     setOpen(next);
+    if (!next) start?.onClosed();
   };
 
   const openManage = () => {
@@ -117,6 +120,7 @@ export function LabelPicker({
               variant="ghost"
               size="sm"
               aria-busy={isPending || undefined}
+              data-task-label-picker=""
               className={cn("-ms-1 text-muted-foreground pointer-coarse:h-11", className)}
             />
           }

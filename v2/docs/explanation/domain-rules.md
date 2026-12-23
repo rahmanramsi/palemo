@@ -16,6 +16,13 @@ Keputusan yang membentuk domain dicatat sebagai ADR:
 | Visibilitas baca per divisi | [0018](../decisions/0018-pengerasan-api.md) |
 | Review opsional, transisi status di papan, dan urutan kartu | [0037](../decisions/0037-review-opsional-dan-urutan-papan-task.md) |
 | Papan task bebas, penarikan review, tanpa status `revision`, dan aturan hitung progres | [0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md) |
+| Tujuh status task, task terbuka, dan progres tanpa task Ditolak | [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) |
+| Nomor task dan prefix divisi | [0054](../decisions/0054-nomor-task-dan-prefix-divisi.md) |
+| Sub-task menggantikan checklist; hitungan hanya task induk | [0055](../decisions/0055-sub-task-menggantikan-checklist.md) |
+| Kotak masuk: tab, arsip, aksi massal, filter, dan batas | [0051](../decisions/0051-blok-work-dan-kotak-masuk.md) |
+| Sematkan, tunda, berhenti ikuti, dan urungkan | [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) |
+| Siapa yang boleh mengubah task | [0059](../decisions/0059-anggota-divisi-boleh-mengubah-task.md) |
+| Mengubah task langsung, promosi PIC, dan urungkan pindah proyek atau KPI | [0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md) |
 
 Urutan lock untuk penulisan yang menyentuh banyak baris ada di
 [Konkurensi dan urutan lock](concurrency-and-locks.md).
@@ -31,15 +38,15 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   di zona waktu organisasi (`kpiperiod.Today`).
 - **Cermin SQL**: aturan progres dan periode punya pasangan fungsi SQL. Ubah keduanya bersamaan;
   lihat [Konvensi database](../reference/db-conventions.md).
-- **Keterbacaan knowledge di tautan**: `knowledgelinks` tidak boleh mengimpor `internal/knowledge`
-  (import cycle). Paket ini menilai keterbacaan knowledge di SQL (`knowledge_links.sql`) dengan
-  aturan yang sama dengan `GET /knowledge/{id}` (`knowledge.ReadResource`,
-  `ActionKnowledgeRead`). `TestKnowledgeLinkReadParity` menjaga kesamaannya. Penulisan tautan
-  diotorisasi dengan aksi tulis target (`ActionObjectiveWrite`, `ActionKpiLinkKnowledge`,
-  `ActionProjectWrite`, `ActionTaskLinkKnowledge`), memeriksa batas per target di bawah row lock,
-  dan hanya mengaudit id.
+- **Keterbacaan knowledge di bukti KPI**: `internal/knowledgeref` menilai di SQL
+  (`knowledge_refs.sql`) apakah pemanggil boleh membaca knowledge yang menjadi bukti realisasi, dengan
+  aturan yang sama dengan `GET /knowledge/{id}` (`ActionKnowledgeRead`).
+  `TestKnowledgeReadRuleParityWithEvidence` menjaga kesamaannya. Knowledge tidak bisa ditautkan ke
+  task, KPI, objective, atau project ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge)).
 - **Pekerjaan terbuka**: task berstatus `todo`, `in_progress`, atau `review` yang
-  tidak berada di project berstatus selain `active`. Aturan ini dipakai `GET /me/tasks`,
+  tidak berada di project berstatus selain `active`. Definisi ini diganti oleh
+  [Task terbuka dan progres](#task-terbuka-dan-progres) ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)); kalimat berikut mencatat
+  implementasi sebelum perubahan itu. Aturan ini dipakai `GET /me/tasks`,
   `GET /tasks?overdue=true|open=true`, `DashboardOverdueTasks`, dan `DashboardWorkload`. Task tetap
   disimpan dengan statusnya, sehingga membuka kembali project mengembalikannya ke daftar terbuka.
   `GET /me/tasks?state=closed` memuat task `done` dan `rejected` milik pemanggil, urut `updated_at`
@@ -48,12 +55,12 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   itu atau aktor user itu, tenant-scoped, tanpa menambah nama atau email ke item audit.
 - **Draf knowledge dan sesi editor** (migrasi `000039`): knowledge berstatus `draft` hanya terbaca
   oleh pembuatnya. RLS tetap hanya tenant, jadi aturan ini ditegakkan di authz Go
-  (`knowledge.PrivateDraft`) dan di setiap query baca, termasuk `knowledge_links.sql`, dengan
+  (`knowledge.PrivateDraft`) dan di setiap query baca, termasuk `knowledge_refs.sql`, dengan
   `NOT (status = 'draft' AND author_id <> user)`. Simpan otomatis menulis working copy
   (`PUT …/document` tanpa versi baru, objek `tenants/<t>/knowledge/<item>/working/<id>`). Versi
   dibuat saat `POST /knowledge/{id}/close`, setelah 30 menit tanpa aktivitas, atau lewat
   `POST /knowledge/{id}/document/versions` (versi bernama, idempotent). `close` menghapus draf
-  kosong milik pemanggil. Knowledge tidak punya arsip; penghapusan memakai `DELETE` dengan
+  kosong milik pemanggil, yaitu draf tanpa isi dan tanpa dokumen tersimpan. Knowledge tidak punya arsip; penghapusan memakai `DELETE` dengan
   `If-Match`.
 - **Komentar dokumen knowledge** (migrasi `000041`): komentar Wordcraft/Word tetap
   disimpan di DOCX. Saat dokumen disimpan, `docx.Inspect` mengekstrak `word/comments.xml` dan
@@ -73,28 +80,107 @@ Urutan lock untuk penulisan yang menyentuh banyak baris ada di
   11 Desember 2026 dan `knowledge_item` sesudahnya. Baris audit bersifat append-only, jadi `auditview`
   memetakan baris lama ke nilai enum baru (`preEnumEntityTypesOfAppendOnlyRows`).
 
+## Siapa yang boleh mengubah task
+
+Keputusan lengkapnya ada di [0059](../decisions/0059-anggota-divisi-boleh-mengubah-task.md). Server
+memutuskan; web hanya mengikuti `TaskPermissions` di respons. "Anggota divisi" berarti punya role apa pun
+di divisi task, termasuk supervisor.
+
+| Field `TaskPermissions` | Yang boleh | Bernilai false bila |
+|---|---|---|
+| `can_edit` | Anggota divisi, manager, admin: judul, deskripsi, PIC, tanggal, prioritas, KPI, dan project | Status `review`, `done`, atau `rejected`, atau project tertutup |
+| `can_change_context` | Sama dengan `can_edit` | Juga untuk sub-task, KPI yang sudah tidak ada, dan KPI objective tahun lalu (kecuali admin) |
+| `can_set_reviewers` | Anggota divisi termasuk PIC, manager, admin | Status `done` atau `rejected`, atau project tertutup. Tetap true saat `review`. |
+| `can_move`, `can_submit` | Task terbuka: anggota divisi, manager, admin. Task `done` atau `rejected`: PIC, pembuat, tim task, supervisor divisi, manager, admin | Project tertutup; `can_submit` juga saat `review` |
+| `can_label` | PIC, pembuat, tim task, supervisor divisi, manager, admin | Project tertutup |
+| `can_archive` | Sama dengan `can_label` | Task tidak ditutup dan tidak diarsip, atau project tertutup |
+| `can_set_parent` | Pembuat, supervisor divisi, manager, admin | Isi task terkunci, atau task punya sub-task |
+| `can_change_review_required` | Menyalakan: seperti `ActionTaskUpdate`. Mematikan: lihat [Review opsional dan papan task](#review-opsional-dan-papan-task) | Isi task terkunci |
+
+"Tim task" adalah anggota dan pembuat project untuk task project, dan anggota divisi untuk task KPI dan
+task lepas. `can_change_review_required` tepat hanya di detail task; baris daftar tidak tahu siapa yang
+menyalakan tanda.
+
+- **PIC lewat `assignee_id`**: memilih PIC pendukung menjadikannya PIC utama, dan PIC utama lama menjadi
+  PIC pendukung pertama. Orang lain mengganti PIC utama; PIC pendukung tetap. `null` melepas semua PIC.
+  Timer PIC yang dilepas berhenti; timer PIC yang menjadi pendukung tetap berjalan.
+- **Reviewer**: PIC boleh memilih reviewer, tetapi tidak boleh menjadi reviewer task itu
+  (`422 reviewer_is_pic`). Tidak ada yang boleh menambahkan dirinya sendiri, apa pun rolenya
+  (`422 reviewer_is_self`); yang sudah tersimpan sebagai reviewer boleh tetap ada di daftar. Aturan ini
+  berlaku saat membuat dan mengubah task, sub-task, dan seri berulang. Reviewer bawaan, reviewer project,
+  dan reviewer objective tidak terpengaruh.
+- **KPI**: `PATCH` memeriksa `ActionTaskLinkKpi` untuk KPI lama dan baru. Membuat task, sub-task, atau seri
+  berulang di bawah KPI memakai aksi yang sama: anggota divisi, manager, dan admin
+  (`KpiPermissions.can_create_tasks`). Menghapus task di bawah KPI memakai `ActionTaskDelete`: pembuat,
+  supervisor divisi, manager, dan admin. Untuk KPI objective tahun lalu, semuanya hanya untuk admin
+  (`403 objective_year_closed`). Target dan realisasi KPI tetap memakai `ActionKpiWrite` dan
+  `ActionKpiUpdateActual`.
+- **KPI yang diukur dari task**: task induk yang dibuat atau dihapus anggota ikut dihitung. `tasks_done`
+  naik dengan setiap task selesai; `tasks_done_percent` turun saat task yang belum selesai ditambahkan dan
+  naik saat task itu dihapus.
+- **Yang tidak ikut longgar**: menghapus task, mengatur seri berulang, komentar, lampiran,
+  pengikut, dan timer (disembunyikan di web).
+
+## Urungkan pindah proyek atau KPI
+
+Pindah project atau KPI tidak mengubah `review_required` maupun `review_required_by`
+([0062](../decisions/0062-perlu-review-hanya-di-task.md)). Pindah melepas task dari kolom kustomnya, jadi
+urungkan memakai
+`PATCH /tasks/{id}` dengan `undo_context_change: true` serta `project_id` dan `kpi_id` sebelumnya
+(`internal/tasks/undo_context.go`).
+
+- **Diterima hanya bila** perubahan terakhir task (`task.update` di audit) dibuat orang yang sama,
+  menghasilkan versi saat ini, dan nilai yang dikirim adalah nilai sebelum perubahan itu. Selain itu
+  `412 version_mismatch`. Server tidak memberi batas waktu.
+- **Yang dipulihkan**: project, KPI, dan kolom papan bila kolom
+  itu masih ada dan cocok dengan status task.
+- **Sub-task** ikut kembali. Kolom papan lamanya dipulihkan bila sub-task itu belum berubah sejak pindah.
+- **Tidak bisa digabung** dengan `review_required` atau `parent_task_id` (`422`). Di sub-task ditolak
+  dengan `422 subtask_context_locked`.
+- **Audit**: perubahan dan urungkan sama-sama `task.update`, di task dan setiap sub-task. Bila project
+  atau KPI berubah, barisnya juga memuat `board_column_id`, yang disembunyikan dari Aktivitas dan tampil di
+  Log audit. Baris lama juga memuat `review_required_by` dan `review_required_by_parent`.
+
+## Urungkan pindah ke Selesai
+
+Anggota divisi di luar tim project bisa memindahkan task terbuka ke Selesai, tetapi tidak bisa membuka
+task yang sudah ditutup. Untuk mengurungkan perpindahannya sendiri ia memakai `POST /tasks/{id}/move`
+dengan `undo_move: true` dan status sebelumnya (`reviews.requireOwnMoveToDone`).
+
+- **Diterima hanya bila** perpindahan ke `done` itu dibuat orang yang sama, menghasilkan versi saat ini,
+  status tujuannya adalah status sebelum perpindahan, tidak ada event audit task lain sesudahnya
+  (termasuk label dan urutan kartu), dan tidak ada review yang diputuskan sejak itu. Selain itu
+  `412 version_mismatch`. Server tidak memberi batas waktu.
+- **Aturan lain tetap berlaku**: hak memindahkan task terbuka, `409 project_closed`, dan
+  `403 objective_year_closed`.
+- **Review** yang dibuka oleh perpindahan itu ditarik, dan task tetap wajib review.
+- **Web** hanya mengirim `undo_move` bila `can_move` di respons perpindahan bernilai false.
+
+## Sub-task saat induk pindah
+
+- Project dan KPI semua sub-task mengikuti induk, apa pun statusnya.
+- Setelan review setiap sub-task tidak berubah.
+- Review `pending` milik sub-task dirutekan ulang (audit `review.reroute`).
+
 ## Review opsional dan papan task
 
 Keputusan lengkapnya ada di [0037](../decisions/0037-review-opsional-dan-urutan-papan-task.md).
 Bagian ini mencatat aturan implementasi (migrasi `000043`).
 
-- **Review wajib**: task mewajibkan review bila `tasks.review_required` menyala, atau bila
-  `projects.review_required` atau `objectives.review_required` (untuk task di bawah KPI objective itu)
-  menyala. `TaskDetail.review_required_by_parent` menandai kasus kedua. Nilai induk disalin saat task
-  dibuat (juga dari template project) dan dipaksa menyala saat task dipindah ke induk seperti itu.
-  Mengubah tanda induk tidak mengubah task yang sudah ada.
-- **Mengubah tanda task**: selama induk mewajibkan review, mematikan tanda ditolak dengan
-  `422 review_required_by_parent`. Menyalakan butuh `ActionTaskUpdate`. Mematikan butuh
-  `ActionTaskSetReviewers` (tidak pernah PIC task itu), atau pemanggil sama dengan
-  `tasks.review_required_by`. `TaskPermissions.can_change_review_required` mencerminkan aturan ini.
-  Tanda project butuh `ActionProjectSetPeople` (saat membuat project: pembuatnya), tanda objective
-  butuh `ActionObjectiveWrite`.
+- **Review wajib**: hanya `tasks.review_required` yang menentukan. Project dan objective tidak punya
+  setelan ini, dan pindah project atau KPI tidak mengubahnya
+  ([0062](../decisions/0062-perlu-review-hanya-di-task.md), migrasi `000086`).
+- **Mengubah tanda task**: menyalakan butuh `ActionTaskUpdate`. Mematikan butuh
+  `ActionTaskTurnOffReview` (pembuat, supervisor divisi, manager, atau admin; tidak pernah PIC task itu,
+  termasuk yang menjadi PIC di permintaan yang sama), atau pemanggil sama dengan
+  `tasks.review_required_by`. Pembuat yang pernah menjadi PIC sejak review diwajibkan juga ditolak
+  (`TaskCallerWasPicSinceReviewRequired`, dibaca dari audit `task.update`).
+  `TaskPermissions.can_change_review_required` mencerminkan aturan ini.
 - **Transisi lewat `POST /tasks/{id}/move`**: diganti oleh
   [Papan task bebas dan review](#papan-task-bebas-dan-review).
-- **Siapa yang boleh memindahkan** (`ActionTaskMove`, untuk status dan urutan): admin, manager,
-  supervisor divisi, pembuat, setiap PIC, dan anggota tim task. Anggota tim task project adalah orang
-  di `project_people` (role apa pun) dan pembuat project; untuk task KPI dan task lepas, anggota divisi
-  task. Anggota divisi lain mendapat `403`, orang yang tidak bisa membaca divisi mendapat `404`.
+- **Siapa yang boleh memindahkan** (`ActionTaskMove`, untuk status dan urutan): lihat
+  [Siapa yang boleh mengubah task](#siapa-yang-boleh-mengubah-task). Anggota divisi yang tidak berhak
+  mendapat `403`, orang yang tidak bisa membaca divisi mendapat `404`.
   `TaskPermissions.move_targets` berisi semua status kecuali status saat ini.
 - **Catatan pengajuan**: `POST /reviews/{id}/notes` mengubah `submit_notes` review `pending` milik
   pengaju. Trigger `reviews_guard_update` mengizinkan perubahan ini selama status tetap `pending`.
@@ -123,7 +209,8 @@ dengan prinsip dari [Kepentingan setiap peran](role-interests.md): papan task ti
 Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`).
 
 - **Status task**: `todo`, `in_progress`, `review`, `done`, dan `rejected`. Status `revision` tidak ada
-  lagi. Migrasi `000056` memindahkan task `revision` lama ke `in_progress` per tenant dengan trigger
+  lagi. [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) menambah Backlog dan Terhambat
+  (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Migrasi `000056` memindahkan task `revision` lama ke `in_progress` per tenant dengan trigger
   `updated_at` dimatikan, menaikkan `version`, dan mengisi `revision_requested_at` dari keputusan
   revisi terakhir.
 - **Perpindahan**: `reviews.Service.moveStatus` mengizinkan setiap status tujuan bagi pemegang
@@ -148,6 +235,10 @@ Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`
   membuka review baru (`reviews.Service.openReview`, tanpa mengubah status). Kartu cepat
   `review_required` yang dibuat langsung di Done memanggil `reviews.Service.OpenForDone` lewat
   `tasks.Service.OpenReview`. Tanpa reviewer yang memenuhi syarat, kartu tetap pindah tanpa review.
+- **Isi berubah setelah disetujui**: bila judul, deskripsi, PIC, project, atau KPI berbeda dari saat
+  disetujui (`ApprovedWorkChanged`, dibaca dari audit `task.update`), pindah ke `done` membuka review
+  baru. Perubahan yang sudah dikembalikan tidak dihitung. Tanpa reviewer yang memenuhi syarat, server
+  mencatat review yang langsung `withdrawn`, sehingga persetujuan lama tidak lagi dihitung ke progres.
 - **Keputusan reviewer**: berlaku untuk task di `review` atau `done`. `approve` → `done`,
   `request_revision` → `in_progress` dengan `revision_requested_at = now()`, `reject` → `rejected`.
   `review_decided` dikirim ke semua PIC dan pengaju.
@@ -155,14 +246,90 @@ Staff. Bagian ini mencatat aturan implementasi (migrasi `000055` sampai `000058`
   dan `ReviewSetTaskStatus` mengosongkannya saat status menjadi `review` atau `done`.
 - **Membuka kembali**: `TaskSetStatus` mengosongkan `completed_at` untuk status selain `done`. Pindah ke
   `done` atau `rejected` menghentikan timer (`task_done`, `task_rejected`). Lampiran dan timer membaca
-  status saat ini, jadi task yang dibuka kembali bisa diberi lampiran lagi.
+  status saat ini, jadi task yang dibuka kembali bisa diberi lampiran lagi. Timer disembunyikan di web,
+  tetapi aturan server ini tetap berjalan ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)).
 - **Hitung progres**: semua query progres di `kpis.sql`, `objectives.sql`, `missions.sql`,
   `projects.sql`, dan `dashboard.sql` memakai `task_counts_done(t.status, t.review_required,
   t.tenant_id, t.id)`. Fungsi itu bernilai true untuk `done`, kecuali task `review_required` yang review
   terakhirnya (menurut `submission_no`) bukan `approved`. `Task.awaiting_approval` = task `done` yang
   tidak lolos fungsi itu. Untuk menghitung setiap task `done`, ganti isi fungsi di migrasi baru.
+  Penyebut progres berubah di [Task terbuka dan progres](#task-terbuka-dan-progres).
 - **Review wajib**: `review_required` tidak menahan perpindahan. Tanda ini menampilkan
   **Review requested** di kartu dan menentukan apakah persetujuan diperlukan sebelum dihitung.
+
+## Task terbuka dan progres
+
+Keputusan lengkapnya ada di [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md) dan [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Status, task terbuka, dan kartu cepat di semua kolom sudah diterapkan (migrasi `000061`: check status tujuh nilai, fungsi `task_is_open(status)`, dan index parsial `tasks_assignee_open_idx` serta `tasks_due_open_idx` yang memakai fungsi itu). Migrasi yang mengganti isi `task_is_open` wajib membuat ulang kedua index itu dalam migrasi yang sama. Progres dan hanya-task-induk belum diterapkan.
+
+- **Status**: Backlog, Belum dikerjakan (`todo`), Sedang dikerjakan (`in_progress`), Dalam review
+  (`review`), Terhambat, Selesai (`done`), dan Ditolak (`rejected`), dengan urutan ini untuk kolom
+  papan dan pilihan status. Ditolak menggabungkan Ditolak dan Dibatalkan; kunci enum tetap
+  `rejected`. Tidak ada perubahan status otomatis ke atau dari Backlog dan Terhambat.
+- **Task terbuka**: task induk berstatus Backlog, Belum dikerjakan, Sedang dikerjakan, Dalam review,
+  atau Terhambat. Task di project yang tidak aktif tetap dikecualikan. Definisi ini dipakai filter
+  `open` dan `overdue`, **Task terlambat**, **Beban kerja**, **Ringkasan tim**, notifikasi tenggat, dan
+  Pekerjaan terbuka. Notifikasi tenggat dan angka terlambat **Ringkasan tim** juga memuat sub-task
+  (lihat poin berikut).
+- **Sub-task dan tenggat**: pemilik memutuskan sub-task bertenggat mendapat pengingat tenggat seperti
+  task induk ([0055](../decisions/0055-sub-task-menggantikan-checklist.md#konsekuensi)): sub-task
+  terbuka mendapat **Tenggat besok** dan **Tenggat hari ini** (`collab_due_soon`) ke PIC-nya, dan
+  sub-task terbuka yang terlambat masuk angka terlambat **Ringkasan tim** (`collab_team_digest`,
+  `collab_manager_digest`). Aturannya ada di satu fungsi SQL `IMMUTABLE` atas induk task,
+  `task_in_due_scope(p_parent_task_id uuid)`, yang dipakai semua query pengingat tenggat dan ringkasan
+  harian; sejak migrasi `000074_subtask_due_reminders` isinya `true`. **Hitungan terlambat (menunggu
+  pemilik)**: filter `overdue` dan `due`, **Task terlambat**, **Beban kerja**, dan hitungan lain tidak
+  memakai fungsi ini dan tetap hanya task induk. Sub-task tidak tampil di daftar mana pun selain
+  daftar sub-task satu induk (`parent_id`), dan daftar itu menolak `overdue` dan `due` (`400`).
+  Memasukkan sub-task ke hitungan terlambat mengubah aturan daftar dan hitungan hanya task induk di
+  bawah, yang menunggu jawaban pemilik.
+- **Progres**: pembilang tetap `task_counts_done`. Task Ditolak tidak masuk pembilang maupun penyebut;
+  Backlog dan Terhambat ikut penyebut. Aturan ini berlaku untuk progres KPI (`tasks_done_percent`),
+  objective, misi, project, dan dashboard. Project tanpa task dalam cakupan, serta project atau KPI
+  yang semua task-nya Ditolak (penyebut 0), memakai tampilan kosong progres, bukan 0%
+  ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md#progres)).
+  `tasks_total` juga tidak menghitung task Ditolak.
+- **Hanya task induk**: semua hitungan (`tasks_done`, `tasks_done_percent`, progres project, **Beban
+  kerja**, **Task terlambat**, **Ringkasan tim**) hanya memakai task tanpa induk. Sub-task tidak
+  dihitung di mana pun, kecuali angka terlambat di notifikasi **Ringkasan tim** (poin **Sub-task dan
+  tenggat**).
+- **Bentuk implementasi menurut rencana**: fungsi SQL `task_is_open(status)` untuk semua query task
+  terbuka dan fungsi SQL penyebut progres `task_counts_total(p_status text) RETURNS boolean`
+  (`IMMUTABLE`, migrasi `000062_progress_denominator`) di samping `task_counts_done`; keduanya hanya menghitung
+  task induk. Bila definisi berubah, ubah fungsinya lewat migrasi baru.
+
+## Sub-task
+
+Keputusan lengkapnya ada di [0055](../decisions/0055-sub-task-menggantikan-checklist.md). Sub-task menggantikan checklist; checklist dihapus seluruhnya
+dan datanya tidak dimigrasikan. Aturan ini belum diterapkan di kode saat ditulis.
+
+- **Struktur**: task punya paling banyak satu induk, hanya satu tingkat. Task tidak boleh menjadi
+  induk dirinya sendiri. Induk harus di divisi yang sama dan terbaca oleh pengubah; bila tidak,
+  permintaan ditolak seolah induk tidak ada.
+- **KPI dan project**: selalu sama dengan induk. Mengubah KPI atau project induk mengubah semua
+  sub-tasknya dalam transaksi yang sama. Sub-task yang dilepas dari induk mempertahankan KPI atau
+  project-nya.
+- **Membuat**: yang boleh membuat sub-task adalah yang boleh membuat task di konteks induk dan boleh
+  membaca induk.
+- **Tampilan**: sub-task hanya tampil di bagian **Sub-tugas** induk, tidak di papan atau daftar panel
+  Work. Progres induk = sub-task Selesai ÷ sub-task yang tidak Ditolak.
+- **Hitungan dan tenggat**: semua hitungan dan progres hanya memakai task induk; pengingat tenggat
+  dan filter `overdue` untuk sub-task menunggu pemilik, dengan aturan sementara di satu fungsi SQL
+  (lihat [Task terbuka dan progres](#task-terbuka-dan-progres)). Sub-task tidak bisa disematkan
+  ([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md)).
+- **Status dan pindah**: status induk dan sub-task saling lepas. Memindahkan induk tidak memindahkan
+  sub-task.
+- **Arsip dan hapus**: mengarsip induk ikut mengarsip semua sub-tasknya; membuka arsip induk, atau
+  membuka kembali induk, membuka arsip sub-task yang ikut diarsip. Menghapus induk melepas sub-task
+  menjadi task biasa.
+- **Project selesai**: project bisa diselesaikan bila semua task induk selesai. Sub-task yang belum
+  selesai tidak menahan project; syarat lain tetap berlaku.
+- **Bagian Sub-tugas**: sub-task yang diarsip tidak tampil di bagian **Sub-tugas** dan tidak dihitung
+  di progres induk. Task yang diarsip tidak bisa dipilih sebagai induk (`422`). Detail sub-task
+  menautkan ke induknya (keputusan koordinator G3).
+- **Notifikasi**: tidak ada notifikasi sub-task tambahan.
+- **Checklist**: tabel, endpoint, service, ringkasan di review,
+  dan toast **Urungkan** hapus item checklist dihapus. Label audit lama tetap dikenali agar log
+  audit lama terbaca.
 
 ## Kartu cepat, label, kolom kustom, dan arsip
 
@@ -172,14 +339,17 @@ Bagian ini mencatat aturan implementasi (migrasi `000044`).
 - **Kartu cepat**: `POST /tasks` dengan `status` (`todo`, `in_progress`, `done`) atau
   `board_column_id`. `done` diterima juga untuk task yang wajib review (lihat
   [Papan task bebas dan review](#papan-task-bebas-dan-review)). Kategori review ditolak dengan
-  `409 invalid_status_transition`.
+  `409 invalid_status_transition`. Diganti oleh [0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md): kartu cepat ada di setiap kolom,
+  `POST /tasks` menerima semua status, dan kartu cepat di Dalam review membuat task lalu mengajukan
+  review dengan aturan pindah ke `review`.
   `done` langsung mengisi `completed_at`. Kartu baru mendapat rank bawaan trigger, jadi masuk ke bawah.
 - **Label**: `task_labels` per divisi, nama unik per divisi tanpa membedakan huruf besar dan kecil,
   warna `gray`, `blue`, `green`, `yellow`, `orange`, atau `red` (di web dipetakan ke tone `neutral`,
   `info`, `on_track`, `at_risk`, `late`, dan `danger`). Membuat label mengambil advisory lock per
   divisi (`task_labels:<division>`) sebelum menghitung batas 30. Mengubah label memakai `If-Match`
   pada `version`. Menghapus label menghapus semua tautannya (`ON DELETE CASCADE`) dan audit mencatat
-  jumlah task yang terkena. `POST /tasks/{id}/labels` mengganti seluruh daftar label task, tidak
+  jumlah task yang terkena. `POST /tasks/{id}/labels` (`ActionTaskSetLabels`)
+  mengganti seluruh daftar label task, tidak
   menaikkan `version` task, dan menolak label dari divisi lain atau tenant lain
   (`422 not_allowed` pada `label_ids`). `Task.labels` dimuat untuk satu halaman task dalam satu query.
 - **Filter label**: dengan `sort=board`, query papan memakai `EXISTS` pada `task_label_links`. Urutan
@@ -197,10 +367,12 @@ Bagian ini mencatat aturan implementasi (migrasi `000044`).
   project berubah. `POST /tasks/{id}/move` dengan `column_id` mengubah status lebih dulu, lalu mengisi
   kolom, dan mencatat `task.column`. Foreign key `(tenant_id, project_id, board_column_id)` dengan
   `ON DELETE SET NULL (board_column_id)` memastikan kolom milik project task yang sama.
-- **Arsip**: constraint `tasks_archived_check` mensyaratkan `archived_at` dan `archived_by` terisi atau
+- **Arsip** (`ActionTaskArchive`): constraint `tasks_archived_check` mensyaratkan `archived_at` dan `archived_by` terisi atau
   kosong bersamaan, dan hanya untuk status `done` atau `rejected`. Trigger yang sama mengosongkan arsip
   saat status berubah ke status lain. Mengarsipkan task yang sudah diarsipkan, atau memulihkan task
   yang tidak diarsipkan, tidak mengubah apa pun dan tidak mencatat audit. Arsip menaikkan `version`.
+  [0055](../decisions/0055-sub-task-menggantikan-checklist.md) menambah satu pengecualian: sub-task yang diarsip bersama induknya, apa pun statusnya (lihat
+  [Sub-task](#sub-task)).
   `archived` di `GET /tasks` hanya berlaku dengan `sort=board`.
 
 ## Komentar, notifikasi, dan pembaruan langsung
@@ -273,8 +445,7 @@ Keputusan lengkapnya ada di [0044](../decisions/0044-lampiran-task-dan-layanan-b
 - **Idempotensi**: `CreateTaskAttachment` dan `CreateKpiCheckinEvidenceFile` ada di
   `idempotency.StreamedBodyOperations`. Handler menjalankan commit lewat `idempotency.Deferred` dengan
   SHA-256 isi sebagai bagian fingerprint.
-- **Notifikasi dan sinyal**: unggahan lampiran mengirim `attachment_added` ke pengikut selain pelaku.
-  Trigger `task_attachments_signal_change` memanggil `palemo_signal_task_row('attachment')` dan hub
+- **Sinyal**: unggahan lampiran tidak membuat notifikasi. Trigger `task_attachments_signal_change` memanggil `palemo_signal_task_row('attachment')` dan hub
   mengirim event SSE `task.attachments`.
 - **Job**: `stored_file_scan` (hanya bila `PALEMO_UPLOAD_CLAMD_ADDR` diisi), `stored_file_purge`
   (objek berkas terhapus lebih dari 1 jam; lampiran task terhapus lebih dari 24 jam), dan
@@ -295,7 +466,7 @@ mencatat aturan implementasi (migrasi `000053`).
 - **Kejadian**: `tasks.Service.createOccurrence` mengunci seri (`FOR UPDATE`), memeriksa induk lewat
   `RecurringParentState`, menyaring PIC dengan `TaskUsersInDivision` dan reviewer dengan
   `ProjectAssignableUsers`, lalu memakai `CreateOccurrenceTask` dengan `ON CONFLICT DO NOTHING`.
-  `review_required` task = `review_required` seri atau kewajiban review dari induk.
+  `review_required` task = `review_required` seri.
 - **Job**: `recurring_tick` (periodik 15 menit, unik per periode), `recurring_occurrence` (unik per
   argumen), dan `collab_due_soon` (unik per tenant dan tanggal). Ketiganya dicoba paling banyak 5 kali.
   `recurring_tick` memasukkan job lain dengan `InsertManyTx` di transaksi tenant yang sama.
@@ -335,6 +506,46 @@ Bagian ini mencatat aturan implementasi (migrasi `000054`).
 - **Status**: `collab.EmitStatusChanged` dipanggil dari `tasks.Service.UpdateTask`, pemindahan papan,
   pengajuan review, dan keputusan review; tidak melakukan apa pun bila status tidak berubah.
   Penerimanya diambil dari indeks parsial `task_followers_explicit_idx`.
+
+## Tunda dan berhenti ikuti
+
+Keputusan lengkapnya ada di [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) dan [0051](../decisions/0051-blok-work-dan-kotak-masuk.md); bentuk implementasinya di
+[rencana implementasi](../plans/implementasi-workspace-dan-work.md) langkah 11 dan 14. Aturan ini
+belum diterapkan di kode saat ditulis.
+
+- **Pribadi**: tunda dan berhenti ikuti hanya mengubah Kotak masuk pemirsa dan tidak diaudit. Semua
+  query menyaring tenant, `user_id` sesi, dan divisi lingkup; tunda atau notifikasi user lain dijawab
+  `404`.
+- **Yang bisa ditunda**: hanya task, dan task harus terbaca dan ada di divisi lingkup (`404` bila tidak).
+- **Waktu tunda**: server menghitung `until` dari pilihan 1 jam, 3 jam, 1 hari, 3 hari, atau 1 minggu
+  dalam zona waktu organisasi. Pilihan 1 hari atau lebih mempertahankan jam saat ini, kecuali jam
+  22.00–06.00 yang menjadi 09.00. Waktu pilihan sendiri harus di masa depan dan paling lama 366 hari.
+  Menunda lagi mengganti `until`.
+- **Notifikasi aktif dan pengingat mandiri**: menunda task yang punya notifikasi aktif menunda
+  notifikasi itu (`notifications.snoozed_until`). Tanpa notifikasi aktif, baris `task_snoozes` sendiri
+  menjadi pengingat mandiri: tampil di tab **Ditunda** dan kembali di atas Kotak masuk, belum dibaca,
+  saat `until` tiba.
+- **Notifikasi baru selama ditunda**: ikut ditunda, tidak menambah angka belum dibaca, dan tidak
+  memicu sinyal notifikasi baru. Mention langsung (`mentioned`) dan penugasan PIC (`task_assigned`)
+  untuk pemirsa membangunkan tunda; mention massal dan notifikasi review tidak.
+- **Akhir tunda**: waktu tiba (job pembangun lewat `recurring_tick`), **Kembalikan sekarang**,
+  **Batalkan penundaan**, atau arsip. Membatalkan pengingat mandiri menghapusnya tanpa masuk Kotak
+  masuk; notifikasi nyata kembali ke Kotak masuk. Membuka Detail task tidak mengakhiri tunda.
+  Baris yang kembali menampilkan "Penundaan selesai · n pembaruan", dengan n notifikasi yang tiba
+  selama ditunda.
+- **Urungkan tunda** (10 detik): tunda baru dihapus tanpa masuk Kotak masuk; ganti waktu kembali ke
+  `until` sebelumnya; status baca dipulihkan dari `read_state_before` tanpa menyentuh notifikasi yang
+  tiba selama ditunda.
+- **Hitungan dan aksi massal**: angka belum dibaca dan aksi massal melewati subjek yang ditunda.
+  Batas 2.000 notifikasi aktif tidak menghitung yang ditunda.
+- **Berhenti ikuti & arsipkan**: hanya untuk subjek task yang PIC-nya tidak termasuk pemirsa. Aksi ini
+  berhenti mengikuti dengan model follow [0043](../decisions/0043-komentar-follow-dan-mention-task.md)
+  (`muted_at`), lalu mengarsip baris; mention tetap sampai. Pada task dengan sub-task ada pilihan
+  hanya task ini atau beserta semua sub-tasknya. Urungkan (10 detik) hanya untuk hanya task ini dan
+  memulihkan follow persis seperti sebelumnya, termasuk `muted_at`.
+- **Diarsipkan**: diurutkan menurut waktu diarsipkan, terbaru dulu. **Kembalikan** hanya mengembalikan
+  item yang dipilih. Arsip massal bisa diurungkan 10 detik dan memulihkan tepat item yang diarsip
+  aksi itu.
 
 ## Batas impor dan dokumen knowledge
 

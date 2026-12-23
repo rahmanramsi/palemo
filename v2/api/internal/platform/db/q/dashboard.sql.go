@@ -27,7 +27,7 @@ WITH kr AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $9::smallint
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'
@@ -50,7 +50,8 @@ WITH kr AS (
     ) r
     WHERE k.tenant_id = $1
       AND k.deleted_at IS NULL
-      AND NOT ($2::boolean AND k.division_id <> ALL($3::uuid[]))
+      AND k.division_id = coalesce($2::uuid, k.division_id)
+      AND k.division_id = ANY(coalesce($3::uuid[], ARRAY[k.division_id]))
       AND k.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
 ),
 ka AS (
@@ -88,7 +89,8 @@ oa AS (
     WHERE ob.tenant_id = $1
       AND ob.deleted_at IS NULL
       AND ob.year = $9::smallint
-      AND NOT ($2::boolean AND ob.division_id <> ALL($3::uuid[]))
+      AND ob.division_id = coalesce($2::uuid, ob.division_id)
+      AND ob.division_id = ANY(coalesce($3::uuid[], ARRAY[ob.division_id]))
       AND ob.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
     GROUP BY ob.division_id
 ),
@@ -99,7 +101,7 @@ pa AS (
            count(*) FILTER (WHERE r.risk = 'late') AS late
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*) AS total, count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
     ) c
@@ -112,7 +114,8 @@ pa AS (
     WHERE p.tenant_id = $1
       AND p.deleted_at IS NULL
       AND p.status = 'active'
-      AND NOT ($2::boolean AND p.division_id <> ALL($3::uuid[]))
+      AND p.division_id = coalesce($2::uuid, p.division_id)
+      AND p.division_id = ANY(coalesce($3::uuid[], ARRAY[p.division_id]))
       AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $1 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $4::boolean))
     GROUP BY p.division_id
 )
@@ -154,7 +157,8 @@ LEFT JOIN ka ON ka.division_id = d.id
 LEFT JOIN pa ON pa.division_id = d.id
 WHERE d.tenant_id = $1
   AND d.deleted_at IS NULL
-  AND NOT ($2::boolean AND d.id <> ALL($3::uuid[]))
+  AND d.id = coalesce($2::uuid, d.id)
+  AND d.id = ANY(coalesce($3::uuid[], ARRAY[d.id]))
   AND NOT ($4::boolean AND d.archived_at IS NOT NULL)
 ORDER BY d.name, d.id
 LIMIT $5
@@ -162,7 +166,7 @@ LIMIT $5
 
 type DashboardDivisionSummariesParams struct {
 	TenantID       uuid.UUID
-	Restricted     bool
+	OnlyDivisionID *uuid.UUID
 	DivisionIds    []uuid.UUID
 	HideArchived   bool
 	RowLimit       int32
@@ -211,7 +215,7 @@ type DashboardDivisionSummariesRow struct {
 func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardDivisionSummariesParams) ([]DashboardDivisionSummariesRow, error) {
 	rows, err := q.db.Query(ctx, dashboardDivisionSummaries,
 		arg.TenantID,
-		arg.Restricted,
+		arg.OnlyDivisionID,
 		arg.DivisionIds,
 		arg.HideArchived,
 		arg.RowLimit,
@@ -272,101 +276,6 @@ func (q *Queries) DashboardDivisionSummaries(ctx context.Context, arg DashboardD
 	return items, nil
 }
 
-const dashboardDurations = `-- name: DashboardDurations :many
-SELECT g.project_type, g.project_count, g.average_days, g.median_days, g.min_days, g.max_days,
-       g.average_planned_days, g.on_time_count, (count(*) OVER ())::integer AS group_total
-FROM (
-    SELECT p.type AS project_type,
-           count(*)::integer AS project_count,
-           avg(d.days)::float8 AS average_days,
-           (percentile_cont(0.5) WITHIN GROUP (ORDER BY d.days))::float8 AS median_days,
-           min(d.days)::integer AS min_days,
-           max(d.days)::integer AS max_days,
-           avg(p.finish_date - p.start_date)::float8 AS average_planned_days,
-           (count(*) FILTER (WHERE d.done_date <= p.finish_date))::integer AS on_time_count
-    FROM projects p
-    CROSS JOIN LATERAL (
-        SELECT timezone($1::text, p.completed_at)::date AS done_date,
-               greatest(0, timezone($1::text, p.completed_at)::date - p.start_date) AS days
-    ) d
-    WHERE p.tenant_id = $2
-      AND p.status = 'completed'
-      AND p.deleted_at IS NULL
-      AND p.completed_at >= $3::timestamptz
-      AND p.completed_at < $4::timestamptz
-      AND NOT ($5::boolean AND p.division_id <> ALL($6::uuid[]))
-      AND p.division_id <> ALL(ARRAY(SELECT ad.id FROM divisions ad WHERE ad.tenant_id = $2 AND ad.archived_at IS NOT NULL AND ad.deleted_at IS NULL AND $7::boolean))
-      AND p.type IS NOT DISTINCT FROM coalesce($8::text, p.type)
-    GROUP BY p.type
-) g
-ORDER BY g.project_count DESC, g.project_type NULLS LAST
-LIMIT $9
-`
-
-type DashboardDurationsParams struct {
-	Tz           string
-	TenantID     uuid.UUID
-	DoneFrom     pgtype.Timestamptz
-	DoneTo       pgtype.Timestamptz
-	Restricted   bool
-	DivisionIds  []uuid.UUID
-	HideArchived bool
-	ProjectType  pgtype.Text
-	RowLimit     int32
-}
-
-type DashboardDurationsRow struct {
-	ProjectType        pgtype.Text
-	ProjectCount       int32
-	AverageDays        float64
-	MedianDays         float64
-	MinDays            int32
-	MaxDays            int32
-	AveragePlannedDays float64
-	OnTimeCount        int32
-	GroupTotal         int32
-}
-
-func (q *Queries) DashboardDurations(ctx context.Context, arg DashboardDurationsParams) ([]DashboardDurationsRow, error) {
-	rows, err := q.db.Query(ctx, dashboardDurations,
-		arg.Tz,
-		arg.TenantID,
-		arg.DoneFrom,
-		arg.DoneTo,
-		arg.Restricted,
-		arg.DivisionIds,
-		arg.HideArchived,
-		arg.ProjectType,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DashboardDurationsRow{}
-	for rows.Next() {
-		var i DashboardDurationsRow
-		if err := rows.Scan(
-			&i.ProjectType,
-			&i.ProjectCount,
-			&i.AverageDays,
-			&i.MedianDays,
-			&i.MinDays,
-			&i.MaxDays,
-			&i.AveragePlannedDays,
-			&i.OnTimeCount,
-			&i.GroupTotal,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const dashboardGetDivision = `-- name: DashboardGetDivision :one
 SELECT id, name
 FROM divisions
@@ -398,7 +307,7 @@ LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.assignee_id
 WHERE t.tenant_id = $1
   AND t.division_id = $2
   AND t.deleted_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review')
+  AND task_counts_open(t.status, t.parent_task_id)
   AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
   AND t.due_date < $3::date
 ORDER BY t.due_date, t.id
@@ -466,7 +375,7 @@ WITH x AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $4::smallint
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'
@@ -564,7 +473,7 @@ WITH kr AS (
     JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
         AND o.deleted_at IS NULL AND o.year = $3::smallint
     LEFT JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) AS total
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total
         FROM tasks t
         WHERE t.tenant_id = k.tenant_id AND t.kpi_id = k.id AND t.deleted_at IS NULL
           AND k.actual_source <> 'manual'
@@ -667,7 +576,7 @@ WITH x AS (
            $2::date > p.finish_date AS past_end
     FROM projects p
     CROSS JOIN LATERAL (
-        SELECT count(*) AS total, count(*) FILTER (WHERE task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done
+        SELECT count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id)) AS total, count(*) FILTER (WHERE task_counts_total(t.status, t.parent_task_id) AND task_counts_done(t.status, t.review_required, t.tenant_id, t.id)) AS done
         FROM tasks t
         WHERE t.tenant_id = p.tenant_id AND t.project_id = p.id AND t.deleted_at IS NULL
     ) c
@@ -748,6 +657,7 @@ WITH x AS (
     WHERE t.tenant_id = $1
       AND t.division_id = $3
       AND t.deleted_at IS NULL
+      AND task_counts_total(t.status, t.parent_task_id)
       AND t.completed_at >= $4::timestamptz
       AND t.completed_at < $5::timestamptz
     UNION ALL
@@ -760,7 +670,7 @@ WITH x AS (
     WHERE t.tenant_id = $1
       AND t.division_id = $3
       AND t.deleted_at IS NULL
-      AND t.status IN ('todo', 'in_progress', 'review')
+      AND task_counts_open(t.status, t.parent_task_id)
       AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
       AND t.due_date <= $8::date
 ),
@@ -771,11 +681,10 @@ agg AS (
     HAVING sum(x.done) + sum(x.open) + sum(x.overdue) > 0
 ),
 mem AS (
-    SELECT tm.user_id
-    FROM team_members tm
-    JOIN teams te ON te.tenant_id = tm.tenant_id AND te.id = tm.team_id AND te.deleted_at IS NULL
-    WHERE tm.tenant_id = $1
-      AND te.division_id = $3
+    SELECT dm.user_id
+    FROM division_members dm
+    WHERE dm.tenant_id = $1
+      AND dm.division_id = $3
 ),
 ppl AS (
     SELECT mem.user_id FROM mem

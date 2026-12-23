@@ -4,6 +4,7 @@ import { SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import type { UserSummary } from "@/api/generated/model/userSummary";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { knownEntityTypes, entityTypeLabels } from "@/features/audit/labels";
@@ -16,6 +17,7 @@ import {
 } from "@/features/audit/schemas";
 import { ALL_CHOICE_INPUT_CLASS } from "@/shared/forms/all-choice";
 import { FieldErrorMessage } from "@/shared/forms/field-error-message";
+import { FilterLabels } from "@/shared/forms/filter-labels";
 import { ControlErrorScope } from "@/shared/forms/form-field";
 import { useListSearch } from "@/shared/data-table/use-list-search";
 import { HelpPopover } from "@/shared/display/help-popover";
@@ -51,19 +53,17 @@ function FilterField({
   const errorId = `${id}-error`;
   return (
     <Field data-invalid={shown ? true : undefined}>
-      {help ? (
-        <div className="flex items-center gap-1">
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
-          <HelpPopover label={label} className="-my-1">
-            {help}
-          </HelpPopover>
+      <FieldLabel htmlFor={id} className="sr-only">
+        {label}
+      </FieldLabel>
+      <div className="flex min-w-0 items-center gap-1">
+        <div className="grid min-w-0 flex-1">
+          <ControlErrorScope value={setControlError}>
+            {typeof children === "function" ? children(shown ? errorId : undefined) : children}
+          </ControlErrorScope>
         </div>
-      ) : (
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      )}
-      <ControlErrorScope value={setControlError}>
-        {typeof children === "function" ? children(shown ? errorId : undefined) : children}
-      </ControlErrorScope>
+        {help ? <HelpPopover label={label}>{help}</HelpPopover> : null}
+      </div>
       {shown ? <FieldErrorMessage id={errorId} messages={[shown]} /> : null}
     </Field>
   );
@@ -202,18 +202,26 @@ export function AuditFilters({
   };
 
   return (
-    <>
+    <FilterLabels hidden>
       <Button
         ref={toggleRef}
         type="button"
         variant="outline"
         aria-expanded={expanded}
         aria-controls={ids.form}
+        aria-label={
+          appliedCount > 0 ? t`Filters, ${{ moreActiveCount: appliedCount }} active` : undefined
+        }
         onClick={() => setExpanded((v) => !v)}
         className="w-fit pointer-coarse:h-11 md:hidden"
       >
         <SlidersHorizontalIcon aria-hidden="true" data-icon="inline-start" />
-        {appliedCount > 0 ? t`Filters (${appliedCount})` : t`Filters`}
+        {t`Filters`}
+        {appliedCount > 0 ? (
+          <Badge variant="secondary" className="font-numeric tabular-nums">
+            {appliedCount}
+          </Badge>
+        ) : null}
       </Button>
       <form
         id={ids.form}
@@ -294,9 +302,6 @@ export function AuditFilters({
         </Button>
         {appliedCount > 0 ? (
           <div className="grid gap-2 sm:col-span-2 lg:col-span-3 xl:col-span-1">
-            <span aria-hidden="true" className="hidden text-sm leading-snug xl:block">
-              &nbsp;
-            </span>
             <div className="flex flex-wrap items-start gap-2">
               <Button
                 type="button"
@@ -317,6 +322,6 @@ export function AuditFilters({
           </div>
         ) : null}
       </form>
-    </>
+    </FilterLabels>
   );
 }

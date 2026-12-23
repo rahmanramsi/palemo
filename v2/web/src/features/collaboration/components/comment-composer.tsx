@@ -1,5 +1,6 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
+import { ArrowUpIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { isApiError } from "@/api/client";
@@ -33,6 +34,7 @@ export function CommentComposer({
   onSubmit,
   onCancel,
   autoFocus = false,
+  inline = false,
 }: {
   taskId: string;
   label: string;
@@ -42,6 +44,7 @@ export function CommentComposer({
   onSubmit: (body: string) => Promise<unknown>;
   onCancel?: (() => void) | undefined;
   autoFocus?: boolean;
+  inline?: boolean;
 }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
@@ -154,6 +157,12 @@ export function CommentComposer({
         <Textarea
           ref={ref}
           size="sm"
+          rows={inline ? 1 : undefined}
+          className={
+            inline
+              ? "max-h-40 min-h-11 resize-none bg-card pe-12 md:min-h-19 pointer-coarse:pe-14 max-md:focus:min-h-19 max-md:not-placeholder-shown:min-h-19"
+              : undefined
+          }
           role="combobox"
           aria-label={label}
           aria-multiline="true"
@@ -182,7 +191,10 @@ export function CommentComposer({
           role="listbox"
           aria-label={t`People`}
           hidden={!open}
-          className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+          className={cn(
+            "absolute inset-x-0 z-20 max-h-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md",
+            inline ? "bottom-full mb-1" : "top-full mt-1",
+          )}
         >
           {options.map((person, index) => (
             <li
@@ -204,13 +216,25 @@ export function CommentComposer({
             </li>
           ))}
         </ul>
+        {inline ? (
+          <Button
+            type="submit"
+            size="icon-sm"
+            aria-label={submitLabel}
+            aria-disabled={pending || blank || tooLong || undefined}
+            variant={blank ? "secondary" : "default"}
+            className="absolute end-2 bottom-2 rounded-full pointer-coarse:end-1 pointer-coarse:bottom-0 pointer-coarse:size-11 pointer-coarse:scale-80"
+          >
+            <ArrowUpIcon aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
       {error ? (
         <p id={errorId} className="text-sm text-destructive">
           {error}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
         {length > MAX_COMMENT_LENGTH * 0.8 ? (
           <span
             className={cn(
@@ -222,18 +246,20 @@ export function CommentComposer({
           </span>
         ) : null}
         {onCancel ? (
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             {t`Cancel`}
           </Button>
         ) : null}
-        <Button
-          type="submit"
-          size="sm"
-          aria-disabled={pending || blank || tooLong || undefined}
-          variant={onCancel ? "default" : "secondary"}
-        >
-          {submitLabel}
-        </Button>
+        {inline ? null : (
+          <Button
+            type="submit"
+            size="sm"
+            aria-disabled={pending || blank || tooLong || undefined}
+            variant={onCancel ? "default" : "secondary"}
+          >
+            {submitLabel}
+          </Button>
+        )}
       </div>
     </form>
   );

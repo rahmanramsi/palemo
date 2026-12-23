@@ -24,26 +24,26 @@ import (
 const (
 	sqlSetTenantTransactionLocal = `SELECT set_config('app.tenant_id', $1, true)`
 
-	sqlPrincipal = `SELECT u.role, u.email, u.display_name, u.locale, u.locale_follow_browser, u.theme, u.workspace_tabs,
+	sqlPrincipal = `SELECT u.tenant_role, u.email, u.display_name, u.locale, u.locale_follow_browser, u.theme,
        (u.deactivated_at IS NOT NULL OR u.identity_status <> 'active' OR u.app_access_status <> 'active') AS blocked,
        u.platform_admin, u.ecopa_sub IS NOT NULL AS ecopa_linked,
-       ARRAY(SELECT ds.division_id
-             FROM division_supervisors ds
-             JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL
-             WHERE ds.tenant_id = $1 AND ds.user_id = $2 AND u.role = 'supervisor'
-             ORDER BY ds.division_id LIMIT 1000) AS supervised,
-       ARRAY(SELECT DISTINCT t.division_id
-             FROM team_members tm
-             JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-             JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL
-             WHERE tm.tenant_id = $1 AND tm.user_id = $2
-             ORDER BY t.division_id LIMIT 1000) AS member,
+       coalesce(m.division_ids, '{}'::uuid[]) AS membership_division_ids,
+       coalesce(m.roles, '{}'::text[]) AS membership_roles,
        ARRAY(SELECT d.id
              FROM divisions d
              WHERE d.tenant_id = $1 AND d.archived_at IS NOT NULL AND d.deleted_at IS NULL
              ORDER BY d.id LIMIT 1000) AS archived,
        (SELECT tn.timezone FROM tenants tn WHERE tn.id = $1) AS timezone
 FROM users u
+LEFT JOIN LATERAL (
+    SELECT array_agg(x.division_id ORDER BY x.division_id) AS division_ids,
+           array_agg(x.role ORDER BY x.division_id) AS roles
+    FROM (SELECT dm.division_id, dm.role
+          FROM division_members dm
+          JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL
+          WHERE dm.tenant_id = $1 AND dm.user_id = $2
+          ORDER BY dm.division_id LIMIT 1000) x
+) m ON true
 WHERE u.tenant_id = $1 AND u.id = $2`
 
 	sqlTouch = `UPDATE sessions
@@ -94,14 +94,16 @@ func (s *Service) load(ctx context.Context, tenantID, userID, sessionID uuid.UUI
 	br := s.pool.SendBatch(ctx, b)
 	id := Identity{SessionID: sessionID}
 	var (
-		role          string
-		signInBlocked bool
-		timezone      *string
+		tenantRole      *string
+		signInBlocked   bool
+		timezone        *string
+		membershipDivs  []uuid.UUID
+		membershipRoles []string
 	)
 	_, err := br.Exec()
 	if err == nil {
-		err = br.QueryRow().Scan(&role, &id.Email, &id.Name, &id.Locale, &id.LocaleFollowBrowser, &id.Theme, &id.WorkspaceTabs, &signInBlocked,
-			&id.Principal.PlatformAdmin, &id.EcopaLinked, &id.Principal.SupervisedDivisionIDs, &id.Principal.MemberDivisionIDs, &id.Principal.ArchivedDivisionIDs, &timezone)
+		err = br.QueryRow().Scan(&tenantRole, &id.Email, &id.Name, &id.Locale, &id.LocaleFollowBrowser, &id.Theme, &signInBlocked,
+			&id.Principal.PlatformAdmin, &id.EcopaLinked, &membershipDivs, &membershipRoles, &id.Principal.ArchivedDivisionIDs, &timezone)
 	}
 	if err == nil && touch {
 		_, err = br.Exec()
@@ -120,13 +122,26 @@ func (s *Service) load(ctx context.Context, tenantID, userID, sessionID uuid.UUI
 	}
 	id.Principal.TenantID = tenantID
 	id.Principal.UserID = userID
-	id.Principal.Role = authz.Role(role)
+	if tenantRole != nil {
+		id.Principal.TenantRole = authz.TenantRole(*tenantRole)
+	}
+	if len(membershipDivs) != len(membershipRoles) {
+		return Identity{}, fmt.Errorf("load principal: %d membership divisions, %d roles", len(membershipDivs), len(membershipRoles))
+	}
+	id.Principal.Memberships = make([]authz.Membership, 0, len(membershipDivs))
+	for i, d := range membershipDivs {
+		r := authz.DivisionRole(membershipRoles[i])
+		if !r.Valid() {
+			return Identity{}, fmt.Errorf("load principal: invalid division role %q", membershipRoles[i])
+		}
+		id.Principal.Memberships = append(id.Principal.Memberships, authz.Membership{DivisionID: d, Role: r})
+	}
 	id.Principal.TimeZone = tz.Default
 	if timezone != nil {
 		id.Principal.TimeZone = *timezone
 	}
 	id.Principal.Location = tz.LoadOrDefault(id.Principal.TimeZone)
-	if !id.Principal.Role.Valid() {
+	if !id.Principal.TenantRole.Valid() {
 		return Identity{}, ErrNoSession
 	}
 	return id, nil

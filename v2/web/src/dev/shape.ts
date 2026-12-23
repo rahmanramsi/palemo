@@ -7,7 +7,6 @@ import {
   ENTITY_NAMES,
   LONG_TEXT,
   PERSON_NAMES,
-  PROJECT_TYPES,
   TITLES,
   UNITS,
 } from "@/dev/fixtures";
@@ -20,7 +19,6 @@ const UNTOUCHED_PATHS = [
   /^\/api\/v1\/me$/,
   /^\/api\/v1\/tenant$/,
   /^\/api\/v1\/auth\//,
-  /^\/api\/v1\/me\/workspace-tabs$/,
   /^\/api\/v1\/me\/time-entries\/active$/,
   /^\/api\/v1\/platform\//,
   /\/document\/versions\//,
@@ -58,7 +56,6 @@ const COUNT_KEYS: Record<string, number> = {
 };
 const TOTAL_PAIRS: [string, string, number][] = [
   ["tasks_total", "tasks_done", 100000],
-  ["checklist_total", "checklist_done", 200],
   ["task_count", "done_count", 2147483647],
 ];
 const ACHIEVEMENT_KEYS = new Set(["achievement"]);
@@ -71,9 +68,6 @@ const GROW_LIMITS: Record<string, { worst: number; huge: number }> = {
   people: { worst: 14, huge: 200 },
   supervisors: { worst: 6, huge: 50 },
   members: { worst: 40, huge: 500 },
-  checklist: { worst: 24, huge: 200 },
-  related_knowledge: { worst: 10, huge: 10 },
-  knowledge_links: { worst: 10, huge: 10 },
 };
 
 function isObject(value: Json): value is JsonObject {
@@ -190,16 +184,7 @@ function shapeArray(key: string, list: Json[], ctx: Ctx, path: string, depth: nu
 
 function shapeString(key: string, value: string, ctx: Ctx, object: JsonObject): Json {
   if (ctx.mode === "empty") {
-    if (
-      [
-        "description",
-        "status_reason",
-        "project_type",
-        "submit_notes",
-        "decision_notes",
-        "note",
-      ].includes(key)
-    )
+    if (["description", "status_reason", "submit_notes", "decision_notes", "note"].includes(key))
       return null;
     return value;
   }
@@ -229,8 +214,6 @@ function shapeString(key: string, value: string, ctx: Ctx, object: JsonObject): 
       return i % 3 === 2
         ? value
         : pick(LONG_TEXT, i).slice(0, key === "status_reason" ? 500 : 4000);
-    case "project_type":
-      return pick(PROJECT_TYPES, i).slice(0, 64);
     case "unit":
       return pick(UNITS, i).slice(0, 32);
     default:

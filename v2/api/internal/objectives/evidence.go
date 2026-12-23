@@ -16,7 +16,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/audit"
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/files"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
+	"github.com/palemo/palemo/v2/api/internal/knowledgeref"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/progress"
@@ -180,7 +180,7 @@ func (s *Service) AddEvidenceLink(ctx context.Context, kpiID, checkinID uuid.UUI
 		}
 		var ref *EvidenceKnowledgeRef
 		if in.KnowledgeID != nil && in.Kind == EvidenceKnowledge {
-			r, err := knowledgelinks.ReadableRef(ctx, qq, p, *in.KnowledgeID)
+			r, err := knowledgeref.Readable(ctx, qq, p, *in.KnowledgeID)
 			if errors.Is(err, apperr.ErrNotFound) {
 				return fieldErr("knowledge_id", "not_found", "Knowledge item not found.")
 			}
@@ -310,7 +310,7 @@ func (s *Service) ListEvidence(ctx context.Context, kpiID, checkinID uuid.UUID) 
 				kids = append(kids, *r.KnowledgeID)
 			}
 		}
-		readable, err := knowledgelinks.ReadableIDs(ctx, qq, p, kids)
+		readable, err := knowledgeref.ReadableIDs(ctx, qq, p, kids)
 		if err != nil {
 			return err
 		}

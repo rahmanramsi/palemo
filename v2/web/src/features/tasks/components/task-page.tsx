@@ -1,44 +1,62 @@
 import { useLingui } from "@lingui/react/macro";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import { BookOpenIcon } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
+import { useActiveDivisionId } from "@/app/active-division";
+import { useSession } from "@/app/session";
+import { areasFor } from "@/app/shell/shell-model";
+import { aliasAreasFor, usePreviousNavArea, useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
-import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
-import { KnowledgeLinksSection } from "@/features/knowledge";
+import { preloadTaskFeed } from "@/features/collaboration";
 import { useDivisionArea } from "@/features/objectives/division-area";
+import { TaskDecisionBar, TaskDecisionProvider, useCanDecideTask } from "@/features/reviews";
+import { DecisionAnnouncement } from "@/features/reviews/components/decision-announcement";
 import {
   TaskPrimaryActions,
-  useStartWorkWithTimer,
-  useTaskPrimaryAvailability,
   useTaskOverflow,
+  useTaskPrimaryAvailability,
 } from "@/features/tasks/components/task-actions";
+import { TaskDetailMain, TaskInfo } from "@/features/tasks/components/task-detail-body";
+import { showOnBoards } from "@/features/tasks/board/board-cache";
+import { TaskBottomBar, TaskFrame } from "@/features/tasks/detail/task-frame";
+import { TaskProperties } from "@/features/tasks/detail/task-properties";
+import { TaskSkeleton } from "@/features/tasks/detail/task-skeleton";
+import { TaskTitleEditor } from "@/features/tasks/inline/task-title-editor";
+import { findKnownTask } from "@/features/tasks/known-task";
+import { useOpenedFromBack } from "@/features/tasks/opened-from";
+import { isTaskId, taskKeyOf, useTask, useTaskIdFromKey } from "@/features/tasks/queries";
+import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { DetailOverflowMenu } from "@/shared/detail/detail-actions";
 import {
-  TaskBanner,
-  TaskDetailMain,
-  TaskLabelsRow,
-  TaskPicMeta,
-  showsTaskLabels,
-  useShowsTaskTime,
-  useTaskFacts,
-} from "@/features/tasks/components/task-detail-body";
-import { TaskRecurrenceValue } from "@/features/tasks/components/task-recurrence-line";
-import { isTaskId, useTask } from "@/features/tasks/queries";
-import { TaskTimerControl } from "@/features/time-tracking";
-import { navigationFor } from "@/app/navigation";
-import { useSession } from "@/app/session";
-import { aliasAreasFor, useOriginHere, usePreviousNavArea } from "@/app/shell/use-page-title";
-import { buttonVariants } from "@/components/ui/button";
-import { DetailPage, DetailSection, type DetailCrumb } from "@/shared/detail/detail-page";
+  useDetailBarHeight,
+  useDetailDocumentTitle,
+  useKeepFocusAboveBar,
+  useTakeOverHeadingFocus,
+} from "@/shared/detail/detail-nav";
+import type { DetailCrumb } from "@/shared/detail/detail-page";
 import { DetailFallback } from "@/shared/detail/detail-states";
-import { TaskStatusBadge } from "@/shared/display/task-status";
-import { useMediaQuery } from "@/shared/overlays/use-media-query";
-
-const LG_QUERY = "(min-width: 64rem)";
+import { useOriginCrumbs } from "@/shared/detail/origin-crumbs";
+import { preloadSafeMarkdown } from "@/shared/lib/lazy-safe-markdown";
 import { recallListSearch } from "@/shared/lib/list-memory";
+import { UnsavedTextGuard } from "@/shared/overlays/unsaved-text-guard";
+
+preloadSafeMarkdown();
+preloadTaskFeed();
 
 const routeApi = getRouteApi("/_app/tasks/$taskId");
 
 function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: string } {
+  const base = useContextCrumbs(task);
+  if (!task.parent) return base;
+  const parentCrumb: DetailCrumb = {
+    label: task.parent.key,
+    link: { to: "/tasks/$taskId", params: { taskId: task.parent.id } },
+  };
+  return { navArea: base.navArea, crumbs: [...base.crumbs, parentCrumb] };
+}
+
+function useContextCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: string } {
   const { t } = useLingui();
   const divisionArea = useDivisionArea();
   const { role, me } = useSession();
@@ -46,11 +64,10 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
   const isPic = me !== null && task.assignees.some((a) => a.id === me.user.id);
   const fromTasks = cameFrom === "/tasks";
   const c = task.context;
-  const nav = navigationFor(role, me?.permissions);
-  const navHrefs = [...nav.primary, ...nav.secondary].map((i) => i.to as string);
+  const areaHrefs: string[] = areasFor(role, me).map((area) => area.to);
   if (c.type === "project" && c.project_id) {
     const projectArea =
-      aliasAreasFor("/projects").find((href) => navHrefs.includes(href)) ?? "/projects";
+      aliasAreasFor("/projects").find((href) => areaHrefs.includes(href)) ?? "/projects";
     return {
       navArea: fromTasks ? "/tasks" : projectArea,
       crumbs: [
@@ -71,7 +88,7 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
       crumbs: [
         {
           label: c.division_name || t`Division`,
-          link: { to: "/division", search: { division: task.division_id } },
+          link: { to: "/division" },
         },
         {
           label: c.objective_name ?? t`Objective`,
@@ -80,7 +97,7 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
       ],
     };
   }
-  if ((isPic || fromTasks) && navHrefs.includes("/tasks")) {
+  if ((isPic || fromTasks) && areaHrefs.includes("/tasks")) {
     return {
       navArea: "/tasks",
       crumbs: [
@@ -91,7 +108,7 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
       ],
     };
   }
-  const hasReviewQueue = navHrefs.includes("/reviews");
+  const hasReviewQueue = areaHrefs.includes("/reviews");
   if (hasReviewQueue && (task.status === "review" || task.reviews.length > 0)) {
     return {
       navArea: "/reviews",
@@ -108,7 +125,7 @@ function useTaskCrumbs(task: TaskDetail): { crumbs: DetailCrumb[]; navArea: stri
     crumbs: [
       {
         label: c.division_name || t`Division`,
-        link: { to: "/division", search: { division: task.division_id } },
+        link: { to: "/division" },
       },
     ],
   };
@@ -118,110 +135,85 @@ function TaskLayout({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const { crumbs, navArea } = useTaskCrumbs(task);
   const overflow = useTaskOverflow(task);
-  const onTimerStarted = useStartWorkWithTimer(task);
   const hasPrimary = useTaskPrimaryAvailability(task).any;
-  const showsTime = useShowsTaskTime(task);
-  const facts = useTaskFacts(task);
-  const twoColumns = useMediaQuery(LG_QUERY);
-  const timerProps = onTimerStarted ? { onStarted: onTimerStarted } : {};
+  const deciding = useCanDecideTask(task);
+  const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
+  useDetailDocumentTitle(task.title, t`Tasks`);
+  useSetOwnedNavArea(navArea);
+  useTakeOverHeadingFocus(PAGE_HEADING_ID);
+  useKeepFocusAboveBar(true);
+  useDetailBarHeight(true);
+  const openedFrom = useOpenedFromBack();
+  const originBack = useOriginCrumbs(crumbs, {
+    id: task.division_id,
+    name: task.context.division_name,
+  }).at(-1);
+  const queryClient = useQueryClient();
+  useEffect(() => showOnBoards(queryClient, task), [queryClient, task]);
   return (
-    <DetailPage
+    <TaskFrame
+      number={task.key}
       title={task.title}
-      module={t`Tasks`}
-      crumbs={crumbs}
-      navArea={navArea}
-      originDivision={{ id: task.division_id, name: task.context.division_name }}
-      status={<TaskStatusBadge status={task.status} />}
-      meta={
+      back={openedFrom ?? originBack}
+      actions={
         <>
-          <TaskPicMeta task={task} />
-          {task.recurrence ? <TaskRecurrenceValue recurrence={task.recurrence} /> : null}
+          {hasPrimary ? <TaskPrimaryActions task={task} /> : null}
+          <DetailOverflowMenu actions={overflow.actions} variant="ghost" />
         </>
       }
-      context={showsTaskLabels(task) ? <TaskLabelsRow task={task} /> : undefined}
-      primaryAction={hasPrimary ? <TaskPrimaryActions task={task} /> : undefined}
-      stickyPrimaryOnPhone
-      overflowActions={overflow.actions}
-      banner={<TaskBanner task={task} />}
-      intro={
-        showsTime && !twoColumns ? (
-          <TaskTimerControl task={task} part="control" {...timerProps} />
-        ) : null
+      panel={
+        <div className="grid gap-4">
+          <h2 className="py-1 text-sm font-semibold">{t`Properties`}</h2>
+          <TaskProperties task={task} layout="panel" />
+          <TaskInfo task={task} layout="panel" />
+        </div>
       }
-      facts={facts}
-      info={{
-        recordId: task.id,
-        createdAt: task.created_at,
-        updatedAt: task.updated_at,
-        facts: [{ label: t`Division`, value: task.context.division_name }],
-      }}
-      main={<TaskDetailMain task={task} />}
-      activity={
-        <RecordActivityButton
-          type="task"
-          id={task.id}
-          version={task.version}
-          recordName={task.title}
-        />
-      }
-      asideTop={
-        showsTime ? (
-          <DetailSection id="task-time-heading" title={t`Time`} card>
-            <TaskTimerControl task={task} part={twoColumns ? "all" : "log"} {...timerProps} />
-          </DetailSection>
-        ) : null
-      }
-      aside={<TaskKnowledgeSection task={task} />}
     >
-      {overflow.dialogs}
-    </DetailPage>
-  );
-}
-
-function TaskKnowledgeSection({ task }: { task: TaskDetail }) {
-  const { t } = useLingui();
-  const division = task.context.division_name;
-  const linkClass = buttonVariants({ variant: "link", className: "h-auto px-0 py-1 min-h-6" });
-  const from = useOriginHere();
-  return (
-    <KnowledgeLinksSection
-      targetType="task"
-      targetId={task.id}
-      links={task.related_knowledge}
-      canLink={task.permissions?.can_link_knowledge === true}
-      divisionId={task.division_id}
-      title={t`Standards`}
-      card={task.related_knowledge.length > 0}
-      headingId="task-knowledge-heading"
-      footer={
-        <Link
-          to="/knowledge"
-          search={{ division_id: task.division_id, ...(from ? { from } : {}) }}
-          className={linkClass}
-        >
-          <BookOpenIcon aria-hidden="true" data-icon="inline-start" />
-          <span className="[overflow-wrap:anywhere] whitespace-normal">
-            {t`All knowledge in ${division}`}
-          </span>
-        </Link>
-      }
-    />
+      {(panelFits) => (
+        <>
+          <DecisionAnnouncement />
+          <TaskDetailMain
+            task={task}
+            compactProperties={!panelFits}
+            composerSlot={composerSlot}
+            title={<TaskTitleEditor task={task} />}
+          />
+          <TaskBottomBar slotRef={setComposerSlot} deciding={deciding}>
+            {deciding ? <TaskDecisionBar task={task} /> : null}
+          </TaskBottomBar>
+          {overflow.dialogs}
+        </>
+      )}
+    </TaskFrame>
   );
 }
 
 export function TaskPage() {
   const { t } = useLingui();
-  const { taskId } = routeApi.useParams();
+  const { taskId: param } = routeApi.useParams();
+  const divisionId = useActiveDivisionId();
+  const byKey = useTaskIdFromKey(param, divisionId);
+  const taskId = isTaskId(param) ? param : (byKey.data ?? "");
   const query = useTask(taskId);
-  if (query.data && isTaskId(taskId)) return <TaskLayout task={query.data} />;
+  const queryClient = useQueryClient();
+  const known = findKnownTask(queryClient, param);
+  if (query.data && isTaskId(taskId)) {
+    return (
+      <UnsavedTextGuard key={query.data.id}>
+        <TaskDecisionProvider task={query.data}>
+          <TaskLayout task={query.data} />
+        </TaskDecisionProvider>
+      </UnsavedTextGuard>
+    );
+  }
+  const validId = isTaskId(param) || (taskKeyOf(param) !== null && divisionId !== null);
+  if (validId && !byKey.error && !query.error) return <TaskSkeleton task={known} />;
   return (
     <DetailFallback
-      actions="menu-on-phone"
-      query={query}
-      validId={isTaskId(taskId)}
+      query={byKey.error ? byKey : query}
+      validId={validId}
       objectName={t`Task`}
       errorTitle={t`Task couldn’t be loaded`}
-      facts={5}
       unavailable={{
         title: t`Task not available`,
         list: { label: t`Go to Tasks`, link: { to: "/tasks" } },

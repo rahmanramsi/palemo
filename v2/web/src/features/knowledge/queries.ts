@@ -7,10 +7,13 @@ import {
   getListKnowledgeDocumentVersionsQueryKey,
   getListKnowledgeQueryKey,
   getListRecentKnowledgeQueryKey,
+  getListSharedKnowledgeQueryKey,
   useGetKnowledge,
   useListKnowledge,
   useListRecentKnowledge,
+  useListSharedKnowledge,
 } from "@/api/generated/endpoints/knowledge/knowledge";
+import { useActiveDivisionId } from "@/app/active-division";
 import type { KnowledgeDetail } from "@/api/generated/model/knowledgeDetail";
 import type { ListKnowledgeParams } from "@/api/generated/model/listKnowledgeParams";
 
@@ -25,17 +28,29 @@ export function isKnowledgeId(value: string): boolean {
 
 export function useKnowledgeList() {
   const search = knowledgeListRoute.useSearch();
+  const divisionId = useActiveDivisionId() ?? "";
   const params: ListKnowledgeParams = {
+    division_id: divisionId,
     limit: search.limit,
     ...(search.cursor ? { cursor: search.cursor } : {}),
     ...(search.q ? { q: search.q } : {}),
     ...(search.kind ? { kind: search.kind } : {}),
-    ...(search.division_id ? { division_id: search.division_id } : {}),
     ...(search.status ? { status: search.status } : {}),
     ...(search.comments === "open" ? { has_open_comments: true } : {}),
   };
-  const query = useListKnowledge(params, { query: { placeholderData: keepPreviousData } });
-  return { search, query };
+  const shared = search.source === "shared";
+  const ownQuery = useListKnowledge(params, {
+    query: { placeholderData: keepPreviousData, enabled: !shared && Boolean(divisionId) },
+  });
+  const sharedQuery = useListSharedKnowledge(
+    {
+      limit: search.limit,
+      ...(search.cursor ? { cursor: search.cursor } : {}),
+      ...(search.q ? { q: search.q } : {}),
+    },
+    { query: { placeholderData: keepPreviousData, enabled: shared } },
+  );
+  return { search, query: shared ? sharedQuery : ownQuery, noDivision: !shared && !divisionId };
 }
 
 export function useKnowledgeItem(id: string) {
@@ -55,7 +70,10 @@ export function forgetKnowledge(queryClient: QueryClient, id: string) {
 }
 
 export function invalidateKnowledgeLists(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ queryKey: getListKnowledgeQueryKey() });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: getListKnowledgeQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: getListSharedKnowledgeQueryKey() }),
+  ]);
 }
 
 export function invalidateKnowledgeVersions(queryClient: QueryClient, knowledgeId: string) {

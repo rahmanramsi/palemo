@@ -141,6 +141,7 @@ function MyKpisContent() {
   const year = search.year ?? thisYear;
   const kpisQuery = useKpisToUpdate();
   const kpiRows = orderKpisToUpdate(kpisQuery.data?.items ?? []);
+  const kpiRowIds = new Set(kpiRows.map((row) => row.kpi.id));
   const myKpisQuery = useMyKpis(year);
   const closeCheckin = useCloseCheckin();
   const openCheckin = (value: "new" | "all", kpiId?: string) =>
@@ -170,7 +171,7 @@ function MyKpisContent() {
           <SkeletonBlock className="h-72 w-full rounded-xl" />
         </div>
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
           <KpisToUpdate
             items={kpiRows}
             error={kpisQuery.error}
@@ -195,6 +196,7 @@ function MyKpisContent() {
                 />
               }
               items={flattenPages(myKpisQuery.data)}
+              listedAboveIds={kpiRowIds}
               error={myKpisQuery.error}
               hasNextPage={myKpisQuery.hasNextPage && !myKpisQuery.isPlaceholderData}
               isFetchingNextPage={myKpisQuery.isFetchingNextPage}

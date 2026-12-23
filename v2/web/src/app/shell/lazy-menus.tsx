@@ -1,44 +1,31 @@
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import { Suspense } from "react";
 
-import { lazyWithRetry } from "@/shared/lib/lazy";
-import { SidebarAccountContent, sidebarAccountClass } from "@/app/shell/sidebar-account";
+import { railAccountClass } from "@/app/shell/row-class";
 import { UserAvatar, useUserSummary } from "@/app/shell/user-summary";
-import { Button } from "@/components/ui/button";
+import { lazyWithRetry } from "@/shared/lib/lazy";
 
-const load = () => import("@/app/shell/user-menu");
-const UserMenuImpl = lazyWithRetry(() => load().then((m) => ({ default: m.UserMenu })));
-const SidebarAccountMenuImpl = lazyWithRetry(() =>
-  load().then((m) => ({ default: m.SidebarAccountMenu })),
+const RailAccountMenuImpl = lazyWithRetry(() =>
+  import("@/app/shell/user-menu").then((m) => ({ default: m.RailAccountMenu })),
 );
 
-export function UserMenu() {
+export function RailAccountMenu() {
   const { t } = useLinguiMacro();
   const user = useUserSummary();
   const name = user.name;
   const initials = user.initials;
   const placeholder = (
-    <Button variant="ghost" size="icon" aria-label={t`${initials}, account menu for ${name}`}>
-      <UserAvatar text={user.initials} />
-    </Button>
-  );
-  return (
-    <Suspense fallback={placeholder}>
-      <UserMenuImpl />
-    </Suspense>
-  );
-}
-
-export function SidebarAccountMenu() {
-  const user = useUserSummary();
-  const placeholder = (
-    <button type="button" data-sidebar-account="" className={sidebarAccountClass}>
-      <SidebarAccountContent user={user} />
+    <button
+      type="button"
+      aria-label={t`${initials}, account menu for ${name}`}
+      className={railAccountClass}
+    >
+      <UserAvatar text={initials} />
     </button>
   );
   return (
     <Suspense fallback={placeholder}>
-      <SidebarAccountMenuImpl />
+      <RailAccountMenuImpl />
     </Suspense>
   );
 }

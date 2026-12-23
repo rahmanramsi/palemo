@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react";
 import { Plural, useLingui as useLinguiMacro } from "@lingui/react/macro";
 
 import type { ProjectStatus } from "@/api/generated/model/projectStatus";
+import type { Risk } from "@/api/generated/model/risk";
 import { projectStatusLabels, projectStatusTone } from "@/features/projects/labels";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { StatusBadge } from "@/shared/display/status-badge";
@@ -18,6 +19,10 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
   );
 }
 
+export function showsProjectStatus({ status, risk }: { status: ProjectStatus; risk: Risk }) {
+  return status !== "active" || risk === "on_track";
+}
+
 export function ProgressSummary({
   done,
   total,
@@ -28,16 +33,12 @@ export function ProgressSummary({
   label: string;
 }) {
   const { t } = useLinguiMacro();
-  const format = useFormat();
   if (total === 0) return <span className="text-sm text-muted-foreground">{t`No tasks`}</span>;
   const progress = completionPercent(done, total);
   return (
     <div className="grid min-w-0 gap-1">
-      <span className="flex flex-wrap gap-x-1.5 text-sm">
-        <span className="font-numeric tabular-nums">{format.percent(progress)}</span>
-        <span className="text-muted-foreground">
-          <TaskCount compact done={done} total={total} />
-        </span>
+      <span className="text-sm text-muted-foreground">
+        <TaskCount compact done={done} total={total} />
       </span>
       <ProgressBar stacked showValue={false} value={progress} label={label} />
     </div>

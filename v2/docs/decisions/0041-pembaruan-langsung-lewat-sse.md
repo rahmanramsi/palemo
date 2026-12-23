@@ -1,6 +1,6 @@
 # 0041. Pembaruan langsung lewat SSE
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md)
 
 Keputusan ini menyimpang dari [riset kolaborasi task](../../web/research/task-collaboration.md)
 bagian C, yang menaruh SSE di gelombang 7 dan polling di gelombang 1. Pemilik produk memindahkan SSE

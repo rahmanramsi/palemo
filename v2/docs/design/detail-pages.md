@@ -1,7 +1,6 @@
 # Halaman detail
 
-Halaman detail menampilkan satu record: task, project, objective, KPI, knowledge, review, atau
-divisi. Aturan di bagian ini melengkapi [Navigasi dan arsitektur informasi](navigation.md#navigasi-dan-arsitektur-informasi)
+Halaman detail menampilkan satu record: task, project, objective, KPI, knowledge, atau divisi. Aturan di bagian ini melengkapi [Navigasi dan arsitektur informasi](navigation.md#navigasi-dan-arsitektur-informasi)
 dan [Form dan field](forms.md#form-dan-field). Bila batas angka berbeda, batas di kedua bagian itu yang
 berlaku, dan disebut di aturannya. Riset pendukung ada di
 [riset IA dan penulisan UI](../../web/research/ia-and-ui-writing.md).
@@ -18,13 +17,14 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 - **Lakukan**: satu header berisi judul dan status yang perlu ditindak. Satu aksi bisnis utama
   berupa tombol teks. Tombol **Aktivitas** (bila record punya aktivitas) di samping aksi utama. Aksi
-  sekunder di menu **Lainnya**, diurutkan menurut prioritas. ID, **Dibuat oleh**, dan waktu dibuat
-  atau diubah ada di bagian **Info** yang terlipat (`DetailInfo`, dengan **Salin ID**). Detail tanpa
-  **Info** menaruh **Salin ID** sebagai item terakhir menu **Lainnya**.
+  sekunder di menu **Lainnya**, diurutkan menurut prioritas. Menu tanpa
+  aksi tidak tampil. **Dibuat oleh** dan waktu dibuat atau diubah ada di bagian **Info** yang terlipat
+  (`DetailInfo`); **Info** tanpa isi tidak tampil. ID record dan **Salin ID** tidak ada di halaman
+  detail; ID hanya bisa disalin di Log audit ([ADR 0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)).
 - **Jangan**: beberapa tombol primary di header; aksi bisnis berupa ikon saja; header halaman
   lengkap di dalam sheet atau dialog; ID record sebagai teks di header.
 - **Cek**: header berisi tepat satu tombol primary. Tombol ikon saja hanya untuk aksi generik
-  (salin, menu). Buka setiap sheet dan dialog dari detail: tidak ada breadcrumb atau header kedua.
+  (menu). Buka setiap sheet dan dialog dari detail: tidak ada breadcrumb atau header kedua.
 - **Sumber**: [SAP Fiori object page](https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/object-page/usage),
   [Atlassian page header](https://atlassian.design/components/page-header/usage),
   [Jira watch, share, and comment](https://support.atlassian.com/jira-software-cloud/docs/watch-share-and-comment-on-an-issue/).
@@ -36,8 +36,10 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
   header, diurutkan menurut prioritas agar bisa dipotong di ponsel. Satu KPI atau status boleh tampil
   lebih besar. Aksi per baris punya nama aksesibel yang menyebut field ("Ubah penanggung jawab"). Setiap fakta
   tampil sekali di halaman.
-- **Jangan**: lebih dari 5 pasangan; data tabular atau daftar di strip fakta; mengulang status
-  header di strip.
+- **Pengecualian**: Detail task tidak memakai strip fakta. Propertinya di panel kanan, atau ringkas di
+  bawah judul di ponsel ([Detail task](screen-patterns.md#detail-task)).
+- **Jangan**: lebih dari 5 pasangan; data tabular atau daftar di strip fakta;
+  mengulang status header di strip.
 - **Cek**: hitung pasangan di 1280 px. Di DevTools, elemennya `<dl>`. Pembaca layar membaca nama
   aksi baris dengan lengkap.
 - **Sumber**: SAP Fiori object page,
@@ -49,7 +51,9 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 - **Lakukan**: di desktop, dua kolom: isi utama (±2/3: deskripsi, bagian anak) dan panel
   samping (±1/3, minimal ±360 px: properti ringkas, metadata). Field opsional yang kosong dilipat di
-  **Field lain**. Pengecualian: bagian anak yang butuh lebar penuh (papan task) mengisi satu baris
+  **Field lain**. Detail task punya susunan sendiri: properti kosong ada di **Tambah properti**
+  ([0063](../decisions/0063-susunan-detail-task.md)).
+  Pengecualian: bagian anak yang butuh lebar penuh (papan task) mengisi satu baris
   penuh di atas kedua kolom (lihat [Papan task](screen-patterns.md#papan-task)).
 - **Jangan**: aksi final (Setujui, Tolak, Simpan) di panel samping; field kosong yang tampil penuh
   satu per satu.
@@ -95,6 +99,9 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
   tab (lihat [Tab dan halaman saudara](navigation-pages-and-settings.md#tab-dan-halaman-saudara)). Label 1–2 kata dengan hitungan,
   mis. `Tasks (12)` / `Task (12)`. Tab tercermin di URL. Di ponsel, tab yang tidak muat mengikuti
   [Tab yang tidak muat menjadi select atau bagian bertumpuk](navigation-pages-and-settings.md#tab-yang-tidak-muat-menjadi-select-atau-bagian-bertumpuk).
+- **Komponen**: kontrol segmen (Daftar/Papan, Daftar/Peta, Menunggu/Diputuskan
+  di Antrean review, tab Kotak masuk) memakai satu komponen `ViewToggle`, dengan ikon dan hitungan
+  opsional ([temuan UI #4](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
 - **Jangan**: tab terpotong; tab sebagai navigasi ke halaman lain.
 - **Cek**: di 360 px dan 320 px, semua tab terlihat tanpa terpotong. Refresh di tab kedua tetap di
   tab itu.
@@ -109,7 +116,10 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
 
 - **Lakukan**: pilih model edit menurut jumlah field:
   - satu field: inline edit per field, dengan Simpan dan Batal terlihat, Enter menyimpan, Esc
-    membatalkan, dan teks panjang tidak tertutup saat blur;
+    membatalkan, dan teks panjang tidak tertutup saat blur. Pengecualian: deskripsi task tersimpan
+    otomatis ([Deskripsi task](screen-patterns.md#deskripsi-task));
+  - satu field pilihan atau tanggal di Detail task: popover di desktop, drawer di ponsel; tersimpan saat
+    dipilih, dengan toast **Urungkan** (lihat [Detail task](screen-patterns.md#detail-task));
   - grup kecil (paling banyak 4 field, lihat [Penempatan form](forms.md#penempatan-form)): sheet atau
     responsive dialog;
   - lebih banyak, atau perlu link langsung: mode edit dengan layout yang sama dan bar Simpan dan
@@ -166,12 +176,14 @@ akses yang terungkap, daftar anak atau aktivitas tanpa batas, dan detail yang ti
   [GitHub closing an issue](https://docs.github.com/en/issues/tracking-your-work-with-issues/administering-issues/closing-an-issue).
 - **Status**: V
 
-### Keputusan di bar bawah hanya di halaman review
+### Keputusan di bar bawah hanya di Detail task
 
 - **Lakukan**: aksi final yang butuh meninjau seluruh isi (setujui, minta revisi, tolak) berada di
-  bar bawah yang sticky di halaman review. Aksi lain berada di header.
+  bar bawah yang sticky di Detail task, hanya bagi yang boleh memutuskan review yang menunggu.
+  Aksi lain berada di header.
 - **Jangan**: bar aksi sticky di detail lain; aksi final di menu **Lainnya**.
-- **Cek**: di halaman review, bar keputusan selalu terlihat saat hasil kerja digulir. Detail lain
-  tidak punya bar bawah selain mode edit dan aksi utama di ponsel.
+- **Cek**: di Detail task dengan review yang menunggu, bar keputusan selalu terlihat saat
+  hasil kerja digulir. Detail lain
+  tidak punya bar bawah selain mode edit.
 - **Sumber**: SAP Fiori object page.
 - **Status**: V

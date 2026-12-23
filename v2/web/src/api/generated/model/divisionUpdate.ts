@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -25,6 +25,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { MissionInput } from './missionInput.ts';
+import type { TaskPrefix } from './taskPrefix.ts';
 
 export type DivisionUpdate = {
   /**
@@ -37,6 +38,8 @@ export type DivisionUpdate = {
      * @nullable
      */
   vision?: string | null;
+  /** Admin only (403 `forbidden`). Unique within the organization (409 `task_prefix_taken`). Audited in `division.update` with before/after. */
+  task_prefix?: TaskPrefix;
   /**
      * The new active mission list, in order (same permission as vision). An item with `id` keeps (renumbers/edits) that active mission of this division; an item without `id` adds a mission; active missions not listed are archived (never deleted; objectives keep pointing at them). An `id` that is not an active mission of this division → 422 `missions[i].id` `not_found`; duplicate ids → 422 `not_allowed`. `[]` archives every mission. One transaction, one audit event; the division `version` (ETag) increments. Not combinable with `mission` (422 `mission` `not_allowed`).
      * @maxItems 20
@@ -49,4 +52,4 @@ export type DivisionUpdate = {
      * @nullable
      */
   mission?: string | null;
-} & ({ name: string; } | { vision: string | null; } | { missions: MissionInput[]; } | { mission: string | null; });
+} & ({ name: string; } | { vision: string | null; } | { task_prefix: TaskPrefix; } | { missions: MissionInput[]; } | { mission: string | null; });

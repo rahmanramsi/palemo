@@ -54,8 +54,8 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     await j.settle(1500);
   });
 
-  await j.step(2, "More actions › Export PDF: PDF draf diunduh", async () => {
-    const dl = page.waitForEvent("download");
+  await j.step(2, "More › Export PDF: PDF draf diunduh", async () => {
+    const dl = page.waitForEvent("download", { timeout: 60_000 });
     await moreAction(page, "Export PDF");
     const download = await dl;
     expect(download.suggestedFilename()).toMatch(/\.pdf$/);
@@ -64,8 +64,8 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     expect(fs.statSync(target).size).toBeGreaterThan(0);
   });
 
-  await j.step(3, "More actions › Download DOCX: file draf tersimpan tanpa watermark", async () => {
-    const dl = page.waitForEvent("download");
+  await j.step(3, "More › Download DOCX: file draf tersimpan tanpa watermark", async () => {
+    const dl = page.waitForEvent("download", { timeout: 60_000 });
     await moreAction(page, "Download DOCX");
     const download = await dl;
     const target = testInfo.outputPath("draft.docx");
@@ -87,7 +87,7 @@ test("J-W12 Draf tampil dengan watermark, file tersimpan tanpa watermark", async
     await main.getByRole("region", { name: "Recently opened" }).getByRole("link", { name: title }).click();
     await j.reload();
     await expectViewing(page, title);
-    const dl = page.waitForEvent("download");
+    const dl = page.waitForEvent("download", { timeout: 60_000 });
     await moreAction(page, "Download DOCX");
     const download = await dl;
     const target = testInfo.outputPath("published.docx");

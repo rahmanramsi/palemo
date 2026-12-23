@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ALL_CHOICE_INPUT_CLASS } from "@/shared/forms/all-choice";
+import { useFilterLabelsHidden } from "@/shared/forms/filter-labels";
 import type { FieldControlProps } from "@/shared/forms/form-field";
 import { cn } from "@/shared/lib/utils";
 import { useIsMobile } from "@/shared/overlays/use-media-query";
@@ -244,7 +245,36 @@ export function SelectField<T extends string>({
   className?: string;
 }) {
   const id = useId();
+  const labelHidden = useFilterLabelsHidden();
   const Control = searchable ? SearchableSelectControl : SelectControl;
+  const control = (
+    <Control
+      id={id}
+      value={value}
+      options={options}
+      onValueChange={onChange}
+      allLabel={allLabel}
+      numeric={numeric}
+      loading={loading}
+    />
+  );
+  if (labelHidden) {
+    return (
+      <div className={cn("grid content-start", className)}>
+        <Label htmlFor={id} className="sr-only">
+          {label}
+        </Label>
+        {help ? (
+          <div className="flex min-w-0 items-center gap-1">
+            <div className="min-w-0 flex-1">{control}</div>
+            <span className="inline-flex">{help}</span>
+          </div>
+        ) : (
+          control
+        )}
+      </div>
+    );
+  }
   return (
     <div className={cn("grid content-start gap-1.5", className)}>
       {help ? (
@@ -255,15 +285,7 @@ export function SelectField<T extends string>({
       ) : (
         <Label htmlFor={id}>{label}</Label>
       )}
-      <Control
-        id={id}
-        value={value}
-        options={options}
-        onValueChange={onChange}
-        allLabel={allLabel}
-        numeric={numeric}
-        loading={loading}
-      />
+      {control}
     </div>
   );
 }

@@ -34,7 +34,12 @@ export function StatTile({
         className,
       )}
     >
-      <div className={cn("flex min-w-0 items-center gap-1", compactOnPhone && "max-sm:gap-0.5")}>
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-1",
+          compactOnPhone && "min-h-6 max-sm:gap-0.5",
+        )}
+      >
         <p
           className={cn(
             "truncate text-sm text-muted-foreground",

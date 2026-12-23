@@ -263,6 +263,22 @@ function useValueText() {
   };
 }
 
+export function useChangeValues() {
+  const { t } = useLingui();
+  const valueText = useValueText();
+  return (entityType: string, change: ActivityChange): { before: string; after: string } | null => {
+    const labels = enumLabels(entityType, change.field);
+    const named = change.before_name !== null || change.after_name !== null;
+    const textOf = (value: unknown, name: string | null) => {
+      if (!named) return valueText(value, labels);
+      return value === null || value === undefined ? t`None` : name;
+    };
+    const before = textOf(change.before, change.before_name);
+    const after = textOf(change.after, change.after_name);
+    return before === null || after === null ? null : { before, after };
+  };
+}
+
 function CheckinChange({ checkin }: { checkin: ActivityCheckin }) {
   const { i18n } = useLinguiRuntime();
   const format = useFormat();
@@ -302,13 +318,11 @@ function CheckinChange({ checkin }: { checkin: ActivityCheckin }) {
   );
 }
 
-function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: string }) {
+export function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: string }) {
   const { t } = useLingui();
   const { i18n } = useLinguiRuntime();
-  const valueText = useValueText();
+  const valuesOf = useChangeValues();
   if (entry.checkin) return <CheckinChange checkin={entry.checkin} />;
-  const nameText = (value: unknown, name: string | null) =>
-    value === null || value === undefined ? t`None` : name;
   const byField = new Map<string, ActivityChange>(entry.changes.map((c) => [c.field, c]));
   const self = (field: string) => {
     const c = byField.get(field);
@@ -364,15 +378,9 @@ function ChangeList({ entry, recordId }: { entry: ActivityEntry; recordId: strin
               {name} <span className="text-foreground">{change.after}</span>
             </li>
           );
-        const labels = enumLabels(entry.entity.type, field);
-        const named = change.before_name !== null || change.after_name !== null;
-        const before = named
-          ? nameText(change.before, change.before_name)
-          : valueText(change.before, labels);
-        const after = named
-          ? nameText(change.after, change.after_name)
-          : valueText(change.after, labels);
-        if (before === null || after === null) return <li key={field}>{name}</li>;
+        const values = valuesOf(entry.entity.type, change);
+        if (!values) return <li key={field}>{name}</li>;
+        const { before, after } = values;
         return (
           <li key={field} className="[overflow-wrap:anywhere]">
             {name} <span className="text-foreground">{before}</span>

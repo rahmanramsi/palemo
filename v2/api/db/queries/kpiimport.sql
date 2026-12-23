@@ -39,22 +39,24 @@ SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_sour
        k.definition, k.tracking_only, u.display_name AS pic_name
 FROM kpis k
 LEFT JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.pic_id
-WHERE k.tenant_id = @tenant_id AND k.objective_id = ANY(@objective_ids::uuid[]) AND k.deleted_at IS NULL
+WHERE k.tenant_id = @tenant_id AND k.division_id = @division_id AND k.objective_id = ANY(@objective_ids::uuid[]) AND k.deleted_at IS NULL
 ORDER BY k.objective_id, k.position, k.id
 LIMIT 25001;
 
 -- name: ImportListTasks :many
 SELECT id, kpi_id, title, position
 FROM tasks
-WHERE tenant_id = @tenant_id AND kpi_id = ANY(@kpi_ids::uuid[]) AND deleted_at IS NULL
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND kpi_id = ANY(@kpi_ids::uuid[]) AND deleted_at IS NULL
+  AND parent_task_id IS NULL
 ORDER BY kpi_id, position, id
 LIMIT 50001;
 
 -- name: ImportListCheckins :many
-SELECT id, kpi_id, period_start, value, note
-FROM kpi_checkins
-WHERE tenant_id = @tenant_id AND kpi_id = ANY(@kpi_ids::uuid[])
-ORDER BY kpi_id, period_start
+SELECT c.id, c.kpi_id, c.period_start, c.value, c.note
+FROM kpi_checkins c
+JOIN kpis k ON k.tenant_id = c.tenant_id AND k.id = c.kpi_id AND k.division_id = @division_id
+WHERE c.tenant_id = @tenant_id AND c.kpi_id = ANY(@kpi_ids::uuid[])
+ORDER BY c.kpi_id, c.period_start
 LIMIT 300001;
 
 -- name: ImportListDivisionPeople :many
@@ -62,14 +64,9 @@ SELECT u.id, u.email, u.display_name
 FROM users u
 WHERE u.tenant_id = @tenant_id AND u.deactivated_at IS NULL
   AND u.id IN (
-    SELECT tm.user_id
-    FROM team_members tm
-    JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-    WHERE tm.tenant_id = @tenant_id AND t.division_id = @division_id
-    UNION
-    SELECT ds.user_id
-    FROM division_supervisors ds
-    WHERE ds.tenant_id = @tenant_id AND ds.division_id = @division_id
+    SELECT dm.user_id
+    FROM division_members dm
+    WHERE dm.tenant_id = @tenant_id AND dm.division_id = @division_id
   )
 ORDER BY u.id
 LIMIT 5001;
@@ -98,7 +95,7 @@ RETURNING id, version;
 -- name: ImportUpdateObjective :one
 UPDATE objectives
 SET name = @name, description = sqlc.narg(description)::text, mission_id = @mission_id, version = version + 1
-WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND id = @id AND deleted_at IS NULL
 RETURNING version;
 
 -- name: ImportCreateKpi :one
@@ -118,4 +115,4 @@ SET name = @name, unit = sqlc.narg(unit)::text, baseline = sqlc.narg(baseline)::
     direction = @direction, pic_id = sqlc.narg(pic_id)::uuid, frequency = @frequency,
     aggregation = @aggregation, definition = sqlc.narg(definition)::text, tracking_only = @tracking_only,
     version = version + 1
-WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND id = @id AND deleted_at IS NULL;

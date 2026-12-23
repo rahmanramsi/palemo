@@ -9,6 +9,7 @@ const CATALOG_DIR = path.resolve(HERE, "../../docs/journeys");
 const REC_DIR = path.join(OUT, "records");
 const REVIEW = path.resolve(HERE, "../review.json");
 const review = fs.existsSync(REVIEW) ? JSON.parse(fs.readFileSync(REVIEW, "utf8")) : { defects: [], rejected: [], notes: {} };
+const pausedReason = new Map(JSON.parse(fs.readFileSync(path.resolve(HERE, "../groups.json"), "utf8")).paused.map((p) => [p.id, p.reason]));
 const defectsOf = (id) => (review.defects ?? []).filter((d) => d.journeys?.includes(id));
 
 function readCatalog() {
@@ -74,7 +75,7 @@ for (const c of catalog.values()) {
   for (const project of c.mobile ? ["desktop", "mobile"] : ["desktop"]) {
     if (seen.has(`${c.id}|${project}`)) continue;
     neverRunShownAsSkipped.push({ id: c.id, title: c.title, name: `${c.id} ${c.title} (${project})`, project, status: "skipped",
-      message: "Belum dijalankan (tidak ada rekaman)", steps: [], screenshots: [], mp4: null, trace: null,
+      message: pausedReason.has(c.id) ? `Dijeda: ${pausedReason.get(c.id)}` : "Belum dijalankan (tidak ada rekaman)", steps: [], screenshots: [], mp4: null, trace: null,
       account: null, role: c.role, failingStep: null, missing: true });
   }
 }

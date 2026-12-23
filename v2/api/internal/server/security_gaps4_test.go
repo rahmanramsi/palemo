@@ -197,11 +197,12 @@ func TestKnowledgeLinkActivityNames(t *testing.T) {
 	iB := f.seedKnowledge(t, f.tenant, divB, f.admin, "B secret title")
 
 	targets := map[string]uuid.UUID{"projects": s.project, "kpis": s.kpi, "objectives": s.objective, "tasks": s.task}
+	entityOf := map[string]string{"projects": "project", "kpis": "kpi", "objectives": "objective", "tasks": "task"}
 	for coll, id := range targets {
 		for _, it := range []uuid.UUID{iA, iB} {
-			mustStatus(t, do(h, linkReq(coll, id, f.cookie, it)), http.StatusCreated)
+			f.seedLinkAudit(t, f.tenant, f.admin, "knowledge_link.create", entityOf[coll], id, it)
 		}
-		mustStatus(t, do(h, unlinkReq(coll, id, f.cookie, iA)), http.StatusNoContent)
+		f.seedLinkAudit(t, f.tenant, f.admin, "knowledge_link.delete", entityOf[coll], id, iA)
 	}
 	for coll, id := range targets {
 		path := "/api/v1/" + coll + "/" + id.String() + "/activity"

@@ -17,15 +17,16 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
+import type { DivisionMembership } from './divisionMembership.ts';
 import type { Locale } from './locale.ts';
-import type { Role } from './role.ts';
+import type { TenantRole } from './tenantRole.ts';
 import type { UserStatus } from './userStatus.ts';
 
 export interface User {
@@ -34,11 +35,17 @@ export interface User {
   email: string;
   /** @maxLength 200 */
   name: string;
-  role: Role;
+  /** Organization-wide role; null when the user has none. */
+  tenant_role: TenantRole | null;
+  /**
+     * Division memberships with their role in each division (archived divisions included, deleted divisions left out).
+     * @maxItems 1000
+     */
+  memberships: DivisionMembership[];
   status: UserStatus;
   locale: Locale;
   /**
-     * Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).
+     * Divisions the user is a member of (the `division_id` of `memberships`); archived divisions are left out, except the division named by an explicit `division_id` filter.
      * @maxItems 100
      */
   division_ids: string[];

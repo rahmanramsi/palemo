@@ -45,11 +45,6 @@ export const LONG_TEXT = [
   "OK",
 ];
 
-export const PROJECT_TYPES = [
-  "Pengadaan Barang/Jasa Melalui Penyedia — Tender Cepat Internasional",
-  "TI",
-];
-
 export const DIVISION_NAMES = [
   "Direktorat Sistem Informasi dan Teknologi Perbendaharaan Kementerian Keuangan Republik Indonesia",
   "SDM",

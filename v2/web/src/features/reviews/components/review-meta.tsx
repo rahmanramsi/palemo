@@ -4,8 +4,15 @@ import { useLingui } from "@lingui/react/macro";
 import type { Review } from "@/api/generated/model/review";
 import type { ReviewerScope } from "@/api/generated/model/reviewerScope";
 import type { UserSummary } from "@/api/generated/model/userSummary";
+import type { NotDecidingReason } from "@/features/reviews/decision-model";
 import { formatNameList } from "@/features/reviews/format";
-import { isSharedScope, reviewIcons, reviewLabels, reviewTones } from "@/features/reviews/labels";
+import {
+  isEscalatedScope,
+  isSharedScope,
+  reviewIcons,
+  reviewLabels,
+  reviewTones,
+} from "@/features/reviews/labels";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { RelativeTime } from "@/shared/display/relative-time";
 import { StatusBadge } from "@/shared/display/status-badge";
@@ -46,7 +53,7 @@ export function ReviewerScopeText({
       value = names || t`Assigned reviewers`;
       break;
     }
-    case "division_supervisors":
+    case "supervisors":
       value = t`Division supervisors (default)`;
       break;
     case "managers":
@@ -74,16 +81,58 @@ export function SharedQueueHelp() {
   );
 }
 
+export function NotDecidingReasonText({ reason }: { reason: NotDecidingReason }) {
+  const { t } = useLingui();
+  return (
+    <p className="text-sm text-muted-foreground">
+      {reason === "own_work" ? t`Can’t review own work` : t`Not a reviewer of this task`}
+    </p>
+  );
+}
+
+export function hasRunningDetails(review: Review, notDeciding: NotDecidingReason | null): boolean {
+  return Boolean(review.submit_notes) || isEscalatedScope(review.reviewer_scope) || !!notDeciding;
+}
+
+function RunningEntry({
+  review,
+  numbered,
+  notDeciding,
+}: {
+  review: Review;
+  numbered: boolean;
+  notDeciding: NotDecidingReason | null;
+}) {
+  const { t } = useLingui();
+  const no = review.submission_no;
+  return (
+    <li className="grid gap-2 rounded-xl border p-3" data-running-submission="">
+      {numbered ? (
+        <span className="font-numeric text-sm font-medium tabular-nums">{t`Submission #${no}`}</span>
+      ) : null}
+      {review.submit_notes ? (
+        <p className="text-sm [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
+          {review.submit_notes}
+        </p>
+      ) : null}
+      {isEscalatedScope(review.reviewer_scope) ? (
+        <ReviewerScopeText scope={review.reviewer_scope} />
+      ) : null}
+      {notDeciding ? <NotDecidingReasonText reason={notDeciding} /> : null}
+    </li>
+  );
+}
+
 function ReviewEntry({
   review,
   highlightRevision,
-  showScope,
   numbered,
+  notDeciding,
 }: {
   review: Review;
   highlightRevision: boolean;
-  showScope: boolean;
   numbered: boolean;
+  notDeciding: NotDecidingReason | null;
 }) {
   const { t } = useLingui();
   const no = review.submission_no;
@@ -107,12 +156,11 @@ function ReviewEntry({
           </p>
         ) : null}
       </div>
-      {review.status === "pending" && showScope ? (
-        <ReviewerScopeText
-          scope={review.reviewer_scope}
-          reviewers={review.reviewers}
-          className="border-t pt-2"
-        />
+      {review.status === "pending" ? (
+        <div className="grid gap-1 border-t pt-2">
+          <ReviewerScopeText scope={review.reviewer_scope} reviewers={review.reviewers} />
+          {notDeciding ? <NotDecidingReasonText reason={notDeciding} /> : null}
+        </div>
       ) : null}
       {decider && review.decided_at ? (
         <div className="grid gap-1 border-t pt-2 text-sm">
@@ -139,23 +187,36 @@ function ReviewEntry({
 export function ReviewHistory({
   reviews,
   highlightRevision = false,
-  showScope = true,
+  numbered,
+  runningId,
+  notDecidingReasonOf,
 }: {
   reviews: readonly Review[];
   highlightRevision?: boolean;
-  showScope?: boolean;
+  numbered: boolean;
+  runningId: string | null;
+  notDecidingReasonOf: (review: Review) => NotDecidingReason | null;
 }) {
   return (
-    <ol className="grid gap-3">
-      {reviews.map((review) => (
-        <ReviewEntry
-          key={review.id}
-          review={review}
-          highlightRevision={highlightRevision}
-          showScope={showScope}
-          numbered={reviews.length > 1 || review.submission_no > 1}
-        />
-      ))}
+    <ol className="grid gap-2">
+      {reviews.map((review) =>
+        review.id === runningId ? (
+          <RunningEntry
+            key={review.id}
+            review={review}
+            numbered={numbered || review.submission_no > 1}
+            notDeciding={notDecidingReasonOf(review)}
+          />
+        ) : (
+          <ReviewEntry
+            key={review.id}
+            review={review}
+            highlightRevision={highlightRevision}
+            numbered={numbered || review.submission_no > 1}
+            notDeciding={notDecidingReasonOf(review)}
+          />
+        ),
+      )}
     </ol>
   );
 }

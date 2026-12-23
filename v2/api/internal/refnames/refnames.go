@@ -20,7 +20,6 @@ const (
 	Objective Kind = "objective"
 	KPI       Kind = "kpi"
 	Project   Kind = "project"
-	Template  Kind = "template"
 	Division  Kind = "division"
 	Mission   Kind = "mission"
 	Task      Kind = "task"
@@ -106,17 +105,6 @@ func Resolve(ctx context.Context, qq *q.Queries, p authz.Principal, s Set) (Name
 				if authz.Can(p, authz.ActionProjectRead, authz.Resource{DivisionID: r.DivisionID}) {
 					put(r.ID, r.Name)
 				}
-			}
-		case Template:
-			if !authz.Can(p, authz.ActionTemplateRead, authz.Resource{}) {
-				continue
-			}
-			rows, err := qq.RefTemplates(ctx, q.RefTemplatesParams{TenantID: t, Ids: ids})
-			if err != nil {
-				return nil, err
-			}
-			for _, r := range rows {
-				put(r.ID, r.Name)
 			}
 		case Division:
 			rows, err := qq.RefDivisions(ctx, q.RefDivisionsParams{TenantID: t, Ids: ids})

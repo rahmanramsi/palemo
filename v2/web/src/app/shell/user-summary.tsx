@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react";
 import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 
-import { roleLabels } from "@/app/navigation";
+import { roleLabels } from "@/app/shell/shell-model";
 import { useSession } from "@/app/session";
 import { initialsOf } from "@/shared/lib/initials";
 

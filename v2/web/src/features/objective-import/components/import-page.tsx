@@ -3,6 +3,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 
+import { useActiveDivisionId } from "@/app/active-division";
 import { useAreaLabel } from "@/app/shell/use-page-title";
 import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -59,6 +60,7 @@ import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 import { downloadFile } from "@/shared/lib/download";
 import { lazyWithRetry } from "@/shared/lib/lazy";
 import { useFormat } from "@/shared/lib/format";
+import { framedTableClass } from "@/shared/data-table/framed-table";
 import { cn } from "@/shared/lib/utils";
 
 const ConfirmDialog = lazyWithRetry(() => import("@/shared/overlays/confirm-dialog"));
@@ -266,7 +268,7 @@ function SummaryTable({ result }: { result: ObjectiveImport }) {
   const num = (n: number) =>
     n === 0 ? <span className="text-muted-foreground">0</span> : format.number(n);
   return (
-    <div className="relative overflow-x-auto rounded-xl border bg-card">
+    <div className={cn("relative overflow-x-auto rounded-xl border bg-card", framedTableClass)}>
       <table className="w-full text-sm">
         <caption className="sr-only">{t`Rows per record type`}</caption>
         <thead>
@@ -408,7 +410,12 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
               </li>
             ))}
           </ul>
-          <div className="relative hidden overflow-x-auto rounded-xl border bg-card md:block">
+          <div
+            className={cn(
+              "relative hidden overflow-x-auto rounded-xl border bg-card md:block",
+              framedTableClass,
+            )}
+          >
             <table className="w-full text-sm">
               <caption className="sr-only">{t`Rows of the file`}</caption>
               <thead>
@@ -472,9 +479,9 @@ function RowsTable({ rows }: { rows: readonly ImportRow[] }) {
 }
 
 export function ObjectiveImportPage() {
-  const search = routeApi.useSearch();
-  if (!search.division) return <Navigate to="/division" replace />;
-  return <ImportContent key={search.division} divisionId={search.division} />;
+  const divisionId = useActiveDivisionId();
+  if (!divisionId) return <Navigate to="/division" replace />;
+  return <ImportContent key={divisionId} divisionId={divisionId} />;
 }
 
 function ImportContent({ divisionId }: { divisionId: string }) {
@@ -609,7 +616,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
       });
       void navigate({
         to: "/division",
-        search: { division: divisionId, year: result.year === thisYear ? undefined : result.year },
+        search: { year: result.year === thisYear ? undefined : result.year },
       });
     } catch (error) {
       setCommitError(error);
@@ -622,7 +629,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
   const divisionName = division.data?.name;
   const header = (
     <>
-      <BackLink to="/division" search={{ division: divisionId, year: search.year }}>
+      <BackLink to="/division" search={{ year: search.year }}>
         {divisionName ?? t`Objectives`}
       </BackLink>
       <PageHeader

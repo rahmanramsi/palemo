@@ -61,43 +61,41 @@ func (ns NullRiverJobState) Value() (driver.Value, error) {
 }
 
 type AuditEvent struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	ActorType  string
-	ActorID    *uuid.UUID
-	Action     string
-	EntityType string
-	EntityID   *uuid.UUID
-	RequestID  pgtype.Text
-	Before     []byte
-	After      []byte
-	CreatedAt  pgtype.Timestamptz
-}
-
-type ChecklistItem struct {
-	ID        uuid.UUID
-	TenantID  uuid.UUID
-	TaskID    uuid.UUID
-	Title     string
-	IsDone    bool
-	DoneAt    pgtype.Timestamptz
-	DoneBy    *uuid.UUID
-	Position  int32
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	Version   int32
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	ActorType    string
+	ActorID      *uuid.UUID
+	Action       string
+	EntityType   string
+	EntityID     *uuid.UUID
+	RequestID    pgtype.Text
+	Before       []byte
+	After        []byte
+	CreatedAt    pgtype.Timestamptz
+	MemberUserID *uuid.UUID
 }
 
 type Division struct {
-	ID         uuid.UUID
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Name        string
+	Vision      pgtype.Text
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+	Version     int32
+	ArchivedAt  pgtype.Timestamptz
+	TaskPrefix  string
+	TaskCounter int64
+}
+
+type DivisionMember struct {
 	TenantID   uuid.UUID
-	Name       string
-	Vision     pgtype.Text
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+	Role       string
 	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
-	DeletedAt  pgtype.Timestamptz
-	Version    int32
-	ArchivedAt pgtype.Timestamptz
+	CreatedBy  *uuid.UUID
 }
 
 type DivisionMission struct {
@@ -110,14 +108,6 @@ type DivisionMission struct {
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
 	Version    int32
-}
-
-type DivisionSupervisor struct {
-	TenantID   uuid.UUID
-	DivisionID uuid.UUID
-	UserID     uuid.UUID
-	CreatedAt  pgtype.Timestamptz
-	CreatedBy  uuid.UUID
 }
 
 type EcopaConfigIntegration struct {
@@ -228,18 +218,6 @@ type KnowledgeItem struct {
 	OpenCommentCount int32
 }
 
-type KnowledgeLink struct {
-	ID          uuid.UUID
-	TenantID    uuid.UUID
-	KnowledgeID uuid.UUID
-	ObjectiveID *uuid.UUID
-	KpiID       *uuid.UUID
-	ProjectID   *uuid.UUID
-	TaskID      *uuid.UUID
-	CreatedBy   uuid.UUID
-	CreatedAt   pgtype.Timestamptz
-}
-
 type KnowledgeRecentOpen struct {
 	TenantID uuid.UUID
 	UserID   uuid.UUID
@@ -332,38 +310,58 @@ type KpiPic struct {
 }
 
 type Notification struct {
-	ID           uuid.UUID
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	RecipientID      uuid.UUID
+	Kind             string
+	TaskID           *uuid.UUID
+	SourceID         uuid.UUID
+	ActorID          *uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	ReadAt           pgtype.Timestamptz
+	KpiID            *uuid.UUID
+	DivisionID       *uuid.UUID
+	DigestScope      pgtype.Text
+	TaskStatus       pgtype.Text
+	OverdueCount     pgtype.Int4
+	ReviewCount      pgtype.Int4
+	SubjectID        *uuid.UUID
+	ArchivedAt       pgtype.Timestamptz
+	ReturnedAt       pgtype.Timestamptz
+	ReceivedAt       pgtype.Timestamptz
+	Archived         bool
+	SnoozedUntil     pgtype.Timestamptz
+	SnoozeReturnedAt pgtype.Timestamptz
+	SnoozedUpdates   pgtype.Int4
+}
+
+type NotificationUndoToken struct {
+	TokenHash    []byte
 	TenantID     uuid.UUID
-	RecipientID  uuid.UUID
+	UserID       uuid.UUID
+	DivisionID   uuid.UUID
 	Kind         string
-	TaskID       *uuid.UUID
-	SourceID     uuid.UUID
-	ActorID      *uuid.UUID
-	CreatedAt    pgtype.Timestamptz
-	ReadAt       pgtype.Timestamptz
-	KpiID        *uuid.UUID
-	DivisionID   *uuid.UUID
-	DigestScope  pgtype.Text
-	TaskStatus   pgtype.Text
-	OverdueCount pgtype.Int4
-	ReviewCount  pgtype.Int4
 	SubjectID    *uuid.UUID
+	FollowBefore pgtype.Text
+	JobID        pgtype.Int8
+	ActionAt     pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+	UsedAt       pgtype.Timestamptz
 }
 
 type Objective struct {
-	ID             uuid.UUID
-	TenantID       uuid.UUID
-	DivisionID     uuid.UUID
-	Year           int16
-	Name           string
-	Description    pgtype.Text
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	DeletedAt      pgtype.Timestamptz
-	Version        int32
-	MissionID      uuid.UUID
-	ReviewRequired bool
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	DivisionID  uuid.UUID
+	Year        int16
+	Name        string
+	Description pgtype.Text
+	CreatedBy   uuid.UUID
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	DeletedAt   pgtype.Timestamptz
+	Version     int32
+	MissionID   uuid.UUID
 }
 
 type ObjectivePerson struct {
@@ -426,11 +424,9 @@ type Project struct {
 	DivisionID      uuid.UUID
 	Name            string
 	Description     pgtype.Text
-	Type            pgtype.Text
 	Status          string
 	StartDate       pgtype.Date
 	FinishDate      pgtype.Date
-	TemplateID      *uuid.UUID
 	Source          string
 	SourceRef       pgtype.Text
 	CreatedBy       uuid.UUID
@@ -442,7 +438,6 @@ type Project struct {
 	StatusChangedAt pgtype.Timestamptz
 	StatusChangedBy *uuid.UUID
 	StatusReason    pgtype.Text
-	ReviewRequired  bool
 }
 
 type ProjectBoardColumn struct {
@@ -464,20 +459,6 @@ type ProjectPerson struct {
 	Role      string
 	CreatedAt pgtype.Timestamptz
 	IsPic     bool
-}
-
-type ProjectTemplate struct {
-	ID            uuid.UUID
-	TenantID      uuid.UUID
-	Name          string
-	Description   pgtype.Text
-	ProjectType   pgtype.Text
-	StructureJson []byte
-	CreatedBy     uuid.UUID
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	DeletedAt     pgtype.Timestamptz
-	Version       int32
 }
 
 type RecurringSeries struct {
@@ -641,6 +622,9 @@ type Task struct {
 	RecurringSeriesID   *uuid.UUID
 	OccurrenceDate      pgtype.Date
 	RevisionRequestedAt pgtype.Timestamptz
+	Number              int64
+	ParentTaskID        *uuid.UUID
+	ArchivedWithParent  bool
 }
 
 type TaskAssignee struct {
@@ -730,6 +714,17 @@ type TaskReviewer struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type TaskSnooze struct {
+	ID              uuid.UUID
+	TenantID        uuid.UUID
+	DivisionID      uuid.UUID
+	UserID          uuid.UUID
+	TaskID          uuid.UUID
+	Until           pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ReadStateBefore []byte
+}
+
 type Team struct {
 	ID          uuid.UUID
 	TenantID    uuid.UUID
@@ -743,19 +738,11 @@ type Team struct {
 }
 
 type TeamMember struct {
-	TenantID  uuid.UUID
-	TeamID    uuid.UUID
-	UserID    uuid.UUID
-	CreatedAt pgtype.Timestamptz
-}
-
-type TemplateTaskKnowledgeLink struct {
-	TenantID    uuid.UUID
-	TemplateID  uuid.UUID
-	TaskIndex   int16
-	KnowledgeID uuid.UUID
-	CreatedBy   uuid.UUID
-	CreatedAt   pgtype.Timestamptz
+	TenantID   uuid.UUID
+	TeamID     uuid.UUID
+	UserID     uuid.UUID
+	CreatedAt  pgtype.Timestamptz
+	DivisionID uuid.UUID
 }
 
 type Tenant struct {
@@ -765,7 +752,6 @@ type Tenant struct {
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
 	Version             int32
-	Tone                string
 	Timezone            string
 	AuditRetentionDays  int32
 }
@@ -793,7 +779,6 @@ type User struct {
 	TenantID             uuid.UUID
 	Email                string
 	DisplayName          string
-	Role                 string
 	Locale               string
 	EcopaSub             pgtype.Text
 	DeactivatedAt        pgtype.Timestamptz
@@ -808,13 +793,17 @@ type User struct {
 	EcopaAccessEventAt   pgtype.Timestamptz
 	EcopaSyncedAt        pgtype.Timestamptz
 	LocaleFollowBrowser  bool
-	WorkspaceTabs        bool
+	TenantRole           pgtype.Text
+	ActiveDivisionID     *uuid.UUID
 }
 
-type UserWorkspaceTab struct {
-	TenantID  uuid.UUID
-	UserID    uuid.UUID
-	State     []byte
-	Version   int32
-	UpdatedAt pgtype.Timestamptz
+type WorkPin struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	UserID     uuid.UUID
+	ItemType   string
+	ItemID     uuid.UUID
+	Position   float64
+	CreatedAt  pgtype.Timestamptz
 }

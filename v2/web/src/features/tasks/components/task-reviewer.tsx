@@ -5,15 +5,18 @@ import { useLingui } from "@lingui/react/macro";
 
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import type { TaskReviewerSource } from "@/api/generated/model/taskReviewerSource";
+import { taskFieldAccess } from "@/features/tasks/edit-model";
+import { ReviewerControl } from "@/features/tasks/inline/reviewer-control";
 import { HelpPopover } from "@/shared/display/help-popover";
 import { NameList } from "@/shared/display/name-list";
 import { PicAvatars } from "@/shared/display/pic-avatars";
+import { cn } from "@/shared/lib/utils";
 
 export const reviewerSourceLabels: Record<TaskReviewerSource, MessageDescriptor> = {
   task: msg`Set on this task`,
   project: msg`Project reviewers`,
   objective: msg`Objective reviewers`,
-  division_supervisors: msg`Division supervisors`,
+  supervisors: msg`Division supervisors`,
   managers: msg`Managers`,
   admins: msg`Admins`,
 };
@@ -32,21 +35,25 @@ export function useReviewerLabel(task: Pick<TaskDetail, "reviewers">) {
   return task.reviewers.length > 1 ? t`Reviewers` : t`Reviewer`;
 }
 
-export function TaskReviewerValue({
-  task,
-}: {
-  task: Pick<TaskDetail, "reviewers" | "reviewer_source">;
-}) {
+export function TaskReviewerValue({ task }: { task: TaskDetail }) {
   const { t } = useLingui();
   const { names, source, count } = useReviewerSummary(task);
   return (
-    <span className="inline-flex max-w-full min-w-0 items-center gap-1" data-task-reviewer="">
-      {count > 1 ? (
-        <PicAvatars people={task.reviewers} withName />
-      ) : (
-        <span className="min-w-0 [overflow-wrap:anywhere]">{names}</span>
+    <span
+      className={cn(
+        "inline-flex max-w-full min-w-0 items-center gap-1",
+        taskFieldAccess(task).reviewers && "-ms-1",
       )}
-      {source ? (
+      data-task-reviewer=""
+    >
+      <ReviewerControl task={task}>
+        {count > 1 ? (
+          <PicAvatars people={task.reviewers} withName kind="reviewer" />
+        ) : (
+          <span className="min-w-0 [overflow-wrap:anywhere]">{names}</span>
+        )}
+      </ReviewerControl>
+      {source && task.reviewer_source !== "supervisors" ? (
         <HelpPopover label={t`Reviewer`} triggerLabel={t`Reviewer source`}>
           {source}
         </HelpPopover>

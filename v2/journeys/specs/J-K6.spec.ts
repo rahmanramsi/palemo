@@ -1,5 +1,5 @@
 import { expect, test } from "../lib/journey";
-import { openTasks } from "../lib/tasks";
+import { openTasks, taskFilters } from "../lib/tasks";
 
 test("J-K6 KPIs to update: isi realisasi yang jatuh tempo", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("supervisor", { as: "PIC KPI (Supervisor)" });
@@ -9,7 +9,7 @@ test("J-K6 KPIs to update: isi realisasi yang jatuh tempo", { tag: "@mobile" }, 
   const toUpdate = main.getByRole("region", { name: /^KPIs to update \d+$/ });
   const items = toUpdate.getByRole("listitem");
   const myKpis = main.getByRole("region", { name: /^KPIs \d{4}$/ });
-  const reminder = main.getByRole("region", { name: "KPIs to update", exact: true });
+  const kpiButton = () => taskFilters(page).getByRole("link", { name: /^\d+ KPIs? to update$/ });
   let before = 0;
   let periodsToFill = 0;
   const filledPeriodsByKpi = new Map<string, string[]>();
@@ -33,15 +33,15 @@ test("J-K6 KPIs to update: isi realisasi yang jatuh tempo", { tag: "@mobile" }, 
     }
   });
 
-  await j.step(2, "Tasks: pengingat KPI membuka My KPIs › \"KPIs to update\"", async () => {
+  await j.step(2, "Tasks: tombol KPI berangka di bar papan membuka My KPIs › \"KPIs to update\"", async () => {
     await openTasks(j);
     await expect(
       main.getByRole("list").filter({ has: page.getByRole("link", { name: kpi, exact: true }) }).filter({ hasNot: page.getByRole("article") }),
       "Tasks tidak memuat daftar KPI",
     ).toHaveCount(0);
-    const reminderCount = Number((await reminder.getByRole("link", { name: /^\d+ KPIs? to update$/ }).textContent())?.match(/^(\d+)/)?.[1]);
-    const reminderFillAll = Number((await reminder.getByRole("link", { name: /^Fill all \(\d+\)$/ }).textContent())?.match(/\((\d+)\)/)?.[1]);
-    await reminder.getByRole("link", { name: /^\d+ KPIs? to update$/ }).click();
+    await expect(kpiButton()).toBeVisible();
+    const reminderCount = Number(/^(\d+)/.exec((await kpiButton().getAttribute("aria-label")) ?? "")?.[1]);
+    await kpiButton().click();
     await expect(page.getByRole("heading", { level: 1, name: "My KPIs" })).toBeVisible();
     const item = items.filter({ hasText: kpi });
     await expect(item).toBeVisible();
@@ -50,8 +50,7 @@ test("J-K6 KPIs to update: isi realisasi yang jatuh tempo", { tag: "@mobile" }, 
     await expect(toUpdate.getByRole("heading", { level: 2 })).toHaveText(new RegExp(`^KPIs to update\\s*${before}$`));
     const fillAll = toUpdate.getByRole("button", { name: /^Fill all \(\d+\)$/ });
     periodsToFill = Number((await fillAll.textContent())?.match(/\((\d+)\)/)?.[1]);
-    expect(reminderCount, "jumlah di pengingat Tasks sama dengan daftar").toBe(before);
-    expect(reminderFillAll, "Fill all di pengingat Tasks sama dengan di My KPIs").toBe(periodsToFill);
+    expect(reminderCount, "angka tombol KPI di Tasks sama dengan daftar").toBe(before);
     expect(periodsToFill, "Fill all (n) menghitung periode, bukan KPI").toBeGreaterThanOrEqual(before + emptied.length - 1);
   });
 
@@ -86,10 +85,10 @@ test("J-K6 KPIs to update: isi realisasi yang jatuh tempo", { tag: "@mobile" }, 
     expect(await items.count()).toBeLessThan(before);
   });
 
-  await j.step(6, "Tasks: pengingat KPI ikut berkurang", async () => {
+  await j.step(6, "Tasks: angka tombol KPI ikut berkurang", async () => {
     const after = await items.count();
     await openTasks(j);
-    if (after === 0) await expect(reminder).toHaveCount(0);
-    else await expect(reminder.getByRole("link", { name: new RegExp(`^${after} KPIs? to update$`) })).toBeVisible();
+    if (after === 0) await expect(kpiButton()).toHaveCount(0);
+    else await expect(taskFilters(page).getByRole("link", { name: new RegExp(`^${after} KPIs? to update$`) })).toBeVisible();
   });
 });

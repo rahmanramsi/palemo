@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
 
+import { useActiveDivisionId } from "@/app/active-division";
 import { useListKpis } from "@/api/generated/endpoints/kpis/kpis";
 import type { ListKpisParams } from "@/api/generated/model/listKpisParams";
 import type { RiskStatus } from "@/api/generated/model/riskStatus";
@@ -10,7 +11,6 @@ export const KPIS_TO_UPDATE_LIMIT = 50;
 export type DivisionKpiFilters = {
   risk?: RiskStatus | undefined;
   needsCheckin?: boolean | undefined;
-  periods?: boolean | undefined;
   cursor?: string | undefined;
   limit: number;
 };
@@ -26,7 +26,6 @@ export function divisionKpiParams(
     limit: filters.limit,
     ...(filters.risk ? { risk: filters.risk } : {}),
     ...(filters.needsCheckin ? { needs_checkin: true } : {}),
-    ...(filters.periods ? { include_periods: true } : {}),
     ...(filters.cursor ? { cursor: filters.cursor } : {}),
   };
 }
@@ -42,9 +41,10 @@ export function useDivisionKpiList(
 }
 
 export function useKpisToUpdate(enabled = true) {
+  const divisionId = useActiveDivisionId() ?? "";
   return useListKpis(
-    { pic_id: "me", needs_checkin: true, limit: KPIS_TO_UPDATE_LIMIT },
-    { query: { enabled } },
+    { division_id: divisionId, pic_id: "me", needs_checkin: true, limit: KPIS_TO_UPDATE_LIMIT },
+    { query: { enabled: enabled && Boolean(divisionId) } },
   );
 }
 

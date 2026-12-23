@@ -94,13 +94,12 @@ export function useDivisionSearch(q: string, enabled: boolean, limit: number) {
 
 export function defaultDivisionId(
   options: readonly DivisionOption[],
-  me: { member_division_ids: string[]; supervised_division_ids: string[] } | null | undefined,
+  activeDivisionId: string | null | undefined,
   preferred?: string | undefined,
 ): string {
-  const allowed = (id: string | undefined): id is string =>
+  const allowed = (id: string | null | undefined): id is string =>
     Boolean(id) && options.some((d) => d.id === id);
   if (allowed(preferred)) return preferred;
-  if (options.length === 1) return options[0]?.id ?? "";
-  const home = me?.member_division_ids[0] ?? me?.supervised_division_ids[0];
-  return allowed(home) ? home : "";
+  if (allowed(activeDivisionId)) return activeDivisionId;
+  return options.length === 1 ? (options[0]?.id ?? "") : "";
 }

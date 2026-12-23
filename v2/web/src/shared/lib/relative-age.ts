@@ -12,6 +12,40 @@ const DAY_MS = 24 * HOUR_MS;
 const RELATIVE_DAYS_LIMIT = 7;
 const LOCALE_FORMATTING_AS_ISO_DATE = "en-CA";
 
+export type DurationUnit = "minute" | "hour" | "day" | "week" | "month" | "year";
+
+const durationSteps: readonly [DurationUnit, number][] = [
+  ["minute", 60],
+  ["hour", 24],
+  ["day", 7],
+  ["week", 4.35],
+  ["month", 12],
+  ["year", Number.POSITIVE_INFINITY],
+];
+
+export function durationParts(ms: number): { unit: DurationUnit; value: number } {
+  let amount = Math.max(0, ms) / MINUTE_MS;
+  for (const [unit, size] of durationSteps) {
+    const whole = Math.max(1, Math.floor(amount));
+    if (whole < size) return { unit, value: whole };
+    amount /= size;
+  }
+  return { unit: "year", value: Math.max(1, Math.floor(amount)) };
+}
+
+const durationFormatters = new Map<string, Intl.NumberFormat>();
+
+export function formatDuration(locale: string, ms: number): string {
+  const { unit, value } = durationParts(ms);
+  const key = `${locale}|${unit}`;
+  let nf = durationFormatters.get(key);
+  if (!nf) {
+    nf = new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" });
+    durationFormatters.set(key, nf);
+  }
+  return nf.format(value);
+}
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
@@ -64,8 +98,10 @@ export function relativeAge(
       ? { kind: "just_now" }
       : { kind: "date", text: absoluteDate(locale, time, now, timeZone) };
   }
-  if (elapsed < HOUR_MS) return { kind: "minutes", count: Math.floor(elapsed / MINUTE_MS) };
-  if (elapsed < DAY_MS) return { kind: "hours", count: Math.floor(elapsed / HOUR_MS) };
+  if (elapsed < DAY_MS) {
+    const { unit, value } = durationParts(elapsed);
+    return unit === "minute" ? { kind: "minutes", count: value } : { kind: "hours", count: value };
+  }
   const days = calendarDaysBetween(calendarDay(time, timeZone), calendarDay(now, timeZone));
   if (days <= 1) return { kind: "yesterday" };
   if (days < RELATIVE_DAYS_LIMIT) return { kind: "days", count: days };

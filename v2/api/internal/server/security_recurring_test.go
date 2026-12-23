@@ -78,12 +78,26 @@ func (r recurringFixture) occurrences(t *testing.T, series string) int {
 func (r recurringFixture) tick(t *testing.T, now time.Time) []river.JobArgs {
 	t.Helper()
 	var got []river.JobArgs
-	err := tasks.TickTenant(context.Background(), r.db.App, r.tenant, now, func(_ pgx.Tx, args []river.JobArgs) error {
-		got = args
+	collect := func(_ pgx.Tx, args []river.JobArgs) error {
+		got = append(got, args...)
 		return nil
-	})
-	if err != nil {
+	}
+	if err := tasks.TickTenant(context.Background(), r.db.App, r.tenant, now, collect); err != nil {
 		t.Fatal(err)
+	}
+	var divisions []uuid.UUID
+	for _, a := range got {
+		if d, ok := a.(tasks.RecurringTickArgs); ok {
+			if d.TenantID != r.tenant {
+				t.Fatalf("tenant tick enqueued %+v", d)
+			}
+			divisions = append(divisions, d.DivisionID)
+		}
+	}
+	for _, d := range divisions {
+		if err := tasks.TickDivision(context.Background(), r.db.App, r.tenant, d, now, collect); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return got
 }
@@ -197,7 +211,7 @@ func TestRecurringSeriesStopsWhenProjectClosed(t *testing.T) {
 	if n := r.occurrences(t, s.ID); n != 0 {
 		t.Fatalf("occurrences = %d", n)
 	}
-	list := decodeJSON[seriesList](t, do(r.h, req(http.MethodGet, "/api/v1/recurring-series", r.cookie, "")), http.StatusOK)
+	list := decodeJSON[seriesList](t, do(r.h, req(http.MethodGet, "/api/v1/recurring-series?division_id="+r.div.String(), r.cookie, "")), http.StatusOK)
 	if len(list.Items) != 0 {
 		t.Fatalf("active list = %+v", list.Items)
 	}
@@ -230,12 +244,9 @@ func TestRecurringSeriesCrossTenantIs404(t *testing.T) {
 	end := req(http.MethodPost, path+"/end", cookie, "")
 	end.Header.Set("Idempotency-Key", "series-end-0006")
 	problemOf(t, do(r.h, end), http.StatusNotFound, httpx.CodeNotFound)
-	list := decodeJSON[seriesList](t, do(r.h, req(http.MethodGet, "/api/v1/recurring-series", cookie, "")), http.StatusOK)
-	if len(list.Items) != 0 {
-		t.Fatalf("other tenant sees %+v", list.Items)
-	}
+	problemOf(t, do(r.h, req(http.MethodGet, "/api/v1/recurring-series?division_id="+r.div.String(), cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 	if created, err := tasks.RunOccurrence(context.Background(), r.db.App,
-		tasks.OccurrenceArgs{TenantID: other, SeriesID: uuid.MustParse(s.ID), Date: jakartaToday().AddDate(0, 0, 1).Format(time.DateOnly)},
+		tasks.OccurrenceArgs{TenantID: other, DivisionID: r.div, SeriesID: uuid.MustParse(s.ID), Date: jakartaToday().AddDate(0, 0, 1).Format(time.DateOnly)},
 		noonIn(t, jakartaToday().AddDate(0, 0, 1), "Asia/Jakarta")); err != nil || created {
 		t.Fatalf("job with another tenant = %v %v", created, err)
 	}
@@ -284,9 +295,9 @@ func TestRecurringSeriesManageRulesAndValidation(t *testing.T) {
 	outsider := r.addUser(t, r.tenant, "outsider@example.test", "staff")
 	rq := req(http.MethodPost, "/api/v1/recurring-series", r.login(t, outsider), r.dailyBody(tomorrow, ""))
 	rq.Header.Set("Idempotency-Key", "series-key-0008")
-	if w := do(r.h, rq); w.Code != http.StatusForbidden && w.Code != http.StatusNotFound {
-		t.Fatalf("outsider create = %d %s", w.Code, w.Body)
-	}
+	problemOf(t, do(r.h, rq), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(r.h, req(http.MethodGet, "/api/v1/recurring-series?division_id="+r.div.String(), r.login(t, outsider), "")), http.StatusNotFound, httpx.CodeNotFound)
+	problemOf(t, do(r.h, req(http.MethodGet, "/api/v1/recurring-series", staffCookie, "")), http.StatusBadRequest, httpx.CodeInvalidParameter)
 }
 
 func TestRecurringTickUsesTenantTimeZone(t *testing.T) {
@@ -330,7 +341,7 @@ func TestDueSoonNotificationsOncePerTaskAndDay(t *testing.T) {
 	mk("Later", today.AddDate(0, 0, 3), "due-key-0003")
 	done := mk("Done", today, "due-key-0004")
 	r.exec(t, r.tenant, `UPDATE tasks SET status = 'done', completed_at = now() WHERE id = $1`, uuid.MustParse(done))
-	args := collab.DueSoonArgs{TenantID: r.tenant, Date: today.Format(time.DateOnly)}
+	args := collab.DueSoonArgs{TenantID: r.tenant, DivisionID: r.div, Date: today.Format(time.DateOnly)}
 	for i, want := range []int64{2, 0} {
 		n, err := collab.NotifyDueSoon(context.Background(), r.db.App, args)
 		if err != nil || n != want {
@@ -344,12 +355,12 @@ func TestDueSoonNotificationsOncePerTaskAndDay(t *testing.T) {
 	if n := r.countRows(t, r.tenant, `SELECT count(*) FROM notifications WHERE kind = 'due_tomorrow'`); n != 1 {
 		t.Fatalf("due_tomorrow rows = %d", n)
 	}
-	inbox := do(r.h, req(http.MethodGet, "/api/v1/me/notifications", r.login(t, r.staff), ""))
+	inbox := do(r.h, req(http.MethodGet, inboxPath("/api/v1/me/notifications", r.div, ""), r.login(t, r.staff), ""))
 	if inbox.Code != http.StatusOK || !strings.Contains(inbox.Body.String(), `"due_today"`) || !strings.Contains(inbox.Body.String(), `"actor":null`) {
 		t.Fatalf("inbox = %d %s", inbox.Code, inbox.Body)
 	}
 	other := r.db.SeedTenant(t, "Other")
-	if n, err := collab.NotifyDueSoon(context.Background(), r.db.App, collab.DueSoonArgs{TenantID: other, Date: args.Date}); err != nil || n != 0 {
+	if n, err := collab.NotifyDueSoon(context.Background(), r.db.App, collab.DueSoonArgs{TenantID: other, DivisionID: r.div, Date: args.Date}); err != nil || n != 0 {
 		t.Fatalf("other tenant run = %d %v", n, err)
 	}
 }

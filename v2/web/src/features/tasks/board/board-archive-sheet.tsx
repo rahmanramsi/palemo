@@ -37,6 +37,7 @@ export default function BoardArchiveSheet({
       listTasks({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }, { signal }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursorParam,
+    enabled: Boolean(scope.division_id),
   });
   const tasks: Task[] = query.data ? query.data.pages.flatMap((p) => p.items) : [];
 
@@ -85,7 +86,7 @@ export default function BoardArchiveSheet({
                       <TaskStatusMark status={task.status} />
                       <PicAvatars people={task.assignees} />
                     </div>
-                    {task.permissions?.can_move === true ? (
+                    {task.permissions?.can_archive === true ? (
                       <Button
                         type="button"
                         variant="outline"

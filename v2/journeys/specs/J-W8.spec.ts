@@ -1,5 +1,6 @@
 import { expect, test } from "../lib/journey";
 import {
+  chooseKnowledgeFilter,
   closeEditor,
   closeSheet,
   documentText,
@@ -32,6 +33,11 @@ test("J-W8 Supervisor menulis knowledge untuk divisinya; divisi lain tidak melih
     await j.nav("Knowledge");
     await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
     await main.getByRole("searchbox", { name: "Search" }).fill(query);
+    await j.settle(600);
+  }
+
+  async function showSharedWithMe() {
+    await chooseKnowledgeFilter(page, "Source", "Shared with me");
     await j.settle(600);
   }
 
@@ -81,16 +87,21 @@ test("J-W8 Supervisor menulis knowledge untuk divisinya; divisi lain tidak melih
 
   await j.login("staff", { as: OTHER_DIVISION_STAFF_LABEL, email: OTHER_DIVISION_STAFF_EMAIL });
 
-  await j.step(4, "Staff divisi lain menemukan dokumen yang dibagikan ke timnya, tetapi tidak judul baru itu", async () => {
+  await j.step(4, "Staff divisi lain: Knowledge › Source: Shared with me menampilkan dokumen yang dibagikan ke timnya, tetapi tidak judul baru itu", async () => {
     await searchKnowledge(SHARED_WITH_OTHER_TEAM);
+    await showSharedWithMe();
     await expect(knowledgeTable.getByRole("link", { name: SHARED_WITH_OTHER_TEAM, exact: true })).toBeVisible();
-    await searchKnowledge(title);
+    await main.getByRole("searchbox", { name: "Search" }).fill(title);
+    await j.settle(600);
+    await expect(main.getByRole("combobox", { name: "Source" })).toHaveText(/Shared with me/);
     await expect(main.getByText(/^No results for “/)).toBeVisible();
     await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
   });
 
-  await j.step(5, "Cari kalimat isi dokumen: tetap tidak ada", async () => {
-    await searchKnowledge(`"${body}"`);
+  await j.step(5, "Cari kalimat isi dokumen di Shared with me: tetap tidak ada", async () => {
+    await main.getByRole("searchbox", { name: "Search" }).fill(`"${body}"`);
+    await j.settle(600);
+    await expect(main.getByRole("combobox", { name: "Source" })).toHaveText(/Shared with me/);
     await expect(main.getByText(/^No results for “/)).toBeVisible();
     await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
   });

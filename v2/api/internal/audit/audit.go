@@ -24,7 +24,6 @@ import (
 type Fields map[string]any
 
 const (
-	EntityChecklistItem   = "checklist_item"
 	EntityDivision        = "division"
 	EntityKnowledgeItem   = "knowledge_item"
 	EntityKPI             = "kpi"
@@ -42,9 +41,11 @@ const (
 )
 
 var EntityTypes = []string{
-	EntityChecklistItem, EntityDivision, EntityKnowledgeItem, EntityKPI, EntityObjective, EntityProject,
+	EntityDivision, EntityKnowledgeItem, EntityKPI, EntityObjective, EntityProject,
 	EntityProjectTemplate, EntityRecurringSeries, EntityReview, EntityTask, EntityTaskComment, EntityTeam, EntityTenant, EntityTimeEntry, EntityUser,
 }
+
+var EntityTypesOnlyInOldRows = []string{EntityProjectTemplate}
 
 func ValidEntityType(s string) bool { return slices.Contains(EntityTypes, s) }
 

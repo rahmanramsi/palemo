@@ -177,7 +177,7 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 		byID[o.id] = o
 		ids = append(ids, o.id)
 	}
-	ks, err := qq.ImportListKpis(ctx, q.ImportListKpisParams{TenantID: tenantID, ObjectiveIds: ids})
+	ks, err := qq.ImportListKpis(ctx, q.ImportListKpisParams{TenantID: tenantID, DivisionID: divisionID, ObjectiveIds: ids})
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 			k.vals.PicIDs = append(k.vals.PicIDs, r.UserID)
 		}
 	}
-	ts, err := qq.ImportListTasks(ctx, q.ImportListTasksParams{TenantID: tenantID, KpiIds: kIDs})
+	ts, err := qq.ImportListTasks(ctx, q.ImportListTasksParams{TenantID: tenantID, DivisionID: divisionID, KpiIds: kIDs})
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func loadState(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUI
 		k := kByID[*r.KpiID]
 		k.tasks = append(k.tasks, taskState{id: r.ID, title: r.Title, position: r.Position})
 	}
-	cs, err := qq.ImportListCheckins(ctx, q.ImportListCheckinsParams{TenantID: tenantID, KpiIds: kIDs})
+	cs, err := qq.ImportListCheckins(ctx, q.ImportListCheckinsParams{TenantID: tenantID, DivisionID: divisionID, KpiIds: kIDs})
 	if err != nil {
 		return nil, err
 	}

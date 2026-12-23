@@ -24,8 +24,6 @@ const (
 	MaxDivisions = 500
 	TopN         = 10
 	MaxPeople    = 500
-	MaxGroups    = 200
-	MaxRangeDays = 1830
 	MinYear      = 2000
 	MaxYear      = 2100
 )
@@ -140,20 +138,6 @@ type Workload struct {
 	Totals             WorkloadCounts
 }
 
-type DurationGroup struct {
-	ProjectType                             *string
-	ProjectCount                            int
-	AverageDays, MedianDays, AvgPlannedDays float64
-	MinDays, MaxDays                        int
-	OnTimeCount                             int
-}
-
-type Durations struct {
-	From, To  time.Time
-	Groups    []DurationGroup
-	Truncated bool
-}
-
 type ErrInvalidParameter struct{ Field, Detail string }
 
 func (e *ErrInvalidParameter) Error() string { return e.Field + ": " + e.Detail }
@@ -213,16 +197,6 @@ func measured(ok bool, v float64) *float64 {
 	return &c
 }
 
-func filterArgs(f authz.DivisionFilter) (restricted bool, ids []uuid.UUID) {
-	if f.All {
-		return false, []uuid.UUID{}
-	}
-	if f.IDs == nil {
-		return true, []uuid.UUID{}
-	}
-	return true, f.IDs
-}
-
 func yearOf(y *int32, today time.Time) (int, error) {
 	if y == nil {
 		return today.Year(), nil
@@ -257,13 +231,19 @@ func (s *Service) Overview(ctx context.Context, year *int32) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	restricted, ids := filterArgs(authz.DashboardDivisions(ci.p))
+	if err := authz.Require(ctx, authz.ActionDashboardOverview, authz.Resource{}); err != nil {
+		return Overview{}, err
+	}
+	var scope []uuid.UUID
+	if !ci.p.SeesAllDivisions() {
+		scope = ci.p.SupervisedDivisions()
+	}
 	out := Overview{Year: y, AsOf: ci.today, YearElapsed: progress.YearElapsed(y, ci.today),
 		Divisions: []Summary{}}
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		qs := q.New(tx)
 		rows, err := qs.DashboardDivisionSummaries(ctx, q.DashboardDivisionSummariesParams{
-			TenantID: ci.p.TenantID, Restricted: restricted, DivisionIds: ids, AchievementCap: progress.AchievementCapPercent,
+			TenantID: ci.p.TenantID, DivisionIds: scope, AchievementCap: progress.AchievementCapPercent,
 			HideArchived: true,
 			RowLimit:     MaxDivisions + 1, Year: year16(y), Today: pgDate(ci.today), Tz: ci.loc.String()})
 		if err != nil {
@@ -307,7 +287,7 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		qs := q.New(tx)
 		sum, err := qs.DashboardDivisionSummaries(ctx, q.DashboardDivisionSummariesParams{
-			TenantID: ci.p.TenantID, Restricted: true, DivisionIds: []uuid.UUID{divisionID}, AchievementCap: progress.AchievementCapPercent,
+			TenantID: ci.p.TenantID, OnlyDivisionID: &divisionID, AchievementCap: progress.AchievementCapPercent,
 			RowLimit: 1, Year: year16(y), Today: today, Tz: ci.loc.String()})
 		if err != nil {
 			return err
@@ -350,10 +330,8 @@ func (s *Service) Division(ctx context.Context, divisionID uuid.UUID, year *int3
 		for _, r := range prjs {
 			it := ProjectItem{ID: r.ID, Name: r.Name, StartDate: r.StartDate.Time, Finish: r.FinishDate.Time,
 				Risk: progress.Risk(r.Risk), TaskCount: int(r.TaskCount), DoneCount: int(r.DoneCount)}
-			if r.TaskCount > 0 {
-				v := r.Progress
-				it.Progress = &v
-			}
+			v := r.Progress
+			it.Progress = &v
 			out.TopProjects = append(out.TopProjects, it)
 		}
 
@@ -446,80 +424,6 @@ func (s *Service) Workload(ctx context.Context, divisionID uuid.UUID, week *stri
 		for _, r := range rows {
 			out.People = append(out.People, WorkloadPerson{User: Person{ID: r.ID, Name: r.DisplayName},
 				WorkloadCounts: WorkloadCounts{int(r.Done), int(r.Open), int(r.Overdue)}})
-		}
-		return nil
-	})
-	return out, err
-}
-
-type DurationsFilter struct {
-	ProjectType *string
-	DivisionID  *uuid.UUID
-	From, To    *time.Time
-}
-
-func (s *Service) Durations(ctx context.Context, f DurationsFilter) (Durations, error) {
-	ci, err := s.info(ctx)
-	if err != nil {
-		return Durations{}, err
-	}
-	from, to := progress.Date(ci.today.Year(), time.January, 1), ci.today
-	if f.From != nil {
-		from = progress.DateOf(*f.From, time.UTC)
-	}
-	if f.To != nil {
-		to = progress.DateOf(*f.To, time.UTC)
-	}
-	switch d := progress.Days(from, to); {
-	case d < 0:
-		return Durations{}, badParam("to", "to must be on or after from.")
-	case d > MaxRangeDays:
-		return Durations{}, badParam("to", "The range may span at most 1830 days.")
-	}
-	vis := authz.DashboardDivisions(ci.p)
-	if f.DivisionID != nil {
-		var ok bool
-		if vis, ok = vis.Intersect(*f.DivisionID); !ok {
-			return Durations{}, apperr.ErrNotFound
-		}
-	}
-	restricted, ids := filterArgs(vis)
-	var pt pgtype.Text
-	if f.ProjectType != nil {
-		pt = pgtype.Text{String: *f.ProjectType, Valid: true}
-	}
-	out := Durations{From: from, To: to, Groups: []DurationGroup{}}
-	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		qs := q.New(tx)
-		if f.DivisionID != nil {
-			if _, err := qs.DashboardGetDivision(ctx, q.DashboardGetDivisionParams{TenantID: ci.p.TenantID, ID: *f.DivisionID}); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return apperr.ErrNotFound
-				}
-				return err
-			}
-		}
-		rows, err := qs.DashboardDurations(ctx, q.DashboardDurationsParams{
-			Tz: ci.loc.String(), TenantID: ci.p.TenantID,
-			DoneFrom:   pgTS(time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, ci.loc)),
-			DoneTo:     pgTS(time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, ci.loc)),
-			Restricted: restricted, DivisionIds: ids, ProjectType: pt, RowLimit: MaxGroups + 1,
-			HideArchived: f.DivisionID == nil})
-		if err != nil {
-			return err
-		}
-		if len(rows) > MaxGroups {
-			rows, out.Truncated = rows[:MaxGroups], true
-		}
-		for _, r := range rows {
-			g := DurationGroup{ProjectCount: int(r.ProjectCount), AverageDays: r.AverageDays, MedianDays: r.MedianDays,
-				AvgPlannedDays: r.AveragePlannedDays, MinDays: int(r.MinDays), MaxDays: int(r.MaxDays),
-				OnTimeCount: int(r.OnTimeCount)}
-			if r.ProjectType.Valid {
-				t := r.ProjectType.String
-				g.ProjectType = &t
-			}
-			out.Groups = append(out.Groups, g)
 		}
 		return nil
 	})

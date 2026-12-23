@@ -11,11 +11,7 @@ import {
 import type { PersonAssignmentInput } from "@/api/generated/model/personAssignmentInput";
 import type { ProjectCreate } from "@/api/generated/model/projectCreate";
 import type { ProjectUpdate } from "@/api/generated/model/projectUpdate";
-import {
-  invalidateProjectLists,
-  invalidateTaskLists,
-  storeProject,
-} from "@/features/projects/queries";
+import { invalidateProjectLists, storeProject } from "@/features/projects/queries";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
 type Versioned = { id: string; version: number };
@@ -24,12 +20,7 @@ export function useCreateProject() {
   const queryClient = useQueryClient();
   const mutation = useCreateProjectMutation({
     mutation: {
-      onSuccess: async (project) => {
-        await storeProject(queryClient, project);
-        if (project.tasks_total > 0) {
-          await invalidateTaskLists(queryClient);
-        }
-      },
+      onSuccess: (project) => storeProject(queryClient, project),
     },
   });
   return useIdempotentAction((data: ProjectCreate, key) =>

@@ -11,7 +11,7 @@ komponen field.
 | Satu kolom. Pengecualian: field pendek yang saling terkait (tanggal mulai dan selesai). | Semua form. | NN/g web forms | V |
 | Tandai field wajib. | Lihat [Satu konvensi wajib dan opsional](fields-and-pickers.md#satu-konvensi-wajib-dan-opsional). | [NN/g required fields](https://www.nngroup.com/articles/required-fields/) | V |
 | Jelaskan aturan format sejak awal. | Batas panjang teks mengikuti [Hapus teks yang tidak dibutuhkan](ui-writing.md#hapus-teks-yang-tidak-dibutuhkan). | NN/g web forms | V |
-| Jangan memakai tombol Reset atau Clear. Batal tampil lebih lemah dari tombol kirim. | — | idem | V |
+| Jangan memakai tombol Reset atau Clear. Batal tampil lebih lemah dari tombol kirim: variant `outline` di semua dialog ([temuan UI #9](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). | — | idem | V |
 | `autocomplete`, `inputmode`, dan `enterkeyhint` sesuai data. | Login: `autocomplete="username"` dan `current-password`. User baru: `name`, `email`. Angka: `inputmode="decimal"` atau `numeric`. Field terakhir: `enterkeyhint="done"`; catatan review: `enterkeyhint="send"`. | — | B (dukungan browser `enterkeyhint` belum dicek) |
 | Satu tombol primary per form. | — | — | P |
 
@@ -74,20 +74,19 @@ Penempatan form Palemo:
 | Editor bobot KPI | Di tempat, di halaman objective | Lihat [Divisi, objective, KPI, dan editor bobot](screen-patterns.md#divisi-objective-kpi-dan-editor-bobot). |
 | Isi realisasi KPI | Responsive dialog (`?kpi=ID&checkin=new`) | Satu field angka dan catatan opsional. Dialog yang sama dipakai dari KPI saya, halaman objective, dan halaman KPI. |
 | Impor objective dari Excel | Route `/division/import` | Proses dengan beberapa langkah dan pratinjau. |
-| Buat project dari template | Route `/projects/new` | Pilih template, isi nama dan tanggal, lalu pratinjau tanggal task hasil pergeseran. |
+| Buat project | Route `/projects/new` | Divisi, nama, deskripsi, tanggal mulai dan selesai. |
 | Buat task lepas | Responsive dialog (`?new=task`) | Judul, tenggat, PIC (beberapa orang), reviewer opsional. Divisi bawaan dari `/me`. Setelah simpan, toast berisi tautan **Buka task**. |
-| Ubah detail atau perencanaan task | Responsive dialog `?edit=details` atau `?edit=planning` dari halaman task | — |
-| Item checklist | Di tempat: input **Tambah item** lalu Enter. Ubah nama dengan klik atau Enter. Hapus dengan Urungkan. | Batas jumlah item dari API ditampilkan. |
-| Keputusan review | Di halaman review, dengan bar keputusan sticky | Lihat [Antrean review dan keputusan](screen-patterns.md#antrean-review-dan-keputusan). Bukan modal, karena reviewer perlu melihat hasil kerja. |
+| Ubah task | Di tempat, di Detail task dan panel task | Pilihan dan tanggal tersimpan saat dipilih; judul dengan Enter; deskripsi tersimpan otomatis. Tidak ada dialog edit ([Detail task](screen-patterns.md#detail-task)). |
+| Sub-tugas | Di tempat, di bagian **Sub-tugas** Detail task induk: tombol **Tambah sub-tugas** membuka isian judul; Enter menyimpan dan mengosongkan isian, Esc menutup. | PIC terisi dari PIC induk ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)). |
+| Keputusan review | Di bagian **Keputusan** Detail task, dengan bar keputusan sticky di bawah | Lihat [Antrean review dan keputusan](screen-patterns.md#antrean-review-dan-keputusan). Bukan modal, karena reviewer perlu melihat hasil kerja. |
 | Anggota dan reviewer objective atau project | `Sheet` samping (`?people=edit`), lebar penuh di ponsel | `Combobox` multi-pilih dengan pencarian (debounce 300 ms). |
 | Buat user (nama, email, role, divisi) | Responsive dialog | 4 field. |
 | Ubah role user | `Select` + `AlertDialog` konfirmasi | Role memengaruhi akses. |
-| Nama divisi | Responsive dialog `?rename=division` dari header divisi | `/org/divisions/$divisionId/edit` hanya mengalihkan ke dialog ini. |
-| Visi dan daftar misi | Responsive dialog `?about=edit` dari menu **⋯** header divisi | Visi dan editor daftar misi (paling banyak 20, satu baris per misi, naik dan turun dengan tombol, hapus = arsipkan). Pengecualian heuristik ≤ 4 field: isinya satu daftar sejenis, dan dialog menjadi drawer layar penuh di ponsel. Konfirmasi arsip tampil di dalam dialog, bukan modal kedua. |
+| Nama divisi | Responsive dialog dari menu baris **Organisasi › Divisi** | Satu field. |
 | Visi saja | Responsive dialog `?about=vision` dari tombol **Ubah visi** di samping label Visi | Satu field. |
-| Tambah atau ubah satu misi | Responsive dialog `?about=mission` (tambah, dari **Tambah misi** di samping label Misi atau dari daftar objective kosong) dan `?editMission=ID` (ubah, dari menu per misi) | Satu field; disimpan lewat `PATCH /divisions/{id}` `missions` dengan `If-Match` (412 tampil sebagai konflik). |
+| Tambah atau ubah satu misi | Responsive dialog `?about=mission` (tambah, dari **Tambah misi** di samping label Misi atau dari daftar objective kosong) dan `?editMission=ID` (ubah, dari menu per misi) | Satu field; disimpan lewat `PATCH /divisions/{id}` `missions` dengan `If-Match` (412 tampil sebagai konflik). Misi baru masuk paling bawah; urutan misi tidak bisa diubah di aplikasi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). |
 | Arsipkan satu misi | `AlertDialog` dari menu per misi | Menyebut jumlah objective tahun ini yang memakai misi itu; objective tetap menunjuk misi yang diarsipkan. |
-| Supervisor divisi | Responsive dialog `?supervisors=edit` dari header divisi, di setiap halaman saudara divisi | — |
+| Tambah anggota divisi | Responsive dialog dari **Tambah anggota** di Divisi › Anggota; role anggota yang sudah ada diubah lewat menu barisnya | User dan role. Role Supervisor hanya ada bila `can_manage_supervisors`. |
 | Tim dan anggota tim | Dialog `?new=team` dan `Sheet` `?team=ID` di halaman **Divisi › Tim** | — |
 | Arsipkan divisi | `AlertDialog`, lalu toast **Urungkan** | — |
 | Editor knowledge | Route, editor dimuat secara lazy | Penjaga perubahan belum tersimpan berlaku (lihat [Perubahan belum tersimpan](#perubahan-belum-tersimpan)). |
@@ -113,7 +112,7 @@ Penempatan form Palemo:
 - **Tombol Back Android**: dialog Base UI bukan `<dialog>` native, dan `CloseWatcher` belum
   Baseline, sehingga Back meninggalkan route alih-alih menutup dialog. Karena itu:
   - Form create dan edit di dialog atau drawer menyimpan status bukanya di URL (`?new=task`,
-    `?edit=details`) lewat TanStack Router. Back menutup form, link langsung berfungsi, dan
+    `?edit=objective`) lewat TanStack Router. Back menutup form, link langsung berfungsi, dan
     refresh tidak menghilangkan konteks.
   - Konfirmasi (`AlertDialog`) tidak masuk URL.
   - Sumber: [MDN CloseWatcher](https://developer.mozilla.org/en-US/docs/Web/API/CloseWatcher) — V.

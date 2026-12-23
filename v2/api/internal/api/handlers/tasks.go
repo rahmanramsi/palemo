@@ -15,6 +15,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 	"github.com/palemo/palemo/v2/api/internal/reviewroute"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
 
@@ -23,14 +24,14 @@ type TaskHandlers struct {
 }
 
 func (h *TaskHandlers) taskSvc(ctx context.Context) *tasks.Service {
+	rs := h.reviewSvc(ctx)
 	return &tasks.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }, Events: h.Events,
-		OpenReview: h.reviewSvc(ctx).OpenForDone}
+		OpenReview: rs.OpenForDone, SubmitReview: rs.SubmitCreated}
 }
 
 const (
 	taskMaxTitle       = 200
 	taskMaxDescription = 10000
-	taskMaxItemTitle   = 500
 )
 
 func taskIDOut(id *uuid.UUID) nullable.Nullable[uuid.UUID] { return nullableOf(id) }
@@ -65,34 +66,25 @@ func taskAssigneeOut(t tasks.Task) nullable.Nullable[gen.UserSummary] {
 func taskAssigneesOut(t tasks.Task) []gen.TaskAssignee {
 	out := make([]gen.TaskAssignee, 0, len(t.Assignees))
 	for _, a := range t.Assignees {
-		ga := gen.TaskAssignee{Id: a.ID, Name: a.Name, IsPrimary: a.Primary}
-		if a.Role != "" {
-			r := gen.Role(a.Role)
-			ga.Role = &r
-		}
-		out = append(out, ga)
+		out = append(out, gen.TaskAssignee{Id: a.ID, Name: a.Name, IsPrimary: a.Primary})
 	}
 	if len(out) == 0 && t.Assignee != nil {
-		ga := gen.TaskAssignee{Id: t.Assignee.ID, Name: t.Assignee.Name, IsPrimary: true}
-		if t.Assignee.Role != "" {
-			r := gen.Role(t.Assignee.Role)
-			ga.Role = &r
-		}
-		out = append(out, ga)
+		out = append(out, gen.TaskAssignee{Id: t.Assignee.ID, Name: t.Assignee.Name, IsPrimary: true})
 	}
 	return out
 }
 
 func taskOut(t tasks.Task) gen.Task {
 	return gen.Task{Assignees: taskAssigneesOut(t),
-		Id: t.ID, DivisionId: t.DivisionID, KpiId: taskIDOut(t.KpiID), ProjectId: taskIDOut(t.ProjectID),
+		Id: t.ID, Number: t.Number, Key: t.Key, DivisionId: t.DivisionID, KpiId: taskIDOut(t.KpiID), ProjectId: taskIDOut(t.ProjectID),
 		Title: t.Title, Description: nullableStr(t.Description), Status: gen.TaskStatus(t.Status),
 		Priority: gen.TaskPriority(t.Priority), AssigneeId: taskIDOut(t.AssigneeID), Assignee: taskAssigneeOut(t),
 		StartDate: nullableDateOut(t.StartDate), DueDate: nullableDateOut(t.DueDate), Position: t.Position,
-		ChecklistTotal: t.ChecklistTotal, ChecklistDone: t.ChecklistDone, AttachmentCount: t.AttachmentCount, Context: taskContextOut(t),
+		AttachmentCount: t.AttachmentCount, Context: taskContextOut(t),
 		CompletedAt: nullableTimeOut(t.CompletedAt), Version: t.Version, CreatedBy: t.CreatedBy,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ReviewRequired: t.ReviewRequired, RevisionRequested: t.RevisionRequested, AwaitingApproval: t.AwaitingApproval,
 		Labels: taskLabelsOut(t.Labels), BoardColumnId: taskIDOut(t.BoardColumnID), ArchivedAt: nullableTimeOut(t.ArchivedAt),
+		ParentTaskId: taskIDOut(t.ParentTaskID), SubtaskProgress: gen.TaskSubtaskProgress{Done: t.SubtaskDone, Total: t.SubtaskTotal},
 	}
 }
 
@@ -114,14 +106,6 @@ func tasksOut(ctx context.Context, ts []tasks.Task) []gen.Task {
 	return out
 }
 
-func taskItemOut(i tasks.ChecklistItem) gen.ChecklistItem {
-	return gen.ChecklistItem{
-		Id: i.ID, TaskId: i.TaskID, Title: i.Title, Done: i.Done, Position: i.Position,
-		DoneAt: nullableTimeOut(i.DoneAt), DoneBy: nullableOf(i.DoneBy), Version: i.Version,
-		CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt,
-	}
-}
-
 func (h *TaskHandlers) withReviewsOfAuthorizedTask(ctx context.Context, d gen.TaskDetail) (gen.TaskDetail, error) {
 	rs, err := h.reviewHistoryOfAuthorizedTask(ctx, d.Id, d.AssigneeId)
 	if err != nil {
@@ -137,18 +121,26 @@ func taskDetailOut(ctx context.Context, t tasks.Task) gen.TaskDetail {
 		b.Permissions = taskPerms(p, t)
 	}
 	return gen.TaskDetail{
-		Id: b.Id, DivisionId: b.DivisionId, KpiId: b.KpiId, ProjectId: b.ProjectId, Title: b.Title,
+		Id: b.Id, Number: b.Number, Key: b.Key, DivisionId: b.DivisionId, KpiId: b.KpiId, ProjectId: b.ProjectId, Title: b.Title,
 		Description: b.Description, Status: b.Status, Priority: b.Priority, AssigneeId: b.AssigneeId,
 		Assignee: b.Assignee, Assignees: b.Assignees, StartDate: b.StartDate, DueDate: b.DueDate, Position: b.Position,
-		ChecklistTotal: b.ChecklistTotal, ChecklistDone: b.ChecklistDone, AttachmentCount: b.AttachmentCount, Context: b.Context,
+		AttachmentCount: b.AttachmentCount, Context: b.Context,
 		CompletedAt: b.CompletedAt, Version: b.Version, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt,
-		UpdatedAt: b.UpdatedAt, Checklist: mapItems(t.Checklist, taskItemOut), Reviews: []gen.Review{},
-		Permissions: b.Permissions, RelatedKnowledge: mapItems(t.RelatedKnowledge, relatedKnowledgeOut),
+		UpdatedAt: b.UpdatedAt, Reviews: []gen.Review{},
+		Permissions: b.Permissions, CreatedByUser: userRefOut(&b.CreatedBy, t.CreatedByName),
 		Reviewers: peopleOut(t.Reviewers, 50), ReviewerSource: reviewerSourceOut(t.ReviewerSource),
-		ReviewRequired: t.ReviewRequired, ReviewRequiredByParent: t.ParentReview, RevisionRequested: b.RevisionRequested, AwaitingApproval: b.AwaitingApproval,
+		ReviewRequired: t.ReviewRequired, RevisionRequested: b.RevisionRequested, AwaitingApproval: b.AwaitingApproval,
 		Labels: b.Labels, BoardColumnId: b.BoardColumnId, ArchivedAt: b.ArchivedAt,
-		Recurrence: recurrenceOut(t.Recurrence),
+		Recurrence: recurrenceOut(t.Recurrence), ParentTaskId: b.ParentTaskId, SubtaskProgress: b.SubtaskProgress,
+		Subtasks: tasksOut(ctx, t.Subtasks), SubtasksNextCursor: nullableStr(t.SubtasksNextCursor), Parent: taskParentOut(t.Parent),
 	}
+}
+
+func taskParentOut(r *tasks.ParentRef) nullable.Nullable[gen.TaskParentRef] {
+	if r == nil {
+		return nullable.NewNullNullable[gen.TaskParentRef]()
+	}
+	return nullable.NewNullableWithValue(gen.TaskParentRef{Id: r.ID, Key: r.Key, Title: r.Title})
 }
 
 func reviewerSourceOut(s string) nullable.Nullable[gen.TaskReviewerSource] {
@@ -210,12 +202,6 @@ func taskPriorityIn(v *apperr.ValidationError, p *gen.TaskPriority) *string {
 	return &s
 }
 
-func taskItemPositionIn(v *apperr.ValidationError, p *int32) {
-	if p != nil && (*p < 0 || *p > tasks.MaxItemPosition) {
-		v.Add("position", "out_of_range", "Must be between 0 and 1000.")
-	}
-}
-
 func taskQueryIn(q *string) (*string, error) {
 	if q == nil {
 		return nil, nil
@@ -227,39 +213,96 @@ func taskQueryIn(q *string) (*string, error) {
 	return &s, nil
 }
 
+type taskFilterIn struct {
+	divisionID                          uuid.UUID
+	kpiID, projectID, assigneeID, label *uuid.UUID
+	noProject, standalone               *bool
+	overdue, open, unassigned, followed *bool
+	status                              *[]gen.TaskStatus
+	q                                   *string
+	due                                 *string
+	dueValid                            bool
+}
+
+func taskFilter(in taskFilterIn) (tasks.ListFilter, error) {
+	f := tasks.ListFilter{DivisionID: in.divisionID, KpiID: in.kpiID, ProjectID: in.projectID, AssigneeID: in.assigneeID, Standalone: in.standalone}
+	if in.status != nil {
+		st := make([]string, 0, len(*in.status))
+		for _, v := range *in.status {
+			if !v.Valid() {
+				return f, errParam("status", "Unknown status.")
+			}
+			st = append(st, string(v))
+		}
+		f.Statuses = tasks.NormalizeStatuses(st)
+	}
+	if in.noProject != nil && *in.noProject {
+		if f.ProjectID != nil {
+			return f, errParam("no_project", "no_project cannot be combined with project_id.")
+		}
+		f.NoProject = true
+	}
+	var err error
+	if f.Q, err = taskQueryIn(in.q); err != nil {
+		return f, err
+	}
+	if in.overdue != nil && *in.overdue {
+		if f.KpiID != nil || f.ProjectID != nil {
+			return f, errParam("overdue", "overdue cannot be combined with kpi_id or project_id.")
+		}
+		f.Overdue = true
+	}
+	if in.open != nil && *in.open {
+		if f.KpiID != nil {
+			return f, errParam("open", "open cannot be combined with kpi_id.")
+		}
+		f.Open = true
+	}
+	if in.unassigned != nil && *in.unassigned {
+		if f.AssigneeID != nil {
+			return f, errParam("unassigned", "unassigned cannot be combined with assignee_id.")
+		}
+		f.Unassigned = true
+	}
+	if in.due != nil {
+		if !in.dueValid {
+			return f, errParam("due", "due must be today, overdue, week or none.")
+		}
+		if f.Overdue {
+			return f, errParam("due", "due cannot be combined with overdue=true.")
+		}
+		f.Due = *in.due
+	}
+	f.LabelID = in.label
+	f.Followed = in.followed != nil && *in.followed
+	return f, nil
+}
+
 func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestObject) (gen.ListTasksResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
 	pr := req.Params
-	f := tasks.ListFilter{KpiID: pr.KpiId, ProjectID: pr.ProjectId, AssigneeID: pr.AssigneeId, Standalone: pr.Standalone}
-	if pr.DivisionId != nil {
-		d := *pr.DivisionId
-		f.DivisionID = &d
-	}
-	if pr.Status != nil {
-		if !pr.Status.Valid() {
-			return nil, errParam("status", "Unknown status.")
+	if pr.ParentId != nil {
+		if pr.KpiId != nil || pr.ProjectId != nil || pr.NoProject != nil || pr.AssigneeId != nil || pr.Standalone != nil || pr.Q != nil ||
+			pr.Overdue != nil || pr.Open != nil || pr.Unassigned != nil || pr.Due != nil || pr.LabelId != nil ||
+			pr.Followed != nil || pr.Archived != nil || pr.BoardColumnId != nil || (pr.Sort != nil && *pr.Sort == gen.Board) {
+			return nil, errParam("parent_id", "parent_id combines only with status, sort, cursor and limit.")
 		}
-		s := string(*pr.Status)
-		f.Status = &s
 	}
-	if f.Q, err = taskQueryIn(pr.Q); err != nil {
+	in := taskFilterIn{divisionID: pr.DivisionId, kpiID: pr.KpiId, projectID: pr.ProjectId, assigneeID: pr.AssigneeId, label: pr.LabelId,
+		noProject: pr.NoProject, standalone: pr.Standalone, overdue: pr.Overdue, open: pr.Open, unassigned: pr.Unassigned,
+		followed: pr.Followed, status: pr.Status, q: pr.Q}
+	if pr.Due != nil {
+		d := string(*pr.Due)
+		in.due, in.dueValid = &d, pr.Due.Valid()
+	}
+	f, err := taskFilter(in)
+	if err != nil {
 		return nil, err
 	}
-	if pr.Overdue != nil && *pr.Overdue {
-		if f.KpiID != nil || f.ProjectID != nil {
-			return nil, errParam("overdue", "overdue cannot be combined with kpi_id or project_id.")
-		}
-		f.Overdue = true
-	}
-	if pr.Open != nil && *pr.Open {
-		if f.KpiID != nil {
-			return nil, errParam("open", "open cannot be combined with kpi_id.")
-		}
-		f.Open = true
-	}
+	f.ParentID = pr.ParentId
 	if pr.Sort != nil {
 		if !pr.Sort.Valid() {
 			return nil, errParam("sort", "Unknown sort.")
@@ -270,22 +313,6 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 		f.Sort = string(*pr.Sort)
 		f.Board = f.Sort == tasks.SortBoard
 	}
-	if pr.Unassigned != nil && *pr.Unassigned {
-		if f.AssigneeID != nil {
-			return nil, errParam("unassigned", "unassigned cannot be combined with assignee_id.")
-		}
-		f.Unassigned = true
-	}
-	if pr.Due != nil {
-		if !pr.Due.Valid() {
-			return nil, errParam("due", "due must be today, overdue, week or none.")
-		}
-		if f.Overdue {
-			return nil, errParam("due", "due cannot be combined with overdue=true.")
-		}
-		f.Due = string(*pr.Due)
-	}
-	f.LabelID = pr.LabelId
 	if pr.Archived != nil {
 		if !f.Board {
 			return nil, errParam("archived", "archived requires sort=board.")
@@ -294,6 +321,9 @@ func (h *TaskHandlers) ListTasks(ctx context.Context, req gen.ListTasksRequestOb
 		f.Archived = &a
 	}
 	if pr.BoardColumnId != nil {
+		if f.NoProject {
+			return nil, errParam("no_project", "no_project cannot be combined with board_column_id.")
+		}
 		if !f.Board || f.ProjectID == nil {
 			return nil, errParam("board_column_id", "board_column_id requires sort=board and project_id.")
 		}
@@ -339,15 +369,9 @@ func (h *TaskHandlers) CreateTask(ctx context.Context, req gen.CreateTaskRequest
 		in.Status = &st
 	}
 	in.BoardColumnID = b.BoardColumnId
-	if b.Checklist != nil {
-		if len(*b.Checklist) > tasks.MaxChecklistItems {
-			v.Add("checklist", "too_many", "At most 200 items.")
-		} else {
-			in.Checklist = make([]string, 0, len(*b.Checklist))
-			for i, it := range *b.Checklist {
-				in.Checklist = append(in.Checklist, requiredName(v, apperr.Index("checklist", i)+".title", it.Title, taskMaxItemTitle))
-			}
-		}
+	in.ParentTaskID, _ = taskIDIn(v, "parent_task_id", b.ParentTaskId)
+	if in.ParentTaskID != nil && in.BoardColumnID != nil {
+		v.Add("board_column_id", "not_allowed", "A sub-task has no board column.")
 	}
 	if err := v.OrNil(); err != nil {
 		return nil, err
@@ -373,6 +397,22 @@ func (h *TaskHandlers) GetTask(ctx context.Context, req gen.GetTaskRequestObject
 		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
+func (h *TaskHandlers) GetTaskByKey(ctx context.Context, req gen.GetTaskByKeyRequestObject) (gen.GetTaskByKeyResponseObject, error) {
+	if _, _, ok := tasknum.ParseKey(req.Params.Key); !ok {
+		return nil, errParam("key", "key must be a task number such as KEU-123.")
+	}
+	t, err := h.taskSvc(ctx).GetByKey(ctx, req.Params.DivisionId, req.Params.Key)
+	if err != nil {
+		return nil, err
+	}
+	body, err := h.withReviewsOfAuthorizedTask(ctx, taskDetailOut(ctx, t))
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetTaskByKey200JSONResponse{Body: body, Headers: gen.GetTaskByKey200ResponseHeaders{
+		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
 func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObject) (gen.UpdateTaskResponseObject, error) {
 	version, err := ParseIfMatch(req.Params.IfMatch)
 	if err != nil {
@@ -384,7 +424,7 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 	b := req.Body
 	if b.Title == nil && !b.Description.IsSpecified() && b.Priority == nil && b.Status == nil && !b.AssigneeId.IsSpecified() &&
 		!b.KpiId.IsSpecified() && !b.ProjectId.IsSpecified() && !b.StartDate.IsSpecified() && !b.DueDate.IsSpecified() && b.Position == nil &&
-		b.AssigneeIds == nil && b.ReviewerIds == nil && b.ReviewRequired == nil {
+		b.AssigneeIds == nil && b.ReviewerIds == nil && b.ReviewRequired == nil && !b.ParentTaskId.IsSpecified() {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
@@ -397,7 +437,7 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 	in.Priority = taskPriorityIn(v, b.Priority)
 	if b.Status != nil {
 		if !b.Status.Valid() {
-			v.Add("status", "not_allowed", "Only todo and in_progress can be set directly.")
+			v.Add("status", "not_allowed", "Only backlog, todo, in_progress and blocked can be set directly.")
 		}
 		s := string(*b.Status)
 		in.Status = &s
@@ -407,9 +447,11 @@ func (h *TaskHandlers) UpdateTask(ctx context.Context, req gen.UpdateTaskRequest
 	in.ReviewerIDs, in.SetReviewers = taskPeopleIn(v, "reviewer_ids", b.ReviewerIds, reviewroute.MaxReviewers)
 	in.KpiID, in.SetKpi = taskIDIn(v, "kpi_id", b.KpiId)
 	in.ProjectID, in.SetProject = taskIDIn(v, "project_id", b.ProjectId)
+	in.ParentTaskID, in.SetParent = taskIDIn(v, "parent_task_id", b.ParentTaskId)
 	in.StartDate, in.SetStart = taskDateIn(b.StartDate)
 	in.DueDate, in.SetDue = taskDateIn(b.DueDate)
 	in.ReviewRequired = b.ReviewRequired
+	in.UndoContextChange = b.UndoContextChange != nil && *b.UndoContextChange
 	if b.Position != nil {
 		if *b.Position < 0 || *b.Position > tasks.MaxTaskPosition {
 			v.Add("position", "out_of_range", "Must be between 0 and 1000000.")
@@ -440,63 +482,4 @@ func (h *TaskHandlers) DeleteTask(ctx context.Context, req gen.DeleteTaskRequest
 		return nil, err
 	}
 	return gen.DeleteTask204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *TaskHandlers) CreateChecklistItem(ctx context.Context, req gen.CreateChecklistItemRequestObject) (gen.CreateChecklistItemResponseObject, error) {
-	if req.Body == nil {
-		return nil, errEmptyBody
-	}
-	v := &apperr.ValidationError{}
-	title := requiredName(v, "title", req.Body.Title, taskMaxItemTitle)
-	taskItemPositionIn(v, req.Body.Position)
-	if err := v.OrNil(); err != nil {
-		return nil, err
-	}
-	it, err := h.taskSvc(ctx).CreateItem(ctx, req.TaskId, title, req.Body.Position)
-	if err != nil {
-		return nil, err
-	}
-	return gen.CreateChecklistItem201JSONResponse{Body: taskItemOut(it), Headers: gen.CreateChecklistItem201ResponseHeaders{
-		ETag: ETag(it.Version), Location: taskLocation(req.TaskId) + "/checklist/" + it.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *TaskHandlers) UpdateChecklistItem(ctx context.Context, req gen.UpdateChecklistItemRequestObject) (gen.UpdateChecklistItemResponseObject, error) {
-	version, err := ParseIfMatch(req.Params.IfMatch)
-	if err != nil {
-		return nil, err
-	}
-	if req.Body == nil {
-		return nil, errEmptyBody
-	}
-	b := req.Body
-	if b.Title == nil && b.Done == nil && b.Position == nil {
-		return nil, errNoFields()
-	}
-	v := &apperr.ValidationError{}
-	in := tasks.ItemPatch{Done: b.Done, Position: b.Position}
-	if b.Title != nil {
-		s := requiredName(v, "title", *b.Title, taskMaxItemTitle)
-		in.Title = &s
-	}
-	taskItemPositionIn(v, b.Position)
-	if err := v.OrNil(); err != nil {
-		return nil, err
-	}
-	it, err := h.taskSvc(ctx).UpdateItem(ctx, req.TaskId, req.ItemId, version, in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.UpdateChecklistItem200JSONResponse{Body: taskItemOut(it), Headers: gen.UpdateChecklistItem200ResponseHeaders{
-		ETag: ETag(it.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *TaskHandlers) DeleteChecklistItem(ctx context.Context, req gen.DeleteChecklistItemRequestObject) (gen.DeleteChecklistItemResponseObject, error) {
-	version, present, err := ParseIfMatchOptional(req.Params.IfMatch)
-	if err != nil {
-		return nil, err
-	}
-	if err := h.taskSvc(ctx).DeleteItem(ctx, req.TaskId, req.ItemId, version, present); err != nil {
-		return nil, err
-	}
-	return gen.DeleteChecklistItem204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }

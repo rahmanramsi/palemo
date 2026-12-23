@@ -4,6 +4,179 @@ Tingkat: journey gagal, perlu mengetik URL, atau jalan buntu = high. Waktu bukti
 video MP4; path bukti relatif terhadap direktori output. Bukti D-21–D-27 menunjuk rekaman sebelum perbaikan, yang sudah
 ditimpa rekaman ronde perbaikan; waktu di baris **Status** menunjuk rekaman baru.
 
+## D-43 — Pembaca layar menyebut reviewer task sebagai "PIC"
+
+- **Tingkat:** low
+- **Journey:** ditemukan di snapshot aksesibilitas J-S11 langkah 4 (desktop, run penuh ronde 4); journey tidak gagal karenanya.
+- **Status:** Diperbaiki (gerbang akhir ronde 4). `PicAvatars` menerima `kind="reviewer"` dan teks pembaca layarnya menjadi
+  "Reviewer: ‹nama›"; dipakai di properti Reviewer Detail task. Test `tests/pic-avatars-kind.test.tsx`.
+- **Gejala:** bila task punya lebih dari satu reviewer, nilai Reviewer di panel properti berisi teks tersembunyi "PIC: Dev
+  Supervisor and W2 Smoke Sup …". Pembaca layar membacanya sebagai PIC, dan `getByText(/^PIC: /)` bisa menemukan
+  reviewer, bukan PIC.
+- **Bukti:** `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/r4/run1/test-results-pool/J-S11-J-S11-Membuat-kartu--36db5-detail-lalu-mengarsipkannya-desktop/error-context.md`.
+
+## D-42 — "Part of" di panel properti hanya menampilkan ikon, KPI induk tidak bisa dibuka
+
+- **Tingkat:** high
+- **Journey:** J-R2 langkah 6 (desktop, run penuh ronde 4, 2026-12-23).
+- **Status:** Diperbaiki (gerbang akhir ronde 4). Kontrol "Part of" yang bisa diubah kini memberi nilai (ikon, nama, tautan)
+  sisa lebar baris dan tombol pemicu hanya selebar ikonnya bila task sudah tertaut
+  (`data-task-part-of-control="linked"`, dikecualikan dari aturan lebar penuh `alignedControls` di `task-properties.tsx`).
+- **Gejala:** di Detail task dengan panel properti di kanan, task yang tertaut ke KPI atau project menampilkan "Part
+  of" hanya berupa ikon. Nama KPI tidak terlihat dan tautannya berukuran nol, sehingga PIC tidak bisa kembali ke KPI
+  berisiko dari task tindak lanjut. Penyebabnya, tombol pemicu yang bisa diubah dipaksa selebar baris (`w-full`, `shrink-0`)
+  dan mendesak nilai di sebelahnya sampai lebarnya nol. Muncul sejak susunan panel properti ADR 0063.
+- **Bukti:** `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/r4/run1/shots/J-R2-desktop/06-buka-task-lalu-ikuti-part-of-kembali-ke-GAGAL.png`.
+
+## D-41 — Toast "‹tab› closed · Reopen" menutup bar keputusan review
+
+- **Tingkat:** high
+- **Journey:** J-M3 langkah 6, J-V2 langkah 3, J-S8 langkah 2 (desktop, run pool ronde 2). Lulus saat dijalankan sendiri
+  dengan sedikit tab terbuka.
+- **Status:** Diperbaiki (thr_dipd5eeerr). J-M3, J-V2 (desktop dan ponsel), dan J-S8 lulus dengan tempo manusiawi dan pada run penuh ronde 3.
+  di halaman pendek bar berhenti di atas tepi bawah layar, sedangkan offset toast tetap dihitung dari tepi bawah layar.
+  Selama ada toast, viewport toast kini mengukur posisi bar aksi yang menempel (`[data-detail-bar]`,
+  `[data-sticky-footer]`) dan menaruh toast 12 px di atasnya (`toast-clearance.ts`, test `toast-clearance.test.ts`).
+  Diperiksa di salinan API/DB sendiri dengan toast tab yang tertutup: 1280×800 (bar di tepi bawah dan di halaman pendek)
+  dan 360×740, toast tidak menutupi bar.
+- **Gejala:** saat batas Halaman terbuka menutup tab tertua, toast "‹nama tab› closed" dengan **Reopen** muncul di kanan
+  bawah tepat di atas bar keputusan yang menempel di halaman keputusan review. Tombol **Approve task** dan
+  **Request revision** tertutup minimal 15 detik, sehingga reviewer tidak bisa memutuskan sampai toast ditutup.
+  Aturan toast tidak boleh menutupi bar aksi yang menempel sudah ada untuk ponsel (N-1) dan juga berlaku di sini.
+- **Bukti:** `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/journeys-final2/shots/J-M3-desktop/06-klik-approve-task-GAGAL.png`,
+  `…/J-V2-desktop/03-approve-task-konfirmasi-GAGAL.png`, `…/J-S8-desktop/02-supervisor-meminta-revisi-dengan-catatan-GAGAL.png`.
+
+## D-29 — Kontrol Status di Detail task membuat halaman gagal dimuat
+
+- **Tingkat:** high
+- **Journey:** J-S10 langkah 7, J-S4 langkah 3 (desktop dan ponsel), J-T2 langkah 4 (ponsel). Gerbang akhir 2026-12-19.
+- **Status:** Diperbaiki (thr_mwkwpcxctk). J-S10, J-S4 (desktop dan ponsel), dan J-T2 (ponsel) lulus pada run 2026-12-19 ronde 2.
+- **Gejala:** membuka kontrol Status di Detail task mengganti halaman menjadi "Page couldn’t be loaded". Tanpa
+  seret, status tidak bisa diubah, padahal pindah kolom tanpa seret lewat Detail task
+  ([0056](../decisions/0056-papan-dan-kartu.md)). Di ponsel tidak ada jalan lain.
+- **Dugaan penyebab:** konsol "MenuGroupContext is missing" (Base UI `Menu.GroupLabel` tanpa `Menu.Group`), sama
+  dengan D-28.
+- **Bukti:** `shots/J-S10-desktop/07-buka-kartu-status-done-tanpa-review-kart-GAGAL.png`,
+  `shots/J-S4-mobile/03-buka-sub-tugas-pertama-lalu-pindahkan-ke-GAGAL.png`,
+  `shots/J-T2-mobile/04-pindahkan-ke-in-progress-seret-di-deskto-GAGAL.png`.
+
+## D-30 — Supervisor tidak punya Kinerja dan Beban kerja
+
+- **Tingkat:** high
+- **Journey:** J-V3 langkah 2 (desktop dan ponsel), J-A2 langkah 7 (desktop dan ponsel).
+- **Status:** Diperbaiki. Rail supervisor memuat Performance dan Workload; J-V3 dan J-A2 (desktop dan ponsel) lulus pada ronde 2.
+- **Gejala:** rail supervisor hanya berisi My division, Review queue, Tasks, My KPIs, dan Knowledge. Tabel role di
+  [0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md) memberi supervisor **Kinerja** dan
+  **Beban kerja** di Lainnya. Workload hanya tercapai dengan mengetik URL, dan agen fase 1 melaporkan `/workload`
+  menjawab "Page not available".
+- **Bukti:** `shots/J-V3-desktop/02-rail-workload-operations-minggu-depan-ca-GAGAL.png`,
+  `shots/J-A2-desktop/07-pengguna-menu-baris-aktivitas-log-audit-GAGAL.png`.
+
+## D-31 — Daftar Decided di Antrean tinjauan timeout di bawah beban
+
+- **Tingkat:** high
+- **Journey:** J-V2 langkah 6 (desktop dan ponsel), J-V7 langkah 5, J-T1 langkah 9, J-M3 langkah 6, J-S8 langkah 2
+  pada run pool 6 worker; lulus saat dijalankan sendiri.
+- **Status:** Diperbaiki. Index baru `000075_reviews_decided_division_idx`, dan database pool kini di-`ANALYZE` setelah reset dan clone (`reset-db.sh`, `pool.sh`). Ronde 2: 0 jawaban `503` di log API pool; J-T1, J-V7, dan Decided di J-V2 lulus.
+- **Gejala:** `GET /api/v1/me/reviews?status=decided` menjawab `503 query_timeout` setelah sekitar 5 detik (15 kali di
+  log API pool). Halaman tetap menampilkan baris yang menunggu di bawah judul "Decided reviews" tanpa pesan galat.
+- **Bukti:** `pool/api-81*.log` (cari `"status":503`), `shots/J-V2-desktop/06-decided-task-yang-disetujui-berstatus-do-GAGAL.png`.
+
+## D-32 — Kontrol simpul Peta tujuan tidak bisa diklik dengan mouse
+
+- **Tingkat:** high
+- **Journey:** J-V8 langkah 2.
+- **Status:** Diperbaiki. J-V8 lulus pada ronde 2.
+- **Gejala:** tombol lipat/buka, tambah misi, objective, dan KPI di simpul peta tidak menerima klik; pane
+  `.react-flow__renderer` menangkap pointer dan `.react-flow__nodes` memakai `pointer-events: none`. Hanya fokus
+  keyboard + Enter yang bekerja ([0057](../decisions/0057-peta-tujuan-divisi.md)).
+- **Bukti:** `shots/J-V8-desktop/02-lipat-lalu-buka-simpul-objective-dan-sim-GAGAL.png`,
+  `videos/J-V8-membaca-peta-tujuan-divisi-dan-menambah-objectiv-1280.mp4`.
+
+## D-33 — Task Rejected menampilkan Submit for review sebagai aksi utama
+
+- **Tingkat:** medium
+- **Journey:** J-V7 langkah 8 (desktop dan ponsel, juga saat dijalankan sendiri).
+- **Status:** Diperbaiki. J-V7 (desktop dan ponsel) lulus pada ronde 2.
+- **Gejala:** task berstatus Rejected masih menawarkan **Submit for review** di Detail task
+  ([0053](../decisions/0053-status-backlog-terhambat-dan-ditolak-gabungan.md)).
+- **Bukti:** `videos/J-V7-menolak-task-dengan-alasan-dan-staff-melihat-aki-1280.mp4`; run sendiri di
+  `/Users/vantage/.bb/thread-storage/thr_trpg4xp4eu/journeys-solo2/shots/J-V7-desktop/`.
+
+## D-34 — Tunda tidak menampilkan toast dengan Urungkan
+
+- **Tingkat:** medium
+- **Journey:** J-S20 langkah 8.
+- **Status:** Diperbaiki. J-S20 lulus pada ronde 2.
+- **Gejala:** setelah **Snooze** dari baris Kotak masuk atau menu ⋯ Detail task tidak ada toast "Snoozed" dengan
+  **Undo**, padahal [0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md) memberi urungkan 10 detik.
+- **Bukti:** `shots/J-S20-desktop/08-baris-task-snooze-1-day-lalu-undo-di-toa-GAGAL.png`.
+
+## D-35 — "All at risk" dari Kinerja menyorot Divisi
+
+- **Tingkat:** medium
+- **Journey:** J-M1 langkah 3 (desktop dan ponsel).
+- **Status:** Diperbaiki. J-M1 (desktop dan ponsel) lulus pada ronde 2.
+- **Gejala:** daftar "All at risk" yang dibuka dari Performance menyorot **Divisions** di panel Organization,
+  bukan **Performance**.
+- **Bukti:** `shots/J-M1-desktop/03-all-at-risk-jumlah-baris-daftar-sama-den-GAGAL.png`.
+
+## D-36 — Baris divisi terarsip membuka divisi aktif
+
+- **Tingkat:** medium
+- **Journey:** J-A5 langkah 5.
+- **Status:** Diperbaiki untuk baris divisi; J-A5 lulus pada ronde 2. Tab Halaman terbuka untuk divisi terarsip masih menampilkan divisi aktif (diketahui, di luar lingkup ronde ini).
+- **Gejala:** di Organisasi › Divisi dengan filter Diarsipkan, mengklik baris divisi terarsip membuka halaman divisi
+  aktif, bukan divisi yang diklik.
+- **Bukti:** `videos/J-A5-mengarsipkan-dan-memulihkan-divisi-1280.mp4`, `records/J-A5-desktop.json`.
+
+## D-37 — Halaman Anggota divisi tidak menampilkan tim anggota
+
+- **Tingkat:** medium
+- **Journey:** J-A1 langkah 6, J-A6 langkah 3.
+- **Status:** Diperbaiki. J-A1 dan J-A6 lulus pada ronde 2.
+- **Gejala:** Divisi › Anggota menampilkan nama dan peran tanpa tim, sehingga admin tidak bisa memastikan tim
+  anggota baru dari halaman itu ([peta layar](../plans/web-screen-map.md), Divisi › Anggota).
+- **Bukti:** `shots/J-A1-desktop/06-muat-ulang-supervisor-tim-serta-anggota-GAGAL.png`.
+
+## D-38 — Aktivitas user tidak mencatat perubahan peran keanggotaan
+
+- **Tingkat:** medium
+- **Journey:** J-A2 langkah 7 (dilaporkan agen fase 1; di run akhir langkah itu gagal lebih dulu pada D-30).
+- **Status:** Diperbaiki (migrasi `000076`, `000077`). J-A2 langkah 7 menemukan event "Peran anggota divisi diubah" pada ronde 2.
+- **Gejala:** Pengguna › menu baris › Aktivitas tidak memuat event `division.member_role` saat staff dijadikan
+  supervisor divisi.
+
+## D-39 — Halaman Divisi melebar ke samping di 768 px
+
+- **Tingkat:** medium
+- **Sumber:** cek browser gerbang akhir (staff, supervisor, manager; tema terang).
+- **Status:** Diperbaiki. Cek browser ronde 2: 0 halaman dengan scroll samping dari 75 screenshot (360, 768, 1280).
+- **Gejala:** di lebar 768 px baris filter (List/Map, tahun, misi, risiko) dan tabel Objective melebihi lebar
+  halaman sehingga dokumen bisa di-scroll ke samping; kolom KPIs dan filter risiko terpotong.
+- **Bukti:** `/Users/vantage/.bb/thread-storage/thr_etptwjcdgz/final-check/supervisor-division-768-light.png`,
+  `staff-division-768-light.png`, `manager-divisions-768-light.png`.
+
+## D-40 — Nama aksesibel Antrean tinjauan di rail diawali koma
+
+- **Tingkat:** low
+- **Journey:** J-S6, J-S8, J-M3 (pencocokan label).
+- **Status:** Diperbaiki. Nama aksesibel kini "Review queue, ‹n› waiting".
+- **Gejala:** tautan rail bernama ", 33 waiting Review queue" karena badge dirender sebelum label
+  (`web/src/app/shell/rail.tsx`, `RailBadge`).
+
+## Temuan kecil lain dari gerbang akhir
+
+Dilaporkan agen saat menjelajah, tidak diperiksa oleh journey: pemilih anggota tim menawarkan orang yang bukan
+anggota divisi lalu gagal saat disimpan ("Pilih orang lain"); peran organisasi kosong tampil "Tidak ada"; daftar
+Knowledge "This division" tetap "Loading…" untuk user tanpa divisi.
+
+**Status:** Diperbaiki. Pemilih anggota tim memakai `GET /people?division_id=‹divisi tim›`, sehingga hanya anggota
+divisi tim yang ditawarkan. Peran organisasi kosong tampil "Tanpa peran organisasi" di tabel dan kartu Pengguna,
+sesuai peta layar. Knowledge "This division" untuk user tanpa divisi menampilkan "No division yet". Tanpa uji unit;
+dicek di browser 1280 dan 360 (admin, dan Staff PT Bumi untuk Knowledge). Journey belum dijalankan ulang (menunggu
+run pemilik).
+
 ## D-28 — Menu "Move to" di Board membuat halaman gagal dimuat
 
 - **Tingkat:** high

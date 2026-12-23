@@ -12,11 +12,12 @@ import {
   getGetProjectQueryKey,
   getListProjectsQueryKey,
 } from "@/api/generated/endpoints/projects/projects";
-import { getListTasksQueryKey } from "@/api/generated/endpoints/tasks/tasks";
+import { getGetTaskQueryKey, getListTasksQueryKey } from "@/api/generated/endpoints/tasks/tasks";
 
 export type TaskParentRef = {
   kpi_id: string | null;
   project_id: string | null;
+  parent_task_id?: string | null;
   context?: { objective_id: string | null } | undefined;
 };
 
@@ -33,6 +34,7 @@ export function invalidateAfterTaskChange(
       keys.push(getGetObjectiveQueryKey(objectiveId), getListObjectiveKpisQueryKey(objectiveId));
     }
   }
+  if (task?.parent_task_id) keys.push(getGetTaskQueryKey(task.parent_task_id));
   if (task?.project_id) {
     keys.push(getGetProjectQueryKey(task.project_id), getListProjectsQueryKey());
   }

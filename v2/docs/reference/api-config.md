@@ -24,8 +24,8 @@ Nilai dev ada di `v2/api/.env.example`. Bila `.env` tidak ada, target `make` mem
 | `DB_TRANSACTION_TIMEOUT` | `15s` | Harus sama dengan atau lebih besar dari `DB_STATEMENT_TIMEOUT`. |
 | `DB_IDLE_IN_TX_TIMEOUT` | `30s` | |
 | `DB_CONNECT_TIMEOUT` | `5s` | |
-| `HTTP_HANDLER_TIMEOUT` | `10s` | Deadline konteks per request, harus lebih kecil dari `HTTP_WRITE_TIMEOUT`. Route mahal mendapat 20 detik lewat `server.Options.RouteTimeouts` di `cmd/api/main.go`: `GET /dashboard/overview`, `GET /dashboard/divisions/{division_id}`, `GET /dashboard/workload`, dan `GET /dashboard/durations`. |
-| `HTTP_MAX_BODY_BYTES` | `1048576` | Batas global (webhook Ecopa memakai sampai 1 MiB). Setiap operasi `/api/v1` dibatasi 64 KiB (`413 payload_too_large`), kecuali `createTask` 512 KiB, `createProjectTemplate`/`updateProjectTemplate` 256 KiB, `createKnowledge`/`updateKnowledge` 192 KiB, `reportClientError` 16 KiB, dan `recordEvent` 4 KiB (`internal/api/handlers/telemetry.go`). |
+| `HTTP_HANDLER_TIMEOUT` | `10s` | Deadline konteks per request, harus lebih kecil dari `HTTP_WRITE_TIMEOUT`. Route mahal mendapat 20 detik lewat `server.Options.RouteTimeouts` di `cmd/api/main.go`: `GET /dashboard/overview`, `GET /dashboard/divisions/{division_id}`, dan `GET /dashboard/workload`. |
+| `HTTP_MAX_BODY_BYTES` | `1048576` | Batas global (webhook Ecopa memakai sampai 1 MiB). Setiap operasi `/api/v1` dibatasi 64 KiB (`413 payload_too_large`), kecuali `createTask` 512 KiB, `createKnowledge`/`updateKnowledge` 192 KiB, dan `reportClientError` 16 KiB (`internal/api/handlers/telemetry.go`). |
 | `HTTP_READ_HEADER_TIMEOUT` | `5s` | Nilai nol berarti tanpa batas, jadi semua timeout HTTP ditulis eksplisit. |
 | `HTTP_READ_TIMEOUT` | `15s` | |
 | `HTTP_WRITE_TIMEOUT` | `30s` | |

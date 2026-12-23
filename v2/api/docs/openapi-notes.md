@@ -22,13 +22,19 @@ edit it directly. Not in this version: time tracking, dashboard, knowledge, audi
   can report errors).
 - Every create (POST that returns 201) and retryable action (`submitTask`, `decideReview`)
   requires `Idempotency-Key`. PUT/PATCH/DELETE are idempotent and don't take it.
-  `devLogin`, `logout`, `reportClientError`, `recordEvent` don't take it.
+  `devLogin`, `logout` and `reportClientError` don't take it.
 - Versioned resources expose `version`; the ETag is `"<version>"`. PATCH/PUT need `If-Match`
   (missing → 428, stale → 412). DELETE and `submitTask` accept an optional `If-Match`.
   `PATCH /me` changes only the locale and has no `If-Match`.
 - Sub-resource PUTs (`/divisions/{id}/supervisors`, `/teams/{id}/members`,
   `/objectives/{id}/people`, `/objectives/{id}/kpi-weights`, `/projects/{id}/people`) use the
   parent's ETag and increment the parent's version.
+- `GET /tasks/{id}/feed` merges the comments and activity of a task, newest first, in one bounded
+  cursor page. Each source is read once per page with the same access rule as its own list. Identical
+  consecutive events collapse into one item with `count`, so a page can hold fewer than `limit` items. A
+  submission's `task.submit` and `review.submit` events (same transaction and actor) become one
+  `review.submit` item and never split across pages; the audit log keeps both.
+- `TaskDetail.created_by_user` is the creator's id and name; `null` when the creator is unknown.
 - KPI weights: `KpiCreate`/`KpiUpdate` have no `weight`. Adding or deleting a KPI resets the
   objective's weights to an equal integer split. Custom weights are set all at once with
   `PUT /objectives/{id}/kpi-weights` because the total must always be 100

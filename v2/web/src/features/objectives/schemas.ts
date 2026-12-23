@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { Kpi } from "@/api/generated/model/kpi";
 import type { UserSummary } from "@/api/generated/model/userSummary";
-import { MISSION_TEXT_MAX, MISSIONS_MAX } from "@/features/objectives/missions";
+import { MISSION_TEXT_MAX } from "@/features/objectives/missions";
 import { parseDecimal } from "@/shared/forms/number-input";
 
 export const NAME_MAX = 200;
@@ -23,12 +23,9 @@ export const objectiveFormSchema = z.object({
   description: z.string().max(DESCRIPTION_MAX),
   mission_id: z.string().min(1),
   year: z.string(),
-  review_required: z.boolean(),
 });
 
 export const objectiveFormSchemaNoMissions = objectiveFormSchema.extend({ mission_id: z.string() });
-
-export type MissionRow = { key: string; id: string | null; text: string };
 
 const missionText = z
   .string()
@@ -39,16 +36,7 @@ const missionText = z
     params: { message: msg`Enter the mission on one line` },
   });
 
-const vision = z.string().max(VISION_MAX);
-
-export const statementFormSchema = z.object({
-  vision,
-  missions: z
-    .array(z.object({ key: z.string(), id: z.string().nullable(), text: missionText }))
-    .max(MISSIONS_MAX),
-});
-
-export const visionFormSchema = z.object({ vision });
+export const visionFormSchema = z.object({ vision: z.string().max(VISION_MAX) });
 
 export const missionFormSchema = z.object({ text: missionText });
 

@@ -98,7 +98,7 @@ func TestKpiTrendAndCheckinActivity(t *testing.T) {
 		t.Errorf("last_checkin_period = %+v, want 2027-03", k.LastCheckinPeriod)
 	}
 
-	w := do(h, req(http.MethodGet, "/api/v1/kpis?objective_id="+obj.String(), f.cookie, ""))
+	w := do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&objective_id="+obj.String(), f.cookie, ""))
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /kpis = %d %s", w.Code, w.Body)
 	}

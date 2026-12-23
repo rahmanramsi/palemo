@@ -60,14 +60,14 @@ FROM auth_provision_tenant_for_ecopa_org(@organization_id::text, @tenant_name::t
 SELECT set_config('app.tenant_id', @tenant_id::text, true);
 
 -- name: GetUserByEcopaSub :one
-SELECT id, role, email, display_name, platform_admin, identity_status, app_access_status,
+SELECT id, tenant_role, email, display_name, platform_admin, identity_status, app_access_status,
        (deactivated_at IS NOT NULL)::boolean AS deactivated
 FROM users
 WHERE tenant_id = @tenant_id AND ecopa_sub = @ecopa_sub;
 
 -- name: CreateEcopaUser :one
-INSERT INTO users (tenant_id, email, display_name, role, ecopa_sub, platform_admin, ecopa_synced_at)
-VALUES (@tenant_id, @email, @display_name, @role, @ecopa_sub, @platform_admin, now())
+INSERT INTO users (tenant_id, email, display_name, tenant_role, ecopa_sub, platform_admin, ecopa_synced_at)
+VALUES (@tenant_id, @email, @display_name, sqlc.narg(tenant_role)::text, @ecopa_sub, @platform_admin, now())
 ON CONFLICT (tenant_id, ecopa_sub) DO NOTHING
 RETURNING id;
 

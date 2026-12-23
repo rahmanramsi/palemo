@@ -37,10 +37,6 @@ SELECT p.id, 'project'::text, p.name
 FROM projects p
 WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])
 UNION ALL
-SELECT pt.id, 'project_template'::text, pt.name
-FROM project_templates pt
-WHERE pt.tenant_id = $1 AND pt.id = ANY($2::uuid[])
-UNION ALL
 SELECT ts.id, 'task'::text, ts.title
 FROM tasks ts
 WHERE ts.tenant_id = $1 AND ts.id = ANY($2::uuid[])
@@ -931,6 +927,15 @@ FROM (
        AND (e.created_at, e.id) < ($5::timestamptz, $6::uuid)
      ORDER BY e.created_at DESC, e.id DESC
      LIMIT $7)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = $1
+       AND e.member_user_id = $2::uuid
+       AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
+       AND (e.created_at, e.id) < ($5::timestamptz, $6::uuid)
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT $7)
 ) a
 LEFT JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.actor_id
 ORDER BY a.created_at DESC, a.id DESC
@@ -1019,6 +1024,15 @@ FROM (
      FROM audit_events e
      WHERE e.tenant_id = $1
        AND e.actor_id = $2::uuid
+       AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
+       AND (e.created_at, e.id) > ($5::timestamptz, $6::uuid)
+     ORDER BY e.created_at, e.id
+     LIMIT $7)
+    UNION
+    (SELECT e.id, e.tenant_id, e.created_at, e.actor_type, e.actor_id, e.action, e.entity_type, e.entity_id, e.request_id, e.before, e.after
+     FROM audit_events e
+     WHERE e.tenant_id = $1
+       AND e.member_user_id = $2::uuid
        AND e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz
        AND (e.created_at, e.id) > ($5::timestamptz, $6::uuid)
      ORDER BY e.created_at, e.id

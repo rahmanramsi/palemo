@@ -4,9 +4,7 @@ import { useState } from "react";
 
 import { isForbiddenError } from "@/api/client";
 import { Forbidden } from "@/app/access-pages";
-import { AppearanceSection } from "@/features/org/components/appearance-section";
 import { AuditRetentionSection } from "@/features/org/components/audit-retention-section";
-import { OrgSectionNav } from "@/features/org/components/org-section-nav";
 import { TimeZoneSection } from "@/features/org/components/time-zone-section";
 import { useTenant } from "@/features/org/queries";
 import { useCanManageTenant } from "@/features/org/use-can-manage-org";
@@ -14,7 +12,7 @@ import { ErrorState } from "@/shared/async/error-state";
 import { PageHeader } from "@/shared/components/page";
 import { SettingsPage, SettingsSections } from "@/shared/components/settings-frame";
 
-const title = msg`Organization`;
+const title = msg`Settings`;
 
 export function OrgSettingsPage() {
   const canManageTenant = useCanManageTenant();
@@ -29,7 +27,6 @@ function OrgSettingsContent() {
   return (
     <SettingsPage>
       <PageHeader title={title} />
-      <OrgSectionNav />
       <OrgSettingsSections />
     </SettingsPage>
   );
@@ -54,7 +51,6 @@ function OrgSettingsSections() {
     <SettingsSections>
       <TimeZoneSection />
       <AuditRetentionSection />
-      <AppearanceSection />
     </SettingsSections>
   );
 }

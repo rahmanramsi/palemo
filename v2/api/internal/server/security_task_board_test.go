@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"uuid"
@@ -22,15 +23,14 @@ import (
 )
 
 type boardTask struct {
-	ID                     string  `json:"id"`
-	Status                 string  `json:"status"`
-	Version                int32   `json:"version"`
-	CompletedAt            *string `json:"completed_at"`
-	ReviewRequired         bool    `json:"review_required"`
-	ReviewRequiredByParent bool    `json:"review_required_by_parent"`
-	RevisionRequested      bool    `json:"revision_requested"`
-	AwaitingApproval       bool    `json:"awaiting_approval"`
-	Reviews                []struct {
+	ID                string  `json:"id"`
+	Status            string  `json:"status"`
+	Version           int32   `json:"version"`
+	CompletedAt       *string `json:"completed_at"`
+	ReviewRequired    bool    `json:"review_required"`
+	RevisionRequested bool    `json:"revision_requested"`
+	AwaitingApproval  bool    `json:"awaiting_approval"`
+	Reviews           []struct {
 		ID          string  `json:"id"`
 		Status      string  `json:"status"`
 		SubmitNotes *string `json:"submit_notes"`
@@ -109,7 +109,7 @@ func TestBoardMoveTaskWithoutReview(t *testing.T) {
 
 	got := getTask(t, h, s.task, staffC)
 	if got.ReviewRequired || !got.Permissions.CanMove ||
-		!slices.Equal(got.Permissions.MoveTargets, []string{tasks.StatusInProgress, tasks.StatusReview, tasks.StatusDone, tasks.StatusRejected}) {
+		!slices.Equal(got.Permissions.MoveTargets, []string{tasks.StatusBacklog, tasks.StatusInProgress, tasks.StatusReview, tasks.StatusBlocked, tasks.StatusDone, tasks.StatusRejected}) {
 		t.Fatalf("fresh task = %+v", got)
 	}
 	if got = moveOK(t, h, s.task, staffC, `{"status":"in_progress"}`); got.Status != tasks.StatusInProgress {
@@ -163,14 +163,16 @@ func TestBoardMoveTaskWithRequiredReview(t *testing.T) {
 		t.Fatalf("require review = %d %s", w.Code, w.Body)
 	}
 	got := getTask(t, h, s.task, staffC)
-	if !got.ReviewRequired || got.Permissions.CanChangeReviewRequired || len(got.Permissions.MoveTargets) != 4 {
+	if !got.ReviewRequired || got.Permissions.CanChangeReviewRequired || len(got.Permissions.MoveTargets) != 6 {
 		t.Fatalf("required task = %+v", got)
 	}
 	problemOf(t, patchTask(h, got, staffC, `{"review_required":false}`), http.StatusForbidden, authz.CodeForbidden)
 	counts := func() int {
 		return f.countRows(t, f.tenant, `SELECT count(*) FROM tasks WHERE id = $1 AND task_counts_done(status, review_required, tenant_id, id)`, s.task)
 	}
-	queue := func() []string { return listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews", supC, ""))) }
+	queue := func() []string {
+		return listIDs(t, do(h, req(http.MethodGet, "/api/v1/me/reviews?division_id="+div.String(), supC, "")))
+	}
 
 	got = moveOK(t, h, s.task, staffC, `{"status":"done"}`)
 	if got.Status != tasks.StatusDone || !got.AwaitingApproval || len(got.Reviews) != 1 || got.Reviews[0].Status != "pending" {
@@ -225,7 +227,7 @@ func TestBoardMoveTaskWithRequiredReview(t *testing.T) {
 	}
 }
 
-func TestReviewRequiredFromParent(t *testing.T) {
+func TestReviewRequiredIsSetOnlyOnTheTask(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := f.handler(t, handlers.New(f.deps()), server.Options{})
@@ -237,25 +239,20 @@ func TestReviewRequiredFromParent(t *testing.T) {
 	staffC, supC := f.login(t, staff), f.login(t, sup)
 	s := f.seedTaskWork(t, f.tenant, div, staff, &staff)
 
-	pp := "/api/v1/projects/" + s.project.String()
-	problemOf(t, do(h, withIfMatch(http.MethodPatch, pp, staffC, `{"review_required":true}`, "1")), http.StatusForbidden, authz.CodeForbidden)
-	if w := do(h, withIfMatch(http.MethodPatch, pp, supC, `{"review_required":true}`, "1")); w.Code != http.StatusOK {
-		t.Fatalf("project review = %d %s", w.Code, w.Body)
+	objective := "/api/v1/objectives/" + f.seedObjective(t, f.tenant, div, f.admin, jakartaToday().Year(), "Now").String()
+	for _, path := range []string{"/api/v1/projects/" + s.project.String(), objective} {
+		if w := do(h, withIfMatch(http.MethodPatch, path, supC, `{"review_required":true}`, "1")); w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s accepts review_required: %d %s", path, w.Code, w.Body)
+		}
+		if w := do(h, req(http.MethodGet, path, supC, "")); w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"review_required"`) {
+			t.Fatalf("%s = %d %s", path, w.Code, w.Body)
+		}
 	}
 	body := `{"division_id":"` + div.String() + `","project_id":"` + s.project.String() + `","title":"Child","assignee_ids":["` + staff.String() + `"]`
-	got := createTask(t, h, staffC, body+`}`)
-	if !got.ReviewRequired || !got.ReviewRequiredByParent || got.Permissions.CanChangeReviewRequired {
-		t.Fatalf("child = %+v", got)
-	}
-	problemOf(t, patchTask(h, got, staffC, `{"review_required":false}`), http.StatusUnprocessableEntity, tasks.CodeReviewRequiredByParent)
-	problemOf(t, patchTask(h, got, supC, `{"review_required":false}`), http.StatusUnprocessableEntity, tasks.CodeReviewRequiredByParent)
-	problemOf(t, do(h, withIdemKey(req(http.MethodPost, "/api/v1/tasks", staffC, body+`,"review_required":false}`))),
-		http.StatusUnprocessableEntity, tasks.CodeReviewRequiredByParent)
-	if moved := moveOK(t, h, uuid.MustParse(got.ID), staffC, `{"status":"done"}`); moved.Status != tasks.StatusDone || !moved.AwaitingApproval {
-		t.Fatalf("child moved to done = %+v", moved)
-	}
-	if old := getTask(t, h, s.task, staffC); old.ReviewRequired {
-		t.Fatal("turning on the project requirement changed an existing task")
+	for extra, want := range map[string]bool{"": false, `,"review_required":false`: false, `,"review_required":true`: true} {
+		if got := createTask(t, h, staffC, body+extra+`}`); got.ReviewRequired != want || !got.Permissions.CanChangeReviewRequired {
+			t.Errorf("created with %q = %+v", extra, got)
+		}
 	}
 }
 
@@ -307,13 +304,16 @@ func TestBoardMoveByTeamMembers(t *testing.T) {
 	peerC, outC := f.login(t, peer), f.login(t, outsider)
 
 	s := f.seedTaskWork(t, f.tenant, divA, f.admin, &staff)
-	if getTask(t, h, s.task, peerC).Permissions.CanMove {
-		t.Fatal("division member outside the project may move a project card")
+	if !getTask(t, h, s.task, peerC).Permissions.CanMove {
+		t.Fatal("division member outside the project may not move an open project card")
+	}
+	if got := moveOK(t, h, s.task, peerC, `{"status":"done"}`); got.Status != tasks.StatusDone || got.Permissions.CanMove {
+		t.Fatalf("division member move = %+v", got)
 	}
 	problemOf(t, do(h, moveReq(s.task, peerC, `{"status":"in_progress"}`)), http.StatusForbidden, authz.CodeForbidden)
 	addProjectPerson(t, f, s.project, peer, "member")
 	if got := moveOK(t, h, s.task, peerC, `{"status":"in_progress"}`); got.Status != tasks.StatusInProgress {
-		t.Fatalf("project member move = %s", got.Status)
+		t.Fatalf("project member reopen = %s", got.Status)
 	}
 
 	loose := createTask(t, h, f.login(t, staff), `{"division_id":"`+divA.String()+`","title":"Loose","assignee_ids":["`+staff.String()+`"]}`)

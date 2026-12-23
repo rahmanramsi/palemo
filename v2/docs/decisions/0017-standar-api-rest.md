@@ -1,6 +1,8 @@
 # 0017. Standar API REST
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0058](0058-dua-belas-pemangkasan-fitur.md)
+
+Bagian yang diganti: `POST /api/v1/events` dihapus. `POST /api/v1/client-errors` tetap berlaku.
 
 ## Konteks
 

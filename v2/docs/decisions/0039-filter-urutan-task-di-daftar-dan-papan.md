@@ -1,6 +1,6 @@
 # 0039. Filter dan urutan task yang sama di daftar dan papan
 
-Status: Diterima, diganti sebagian oleh [0040](0040-halaman-tugas-papan-tim.md)
+Status: Diterima, diganti sebagian oleh [0040](0040-halaman-tugas-papan-tim.md) dan [0056](0056-papan-dan-kartu.md)
 
 Keputusan ini melengkapi [0034](0034-papan-task-sebagai-tampilan-daftar-task.md) dan
 [0038](0038-papan-task-kartu-cepat-label-kolom-kustom-arsip.md). Riset pendukungnya ada di

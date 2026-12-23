@@ -17,14 +17,13 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
  * - Ecopa routes `/auth/ecopa/redirect`, `/auth/ecopa/callback`, `/webhooks/ecopa` and `/oidc/backchannel-logout` are also served at the root (path-level `servers`); the last two are server-to-server (no session, no CSRF check, HMAC/JWT authenticated).
  * OpenAPI spec version: 0.1.0
  */
-import type { ChecklistItemInput } from './checklistItemInput.ts';
 import type { TaskCreateStatus } from './taskCreateStatus.ts';
 import type { TaskPriority } from './taskPriority.ts';
 
@@ -32,6 +31,12 @@ import type { TaskPriority } from './taskPriority.ts';
  * At most one of `kpi_id` and `project_id` may be set (422 `task_parent_conflict`); both null = standalone task. The KPI/project must belong to `division_id` (422 `parent_division_mismatch`).
  */
 export interface TaskCreate {
+  /**
+     * Creates a sub-task of this task. The parent must be a live task of `division_id` that the caller can read (422 `not_found` on `parent_task_id` otherwise, the same answer for every case) and must not be a sub-task itself (422 `subtask_depth_exceeded`) and must not be archived (422 `subtask_parent_archived`). The sub-task takes the parent's `kpi_id` and `project_id`; sending another value → 422 `subtask_context_locked`. `board_column_id` with `parent_task_id` → 422 `not_allowed` on `board_column_id`. The web prefills the PIC with the parent's PIC; the request decides.
+     * @maxLength 36
+     * @nullable
+     */
+  parent_task_id?: string | null;
   /** @maxLength 36 */
   division_id: string;
   /**
@@ -56,19 +61,19 @@ export interface TaskCreate {
   description?: string | null;
   priority?: TaskPriority;
   /**
-     * Deprecated: use `assignee_ids`. The primary PIC; must be an active member of the division (422 `assignee_not_in_division`).
+     * Deprecated: use `assignee_ids`. The primary PIC; must be an active member of the division, or an active manager or admin (422 `assignee_not_in_division`).
      * @maxLength 36
      * @nullable
      */
   assignee_id?: string | null;
   /**
-     * All PICs, primary first (at most 10). Each must be an active member of the division (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.
+     * All PICs, primary first (at most 10). Each must be an active member of the division, or an active manager or admin (422 `assignee_not_in_division` on `assignee_ids[i]`). Replaces `assignee_id`; when both are sent, `assignee_id` must equal the first entry (422 `assignee_conflict`). An empty list removes every PIC.
      * @maxItems 10
      * @items.maxLength 36
      */
   assignee_ids?: string[];
   /**
-     * Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), and never a PIC (422 `reviewer_is_pic`). Set by a division supervisor, manager, admin or the creator, never by a PIC of the task (403).
+     * Reviewers of this task, overriding the PLAN Q4 chain (at most 5; an empty list returns to the chain). Each must be an active admin or manager, or a member or supervisor of the division (422 `reviewer_not_allowed`), never a PIC (422 `reviewer_is_pic`), and never yourself unless you are already a reviewer of this task (422 `reviewer_is_self`). Set by any member of the task's division, a manager or an admin, PICs included.
      * @maxItems 5
      * @items.maxLength 36
      */
@@ -83,13 +88,11 @@ export interface TaskCreate {
      * @nullable
      */
   due_date?: string | null;
-  /** @maxItems 200 */
-  checklist?: ChecklistItemInput[];
-  /** Mark the task as review requested (an indicator; it blocks nothing). Defaults to the requirement of the project or of the objective of the KPI. `false` while that parent requires a review → 422 `review_required_by_parent`. Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager, admin or the creator who is not a PIC, or to the person who switched it on (403 otherwise). */
+  /** Mark the task as review requested (an indicator; it blocks nothing). Anyone who may change the task may switch it on; switching it off is allowed to a division supervisor, manager or admin who is not a PIC, to the creator who has not been a PIC since the review was required, or to the person who switched it on (403 otherwise). */
   review_required?: boolean;
   status?: TaskCreateStatus;
   /**
-     * Custom column of the project board (`GET /projects/{id}/board-columns`); requires `project_id` of that project (422 `not_found`). The status becomes the category of the column; an `in review` column is refused (409 `invalid_status_transition`). New cards go to the bottom of their column.
+     * Custom column of the project board (`GET /projects/{id}/board-columns`); requires `project_id` of that project (422 `not_found`). The status becomes the category of the column; a `review` column creates the task and submits it for review as `status: review` does. New cards go to the bottom of their column.
      * @maxLength 36
      */
   board_column_id?: string;

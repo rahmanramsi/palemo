@@ -42,14 +42,14 @@ export const reviewIcons: Record<ReviewStatus, LucideIcon> = {
 
 export const scopeLabels: Record<ReviewerScope, MessageDescriptor> = {
   assigned_reviewers: msg`Assigned reviewers`,
-  division_supervisors: msg`Division supervisors`,
+  supervisors: msg`Division supervisors`,
   managers: msg`All managers`,
   admins: msg`Admins`,
 };
 
 export const scopeIcons: Record<ReviewerScope, LucideIcon> = {
   assigned_reviewers: UserCheckIcon,
-  division_supervisors: UsersIcon,
+  supervisors: UsersIcon,
   managers: UsersIcon,
   admins: UsersIcon,
 };
@@ -63,3 +63,7 @@ export const decisionLabels: Record<ReviewDecision, MessageDescriptor> = {
   request_revision: msg`Request revision`,
   reject: msg`Reject task`,
 };
+
+export function isEscalatedScope(scope: ReviewerScope): boolean {
+  return scope === "managers" || scope === "admins";
+}

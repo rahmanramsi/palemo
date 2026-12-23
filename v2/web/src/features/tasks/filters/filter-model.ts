@@ -26,6 +26,7 @@ export type TaskFilters = {
   pic?: string | undefined;
   label?: string | undefined;
   project?: string | undefined;
+  followed?: boolean | undefined;
 };
 
 export const picParam = {
@@ -35,7 +36,7 @@ export const picParam = {
 
 type FilterParams = Pick<
   ListTasksParams,
-  "q" | "due" | "unassigned" | "assignee_id" | "label_id" | "project_id"
+  "q" | "due" | "unassigned" | "assignee_id" | "label_id" | "project_id" | "followed"
 >;
 
 export function taskFilterParams(filters: TaskFilters): FilterParams {
@@ -46,6 +47,7 @@ export function taskFilterParams(filters: TaskFilters): FilterParams {
   else if (filters.pic) params.assignee_id = filters.pic;
   if (filters.label) params.label_id = filters.label;
   if (filters.project) params.project_id = filters.project;
+  if (filters.followed) params.followed = true;
   return params;
 }
 

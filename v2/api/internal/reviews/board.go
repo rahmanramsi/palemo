@@ -14,6 +14,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/collab"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/reviewroute"
 	"github.com/palemo/palemo/v2/api/internal/tasks"
 )
 
@@ -23,10 +24,13 @@ var errOrderExhausted = apperr.New(apperr.ErrConflict, CodeBoardOrderExhausted,
 	"The card order in this place is full. Move the card somewhere else first.")
 
 type MoveInput struct {
-	Status   *string
-	AfterID  *uuid.UUID
-	BeforeID *uuid.UUID
-	ColumnID *uuid.UUID
+	Status       *string
+	AfterID      *uuid.UUID
+	BeforeID     *uuid.UUID
+	ColumnID     *uuid.UUID
+	Version      int32
+	CheckVersion bool
+	Undo         bool
 }
 
 const CodeTaskNotClosed = "task_not_closed"
@@ -39,7 +43,10 @@ func columnErr(code, msg string) error {
 	return v
 }
 
-func requireTaskAction(ctx context.Context, qq *q.Queries, p authz.Principal, a authz.Action, taskID, divisionID, createdBy uuid.UUID, projectID *uuid.UUID) error {
+func requireTaskAction(ctx context.Context, qq *q.Queries, p authz.Principal, a authz.Action, taskID, divisionID, createdBy uuid.UUID, projectID *uuid.UUID, status string) error {
+	if _, err := authz.DivisionScope(ctx, divisionID); err != nil {
+		return err
+	}
 	pics, err := qq.TaskAssigneeIDs(ctx, q.TaskAssigneeIDsParams{TenantID: p.TenantID, ID: taskID})
 	if err != nil {
 		return notFoundIfNoRows(err)
@@ -52,11 +59,25 @@ func requireTaskAction(ctx context.Context, qq *q.Queries, p authz.Principal, a 
 		}
 	}
 	return authz.Require(ctx, a, authz.Resource{DivisionID: divisionID,
-		IsCreator: createdBy == p.UserID, IsAssignee: slices.Contains(pics, p.UserID), IsTeamMember: team})
+		IsCreator: createdBy == p.UserID, IsAssignee: slices.Contains(pics, p.UserID), IsTeamMember: team,
+		TaskClosed: authz.TaskStatusClosed(status)})
 }
 
-func requireMove(ctx context.Context, qq *q.Queries, p authz.Principal, t q.TaskMoveLockRow) error {
-	return requireTaskAction(ctx, qq, p, authz.ActionTaskMove, t.ID, t.DivisionID, t.CreatedBy, t.ProjectID)
+func requireMove(ctx context.Context, qq *q.Queries, p authz.Principal, t q.TaskMoveLockRow, undo bool) error {
+	status := t.Status
+	if undo {
+		status = tasks.StatusInProgress
+	}
+	return requireTaskAction(ctx, qq, p, authz.ActionTaskMove, t.ID, t.DivisionID, t.CreatedBy, t.ProjectID, status)
+}
+
+func requireOwnMoveToDone(ctx context.Context, qq *q.Queries, p authz.Principal, t q.TaskMoveLockRow, target string) error {
+	before, err := qq.TaskStatusBeforeOwnMoveToDone(ctx, q.TaskStatusBeforeOwnMoveToDoneParams{TenantID: p.TenantID,
+		TaskID: &t.ID, ActorID: &p.UserID, Version: t.Version})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (t.Status != tasks.StatusDone || before != target) {
+		return errVersionMismatch
+	}
+	return err
 }
 
 func (s *Service) moveColumn(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, t q.TaskMoveLockRow, in MoveInput) (*q.GetBoardColumnRow, error) {
@@ -107,8 +128,11 @@ func (s *Service) Move(ctx context.Context, taskID uuid.UUID, in MoveInput) (Sub
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
-		if err := requireMove(ctx, qq, p, t); err != nil {
+		if err := requireMove(ctx, qq, p, t, in.Undo); err != nil {
 			return err
+		}
+		if in.CheckVersion && t.Version != in.Version {
+			return errVersionMismatch
 		}
 		if err := projectOpen(ctx, qq, p.TenantID, t.ProjectID); err != nil {
 			return err
@@ -123,6 +147,11 @@ func (s *Service) Move(ctx context.Context, taskID uuid.UUID, in MoveInput) (Sub
 		}
 		if col != nil {
 			target = col.Category
+		}
+		if in.Undo {
+			if err := requireOwnMoveToDone(ctx, qq, p, t, target); err != nil {
+				return err
+			}
 		}
 		rank, err := s.placeRank(ctx, qq, p.TenantID, t, in)
 		if err != nil {
@@ -161,7 +190,8 @@ func (s *Service) Move(ctx context.Context, taskID uuid.UUID, in MoveInput) (Sub
 
 func lockRowOf(t q.TaskMoveLockRow) q.ReviewLockTaskRow {
 	return q.ReviewLockTaskRow{ID: t.ID, DivisionID: t.DivisionID, KpiID: t.KpiID, ProjectID: t.ProjectID, Status: t.Status,
-		AssigneeID: t.AssigneeID, Version: t.Version, CreatedBy: t.CreatedBy, CompletedAt: t.CompletedAt, AssigneeRole: t.AssigneeRole}
+		AssigneeID: t.AssigneeID, Version: t.Version, CreatedBy: t.CreatedBy, CompletedAt: t.CompletedAt,
+		AssigneeTenantRole: t.AssigneeTenantRole, AssigneeDivisionRole: t.AssigneeDivisionRole}
 }
 
 func (s *Service) moveStatus(ctx context.Context, tx pgx.Tx, qq *q.Queries, p authz.Principal, t q.TaskMoveLockRow, target string) error {
@@ -201,6 +231,11 @@ func (s *Service) moveStatus(ctx context.Context, tx pgx.Tx, qq *q.Queries, p au
 			return err
 		}
 	}
+	if t.ArchivedAt.Valid {
+		if err := tasks.RestoreSubtasksWithParent(ctx, tx, p.TenantID, t.ID); err != nil {
+			return err
+		}
+	}
 	if err := audit.Record(ctx, tx, audit.Event{Action: "task.move", EntityType: audit.EntityTask, EntityID: t.ID,
 		Before: taskAudit(t.Status, t.Version, t.CompletedAt.Valid),
 		After:  taskAudit(target, nv, target == tasks.StatusDone)}); err != nil {
@@ -217,12 +252,30 @@ func (s *Service) moveStatus(ctx context.Context, tx pgx.Tx, qq *q.Queries, p au
 		return err
 	}
 	if latest == StatusApproved {
-		return nil
+		changed, err := qq.ApprovedWorkChanged(ctx, q.ApprovedWorkChangedParams{TenantID: p.TenantID, TaskID: t.ID})
+		if err != nil || !changed {
+			return err
+		}
 	}
-	if err := s.openReview(ctx, tx, qq, p, lockRowOf(t), nil); err != nil && !errors.Is(err, errNoReviewer) {
+	err = s.openReview(ctx, tx, qq, p, lockRowOf(t), nil)
+	if errors.Is(err, errNoReviewer) {
+		if latest != StatusApproved {
+			return nil
+		}
+		return s.supersedeApproval(ctx, tx, qq, p, t)
+	}
+	return err
+}
+
+func (s *Service) supersedeApproval(ctx context.Context, tx pgx.Tx, qq *q.Queries, p authz.Principal, t q.TaskMoveLockRow) error {
+	subject := p.UserID
+	if t.AssigneeID != nil {
+		subject = *t.AssigneeID
+	}
+	if _, err := s.insertReview(ctx, tx, qq, p, lockRowOf(t), subject, reviewroute.Route{Pool: PoolAdmins}, nil); err != nil {
 		return err
 	}
-	return nil
+	return s.withdrawPending(ctx, tx, qq, p.TenantID, t.ID)
 }
 
 func (s *Service) OpenForDone(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error {
@@ -239,6 +292,19 @@ func (s *Service) OpenForDone(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) 
 		return err
 	}
 	return nil
+}
+
+func (s *Service) SubmitCreated(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error {
+	p, err := authz.MustPrincipal(ctx)
+	if err != nil {
+		return err
+	}
+	qq := q.New(tx)
+	t, err := qq.ReviewLockTask(ctx, q.ReviewLockTaskParams{TenantID: p.TenantID, ID: taskID})
+	if err != nil {
+		return notFoundIfNoRows(err)
+	}
+	return s.openReview(ctx, tx, qq, p, t, nil)
 }
 
 func (s *Service) withdrawPending(ctx context.Context, tx pgx.Tx, qq *q.Queries, tenantID, taskID uuid.UUID) error {
@@ -267,7 +333,7 @@ func (s *Service) placeRank(ctx context.Context, qq *q.Queries, tenantID uuid.UU
 			ids = append(ids, *id)
 		}
 	}
-	rows, err := qq.TaskBoardNeighbors(ctx, q.TaskBoardNeighborsParams{TenantID: tenantID, Ids: ids})
+	rows, err := qq.ReviewBoardNeighbors(ctx, q.ReviewBoardNeighborsParams{TenantID: tenantID, DivisionID: t.DivisionID, Ids: ids})
 	if err != nil {
 		return "", err
 	}
@@ -337,6 +403,9 @@ func (s *Service) UpdateSubmitNotes(ctx context.Context, reviewID uuid.UUID, not
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
+		if _, err := authz.DivisionScope(ctx, r.DivisionID); err != nil {
+			return err
+		}
 		t, err := qq.ReviewLockTask(ctx, q.ReviewLockTaskParams{TenantID: p.TenantID, ID: r.TaskID})
 		if err != nil {
 			return notFoundIfNoRows(err)
@@ -378,7 +447,7 @@ func (s *Service) UpdateSubmitNotes(ctx context.Context, reviewID uuid.UUID, not
 			return err
 		}
 		out = s.detailFrom(d)
-		return nil
+		return attachTaskAssignees(ctx, qq, p.TenantID, []Review{out})
 	})
 	return out, err
 }
@@ -405,7 +474,10 @@ func (s *Service) SetArchived(ctx context.Context, taskID uuid.UUID, archive boo
 		if err := authz.Require(ctx, authz.ActionTaskRead, authz.Resource{DivisionID: t.DivisionID}); err != nil {
 			return apperr.ErrNotFound
 		}
-		if err := requireMove(ctx, qq, p, t); err != nil {
+		if err := requireTaskAction(ctx, qq, p, authz.ActionTaskArchive, t.ID, t.DivisionID, t.CreatedBy, t.ProjectID, t.Status); err != nil {
+			return err
+		}
+		if err := projectOpen(ctx, qq, p.TenantID, t.ProjectID); err != nil {
 			return err
 		}
 		if archive && t.Status != tasks.StatusDone && t.Status != tasks.StatusRejected {
@@ -427,6 +499,15 @@ func (s *Service) SetArchived(ctx context.Context, taskID uuid.UUID, archive boo
 			if err := audit.Record(ctx, tx, audit.Event{Action: action, EntityType: audit.EntityTask, EntityID: taskID,
 				Before: audit.Fields{"archived": t.ArchivedAt.Valid, "version": t.Version},
 				After:  audit.Fields{"archived": archive, "version": nv}}); err != nil {
+				return err
+			}
+			cascade := tasks.RestoreSubtasksWithParent
+			if archive {
+				cascade = func(ctx context.Context, tx pgx.Tx, tenantID, parentID uuid.UUID) error {
+					return tasks.ArchiveSubtasksWithParent(ctx, tx, tenantID, parentID, p.UserID)
+				}
+			}
+			if err := cascade(ctx, tx, p.TenantID, taskID); err != nil {
 				return err
 			}
 		}

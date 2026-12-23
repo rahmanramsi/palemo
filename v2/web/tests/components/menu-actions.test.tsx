@@ -21,7 +21,6 @@ function collect(use: () => DetailAction[]): DetailAction[] {
 
 const handlers: DocumentMenuHandlers = {
   info: noop,
-  link: noop,
   comments: noop,
   history: noop,
   name: noop,
@@ -47,7 +46,6 @@ describe("document ⋯ menu", () => {
     const actions = menu({ editable: true, editing: true });
     expect(actions.map((a) => a.label)).toEqual([
       "Info",
-      "Link to work",
       "Comments",
       "Version history",
       "Name version",
@@ -61,11 +59,10 @@ describe("document ⋯ menu", () => {
     expect(actions.some((a) => a.disabledReason)).toBe(false);
   });
 
-  test("writers viewing a published document keep link and delete but not name version", () => {
+  test("writers viewing a published document keep delete but not name version", () => {
     const actions = menu({ editable: true, editing: false });
     expect(actions.map((a) => a.id)).toEqual([
       "info",
-      "link",
       "comments",
       "history",
       "activity",
@@ -104,7 +101,6 @@ describe("document ⋯ menu", () => {
     for (const action of actions) action.onSelect();
     expect(calls).toEqual([
       "info",
-      "link",
       "comments",
       "history",
       "name",

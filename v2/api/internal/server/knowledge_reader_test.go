@@ -22,7 +22,7 @@ func TestKnowledgeReaderCannotWriteTheDocument(t *testing.T) {
 	f.seedTeam(t, f.tenant, divA, "A Team", author, reader)
 	ac, rc := f.login(t, author), f.login(t, reader)
 
-	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"status":"draft","kind":"sop"}`), "reader-draft"))
+	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"sop"}`), "reader-draft"))
 	draft := decodeAs[draftDetail](t, w, http.StatusCreated)
 	item := w.Header().Get("Location")
 	original := dt.Minimal("reader guard original")

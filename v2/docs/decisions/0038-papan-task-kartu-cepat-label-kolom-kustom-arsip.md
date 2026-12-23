@@ -1,6 +1,6 @@
 # 0038. Kartu cepat, label, kolom kustom, dan arsip di papan task
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0053](0053-status-backlog-terhambat-dan-ditolak-gabungan.md), [0055](0055-sub-task-menggantikan-checklist.md), [0056](0056-papan-dan-kartu.md), dan [0059](0059-anggota-divisi-boleh-mengubah-task.md)
 
 Keputusan ini melanjutkan [0037](0037-review-opsional-dan-urutan-papan-task.md). Aturan review
 opsional, perpindahan bebas, dan urutan kartu dari 0037 tetap berlaku.
@@ -54,8 +54,9 @@ pagination.
 - Tabel `task_label_links` menghubungkan task dan label, paling banyak 10 label per task. Label harus
   berasal dari divisi task.
 - Yang mengelola label adalah supervisor divisi, manager, dan admin (`ActionLabelWrite`), sejalan dengan
-  pengelolaan objective dan KPI di 0023. Yang memasang label pada task sama dengan yang boleh
-  memindahkan kartu (`ActionTaskMove`).
+  pengelolaan objective dan KPI di 0023. Yang memasang label pada task adalah PIC,
+  pembuat, tim task, supervisor divisi, manager, dan admin (`ActionTaskSetLabels`; sebelum
+  [0059](0059-anggota-divisi-boleh-mengubah-task.md) `ActionTaskMove`).
 - Audit label dicatat pada entitas divisi (`label.create`, `label.update`, `label.delete`) supaya
   daftar jenis entitas audit di API tidak berubah. Pemasangan label dicatat sebagai `task.labels`
   dengan id label sebelum dan sesudah.

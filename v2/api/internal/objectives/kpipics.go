@@ -14,7 +14,6 @@ const MaxKpiPics = 10
 type KpiPic struct {
 	ID      uuid.UUID
 	Name    string
-	Role    string
 	Primary bool
 }
 
@@ -84,7 +83,7 @@ func attachKpiPics(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ks []
 	}
 	by := make(map[uuid.UUID][]KpiPic, len(ks))
 	for _, r := range rows {
-		by[r.KpiID] = append(by[r.KpiID], KpiPic{ID: r.UserID, Name: r.DisplayName, Role: r.Role, Primary: r.IsPrimary})
+		by[r.KpiID] = append(by[r.KpiID], KpiPic{ID: r.UserID, Name: r.DisplayName, Primary: r.IsPrimary})
 	}
 	for _, k := range ks {
 		k.PICs = by[k.ID]

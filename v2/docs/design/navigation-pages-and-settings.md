@@ -82,12 +82,12 @@ pengaturan, tab, dan layar baru, serta konsistensi antarlayar dan perilaku di po
 ### Pengaturan pribadi di menu akun
 
 - **Lakukan**: profil, bahasa, dan tema pribadi berada di route `/settings` (**Pengaturan saya**),
-  yang dibuka dari menu akun di sidebar (desktop) dan dari **Lainnya** (ponsel). Tema juga bisa
-  diganti langsung di menu akun (grup **Tema**: Terang, Gelap, Sistem sebagai `menuitemradio`) dan di
-  region **Akun** sheet **Lainnya** (radio), memakai preferensi yang sama dengan Pengaturan saya.
-- **Jangan**: pengaturan pribadi di halaman Organisasi atau di halaman kerja.
-- **Cek**: sebagai staff dan admin, `/settings` bisa dibuka dari menu akun (1280 px) dan dari
-  **Lainnya** (360 px), dan hanya memuat pengaturan pribadi.
+  yang dibuka dari menu akun di bagian bawah rail; di ponsel, rail ada di laci. Setelah masuk,
+  ini satu-satunya tempat mengubah bahasa dan tema.
+- **Jangan**: pengaturan pribadi di halaman Organisasi atau di halaman kerja; pilihan tema di menu
+  akun.
+- **Cek**: sebagai staff dan admin, `/settings` bisa dibuka dari menu akun di rail (1280 px) dan
+  dari menu akun di laci (360 px), dan hanya memuat pengaturan pribadi.
 - **Sumber**: [Linear preferences](https://linear.app/docs/account-preferences),
   [Jira personal settings](https://support.atlassian.com/jira-software-cloud/docs/manage-your-jira-personal-settings/).
 - **Status**: V

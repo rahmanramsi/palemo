@@ -1,7 +1,7 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { ArchiveIcon, CalendarCheckIcon, PencilIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { ArchiveIcon, CalendarCheckIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Suspense, useState } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
@@ -11,14 +11,14 @@ import { useSetOwnedNavArea } from "@/app/shell/use-page-title";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast-manager";
 import { RecordActivityButton } from "@/features/audit/record-activity-sheet";
-import { KnowledgeLinksSection } from "@/features/knowledge/links/knowledge-links-section";
 import { KpiSection } from "@/features/objectives/components/kpi-section";
 import { CoverageText } from "@/features/objectives/components/objective-cells";
-import { ReadOnlyPeople } from "@/features/objectives/components/people-list";
+import { PeopleSection } from "@/shared/detail/people-section";
+import { ReadingGuide } from "@/features/objectives/components/reading-guide";
 import { useDivisionArea } from "@/features/objectives/division-area";
 import { useDeleteObjective } from "@/features/objectives/mutations";
 import { useObjective, usePrefetchObjectiveKpis } from "@/features/objectives/queries";
-import { currentYear } from "@/features/objectives/year";
+import { currentYear, yearElapsedPercent } from "@/features/objectives/year";
 import type { DetailAction } from "@/shared/detail/detail-actions";
 import { DetailBanner } from "@/shared/detail/detail-banner";
 import { isRecordId } from "@/shared/detail/detail-nav";
@@ -28,6 +28,7 @@ import { usePermissions } from "@/shared/lib/permissions";
 import { ProgressBar } from "@/shared/display/progress-bar";
 import { RiskStatusBadge, StatusBadge } from "@/shared/display/status-badge";
 import { useFormat } from "@/shared/lib/format";
+import { cn } from "@/shared/lib/utils";
 import { useMountAfterFirstOpen, useOverlayParam } from "@/shared/overlays/use-overlay-param";
 
 const ObjectiveDialog = lazyWithRetry(
@@ -55,7 +56,6 @@ function useObjectiveCrumbs(objective: ObjectiveDetail): DetailCrumb[] {
 
 function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
   const { t } = useLingui();
-  const format = useFormat();
   const navigate = useNavigate();
   const crumbs = useObjectiveCrumbs(objective);
   const divisionArea = useDivisionArea();
@@ -81,7 +81,6 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
   const name = objective.name;
   const year = objective.year;
   const kpiCount = objective.kpis.length;
-  const monitored = objective.kpis.filter((k) => k.monitoring).length;
 
   const more: DetailAction[] = canDelete
     ? [
@@ -102,10 +101,21 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
       module={t`Objectives`}
       crumbs={crumbs}
       navArea={divisionArea.to}
-      status={<RiskStatusBadge status={objective.risk_status} />}
-      meta={<span className="font-numeric tabular-nums">{year}</span>}
+      status={
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <RiskStatusBadge status={objective.risk_status} />
+          <ReadingGuide
+            topics={["achievement", "risk", "time-elapsed"]}
+            year={year}
+            elapsedPercent={year > currentYear() ? null : yearElapsedPercent(year)}
+            className="-ms-1"
+          />
+        </span>
+      }
+      meta={
+        year === currentYear() ? null : <span className="font-numeric tabular-nums">{year}</span>
+      }
       info={{
-        recordId: objective.id,
         createdBy: objective.created_by_user,
         createdAt: objective.created_at,
         updatedAt: objective.updated_at,
@@ -134,10 +144,8 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
           label: t`Achievement`,
           value: (
             <span className="grid gap-0.5">
-              <ProgressBar value={objective.achievement} label={t`Achievement`} />
-              <span className="text-xs text-muted-foreground">
-                {kpiCount > 0 ? <Coverage objective={objective} /> : t`No KPIs yet`}
-              </span>
+              <ProgressBar emptyAtStart value={objective.achievement} label={t`Achievement`} />
+              <Coverage objective={objective} />
             </span>
           ),
         },
@@ -145,45 +153,15 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
           label: t`Mission`,
           value: <MissionFact mission={objective.mission} />,
         },
-        {
-          label: t`KPIs`,
-          value: (
-            <span className="font-numeric tabular-nums">
-              {format.number(kpiCount)}
-              {monitored > 0 ? (
-                <span className="text-muted-foreground">
-                  {" · "}
-                  {t`${monitored} monitoring`}
-                </span>
-              ) : null}
-            </span>
-          ),
-        },
-        {
-          label: t`Task review`,
-          value: objective.review_required ? t`Required` : t`Not required`,
-        },
       ]}
       main={
-        <>
-          {objective.description ? (
-            <DetailSection id="objective-description-heading" title={t`Description`}>
-              <p className="max-w-[65ch] text-sm [overflow-wrap:anywhere] whitespace-pre-line">
-                {objective.description}
-              </p>
-            </DetailSection>
-          ) : null}
-          {objective.knowledge_links.length > 0 || perms?.can_link_knowledge === true ? (
-            <KnowledgeLinksSection
-              targetType="objective"
-              targetId={objective.id}
-              links={objective.knowledge_links}
-              canLink={perms?.can_link_knowledge === true}
-              divisionId={objective.division_id}
-              headingId="objective-knowledge-heading"
-            />
-          ) : null}
-        </>
+        objective.description ? (
+          <DetailSection id="objective-description-heading" title={t`Description`}>
+            <p className="max-w-[65ch] text-sm [overflow-wrap:anywhere] whitespace-pre-line">
+              {objective.description}
+            </p>
+          </DetailSection>
+        ) : null
       }
       activity={
         <RecordActivityButton
@@ -195,26 +173,12 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
       }
       childList={<KpiSection objective={objective} onEditingWeightsChange={setEditingWeights} />}
       aside={
-        <DetailSection
+        <PeopleSection
           id="people-heading"
-          title={t`Members and reviewers`}
-          card
-          action={
-            canManagePeople ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="pointer-coarse:h-11"
-                onClick={() => peopleOverlay.open("edit")}
-              >
-                <UsersIcon aria-hidden="true" data-icon="inline-start" />
-                <Trans>Manage members and reviewers</Trans>
-              </Button>
-            ) : null
-          }
-        >
-          <ReadOnlyPeople members={members} reviewers={reviewers} />
-        </DetailSection>
+          members={members}
+          reviewers={reviewers}
+          onManage={canManagePeople ? () => peopleOverlay.open("edit") : undefined}
+        />
       }
     >
       {editMounted ? (
@@ -251,7 +215,7 @@ function ObjectiveView({ objective }: { objective: ObjectiveDetail }) {
               toast.add({ type: "success", title: t`Objective deleted` });
               void navigate({
                 to: "/division",
-                search: { division: objective.division_id, ...(back ? { year: back } : {}) },
+                search: back ? { year: back } : {},
               });
             }}
           />
@@ -293,9 +257,12 @@ function Coverage({ objective }: { objective: ObjectiveDetail }) {
   const measured = objective.measured_kpi_count;
   const scored = objective.scored_kpi_count;
   const weight = format.percent(objective.measured_weight);
-  if (scored === 0) return <span>{t`Monitoring only`}</span>;
+  const className = "text-xs text-muted-foreground";
+  if (objective.kpis.length === 0) return <span className={className}>{t`No KPIs yet`}</span>;
+  if (scored === 0) return <span className={className}>{t`Monitoring only`}</span>;
+  if (measured >= scored) return null;
   return (
-    <span className="font-numeric tabular-nums">
+    <span className={cn(className, "font-numeric tabular-nums")}>
       <CoverageText measured={measured} scored={scored} weight={weight} />
     </span>
   );

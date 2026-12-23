@@ -157,7 +157,12 @@ function CheckinForm({
           });
           await draft.committed(checkin.id);
         } else {
-          checkin = await upsert({ kpiId: kpi.id, period_start: value.period_start, value: number, note });
+          checkin = await upsert({
+            kpiId: kpi.id,
+            period_start: value.period_start,
+            value: number,
+            note,
+          });
           if (draft.count > 0) failed = await draft.flush(checkin.id);
         }
         const label = periodText(checkin.period.label, true);

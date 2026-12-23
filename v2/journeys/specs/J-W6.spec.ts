@@ -55,7 +55,7 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
     expect(text).not.toContain(firstText);
   });
 
-  await j.step(3, "More actions › Version history: dua versi; buka Version 1", async () => {
+  await j.step(3, "More › Version history: dua versi; buka Version 1", async () => {
     const sheet = await openVersionHistory(page);
     const rows = sheet.getByRole("listitem");
     await expect(rows).toHaveCount(2);
@@ -106,7 +106,7 @@ test("J-W6 Membuka riwayat versi dokumen membaca versi 1 dan memulihkannya", { t
     await closeSheet(page, sheet);
   });
 
-  await j.step(7, "Hapus dokumen uji (More actions › Delete document)", async () => {
+  await j.step(7, "Hapus dokumen uji (More › Delete document)", async () => {
     await moreAction(page, "Delete document");
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Delete document" }).click();

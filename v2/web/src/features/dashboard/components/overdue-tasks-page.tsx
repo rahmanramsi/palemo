@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { keepPreviousData } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 
+import { useActiveDivisionId } from "@/app/active-division";
 import { NotFound } from "@/app/access-pages";
 import { isNotFoundError } from "@/api/client";
 import { useRoleHasArea } from "@/app/shell/use-page-title";
@@ -9,6 +10,7 @@ import { useListTasks } from "@/api/generated/endpoints/tasks/tasks";
 import type { Task } from "@/api/generated/model/task";
 import { EmptyState } from "@/shared/async/empty-state";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
+import { PageTitleRow } from "@/shared/components/page-header-lead";
 import { DataTable } from "@/shared/data-table/data-table";
 import { DetailBreadcrumb, detailHeadingClass } from "@/shared/detail/detail-page";
 import { useRecordPageDocumentTitle } from "@/shared/detail/detail-nav";
@@ -25,10 +27,10 @@ const linkClass =
 
 export function OverdueTasksPage() {
   const inNav = useRoleHasArea("/overview");
-  const { division } = routeApi.useSearch();
+  const divisionId = useActiveDivisionId();
   if (!inNav) return <NotFound embedded />;
-  if (!division) return <Navigate to="/overview" replace />;
-  return <OverdueTasks divisionId={division} />;
+  if (!divisionId) return <Navigate to="/overview" replace />;
+  return <OverdueTasks key={divisionId} divisionId={divisionId} />;
 }
 
 function OverdueTasks({ divisionId }: { divisionId: string }) {
@@ -66,9 +68,11 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
           ]}
           current={title}
         />
-        <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
-          {title}
-        </h1>
+        <PageTitleRow>
+          <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={detailHeadingClass}>
+            {title}
+          </h1>
+        </PageTitleRow>
         <p className="min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">{name}</p>
       </header>
       <DataTable<Task>
@@ -103,7 +107,7 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
             header: t`Status`,
             width: "9rem",
             skeletonWidth: "5rem",
-            cell: (task) => <TaskStatusMark status={task.status} />,
+            cell: (task) => <TaskStatusMark status={task.status} showTodo />,
           },
         ]}
         renderCard={(task) => (
@@ -113,7 +117,7 @@ function OverdueTasks({ divisionId }: { divisionId: string }) {
             <span className="text-sm text-muted-foreground">{assignee(task)}</span>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <DueDate dueDate={task.due_date} label={false} overdueAs="text" />
-              <TaskStatusMark status={task.status} />
+              <TaskStatusMark status={task.status} showTodo />
             </div>
           </div>
         )}

@@ -42,7 +42,7 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
   });
 
-  await j.step(3, "Muat ulang: KPI tampil dengan target, \"Measured n of m\" dicatat; Detail KPI menampilkan PIC", async () => {
+  await j.step(3, "Muat ulang: KPI tampil dengan target, \"Measured 0 of 1\" tampil; Detail KPI menampilkan PIC", async () => {
     await j.reload();
     const row = kpiItem(page, kpi);
     await expect(row).toContainText(/100/);
@@ -92,11 +92,11 @@ test("J-V0 Menambah KPI dengan PIC lalu PIC mengisi realisasinya", async ({ j, p
 
   await j.login("supervisor");
 
-  await j.step(8, "Supervisor membuka objective lagi: \"Measured\" bertambah dan capaian terhitung", async () => {
+  await j.step(8, "Supervisor membuka objective lagi: capaian terhitung dan \"Measured\" hilang karena semua KPI terukur", async () => {
     await page.getByRole("link", { name: objective, exact: true }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
-    await expect(coverage).toHaveText(/^Measured 1 of 1 KPI/);
     await expect(page.getByRole("progressbar", { name: "Achievement", exact: true })).toHaveAttribute("aria-valuetext", /\d+%/);
+    await expect(coverage).toHaveCount(0);
     await expect(kpiItem(page, kpi)).toContainText("60");
   });
 });

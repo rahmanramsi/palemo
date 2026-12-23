@@ -16,7 +16,7 @@ const title = msg`Users`;
 
 const searchSchema = listSearchSchema({
   q: optionalText(100),
-  role: optionalEnum(["admin", "manager", "supervisor", "staff"]),
+  role: optionalEnum(["admin", "manager"]),
   status: optionalEnum(["active", "disabled"]),
   division_id: uuid,
   ecopa_linked: optionalBoolean,

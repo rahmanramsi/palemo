@@ -1,7 +1,6 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import { originSearchParam } from "@/app/navigation-origin";
 import { KnowledgeListPage } from "@/features/knowledge/components/knowledge-list-page";
 import {
   type InferSearch,
@@ -9,7 +8,6 @@ import {
   listSearchSchema,
   optionalEnum,
   searchQuery,
-  uuid,
 } from "@/shared/lib/search";
 
 const title = msg`Knowledge`;
@@ -17,10 +15,9 @@ const title = msg`Knowledge`;
 const searchSchema = listSearchSchema({
   q: searchQuery,
   kind: optionalEnum(["sop", "guide", "reference", "note"]),
-  division_id: uuid,
   status: optionalEnum(["draft"]),
   comments: optionalEnum(["open"]),
-  from: originSearchParam,
+  source: optionalEnum(["shared"]),
 });
 
 export type KnowledgeSearch = InferSearch<typeof searchSchema>;

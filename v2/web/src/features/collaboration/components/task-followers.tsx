@@ -9,6 +9,7 @@ import { useListTaskFollowers } from "@/api/generated/endpoints/tasks/tasks";
 import type { TaskFollowReason } from "@/api/generated/model/taskFollowReason";
 import { problemMessage } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSetFollower } from "@/features/collaboration/comment-queries";
 import { ErrorState } from "@/shared/async/error-state";
 import { LoadingStatus } from "@/shared/async/skeletons";
@@ -116,19 +117,27 @@ export function FollowersButton({ taskId }: { taskId: string }) {
   const [open, setOpen] = useState(false);
   const query = useListTaskFollowers(taskId);
   const count = query.data?.items.length;
+  const label = count === undefined ? t`Followers` : t`Followers: ${count}`;
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={count === undefined ? t`Followers` : t`Followers: ${count}`}
-        onClick={() => setOpen(true)}
-        data-slot="task-followers-button"
-      >
-        <UsersIcon aria-hidden="true" data-icon="inline-start" />
-        {count === undefined ? null : <span className="font-numeric tabular-nums">{count}</span>}
-      </Button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="pointer-coarse:size-11"
+              aria-label={label}
+              onClick={() => setOpen(true)}
+              data-slot="task-followers-button"
+            />
+          }
+        >
+          <UsersIcon aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
       <ResponsiveDialog open={open} onClose={() => setOpen(false)} title={t`Followers`}>
         {open ? <FollowersBody taskId={taskId} onClose={() => setOpen(false)} /> : null}
       </ResponsiveDialog>

@@ -26,7 +26,7 @@ func TestDevLoginTaggedOnlyInDevelopment(t *testing.T) {
 			t.Errorf("APP_ENV=%s: sessions = %d (err %v), want 1", env, n, err)
 		}
 	}
-	if _, code, body := devLoginStatus(t, config.EnvDevelopment, "admin@example.test"); code != http.StatusOK || !strings.Contains(body, `"role":"admin"`) {
+	if _, code, body := devLoginStatus(t, config.EnvDevelopment, "admin@example.test"); code != http.StatusOK || !strings.Contains(body, `"tenant_role":"admin"`) {
 		t.Errorf("dev-login (tagged, development) = %d %s, want 200 admin", code, body)
 	}
 }

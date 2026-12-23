@@ -21,8 +21,14 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
   Cursor yang ditolak API (`400 invalid_cursor`) juga mengembalikan ke halaman pertama.
 - Pencarian teks memakai debounce 300 ms (rentang yang diizinkan `specs/05-security-performance-standards.md`: 200–350 ms) dan mengganti entri riwayat (bukan menambah). Request lama
   dibatalkan (`signal`).
-- Di bawah `md`, hanya kotak pencarian dan tombol **Filter (n)** yang tampil, sehingga daftar mulai
+- Di bawah `md`, hanya kotak pencarian dan tombol **Filter** yang tampil, sehingga daftar mulai
   di layar pertama. Tombol itu membuka filter lain di tempat.
+- Semua tombol **Filter** menampilkan jumlah filter aktif seperti `TaskFilterButton`: `Badge` secondary
+  dengan angka tabular di samping label, dan nama aksesibel yang menyebut jumlahnya.
+- Semua tombol **Filter** memakai satu ikon, `SlidersHorizontalIcon` ([temuan UI #11](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+- Baris filter di atas daftar tidak punya label terlihat: setiap kontrol memakai `aria-label` dan
+  nilai "Semua …", termasuk di Organisasi dan Pengguna ([temuan UI #12](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). Pemilih **Tahun** juga tanpa label
+  terlihat (`aria-label="Tahun"`), di Kinerja sama dengan di layar divisi ([temuan UI #13](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
 - Sumber: [TanStack Router search params](https://tanstack.com/router/latest/docs/framework/react/guide/search-params) — V.
 
 ## Pagination cursor
@@ -49,7 +55,7 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
 | Jangan memakai pola APG grid. Grid hanya untuk data yang bisa diedit atau dinavigasi per sel; tabel Palemo memakai tautan dan tombol biasa. | [APG grid](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) | V |
 | Kolom yang bisa di-sort: `<button>` di dalam `th` (`SortableHeader`). `aria-sort` hanya di kolom yang sedang di-sort. Ikon arah `aria-hidden`. Penjelasan cara sort ditulis di caption. | [APG sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/) | V |
 | Baris membuka detail lewat tautan asli (TanStack Router `Link`) di sel identitas. Bila seluruh baris perlu bisa diklik, pakai pseudo-element `::after` pada tautan itu. Jangan meletakkan tombol di dalam tautan, dan jangan membuat `<tr onClick>` tanpa tautan. | Aturan HTML: konten interaktif tidak boleh bersarang. | P |
-| Aksi baris: satu `DropdownMenu` di kolom terakhir (`aria-label="Aksi untuk NAMA"`), di luar tautan. Bila aksinya hanya 1–2, boleh berupa tombol langsung. | [NN/g data tables](https://www.nngroup.com/articles/data-tables/) | V |
+| Aksi baris: satu `DropdownMenu` di kolom terakhir (`aria-label="Aksi untuk NAMA"`), di luar tautan. Bila aksinya hanya 1–2, boleh berupa tombol langsung. Pemicu ⋯ di header bernama "Lainnya", di baris "Aksi untuk ‹nama›" ([temuan UI #26](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). Dalam satu menu, semua item berikon atau tidak satu pun ([temuan UI #21](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)). | [NN/g data tables](https://www.nngroup.com/articles/data-tables/) | V |
 | Seleksi massal hanya bila ada aksi massal. Saat ini tidak ada; review diputuskan satu per satu. | NN/g data tables | V |
 | Header sticky (`sticky top-0` di dalam kontainer scroll). Kolom pertama sticky bila tabel scroll horizontal (`stickyFirstColumn`). Area yang scroll horizontal bisa difokus (WCAG 2.1.1). `scroll-padding` agar fokus tidak tertutup (WCAG 2.4.11). | NN/g mobile tables, NN/g data tables | V |
 | Angka rata kanan, Manrope `tabular-nums`. Teks rata kiri. Tanggal sesuai locale. | Lihat [Font dan angka](foundations.md#font-dan-angka). | P |
@@ -93,9 +99,9 @@ pemakaian ada di [README `src/shared`](../../web/src/shared/README.md).
 | Layar | Kolom desktop (urutan prioritas untuk ponsel) | Filter di URL | Ponsel |
 |---|---|---|---|
 | KPI saya | KPI dan objective, capaian, risiko, realisasi terakhir, **Isi realisasi** | `year` | Kartu berlabel (lihat [KPI saya](screen-patterns.md#kpi-saya)) |
-| Antrean review | Task, KPI atau Project, PIC utama, lama menunggu, **Buka** | `status` | Kartu: task, PIC utama, lama menunggu |
-| Project | Nama (tautan), divisi, risiko, progres %, tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, risiko, progres, tanggal selesai |
+| Antrean review | Task (judul membuka Detail task), KPI atau Project, PIC utama, lama menunggu | `status` | Kartu: task, PIC utama, lama menunggu |
+| Project | Nama (tautan), divisi, risiko, progres (bar dan jumlah selesai; kolom tidak ada saat filter status Selesai atau Dibatalkan), tanggal selesai, aksi | `division_id`, `risk`, `status`, `q` | Kartu: nama, risiko, progres, tanggal selesai |
 | KPI (di objective dan divisi) | KPI, target, realisasi, capaian %, bobot %, penanggung jawab, sumber, risiko | `year`, `risk`, `view` | Kartu: nama, realisasi dan target, capaian, risiko. Bobot hanya di editor bobot. |
-| User | Nama dan avatar, email (`truncate`), role, divisi, status, aksi | `role`, `division_id`, `q` | Kartu: nama, role, divisi |
+| User | Nama, email (`truncate`), role, divisi, status (terlihat bila bukan Aktif), aksi | `role`, `division_id`, `q` | Kartu: nama, role, divisi |
 | Log audit | Waktu (absolut, sampai detik), aktor, aksi, entitas, request ID (monospace, tombol salin) | `entity_type`, `entity_id`, `actor_id`, `from`, `to` | Kartu. Detail sebelum dan sesudah di `Sheet` (desktop) atau route (ponsel). Rentang tanggal wajib dibatasi. |
 | Ringkasan | Divisi, capaian objective %, capaian KPI %, jumlah per status risiko | `year`, `division` | Kartu, divisi berisiko di atas |

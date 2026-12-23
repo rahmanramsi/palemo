@@ -2,6 +2,8 @@
 
 ## Status: Approved | Fase: 1
 
+> **Palemo v2:** timer disembunyikan di web sejak 2026-12-23. API, data, dan aturan server tetap ada. Lihat [ADR 0058](../../v2/docs/decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara).
+
 ## Tujuan
 Mengukur waktu pengerjaan task secara akurat sebagai dasar Productivity Dashboard, tanpa
 bergantung pada input manual yang mudah dimanipulasi.

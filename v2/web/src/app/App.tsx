@@ -13,6 +13,7 @@ import { router } from "@/app/router";
 import { SessionProvider } from "@/app/session";
 
 const Toaster = lazyWithRetry(() => import("@/components/ui/toast"));
+const ReviewNoteHost = lazyWithRetry(() => import("@/features/tasks/board/review-note-host"));
 
 export function App() {
   const [firstCatalogLoaded, setFirstCatalogLoaded] = useState(false);
@@ -39,6 +40,7 @@ export function App() {
                 <RouterProvider router={router} />
                 <Suspense fallback={null}>
                   <Toaster />
+                  <ReviewNoteHost />
                 </Suspense>
               </PreferencesProvider>
             </SessionProvider>

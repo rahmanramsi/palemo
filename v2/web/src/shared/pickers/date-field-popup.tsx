@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Component, Suspense, type ReactNode, type RefObject } from "react";
 
 import { lazyWithRetry } from "@/shared/lib/lazy";
+import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { LoadingStatus, SkeletonBlock } from "@/shared/async/skeletons";
@@ -21,6 +22,7 @@ export type DateFieldPopupProps = {
   min?: string | undefined;
   max?: string | undefined;
   onSelect: (value: string) => void;
+  onClear?: (() => void) | undefined;
   anchorRef: RefObject<HTMLElement | null>;
   triggerRef: RefObject<HTMLElement | null>;
 };
@@ -78,8 +80,23 @@ function CalendarSlot({ value, min, max, onSelect }: DateFieldPopupProps) {
 }
 
 export default function DateFieldPopup(props: DateFieldPopupProps) {
-  const { open, onOpenChange, title, anchorRef, triggerRef } = props;
+  const { open, onOpenChange, title, anchorRef, triggerRef, onClear, value } = props;
   const mobile = useIsMobile();
+  const { t } = useLingui();
+  const clear =
+    onClear && value ? (
+      <div className="p-2 pt-0">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full pointer-coarse:h-11"
+          onClick={onClear}
+        >
+          {t`Clear date`}
+        </Button>
+      </div>
+    ) : null;
 
   if (mobile) {
     return (
@@ -94,6 +111,7 @@ export default function DateFieldPopup(props: DateFieldPopupProps) {
           <div data-base-ui-swipe-ignore="" className="p-2">
             <CalendarSlot {...props} />
           </div>
+          {clear ? <div className="w-full px-2">{clear}</div> : null}
         </DrawerContent>
       </Drawer>
     );
@@ -105,7 +123,9 @@ export default function DateFieldPopup(props: DateFieldPopupProps) {
       onOpenChange={(next, details) => {
         const target = details.event?.target;
         const isOutsidePressOfSelfTogglingTrigger =
-          target instanceof Node && triggerRef.current?.contains(target);
+          details.reason !== "escape-key" &&
+          target instanceof Node &&
+          triggerRef.current?.contains(target);
         if (!next && isOutsidePressOfSelfTogglingTrigger) return;
         onOpenChange(next);
       }}
@@ -114,10 +134,11 @@ export default function DateFieldPopup(props: DateFieldPopupProps) {
         anchor={anchorRef}
         align="start"
         finalFocus={triggerRef}
-        className="w-auto p-0"
+        className="w-auto gap-0 p-0"
       >
         <PopoverTitle className="sr-only">{title}</PopoverTitle>
         <CalendarSlot {...props} />
+        {clear}
       </PopoverContent>
     </Popover>
   );

@@ -54,14 +54,14 @@ func TestOpenWorkLeavesOutTasksOfCancelledProjects(t *testing.T) {
 
 	inProject := f.seedTaskWork(t, f.tenant, div, f.admin, &staff)
 	standalone := uuid.NewV7()
-	f.exec(t, f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, title, assignee_id, due_date, created_by)
-		VALUES ($1, $2, $3, 'Standalone secret', $4, current_date - 1, $5)`, standalone, f.tenant, div, staff, f.admin)
+	f.exec(t, f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, title, assignee_id, due_date, created_by, number)
+		VALUES ($1, $2, $3, 'Standalone secret', $4, current_date - 1, $5, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`, standalone, f.tenant, div, staff, f.admin)
 	f.exec(t, f.tenant, `UPDATE tasks SET due_date = current_date - 1 WHERE id = $1`, inProject.task)
 
-	mine := "/api/v1/tasks?open=true&assignee_id=" + staff.String()
+	mine := "/api/v1/tasks?open=true&division_id=" + div.String() + "&assignee_id=" + staff.String()
 	personOpen := "/api/v1/tasks?open=true&division_id=" + div.String() + "&assignee_id=" + staff.String()
 	overdue := "/api/v1/tasks?overdue=true&division_id=" + div.String()
-	teamBoard := "/api/v1/tasks?sort=board&status=todo&open=true&q=secret"
+	teamBoard := "/api/v1/tasks?sort=board&status=todo&open=true&q=secret&division_id=" + div.String()
 	both := sortedStrings(inProject.task, standalone)
 	only := sortedStrings(standalone)
 	check := func(want []string, wantOpen int) {
@@ -89,13 +89,13 @@ func TestOpenWorkLeavesOutTasksOfCancelledProjects(t *testing.T) {
 	check(both, 2)
 	f.exec(t, f.tenant, `UPDATE projects SET status = 'cancelled' WHERE id = $1`, inProject.project)
 	check(only, 1)
-	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?project_id="+inProject.project.String(), supCookie, ""))); !slices.Equal(got, sortedStrings(inProject.task)) {
+	if got := listIDs(t, do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+div.String()+"&project_id="+inProject.project.String(), supCookie, ""))); !slices.Equal(got, sortedStrings(inProject.task)) {
 		t.Fatalf("project task list hides the cancelled project's task: %v", got)
 	}
 	f.exec(t, f.tenant, `UPDATE projects SET status = 'active' WHERE id = $1`, inProject.project)
 	check(both, 2)
 
-	openInProject := "/api/v1/tasks?open=true&project_id=" + inProject.project.String()
+	openInProject := "/api/v1/tasks?open=true&division_id=" + div.String() + "&project_id=" + inProject.project.String()
 	if got := listIDs(t, do(h, req(http.MethodGet, openInProject, supCookie, ""))); !slices.Equal(got, sortedStrings(inProject.task)) {
 		t.Fatalf("open=true&project_id = %v", got)
 	}
@@ -132,14 +132,14 @@ func TestAssignedTasksByStatus(t *testing.T) {
 		{rejected, staff, "Report rejected", "rejected"},
 		{othersDone, other, "Report other", "done"},
 	} {
-		f.exec(t, f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, title, assignee_id, status, completed_at, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 = 'done' THEN now() END, $7)`,
+		f.exec(t, f.tenant, `INSERT INTO tasks (id, tenant_id, division_id, title, assignee_id, status, completed_at, created_by, number)
+			VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 = 'done' THEN now() END, $7, (('x' || substr(md5(random()::text), 1, 13))::bit(52)::bigint + 1))`,
 			r.id, f.tenant, div, r.title, r.assignee, r.status, f.admin)
 	}
 	f.exec(t, f.tenant, `UPDATE tasks SET description = 'Reviewed' WHERE id = $1`, done)
 	f.exec(t, f.tenant, `UPDATE projects SET status = 'cancelled' WHERE id = $1`, open.project)
 
-	mine := "/api/v1/tasks?assignee_id=" + staff.String()
+	mine := "/api/v1/tasks?division_id=" + div.String() + "&assignee_id=" + staff.String()
 	if got, want := listIDs(t, do(h, req(http.MethodGet, mine+"&status=done", staffCookie, ""))), sortedStrings(done); !slices.Equal(got, want) {
 		t.Fatalf("done = %v, want %v", got, want)
 	}
@@ -174,7 +174,7 @@ func TestAssignedTasksByStatus(t *testing.T) {
 	}
 	problemOf(t, do(h, req(http.MethodGet, mine+"&sort=title&cursor="+*first.NextCursor+"&q=x", staffCookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidCursor)
-	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?sort=title&assignee_id="+other.String()+"&cursor="+*first.NextCursor, staffCookie, "")),
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/tasks?division_id="+div.String()+"&sort=title&assignee_id="+other.String()+"&cursor="+*first.NextCursor, staffCookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidCursor)
 	problemOf(t, do(h, req(http.MethodGet, mine+"&status=gone", staffCookie, "")),
 		http.StatusBadRequest, httpx.CodeInvalidParameter)

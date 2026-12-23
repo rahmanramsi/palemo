@@ -1,0 +1,61 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, type Journey } from "./journey";
+import { escapeRe, toast } from "./division";
+import { workPanel } from "./shell";
+
+export { closeShellDrawer, toast, toasts } from "./division";
+
+export const TASK_NUMBER = /^[A-Z0-9]{1,10}-\d+$/;
+
+export async function createTaskOnBoard(page: Page, title: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Create task" });
+  await page.getByRole("main").getByRole("button", { name: "Create task" }).first().click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Title" }).fill(title);
+  await expect(dialog.getByRole("button", { name: "Remove Dev Staff" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(toast(page, `Task “${title}” created`)).toBeVisible();
+}
+
+export async function openMoreMenu(scope: Locator): Promise<Locator> {
+  await scope.getByRole("button", { name: "More", exact: true }).first().click();
+  const menu = scope.page().getByRole("menu", { name: "More" });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+export async function chooseMore(scope: Locator, item: string): Promise<void> {
+  const menu = await openMoreMenu(scope);
+  await menu.getByRole("menuitem", { name: item, exact: true }).click();
+  await expect(menu).toBeHidden();
+}
+
+export async function expectMoreItem(scope: Locator, item: string): Promise<void> {
+  const menu = await openMoreMenu(scope);
+  await expect(menu.getByRole("menuitem", { name: item, exact: true })).toBeVisible();
+  await scope.page().keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+}
+
+export async function pinnedSection(j: Journey): Promise<Locator> {
+  return (await workPanel(j)).getByRole("region", { name: "Pinned" });
+}
+
+export function pinnedLink(section: Locator, text: string): Locator {
+  return section.getByRole("link", { name: new RegExp(`(^|, )${escapeRe(text)}$`) });
+}
+
+export function goalMap(page: Page): Locator {
+  return page.getByRole("main").getByRole("application", { name: "Map" });
+}
+
+export function mapNode(page: Page, name: string | RegExp): Locator {
+  return goalMap(page).getByRole("group", typeof name === "string" ? { name, exact: true } : { name });
+}
+
+export async function pressMapControl(control: Locator): Promise<void> {
+  await control.focus();
+  await expect(control).toBeInViewport();
+  await control.click();
+}

@@ -4,8 +4,6 @@
 
 @import "./theme.css";
 @import "./tokens.css";
-@import "./tones-light.css";
-@import "./tones-dark.css";
 @import "./base.css";
 
 @custom-variant pointer-coarse (@media (pointer: coarse) or (width < 48rem));

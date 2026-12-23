@@ -8,7 +8,7 @@
 - **Titik awal:** Beranda (Divisi saya › Operations).
 - **Langkah:**
   1. Buka "About division" di header: "Edit vision" (tambahkan " JRN", simpan), lalu "Add mission"
-     "JRN misi ‹waktu›". Header tidak punya tombol "Edit vision and mission" (ada di ⋯).
+     "JRN misi ‹waktu›".
   2. Ganti filter Year ke 2027.
   3. "Create objective" (satu tombol di toolbar; grup misi tidak punya tombol sendiri), pilih misi baru di
      dialog: judul "JRN objective ‹waktu›".
@@ -34,8 +34,8 @@
   6. Keluar; masuk sebagai supervisor dan buka objective dari beranda.
 - **Kriteria berhasil:** setelah muat ulang KPI tampil di objective dengan target 100, objective
   menampilkan "Measured 0 of 1 KPI", dan Detail KPI menampilkan PIC Dev Staff; KPI tampil di My KPIs staff dengan "Not measured
-  yet" sebelum diisi dan tanpa label itu setelah diisi; objective kemudian menampilkan "Measured 1 of 1
-  KPI", capaian berupa persentase, dan nilai 60 di baris KPI.
+  yet" sebelum diisi dan tanpa label itu setelah diisi; objective kemudian menampilkan
+  capaian berupa persentase tanpa teks "Measured", karena semua KPI sudah terukur, dan nilai 60 di baris KPI.
 - **Data:** objective dan KPI JRN baru di Operations.
 - **Ponsel (360×780):** tidak
 
@@ -61,12 +61,12 @@
   menghitung capaian objective.
 - **Titik awal:** Beranda (Divisi saya).
 - **Langkah:**
-  1. Buka objective JRN atau objective dengan ≥ 2 KPI bernilai; catat capaian dan cakupan "Measured n
-     of m".
+  1. Buka objective JRN atau objective dengan ≥ 2 KPI bernilai; catat capaian. Cakupan "Measured n
+     of m" hanya tampil selama ada KPI yang belum terukur.
   2. Ubah satu KPI: centang "Tracking only" (hanya dipantau), simpan.
   3. Kembali ke objective.
-- **Kriteria berhasil:** KPI bertanda "Monitoring"/"Not scored"; cakupan "Measured" berkurang satu dan
-  capaian objective berubah sesuai; tetap setelah muat ulang.
+- **Kriteria berhasil:** KPI bertanda "Monitoring" tanpa capaian; capaian objective berubah sesuai
+  dan teks "Measured" tidak tampil, karena semua KPI yang dinilai sudah terukur; tetap setelah muat ulang.
 - **Data:** objective/KPI JRN (buat di journey bila perlu) supaya data seed tidak berubah.
 - **Ponsel (360×780):** tidak
 
@@ -75,19 +75,19 @@
 - **Role:** Penanggung jawab KPI — Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai penanggung jawab KPI saya ingin mengisi semua realisasi yang jatuh tempo dari satu tempat ("Fill all"
   bila lebih dari satu) supaya tidak ada KPI yang terlambat.
-- **Titik awal:** Beranda › Tasks › pengingat "‹n› KPIs to update".
+- **Titik awal:** Beranda › Tasks › tombol KPI berangka di bar papan ("‹n› KPIs to update").
 - **Langkah:**
   1. Siapkan data lewat navigasi › My KPIs: hapus realisasi Oct 2026 dan Nov 2026 KPI itu.
-  2. Buka Tasks. Pengingat menampilkan jumlah KPI dan "Fill all (n)". Klik jumlah KPI untuk membuka
-     My KPIs › "KPIs to update".
+  2. Buka Tasks. Bar papan menampilkan tombol KPI dengan angka. Klik tombol itu untuk membuka My KPIs ›
+     "KPIs to update".
   3. Di "KPIs to update" pakai "Fill all (n)" (n ≥ 2) atau "Record actual" (n = 1); isi nilai, simpan.
   4. Muat ulang, lalu kembali ke Tasks.
-- **Kriteria berhasil:** Tasks tidak memuat daftar KPI (KPI hanya tampil sebagai asal di kartu task); jumlah
-  dan n di pengingat Tasks sama dengan
-  jumlah baris dan "Fill all (n)" di My KPIs; n menghitung periode, bukan KPI; periode diisi berurutan,
-  tertua dulu; KPI yang diisi hilang dari "KPIs to update" (jumlah berkurang); "Last actual" di "KPIs
-  2026" menunjukkan periode yang diisi; tetap setelah muat ulang; pengingat Tasks ikut berkurang atau
-  hilang.
+- **Kriteria berhasil:** Tasks tidak memuat daftar KPI (KPI hanya tampil sebagai asal di kartu task dan
+  sebagai tombol KPI); angka tombol KPI di Tasks sama dengan jumlah baris "KPIs to update" di My KPIs;
+  "Fill all (n)" menghitung periode, bukan KPI; periode diisi berurutan, tertua dulu; KPI yang diisi
+  hilang dari "KPIs to update" (jumlah berkurang); "Last actual" di "KPIs 2026" menunjukkan periode yang
+  diisi; tetap setelah muat ulang; angka tombol KPI di Tasks ikut berkurang, atau tombol hilang bila
+  tidak ada lagi KPI yang perlu diisi.
 - **Data:** "Laporan audit internal selesai" (terlambat, penanggung jawab supervisor).
 - **Ponsel (360×780):** ya
 
@@ -105,12 +105,12 @@
   5. Buka KPI; di riwayat periode tekan "Feedback"; biarkan "Evidence missing", isi catatan; "Send
      feedback".
   6. Keluar.
-  7. Staff: lonceng › Inbox › buka baris KPI.
+  7. Staff: panel Work › Inbox (di ponsel lewat "Open navigation") › buka baris KPI.
   8. Di riwayat periode tekan "1 feedback note".
 - **Kriteria berhasil:** judul "Evidence" bertanda wajib; simpan tanpa bukti ditolak dengan "Add at
   least one evidence item." dan dialog tetap terbuka; simpan dengan tautan berhasil dengan toast
-  "Actual for ‹periode› saved"; setelah umpan balik periode itu menampilkan "1 feedback note"; Inbox
-  staff menampilkan baris KPI dengan "KPI feedback" dan "Dev Supervisor" yang membuka Detail KPI;
+  "Actual for ‹periode› saved"; setelah umpan balik periode itu menampilkan "1 feedback note"; halaman
+  Inbox staff menampilkan baris KPI dengan "KPI feedback" dan "Dev Supervisor" yang membuka Detail KPI;
   daftar umpan balik memuat "Evidence missing", catatan, dan pemberinya.
 - **Data:** objective dan KPI JRN dibuat oleh journey supaya KPI seed tidak menjadi bukti wajib.
 - **Ponsel (360×780):** tidak
@@ -120,17 +120,17 @@
 - **Role:** Reviewer — Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai reviewer saya ingin memutuskan dulu review yang paling lama menunggu supaya tidak
   ada pekerjaan staff yang tertahan.
-- **Titik awal:** Beranda › Review queue (badge di navigasi).
+- **Titik awal:** Beranda › Review queue di rail (badge angka; di ponsel lewat "Open navigation").
 - **Langkah:**
   1. Buka Review queue, atur "Rows per page" ke 50.
-  2. Buka baris teratas; baca konteks (Submitted by dan PIC, atau "Submitted by (PIC)" bila orangnya
-     sama; Part of; Submitted work dengan
-     deskripsi, checklist, dan catatan pengajuan bila ada).
+  2. Buka baris teratas; Detail task terbuka ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). Baca PIC, Part of bila task
+     punya induk, Description bila ada, dan bagian "Decision" dengan "Submitted
+     by" dan catatan pengajuan bila ada.
   3. "Approve task", konfirmasi.
-  4. Kembali ke antrean.
+  4. Kembali ke antrean lewat rail.
   5. Buka baris teratas berikutnya, "Request revision" dengan catatan "JRN revisi ‹waktu›".
-  6. Show › Decided: buka task yang disetujui, lalu task yang direvisi.
-- **Kriteria berhasil:** antrean diurutkan dari waktu tunggu terlama dan jumlah badge sama dengan
+  6. Show › "Decided": buka task yang disetujui, lalu task yang direvisi.
+- **Kriteria berhasil:** antrean diurutkan dari waktu tunggu terlama dan angka badge di rail sama dengan
   jumlah baris; setelah persetujuan baris itu hilang, badge berkurang 1, dan baris teratas adalah review
   yang sebelumnya kedua terlama; task yang disetujui berstatus "Done"; task yang direvisi berstatus
   "In progress" dengan peringatan "Revision requested", dan catatan revisi tampil di "Review history".
@@ -146,17 +146,18 @@
 - **Titik awal:** Beranda › Tasks.
 - **Langkah:**
   1. Siapkan data: "Create task" "JRN beban V3 ‹waktu›" untuk Dev Staff dengan tenggat 7 hari lagi.
-  2. More › Workload › divisi Operations › "Next week"; catat angka "Due this week" Dev Staff, W2 Smoke
-     Staff, dan total.
+  2. Rail › Workload (grup kedua rail; di ponsel lewat "Open navigation") › divisi Operations ›
+     "Next week"; catat angka "Due this week" Dev Staff, W2 Smoke Staff, dan total.
   3. Di Workload klik nama Dev Staff; panel "Open tasks · Dev Staff" (Operations) memuat task itu dengan
-     tenggatnya; buka task, More actions › "Edit PIC and dates", ganti PIC Dev Staff dengan W2 Smoke Staff, simpan.
+     tenggatnya; buka task, klik PIC, dan pilih W2 Smoke Staff sebagai pengganti Dev Staff
+     (langsung tersimpan).
   4. Muat ulang task dan baca Activity.
   5. Buka lagi Workload minggu depan, muat ulang.
-  6. Keluar; masuk sebagai W2 Smoke Staff, Tasks › "Assigned to me", cari judul task.
-- **Kriteria berhasil:** Activity task mencatat "Task changed" dengan PIC Dev Staff → W2 Smoke Staff
-  oleh Dev Supervisor; setelah muat ulang angka Dev Staff berkurang 1, angka W2 Smoke Staff bertambah 1,
-  dan total tetap; dengan "Assigned to me" kartu task tampil di papan Tasks penerima, tidak di kolom Done,
-  dengan tenggat yang sama.
+  6. Keluar; masuk sebagai W2 Smoke Staff, Tasks › View "Assigned to me", cari judul task.
+- **Kriteria berhasil:** rail supervisor memuat Workload; Activity task mencatat "Dev Supervisor changed
+  PIC from Dev Staff to W2 Smoke Staff"; setelah muat ulang angka Dev Staff berkurang 1,
+  angka W2 Smoke Staff bertambah 1, dan total tetap; di view "Assigned to me" kartu task tampil di papan
+  Tasks penerima, tidak di kolom Done, dengan tenggat yang sama.
 - **Data:** task JRN baru di Operations; minggu depan dipakai agar angka tidak terganggu task tenggat
   hari ini dari journey lain.
 - **Ponsel (360×780):** ya
@@ -166,20 +167,21 @@
 - **Role:** Supervisor (`supervisor@palemo.test`) dan PIC KPI
 - **Tujuan:** Sebagai supervisor saya ingin menemukan KPI berisiko yang realisasinya belum diisi lalu
   menugaskan tindak lanjut ke PIC-nya supaya risikonya ditangani sebelum periode ditutup.
-- **Titik awal:** Beranda (Tasks).
+- **Titik awal:** Beranda (Divisi saya).
 - **Langkah:**
-  1. Siapkan data: navigasi › My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
+  1. Siapkan data: rail › My KPIs › "Laporan audit internal selesai"; hapus realisasi Oct 2026 dan
      Nov 2026 lewat "Edit" › "Delete actual" bila sudah terisi.
-  2. Sidebar › My division (pilih Operations lewat "Switch division" bila perlu) › tab KPIs: Risk "At risk"
+  2. Rail › My division (pilih Operations lewat "Switch division" bila perlu) › tab KPIs: Risk "At risk"
      dan Period actual "Needs actual".
   3. Buka "Laporan audit internal selesai"; baca PIC, risiko, dan grafik tren.
-  4. Tasks › "Create task" "JRN tindak lanjut V4 ‹waktu›" untuk PIC dengan tenggat 2 hari lagi.
-  5. Muat ulang Detail KPI.
-  6. PIC membuka Tasks › "Assigned to me" dan mencari judul task (keluar dan masuk sebagai PIC bila PIC
-     bukan supervisor sendiri).
+  4. Di bagian Tasks Detail KPI, "Create task" "JRN tindak lanjut V4 ‹waktu›" untuk PIC dengan tenggat
+     2 hari lagi.
+  5. Muat ulang Detail KPI, lalu buka task itu dari bagian Tasks.
+  6. PIC membuka Tasks › View "Assigned to me" dan mencari judul task (keluar dan masuk sebagai PIC bila
+     PIC bukan supervisor sendiri).
 - **Kriteria berhasil:** Oct 2026 dan Nov 2026 menampilkan "Record actual"; daftar hanya berisi KPI
   "At risk" dengan "Actual overdue" atau "Actual due" dan memuat KPI yang disiapkan; setelah muat ulang task
-  tampil di bagian Tasks KPI dengan penerima PIC dan tenggatnya; PIC melihat kartu task di kolom To do papan Tasks
+  tampil di bagian Tasks KPI dengan penerima PIC dan tenggatnya, dan judulnya membuka Detail task; PIC melihat kartu task di kolom To do papan Tasks
   dengan asal "KPI ‹nama KPI›" dan tenggat yang sama.
 - **Data:** KPI seed Operations "Laporan audit internal selesai" (PIC Dev Supervisor). Langkah 1
   mengembalikan Oct dan Nov 2026 ke keadaan seed (tanpa realisasi) setelah J-K6 mengisinya; task JRN baru.
@@ -191,18 +193,20 @@
   project W2 Smoke Sup (`w2sup-coordsmoke-1796962515@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin menetapkan anggota dan reviewer project supaya task project
   yang diajukan anggota masuk ke antrean reviewer yang saya tunjuk.
-- **Titik awal:** Beranda › Projects.
+- **Titik awal:** Beranda › Tasks › panel Work › Projects.
 - **Langkah:**
   1. "Create project" "JRN project V5 ‹waktu›" di Operations.
   2. "Manage members and reviewers": Members Dev Staff, Reviewers W2 Smoke Sup; simpan; muat ulang.
   3. "Create task" di project untuk Dev Staff.
-  4. Keluar; staff membuka Tasks › "Assigned to me", mencari task, membuka kartunya ("Open full page") dan
+  4. Keluar; staff membuka Tasks › View "Assigned to me", mencari task, membuka kartunya dan
      mengajukannya ("Submit for review") dengan catatan.
-  5. Keluar; W2 Smoke Sup membuka Review queue dan review task itu.
+  5. Keluar; W2 Smoke Sup membuka Review queue di rail dan task itu.
   6. Keluar; Dev Supervisor membuka Review queue-nya.
 - **Kriteria berhasil:** setelah muat ulang panel menampilkan Dev Staff di Members dan W2 Smoke Sup di
-  Reviewers, tanpa "Division supervisors (default)"; review muncul di antrean W2 Smoke Sup dengan kolom
-  "Part of" berisi nama project, detail review menautkan project dan menampilkan catatan pengajuan;
+  Reviewers, tanpa "Division supervisors (default)"; setelah supervisor keluar, toast pembuatan task
+  miliknya tidak lagi tampil di halaman masuk; review muncul di antrean W2 Smoke Sup dengan kolom
+  "Part of" berisi nama project; Detail task menautkan project di "Part of" dan menampilkan catatan
+  pengajuan di "Decision";
   review tidak muncul di antrean Dev Supervisor (reviewer bawaan divisi) di halaman mana pun.
 - **Data:** project dan task JRN baru di Operations. Supervisor hanya bisa memilih orang di divisinya
   sebagai reviewer, sehingga reviewer yang ditunjuk adalah supervisor Operations kedua.
@@ -218,7 +222,7 @@
   1. "Create task" "JRN tugas V6 ‹waktu›": PIC Dev Staff (hanya Dev Staff), Due date 3 hari lagi; simpan.
   2. Muat ulang task yang terbuka.
   3. Keluar; masuk sebagai staff.
-  4. Tasks › "Assigned to me", cari judul task, buka kartunya ("Open full page").
+  4. Tasks › View "Assigned to me", cari judul task, buka kartunya.
 - **Kriteria berhasil:** setelah muat ulang task menampilkan PIC Dev Staff dan tenggatnya; staff
   menemukan kartu task di kolom To do tanpa label asal, dengan "Due ‹tanggal›" yang sama;
   detail task menampilkan penerima Dev Staff, tenggat yang sama, dan aksi untuk mulai mengerjakan.
@@ -231,23 +235,48 @@
   (`w2staff-coordsmoke-1796962515@palemo.test`)
 - **Tujuan:** Sebagai reviewer saya ingin menolak task yang tidak layak dengan alasan supaya staff tahu
   task itu ditutup dan mengapa.
-- **Titik awal:** Beranda staff (Tasks), lalu beranda supervisor › Review queue.
+- **Titik awal:** Beranda staff (Tasks), lalu beranda supervisor › Review queue di rail.
 - **Langkah:**
   1. Staff membuat task "JRN tolak V7 ‹waktu›" bertenggat hari ini dan mengajukannya dengan catatan.
-  2. Keluar; supervisor membuka review task itu di Review queue dan membaca catatan pengajuan.
+  2. Keluar; supervisor membuka task itu dari Review queue dan membaca catatan pengajuan.
   3. Isi "Notes for the PIC" dengan alasan, "Reject task", konfirmasi.
-  4. Kembali ke antrean, lalu Show › Decided.
-  5. Keluar; staff membuka Tasks › "Assigned to me" dan mencari judul task.
-  6. Staff menekan "Rejected" di toolbar papan, membuka task dari kartunya di kolom Rejected ("Open full
-     page"), lalu muat ulang.
+  4. Kembali ke antrean, lalu Show › "Decided".
+  5. Keluar; staff membuka Tasks › View "Assigned to me" dan mencari judul task.
+  6. Staff memilih More › "Show Rejected" di bar papan, membuka task dari kartunya di kolom Rejected
+    , lalu muat ulang.
 - **Kriteria berhasil:** review hilang dari antrean dan tampil "Rejected" di Decided; task tidak ada di
-  kolom To do, In progress, In review, maupun Done di papan Tasks staff, dan setelah
-  "Rejected" ditampilkan kartu tampil tepat sekali di kolom Rejected; detail task berstatus "Rejected" dengan banner "Rejected ‹tanggal› by Dev Supervisor",
-  "Review history" menampilkan Submission #1 Rejected dan alasannya, tanpa aksi pengajuan ulang; tetap
-  sama setelah muat ulang.
-- **Data:** task JRN baru di Operations milik W2 Smoke Staff (akun staff kedua, agar tab "Open pages"
-  tidak terdesak journey lain).
+  kolom terbuka (Backlog, To do, In progress, In review, Blocked) maupun Done di papan Tasks staff, dan
+  setelah "Show Rejected" dinyalakan kartu tampil tepat sekali di kolom Rejected; detail task berstatus
+  "Rejected" (status gabungan Ditolak) dengan banner "Rejected ‹tanggal› by Dev Supervisor", "Review
+  history" menampilkan Submission Rejected dan alasannya, tanpa aksi pengajuan ulang; tetap sama
+  setelah muat ulang.
+- **Data:** task JRN baru di Operations milik W2 Smoke Staff (akun staff kedua).
 - **Ponsel (360×780):** ya
+
+## J-V8 — Membaca peta tujuan divisi dan menambah objective dari peta
+
+- **Role:** Supervisor (`supervisor@palemo.test`)
+- **Tujuan:** Sebagai supervisor saya ingin melihat Visi, Misi, Objective, dan KPI divisi dalam satu
+  peta lalu menambah objective langsung di misi yang tepat supaya struktur kerja tahun ini mudah dibaca
+  dan dilengkapi ([0057](../decisions/0057-peta-tujuan-divisi.md)).
+- **Titik awal:** Beranda (Divisi saya › Operations).
+- **Langkah:**
+  1. Bagian "Objectives ‹tahun›": pilih "Map".
+  2. Pada simpul "Menjaga layanan operasional tepat waktu" tekan "Expand", "Collapse", lalu "Expand";
+     pada simpul "Mission 3" tekan "Collapse", lalu "Expand".
+  3. Pada simpul "Mission 3" tekan "Create objective"; isi nama "JRN objective peta ‹waktu›", lalu
+     "Create objective".
+  4. Breadcrumb "Operations", lalu pilih "List".
+  5. Muat ulang, lalu pilih "Map".
+- **Kriteria berhasil:** Year menampilkan tahun berjalan dan URL memuat `view=map`; peta menampilkan
+  simpul "Vision", "Mission 3 · Layanan andal…", objective "Menjaga layanan operasional tepat waktu"
+  dengan capaian, serta atribusi React Flow, dan KPI masih terlipat; "Expand" pada objective
+  menampilkan KPI "Tiket selesai tepat waktu" dan "Collapse" menyembunyikannya; "Collapse" pada misi
+  menyembunyikan objective-nya dan "Expand" menampilkannya lagi bersama KPI yang tadi dibuka; dialog "Create objective" dari simpul misi sudah berisi Mission "3 · Layanan
+  andal…" dan Year tahun berjalan; Detail objective baru menampilkan misi itu; di "List" objective baru
+  ada di grup "Mission 3", juga setelah muat ulang, dan di "Map" tampil sebagai simpul.
+- **Data:** misi 3 "Layanan andal" dan objective serta KPI seed Operations; objective JRN baru.
+- **Ponsel (360×780):** tidak
 
 ## J-W3 — Membatalkan project dengan alasan dan semua pihak melihatnya
 
@@ -255,40 +284,23 @@
   (`manager@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin membatalkan project dengan alasan supaya anggota dan manager
   tahu siapa, kapan, dan mengapa project dihentikan dan tidak lagi mengerjakannya.
-- **Titik awal:** Beranda › Projects.
+- **Titik awal:** Beranda › Tasks › panel Work › Projects.
 - **Langkah:**
   1. "Create project" "JRN project W3 ‹waktu›" di Operations dengan anggota Dev Staff.
   2. "Create task" di project untuk Dev Staff.
-  3. More actions › "Cancel project", isi alasan "JRN dibatalkan: anggaran dialihkan", konfirmasi.
+  3. More › "Cancel project", isi alasan "JRN dibatalkan: anggaran dialihkan", konfirmasi.
   4. Muat ulang dan baca Activity project.
-  5. Keluar; staff membuka Tasks › "Assigned to me" dan mencari task project.
+  5. Keluar; staff membuka Tasks › View "Assigned to me" dan mencari task project.
   6. Staff membuka Projects › Status "Cancelled" › project itu.
-  7. Keluar; manager membuka Projects › Status "Active", lalu Status "Cancelled", dan mencari nama
-     project.
+  7. Keluar; manager membuka Projects lewat panel Work, memilih Operations di "Switch division" (divisi
+     aktif), lalu Status "Active", Status "Cancelled", dan mencari nama project.
 - **Kriteria berhasil:** banner "Cancelled ‹tanggal› by Dev Supervisor · JRN dibatalkan: anggaran
   dialihkan" tampil bagi supervisor setelah muat ulang dan bagi staff; Activity project mencatat alasan;
-  task project tidak ada di kolom terbuka (To do, In progress, In review) papan Tasks
-  staff; project tidak ada di daftar
-  Active manager dan tampil berstatus "Cancelled" di filter Cancelled.
-- **Data:** project dan task JRN baru di Operations.
-- **Ponsel (360×780):** tidak
-
-## J-W7 — Menyelesaikan project dan melihatnya di Project durations
-
-- **Role:** Supervisor (`supervisor@palemo.test`) dan Manager (`manager@palemo.test`)
-- **Tujuan:** Sebagai supervisor saya ingin menandai project selesai supaya status dan durasinya tercatat
-  dan manager bisa membandingkan durasi project per tipe.
-- **Titik awal:** Beranda › Projects.
-- **Langkah:**
-  1. "Create project" "JRN project W7 ‹waktu›" di Operations dengan tipe baru "JRN tipe W7 ‹waktu›",
-     mulai 8 hari lalu, selesai 2 hari lagi.
-  2. More actions › "Complete project", konfirmasi.
-  3. Muat ulang.
-  4. Keluar; manager membuka More › Project durations dan memilih tipe JRN itu, lalu muat ulang.
-- **Kriteria berhasil:** setelah muat ulang project berstatus "Completed" dengan banner "Completed
-  ‹tanggal› by Dev Supervisor"; Project durations menampilkan satu baris tipe itu dengan Projects 1,
-  Average 8 hari, Planned 10 hari, dan On time "1 of 1", tetap sama setelah muat ulang.
-- **Data:** project JRN tanpa task dan tipe project JRN baru.
+  task project tidak ada di kolom terbuka (Backlog, To do, In progress, In review, Blocked) papan Tasks
+  staff; project tidak ada di daftar Active manager untuk divisi Operations dan tampil berstatus
+  "Cancelled" di filter Cancelled.
+- **Data:** project dan task JRN baru di Operations. Langkah 7 mengubah divisi aktif manager menjadi
+  Operations (tersimpan di server).
 - **Ponsel (360×780):** tidak
 
 ## J-W8 — Supervisor menulis knowledge untuk divisinya; divisi lain tidak melihatnya
@@ -300,17 +312,20 @@
 - **Titik awal:** Beranda › Knowledge.
 - **Langkah:**
   1. "New document" › Guide; judul "JRN panduan divisi ‹waktu›"; ketik "JRN panduan khusus Operations" di
-     kanvas Wordcraft; tutup editor; buka lagi dari "Recently opened"; "More actions" › "Info".
-  2. "Share" › "Publish" ke divisi Operations; muat ulang dokumen; "More actions" › "Info"; tutup editor;
+     kanvas Wordcraft; tutup editor; buka lagi dari "Recently opened"; "More" › "Info".
+  2. "Share" › "Publish" ke divisi Operations; muat ulang dokumen; "More" › "Info"; tutup editor;
      keluar.
   3. Staff Operations: Knowledge › cari judulnya, buka; keluar.
-  4. Staff divisi lain: Knowledge › cari "E2EB Manager shared note", lalu cari judul dokumen baru.
-  5. Cari kalimat isi dokumen baru.
+  4. Staff divisi lain: Knowledge di rail › cari "E2EB Manager shared note", pilih Source = "Shared with
+     me", lalu ganti pencarian dengan judul dokumen baru.
+  5. Cari kalimat isi dokumen baru (Source tetap "Shared with me").
 - **Kriteria berhasil:** sebelum publikasi, "Info" menampilkan jenis Guide, divisi Operations, dan
   "Draft · Only you"; setelah publikasi dan muat ulang, dokumen terbuka dalam Viewing dan "Info"
   menampilkan "Division Operations" tanpa "Draft · Only you"; staff Operations menemukan dokumen di
-  hasil pencarian dan membukanya dalam Viewing dengan isinya di region "Document text"; staff divisi lain menemukan dokumen yang dibagikan ke timnya, tetapi pencarian
-  judul dan isi dokumen baru menampilkan "No results for …" tanpa tautan ke dokumen itu.
+  hasil pencarian dan membukanya dalam Viewing dengan isinya di region "Document text"; staff divisi lain menemukan dokumen yang dibagikan ke timnya di Source "Shared
+  with me", tetapi pencarian judul dan isi dokumen baru di sana menampilkan "No results for …" tanpa
+  tautan ke dokumen itu. User ini tidak punya divisi aktif (divisinya diarsipkan), jadi "Shared with me"
+  adalah satu-satunya daftar knowledge-nya.
 - **Data:** knowledge JRN baru; user staff seed di divisi lain (E2EB Division Two, diarsipkan) dan dokumen
   seed "E2EB Manager shared note" yang dibagikan ke tim E2EB Team Two.
 - **Ponsel (360×780):** tidak
@@ -326,12 +341,12 @@
   1. Supervisor: Knowledge › "New document" › Guide; judul "JRN dok pembaca ‹waktu›"; ketik "JRN panduan
      untuk dibaca tim"; "Share" › "Publish"; tutup editor; keluar.
   2. Staff: Knowledge › cari judulnya › buka.
-  3. "More actions"; lalu "More actions" › "Info".
+  3. "More"; lalu "More" › "Info".
   4. Klik kanvas; ketik "JRN ubahan pembaca"; Enter, Backspace; `Ctrl+S`.
   5. Muat ulang; "Back".
 - **Kriteria berhasil:** dokumen terbuka dalam Viewing: judul di bar atas, badge "Viewing", isi di
-  region "Document text", tanpa field judul, status simpan, Undo, Redo, "Edit", "Share", atau "Link to
-  work"; menu "More actions" hanya berisi Info, Comments, Version history, Activity, Download DOCX, dan
+  region "Document text", tanpa field judul, status simpan, Undo, Redo, "Edit", atau
+  "Share"; menu "More" hanya berisi Info, Comments, Version history, Activity, Download DOCX, dan
   Export PDF; "Info" menampilkan penulis "Dev Supervisor" tanpa "Edit details"; isi editor tidak berubah
   setelah mengetik dan `Ctrl+S`, juga setelah muat ulang; selama sesi staff tidak ada permintaan `PUT`,
   `POST`, `PATCH`, atau `DELETE` ke `/api/v1/knowledge`.
@@ -351,15 +366,15 @@
   1. "Create task" "JRN dua PIC T1 ‹waktu›": PIC Dev Staff dan W2 Smoke Staff (Dev Supervisor yang
      terisi otomatis dihapus), Reviewer W2 Smoke Sup; buat dan buka task.
   2. Muat ulang task; buka bantuan "Reviewer source".
-  3. Keluar; Dev Staff membuka Tasks › "Assigned to me" dan mencari judul task.
-  4. Keluar; W2 Smoke Staff menemukan task yang sama di Tasks › "Assigned to me", membuka kartunya ("Open
-     full page"), dan "Submit for review"
-     dengan catatan.
-  5. Keluar; W2 Smoke Sup membuka Review queue, membuka review task itu, "Approve task", konfirmasi.
-  6. Review queue lagi; Show "Decided" › buka review task itu › "Task page"; muat ulang.
+  3. Keluar; Dev Staff membuka Tasks › View "Assigned to me" dan mencari judul task.
+  4. Keluar; W2 Smoke Staff menemukan task yang sama di Tasks › View "Assigned to me", membuka kartunya
+    , dan "Submit for review" dengan catatan.
+  5. Keluar; W2 Smoke Sup membuka Review queue di rail, membuka task itu, "Approve task",
+     konfirmasi.
+  6. Review queue lagi; Show › "Decided" › buka task itu; muat ulang.
 - **Kriteria berhasil:** setelah muat ulang task menampilkan "PIC" dengan Dev Staff dan W2 Smoke Staff,
   Reviewer hanya W2 Smoke Sup (bukan reviewer bawaan "Dev Supervisor, W2 Smoke Sup") dengan sumber "Set on this task"; kedua PIC menemukan kartu task di kolom To do
-  papan Tasks dengan "Assigned to me"; dialog pengajuan menampilkan "Reviewer W2 Smoke Sup · Set on this task"; review muncul di
+  papan Tasks di view "Assigned to me"; dialog pengajuan menampilkan "Reviewer W2 Smoke Sup · Set on this task"; review muncul di
   antrean W2 Smoke Sup dengan catatan pengajuan; setelah disetujui review hilang dari antrean dan task
   berstatus Done dengan kedua PIC tetap tercatat.
 - **Data:** task lepas JRN baru di Operations; staff seed W2 Smoke Staff dan supervisor seed W2 Smoke Sup di
@@ -370,26 +385,30 @@
 
 - **Role:** Supervisor (`supervisor@palemo.test`, persiapan dan reviewer bawaan divisi) dan Staff
   (`staff@palemo.test`, PIC project dan task)
-- **Tujuan:** Sebagai PIC saya ingin menggeser task project di tampilan Board dari To do sampai In review
-  supaya status pekerjaan terlihat sekilas, dan reviewer bisa menyetujuinya langsung dari Board.
-- **Titik awal:** Beranda › Projects.
+- **Tujuan:** Sebagai PIC saya ingin memindahkan task project di tampilan Board dari To do sampai In
+  review supaya status pekerjaan terlihat sekilas, dan supervisor bisa menutupnya ke Done dari Board.
+- **Titik awal:** Beranda › Tasks › panel Work › Projects.
 - **Langkah:**
   1. Supervisor: "Create project" "JRN project T2 ‹waktu›" di Operations; "Manage members and reviewers":
      PIC Dev Staff; simpan.
   2. "Create task" di project untuk Dev Staff saja; keluar.
   3. Staff: Projects › cari project, buka; View "Board".
-  4. Tombol "Move ‹judul› to…" › "In progress".
-  5. "Move ‹judul› to…" › "In review" (tanpa dialog konfirmasi).
+  4. Pindahkan kartu ke "In progress": di desktop seret kartu ke kolom itu; di ponsel buka kartu (Task
+     detail) dan pilih status lewat kontrol "Status: ‹status›".
+  5. Pindahkan kartu ke "In review" dengan cara yang sama (tanpa dialog konfirmasi).
   6. Muat ulang; keluar.
-  7. Supervisor: Projects › project › View "Board"; "Move ‹judul› to…" › "Done"; konfirmasi "Approve
-     task".
+  7. Supervisor: Projects › project › View "Board"; pindahkan kartu ke "Done" dengan cara yang sama.
   8. Muat ulang Board.
-- **Kriteria berhasil:** kartu mula-mula ada di kolom To do; setelah dipindah tampil toast "Moved to In
-  progress" dan kartu hanya ada di In progress; pindah ke In review langsung mengajukan review tanpa dialog
-  dan menampilkan toast "Submitted for review" dengan aksi "Add note"; setelah pengajuan kartu hanya ada di In review, juga
-  setelah muat ulang; reviewer mendapat dialog "Approve “‹judul›”?", toast "Approved “‹judul›”", dan
-  setelah muat ulang kartu ada di kolom Done, tidak lagi di In review.
-- **Data:** project dan task JRN baru di Operations.
+  9. Supervisor membuka Review queue di rail.
+- **Kriteria berhasil:** kartu tidak punya tombol "Move to…"; kartu mula-mula ada di kolom To
+  do; setelah dipindah tampil toast "Moved to In progress" dan kartu hanya ada di In progress; pindah ke
+  In review langsung mengajukan review tanpa dialog dan menampilkan toast "Submitted for review" dengan
+  aksi "Add note"; setelah pengajuan kartu hanya ada di In review, juga setelah muat ulang; supervisor
+  (yang boleh memindahkan task) memindahkan kartu ke Done tanpa dialog keputusan, dengan toast "Moved to
+  Done"; setelah muat ulang kartu ada di kolom Done, tidak lagi di In review, dan review task itu tidak
+  lagi menunggu di Review queue (review ditarik saat kartu keluar dari In review, ADR 0048).
+- **Data:** project dan task JRN baru di Operations; task tanpa "Perlu review"
+  ([0062](../decisions/0062-perlu-review-hanya-di-task.md)).
 - **Ponsel (360×780):** ya
 
 ## J-T3 — Menambah kolom kustom di Board project lalu memindahkan kartu ke kolom itu
@@ -397,16 +416,16 @@
 - **Role:** Supervisor (`supervisor@palemo.test`)
 - **Tujuan:** Sebagai supervisor saya ingin menambah kolom sendiri di papan project, misalnya tahap uji,
   supaya alur kerja tim terlihat lebih rinci tanpa mengubah status standar task.
-- **Titik awal:** Beranda › Projects.
+- **Titik awal:** Beranda › Tasks › panel Work › Projects.
 - **Langkah:**
   1. "Create project" "JRN project T3 ‹waktu›" di Operations.
   2. "Create task" di project; View "Board".
   3. "Edit columns"; "Add column"; isi Column name baris baru dengan "JRN Uji"; "Save".
-  4. "Move ‹judul› to…" › "JRN Uji".
+  4. Seret kartu ke kolom "JRN Uji" (gulir papan ke samping sambil menyeret).
   5. Muat ulang.
-- **Kriteria berhasil:** kartu mula-mula ada di kolom To do; kolom baru berkategori In progress secara
-  bawaan; setelah Save tampil toast "Columns saved" dan papan memiliki kolom "JRN Uji"; pemindahan
-  menampilkan toast "Moved to JRN Uji" dan kartu hanya ada di kolom itu; setelah muat ulang kolom dan posisi
-  kartu tetap.
+- **Kriteria berhasil:** kartu tidak punya tombol "Move to…"; kartu mula-mula ada di kolom To do; kolom
+  baru berkategori In progress secara bawaan; setelah Save tampil toast "Columns saved" dan papan
+  memiliki kolom "JRN Uji"; pemindahan menampilkan toast "Moved to JRN Uji" dan kartu hanya ada di kolom
+  itu; setelah muat ulang kolom dan posisi kartu tetap.
 - **Data:** project dan task JRN baru di Operations.
 - **Ponsel (360×780):** tidak

@@ -1,6 +1,6 @@
 # 0024. Banyak PIC dan reviewer per task
 
-Status: Diterima
+Status: Diterima, diganti sebagian oleh [0055](0055-sub-task-menggantikan-checklist.md)
 
 ## Konteks
 
@@ -18,6 +18,8 @@ reviewer bawaan divisi tidak selalu orang yang tepat untuk satu task.
     `assignee_id` tetap berarti PIC utama (deprecated).
   - Bila keduanya dikirim, `assignee_id` harus sama dengan entri pertama `assignee_ids`
     (`422 assignee_conflict`).
+  - Mengirim `assignee_id` saja mengikuti aturan promosi PIC di
+    [0060](0060-ubah-task-langsung-dan-review-di-detail-task.md).
 - Aturan berikut berlaku untuk **setiap PIC**: My work (task tampil sekali per orang), filter
   `assignee_id`, Workload, hitungan terlambat, hak mengubah status dan checklist, timer, dan hak
   mengajukan review. Menghapus PIC menghentikan timer aktif PIC itu pada task tersebut.

@@ -117,24 +117,26 @@ func (q *Queries) GetTeam(ctx context.Context, arg GetTeamParams) (GetTeamRow, e
 }
 
 const insertTeamMembers = `-- name: InsertTeamMembers :many
-INSERT INTO team_members (tenant_id, team_id, user_id)
-SELECT u.tenant_id, $1::uuid, u.id
-FROM users u
-WHERE u.tenant_id = $2
+INSERT INTO team_members (tenant_id, team_id, user_id, division_id)
+SELECT u.tenant_id, t.id, u.id, t.division_id
+FROM teams t
+JOIN division_members dm ON dm.tenant_id = t.tenant_id AND dm.division_id = t.division_id
+JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id AND u.deactivated_at IS NULL
+WHERE t.tenant_id = $1
+  AND t.id = $2
   AND u.id = ANY($3::uuid[])
-  AND u.deactivated_at IS NULL
 FOR SHARE OF u
 RETURNING user_id
 `
 
 type InsertTeamMembersParams struct {
-	TeamID   uuid.UUID
 	TenantID uuid.UUID
+	TeamID   uuid.UUID
 	UserIds  []uuid.UUID
 }
 
 func (q *Queries) InsertTeamMembers(ctx context.Context, arg InsertTeamMembersParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, insertTeamMembers, arg.TeamID, arg.TenantID, arg.UserIds)
+	rows, err := q.db.Query(ctx, insertTeamMembers, arg.TenantID, arg.TeamID, arg.UserIds)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +156,7 @@ func (q *Queries) InsertTeamMembers(ctx context.Context, arg InsertTeamMembersPa
 }
 
 const listTeamMembers = `-- name: ListTeamMembers :many
-SELECT u.id, u.display_name, u.role
+SELECT u.id, u.display_name, u.tenant_role
 FROM team_members tm
 JOIN users u ON u.tenant_id = tm.tenant_id AND u.id = tm.user_id AND u.deactivated_at IS NULL
 WHERE tm.tenant_id = $1 AND tm.team_id = $2
@@ -170,7 +172,7 @@ type ListTeamMembersParams struct {
 type ListTeamMembersRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams) ([]ListTeamMembersRow, error) {
@@ -182,7 +184,7 @@ func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams
 	items := []ListTeamMembersRow{}
 	for rows.Next() {
 		var i ListTeamMembersRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -551,7 +553,7 @@ JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.del
 WHERE t.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($3::uuid[])
+  AND t.division_id IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $3::uuid)
   AND strpos(lower(t.name), $4::text) > 0
   AND (t.name, t.id) > ($5::text, $6::uuid)
 ORDER BY t.name, t.id
@@ -561,7 +563,7 @@ LIMIT $7
 type ListVisibleTeamsParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
-	DivisionIds  []uuid.UUID
+	ViewerID     uuid.UUID
 	Q            string
 	AfterName    string
 	AfterID      uuid.UUID
@@ -582,7 +584,7 @@ func (q *Queries) ListVisibleTeams(ctx context.Context, arg ListVisibleTeamsPara
 	rows, err := q.db.Query(ctx, listVisibleTeams,
 		arg.TenantID,
 		arg.HideArchived,
-		arg.DivisionIds,
+		arg.ViewerID,
 		arg.Q,
 		arg.AfterName,
 		arg.AfterID,
@@ -622,7 +624,7 @@ JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.del
 WHERE t.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($3::uuid[])
+  AND t.division_id IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $3::uuid)
   AND strpos(lower(t.name), $4::text) > 0
   AND (t.name, t.id) < ($5::text, $6::uuid)
 ORDER BY t.name DESC, t.id DESC
@@ -632,7 +634,7 @@ LIMIT $7
 type ListVisibleTeamsBeforeParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
-	DivisionIds  []uuid.UUID
+	ViewerID     uuid.UUID
 	Q            string
 	BeforeName   string
 	BeforeID     uuid.UUID
@@ -653,7 +655,7 @@ func (q *Queries) ListVisibleTeamsBefore(ctx context.Context, arg ListVisibleTea
 	rows, err := q.db.Query(ctx, listVisibleTeamsBefore,
 		arg.TenantID,
 		arg.HideArchived,
-		arg.DivisionIds,
+		arg.ViewerID,
 		arg.Q,
 		arg.BeforeName,
 		arg.BeforeID,
@@ -693,7 +695,7 @@ JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.del
 WHERE t.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($3::uuid[])
+  AND t.division_id IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $3::uuid)
   AND strpos(lower(t.name), $4::text) > 0
   AND (t.created_at, t.id) > ($5::timestamptz, $6::uuid)
 ORDER BY t.created_at, t.id
@@ -703,7 +705,7 @@ LIMIT $7
 type ListVisibleTeamsByCreatedParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
-	DivisionIds  []uuid.UUID
+	ViewerID     uuid.UUID
 	Q            string
 	AfterAt      pgtype.Timestamptz
 	AfterID      uuid.UUID
@@ -724,7 +726,7 @@ func (q *Queries) ListVisibleTeamsByCreated(ctx context.Context, arg ListVisible
 	rows, err := q.db.Query(ctx, listVisibleTeamsByCreated,
 		arg.TenantID,
 		arg.HideArchived,
-		arg.DivisionIds,
+		arg.ViewerID,
 		arg.Q,
 		arg.AfterAt,
 		arg.AfterID,
@@ -764,7 +766,7 @@ JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.del
 WHERE t.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($3::uuid[])
+  AND t.division_id IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $3::uuid)
   AND strpos(lower(t.name), $4::text) > 0
   AND (t.created_at, t.id) < ($5::timestamptz, $6::uuid)
 ORDER BY t.created_at DESC, t.id DESC
@@ -774,7 +776,7 @@ LIMIT $7
 type ListVisibleTeamsByCreatedBeforeParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
-	DivisionIds  []uuid.UUID
+	ViewerID     uuid.UUID
 	Q            string
 	BeforeAt     pgtype.Timestamptz
 	BeforeID     uuid.UUID
@@ -795,7 +797,7 @@ func (q *Queries) ListVisibleTeamsByCreatedBefore(ctx context.Context, arg ListV
 	rows, err := q.db.Query(ctx, listVisibleTeamsByCreatedBefore,
 		arg.TenantID,
 		arg.HideArchived,
-		arg.DivisionIds,
+		arg.ViewerID,
 		arg.Q,
 		arg.BeforeAt,
 		arg.BeforeID,
@@ -835,7 +837,7 @@ JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.del
 WHERE t.tenant_id = $1
   AND NOT ($2::boolean AND d.archived_at IS NOT NULL)
   AND t.deleted_at IS NULL
-  AND t.division_id = ANY($3::uuid[])
+  AND t.division_id IN (SELECT dm.division_id FROM division_members dm WHERE dm.tenant_id = $1 AND dm.user_id = $3::uuid)
   AND strpos(lower(t.name), $4::text) > 0
 ORDER BY t.name DESC, t.id DESC
 LIMIT $5
@@ -844,7 +846,7 @@ LIMIT $5
 type ListVisibleTeamsLastParams struct {
 	TenantID     uuid.UUID
 	HideArchived bool
-	DivisionIds  []uuid.UUID
+	ViewerID     uuid.UUID
 	Q            string
 	RowLimit     int32
 }
@@ -863,7 +865,7 @@ func (q *Queries) ListVisibleTeamsLast(ctx context.Context, arg ListVisibleTeams
 	rows, err := q.db.Query(ctx, listVisibleTeamsLast,
 		arg.TenantID,
 		arg.HideArchived,
-		arg.DivisionIds,
+		arg.ViewerID,
 		arg.Q,
 		arg.RowLimit,
 	)

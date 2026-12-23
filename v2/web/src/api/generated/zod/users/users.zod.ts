@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -45,11 +45,11 @@ export const listUsersQueryLimitMax = 100;
 
 
 export const ListUsersQueryParams = zod.object({
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Only users with this role.'),
+  "tenant_role": zod.enum(['admin', 'manager']).optional().describe('Only users with this tenant role.'),
   "status": zod.enum(['active', 'disabled']).optional().describe('Only users with this status.'),
   "q": zod.string().min(listUsersQueryQMin).max(listUsersQueryQMax).optional().describe('Case-insensitive prefix match on name or email.'),
   "ecopa_linked": zod.boolean().optional().describe('`true`: only accounts linked to an Ecopa subject; `false`: only unlinked (local) accounts.'),
-  "division_id": zod.uuid().max(listUsersQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
+  "division_id": zod.uuid().max(listUsersQueryDivisionIdMax).optional().describe('Only resources of this division. A division the caller cannot read, an unknown or deleted id, or another organization\'s id gives an empty list.'),
   "cursor": zod.string().max(listUsersQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
   "limit": zod.int().min(listUsersQueryLimitMin).max(listUsersQueryLimitMax).default(listUsersQueryLimitDefault).describe('Page size.')
 })
@@ -57,6 +57,10 @@ export const ListUsersQueryParams = zod.object({
 export const listUsersResponseItemsItemEmailMax = 254;
 
 export const listUsersResponseItemsItemNameMax = 200;
+
+export const listUsersResponseItemsItemMembershipsItemDivisionIdMax = 36;
+
+export const listUsersResponseItemsItemMembershipsMax = 1000;
 
 export const listUsersResponseItemsItemLocaleDefault = `en`;
 export const listUsersResponseItemsItemDivisionIdsMax = 100;
@@ -83,10 +87,14 @@ export const ListUsersResponse = zod.object({
   "id": zod.uuid(),
   "email": zod.email().max(listUsersResponseItemsItemEmailMax),
   "name": zod.string().max(listUsersResponseItemsItemNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).describe('Organization-wide role; null when the user has none.'),
+  "memberships": zod.array(zod.object({
+  "division_id": zod.uuid().max(listUsersResponseItemsItemMembershipsItemDivisionIdMax),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})).max(listUsersResponseItemsItemMembershipsMax).describe('Division memberships with their role in each division (archived divisions included, deleted divisions left out).'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(listUsersResponseItemsItemLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(listUsersResponseItemsItemDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
+  "division_ids": zod.array(zod.uuid()).max(listUsersResponseItemsItemDivisionIdsMax).describe('Divisions the user is a member of (the `division_id` of `memberships`); archived divisions are left out, except the division named by an explicit `division_id` filter.'),
   "ecopa_sub": zod.string().max(listUsersResponseItemsItemEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),
@@ -99,7 +107,7 @@ export const ListUsersResponse = zod.object({
 })
 
 /**
- * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`. 409 `division_archived` when an id of `division_ids`, or the division of a team of `team_ids`, is archived.
+ * Admin only. Requires `Idempotency-Key`. Returns the created user with `ETag` and `Location`. `memberships` are added like `PUT /divisions/{id}/members/{user_id}` in the same transaction; every team of `team_ids` must belong to a division of `memberships` (else 422 `not_allowed` on `team_ids`). 409 `division_archived` when a division of `memberships`, or the division of a team of `team_ids`, is archived.
  * @summary Create a user (admin)
  */
 export const createUserHeaderIdempotencyKeyMin = 8;
@@ -120,9 +128,9 @@ export const createUserBodyNameMin = 1;
 export const createUserBodyNameMax = 200;
 
 export const createUserBodyLocaleDefault = `en`;
-export const createUserBodyDivisionIdsItemMax = 36;
+export const createUserBodyMembershipsItemDivisionIdMax = 36;
 
-export const createUserBodyDivisionIdsMax = 50;
+export const createUserBodyMembershipsMax = 50;
 
 export const createUserBodyTeamIdsItemMax = 36;
 
@@ -133,15 +141,22 @@ export const createUserBodyTeamIdsMax = 50;
 export const CreateUserBody = zod.object({
   "email": zod.email().min(createUserBodyEmailMin).max(createUserBodyEmailMax),
   "name": zod.string().min(createUserBodyNameMin).max(createUserBodyNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Optional organization-wide role; omitted or null = none (rights only through division memberships).'),
   "locale": zod.enum(['en', 'id']).default(createUserBodyLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid().max(createUserBodyDivisionIdsItemMax)).max(createUserBodyDivisionIdsMax).optional().describe('Optional. Divisions this user supervises; only allowed when `role` is `supervisor` (otherwise 422 `not_allowed` on `division_ids`). Same effect as `PUT /divisions/{id}/supervisors`, in the same transaction.'),
-  "team_ids": zod.array(zod.uuid().max(createUserBodyTeamIdsItemMax)).max(createUserBodyTeamIdsMax).optional().describe('Optional. Teams to add the user to (any role); team membership is how staff belong to a division. Same effect as `PUT /teams/{id}/members`, in the same transaction.')
+  "memberships": zod.array(zod.object({
+  "division_id": zod.uuid().max(createUserBodyMembershipsItemDivisionIdMax),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})).max(createUserBodyMembershipsMax).optional().describe('Optional. Division memberships to add (one entry per division). Same effect as `PUT /divisions/{id}/members/{user_id}`, in the same transaction.'),
+  "team_ids": zod.array(zod.uuid().max(createUserBodyTeamIdsItemMax)).max(createUserBodyTeamIdsMax).optional().describe('Optional. Teams to add the user to. Every team\'s division must be in `memberships` (else 422 `not_allowed` on `team_ids`). Same effect as `PUT /teams/{id}/members`, in the same transaction.')
 }).describe('Creates the user directly in the caller\'s tenant (no invitation flow in v1). The user signs in with dev login (development) or, later, Ecopa SSO; there is no password.')
 
 export const createUserResponseEmailMax = 254;
 
 export const createUserResponseNameMax = 200;
+
+export const createUserResponseMembershipsItemDivisionIdMax = 36;
+
+export const createUserResponseMembershipsMax = 1000;
 
 export const createUserResponseLocaleDefault = `en`;
 export const createUserResponseDivisionIdsMax = 100;
@@ -161,10 +176,14 @@ export const CreateUserResponse = zod.object({
   "id": zod.uuid(),
   "email": zod.email().max(createUserResponseEmailMax),
   "name": zod.string().max(createUserResponseNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).describe('Organization-wide role; null when the user has none.'),
+  "memberships": zod.array(zod.object({
+  "division_id": zod.uuid().max(createUserResponseMembershipsItemDivisionIdMax),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})).max(createUserResponseMembershipsMax).describe('Division memberships with their role in each division (archived divisions included, deleted divisions left out).'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(createUserResponseLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(createUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
+  "division_ids": zod.array(zod.uuid()).max(createUserResponseDivisionIdsMax).describe('Divisions the user is a member of (the `division_id` of `memberships`); archived divisions are left out, except the division named by an explicit `division_id` filter.'),
   "ecopa_sub": zod.string().max(createUserResponseEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),
@@ -177,8 +196,8 @@ export const CreateUserResponse = zod.object({
  * Any authenticated user. Returns compact `UserSummary` items (no email, status or timestamps) for active users of the caller's tenant. Ordered by name, then id. Rate limited as a search endpoint when `q` is set.
  *
  * Scopes (`purpose`):
- * - absent (default picker): users who are team members or supervisors of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
- * - `reviewer`: candidates for the people of an objective/project of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users `PUT /objectives/{id}/people` and `PUT /projects/{id}/people` accept for that division: active users who are team members or supervisors of the division, plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `role` (no `division_ids`). Usable for member assignment too (same eligible set).
+ * - absent (default picker): users who are members (`division_members`) of the divisions the caller may read (manager/admin: all active users), narrowed by `division_id` when given. Members of archived divisions are still listed; archived divisions are left out of `division_ids` unless `division_id` names one. Items include `tenant_role` and `division_ids` (limited to readable divisions), and `teams` (the user's teams in `division_id`) when `division_id` is given.
+ * - `reviewer`: candidates for the people of an objective/project and for `reviewer_ids` of a task or recurring series of division `division_id` (required; missing → 400 `invalid_parameter`), i.e. exactly the users those operations accept for that division (a task or series additionally refuses its PICs and the caller adding themselves): active members of the division (any division role), plus every active manager and admin of the tenant (PLAN §2b, Q4 rules 1–4). This lets a supervisor pick managers/admins outside their own division. The caller must be able to read `division_id`; otherwise the page is empty. Items carry only `id`, `name` and `tenant_role` (no `division_ids`). Usable for member assignment too (same eligible set).
  *
  * Performance: users are a small table per tenant; queries are bounded by `limit` and scan the tenant's active users through the `(tenant_id, display_name, id)` keyset.
  * @summary People for pickers (assignee, reviewer, member)
@@ -197,8 +216,8 @@ export const listPeopleQueryLimitMax = 100;
 
 
 export const ListPeopleQueryParams = zod.object({
-  "division_id": zod.uuid().max(listPeopleQueryDivisionIdMax).optional().describe('Only resources of this division. On `GET /tasks` and `GET /kpis` a division the caller cannot read, an unknown or deleted id, or another organization\'s id → 404 `not_found`; the other lists that take this parameter return an empty list for such an id.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Only users with this role.'),
+  "division_id": zod.uuid().max(listPeopleQueryDivisionIdMax).optional().describe('Only resources of this division. A division the caller cannot read, an unknown or deleted id, or another organization\'s id gives an empty list.'),
+  "tenant_role": zod.enum(['admin', 'manager']).optional().describe('Only users with this tenant role.'),
   "purpose": zod.enum(['reviewer']).optional().describe('Selects the candidate set (see operation description). Requires `division_id` when `reviewer`.'),
   "q": zod.string().min(listPeopleQueryQMin).max(listPeopleQueryQMax).optional().describe('Case-insensitive (Unicode lower-case), trimmed. A user matches when `q` is a prefix of: the full name; any word of the name (split on whitespace); the full email address; or any word of the email local part (split on `.`, `_`, `-`, `+`). Example: `ra` matches "Budi Rahman" and `ahmad.rahman@x.test`; `rahman@` matches the email. The email itself is never returned. A blank `q` (only spaces) → 400 `invalid_parameter`.'),
   "cursor": zod.string().max(listPeopleQueryCursorMax).optional().describe('Opaque cursor from `next_cursor`/`prev_cursor`. Works in both directions. Bound to the filters and sort of the request that issued it; any mismatch or tampering → 400 `invalid_cursor`.'),
@@ -225,13 +244,13 @@ export const ListPeopleResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listPeopleResponseItemsItemNameMax).describe('Display name.'),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
-  "division_ids": zod.array(zod.uuid()).max(listPeopleResponseItemsItemDivisionIdsMax).optional().describe('Divisions the user belongs to or supervises, limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('Organization-wide role; null when the user has none.'),
+  "division_ids": zod.array(zod.uuid()).max(listPeopleResponseItemsItemDivisionIdsMax).optional().describe('Divisions the user is a member of (any division role), limited to divisions the caller may read. Archived divisions are left out, except the division named by an explicit `division_id` filter. Omitted when empty.'),
   "teams": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string().max(listPeopleResponseItemsItemTeamsItemNameMax)
 })).max(listPeopleResponseItemsItemTeamsMax).optional().describe('Only in `GET /people` items when `division_id` is given and `purpose` is absent: the user\'s teams in that division (live teams, ordered by name, at most 20), loaded for the whole page in one query. Omitted when the user has no team in that division (empty lists are not encoded), and absent on every other endpoint.')
-}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `role` is present in `GET /people` items; `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listPeopleResponseItemsMax),
+}).describe('Compact user reference embedded in other resources and returned by `GET /people`. `tenant_role` is present in `GET /people` items (null for users without a tenant role); `division_ids` is present there when the user has at least one division the caller may read (an empty list is not encoded: treat a missing `division_ids` in a `GET /people` item as `[]`). Embedded references may omit both.')).max(listPeopleResponseItemsMax),
   "next_cursor": zod.string().max(listPeopleResponseNextCursorMax).nullable().describe('Opaque cursor for the next page; null on the last page.'),
   "prev_cursor": zod.string().max(listPeopleResponsePrevCursorMax).nullable().describe('Opaque cursor for the previous page; null on the first page.')
 })
@@ -252,6 +271,10 @@ export const getUserResponseEmailMax = 254;
 
 export const getUserResponseNameMax = 200;
 
+export const getUserResponseMembershipsItemDivisionIdMax = 36;
+
+export const getUserResponseMembershipsMax = 1000;
+
 export const getUserResponseLocaleDefault = `en`;
 export const getUserResponseDivisionIdsMax = 100;
 
@@ -270,10 +293,14 @@ export const GetUserResponse = zod.object({
   "id": zod.uuid(),
   "email": zod.email().max(getUserResponseEmailMax),
   "name": zod.string().max(getUserResponseNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).describe('Organization-wide role; null when the user has none.'),
+  "memberships": zod.array(zod.object({
+  "division_id": zod.uuid().max(getUserResponseMembershipsItemDivisionIdMax),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})).max(getUserResponseMembershipsMax).describe('Division memberships with their role in each division (archived divisions included, deleted divisions left out).'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(getUserResponseLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(getUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
+  "division_ids": zod.array(zod.uuid()).max(getUserResponseDivisionIdsMax).describe('Divisions the user is a member of (the `division_id` of `memberships`); archived divisions are left out, except the division named by an explicit `division_id` filter.'),
   "ecopa_sub": zod.string().max(getUserResponseEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),
@@ -283,8 +310,8 @@ export const GetUserResponse = zod.object({
 })
 
 /**
- * Admin only. Requires `If-Match`. Role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Demoting a supervisor removes all their division supervisor assignments and disabling a user removes all their team memberships, including in archived divisions (never refused with `division_archived`; the affected divisions and teams get a new `version`, and `unarchiveDivision` does not restore the removed rows). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
- * @summary Update name, role or status (admin)
+ * Admin only. Requires `If-Match`. Tenant role or status changes revoke the user's sessions; disabling a user also stops their running timer (audited as `time_entry.system_stop`). Changing `tenant_role` never changes division memberships. Disabling a user removes all their team memberships, including in archived divisions (never refused with `division_archived`; the affected divisions and teams get a new `version`, and `unarchiveDivision` does not restore the removed rows). Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin: a change that would leave none → 422 `last_admin`; a caller who is no longer an active admin when the change is applied → 403 `forbidden`.
+ * @summary Update name, tenant role or status (admin)
  */
 export const updateUserPathUserIdMax = 36;
 
@@ -312,14 +339,18 @@ export const updateUserBodyEcopaSubMax = 255;
 
 export const UpdateUserBody = zod.object({
   "name": zod.string().min(updateUserBodyNameMin).max(updateUserBodyNameMax).optional(),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).optional().describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).optional().describe('New organization-wide role; null removes it.'),
   "status": zod.enum(['active', 'disabled']).optional(),
   "ecopa_sub": zod.string().min(updateUserBodyEcopaSubMin).max(updateUserBodyEcopaSubMax).nullish().describe('Link this account to an Ecopa subject explicitly (admin only, audited; never matched by email). Null unlinks. Already linked to another user of the organization → 409 `ecopa_sub_taken`.')
-}).describe('Role or status changes revoke/rotate the user\'s sessions. Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin. A demotion or deactivation that would leave none is refused with 422 `last_admin`, and a caller who is no longer an active admin when the change is applied gets 403 `forbidden`.')
+}).describe('Tenant role or status changes revoke/rotate the user\'s sessions; division memberships are not changed. Admins cannot demote or disable themselves (422 `cannot_modify_self`). The organization always keeps at least one active admin. A demotion or deactivation that would leave none is refused with 422 `last_admin`, and a caller who is no longer an active admin when the change is applied gets 403 `forbidden`.')
 
 export const updateUserResponseEmailMax = 254;
 
 export const updateUserResponseNameMax = 200;
+
+export const updateUserResponseMembershipsItemDivisionIdMax = 36;
+
+export const updateUserResponseMembershipsMax = 1000;
 
 export const updateUserResponseLocaleDefault = `en`;
 export const updateUserResponseDivisionIdsMax = 100;
@@ -339,10 +370,14 @@ export const UpdateUserResponse = zod.object({
   "id": zod.uuid(),
   "email": zod.email().max(updateUserResponseEmailMax),
   "name": zod.string().max(updateUserResponseNameMax),
-  "role": zod.enum(['admin', 'manager', 'supervisor', 'staff']).describe('Fixed v1 roles.'),
+  "tenant_role": zod.union([zod.enum(['admin', 'manager']).describe('Organization-wide role. `manager` reads and manages the work of every division; `admin` manages the organization (divisions, teams, users, memberships, settings) and reads the work of every division. Users without a tenant role only get rights through division memberships.'),zod.null()]).describe('Organization-wide role; null when the user has none.'),
+  "memberships": zod.array(zod.object({
+  "division_id": zod.uuid().max(updateUserResponseMembershipsItemDivisionIdMax),
+  "role": zod.enum(['supervisor', 'staff']).describe('Role of a user inside one division (`DivisionMembership`).')
+})).max(updateUserResponseMembershipsMax).describe('Division memberships with their role in each division (archived divisions included, deleted divisions left out).'),
   "status": zod.enum(['active', 'disabled']),
   "locale": zod.enum(['en', 'id']).default(updateUserResponseLocaleDefault).describe('UI language. Default `en`.'),
-  "division_ids": zod.array(zod.uuid()).max(updateUserResponseDivisionIdsMax).describe('Divisions the user belongs to, through team membership or as division supervisor (same rule as `member_division_ids` ∪ `supervised_division_ids` in `/me`; archived divisions are left out, except the division named by an explicit `division_id` filter).'),
+  "division_ids": zod.array(zod.uuid()).max(updateUserResponseDivisionIdsMax).describe('Divisions the user is a member of (the `division_id` of `memberships`); archived divisions are left out, except the division named by an explicit `division_id` filter.'),
   "ecopa_sub": zod.string().max(updateUserResponseEcopaSubMax).nullish().describe('Never sent by the server (the Ecopa subject is not exposed to clients); use `ecopa_linked`. Linking stays `PATCH /users/{id}` with `UserUpdate.ecopa_sub`.'),
   "ecopa_linked": zod.boolean().describe('Account linked to an Ecopa subject (the subject itself is never returned).'),
   "is_platform_admin": zod.boolean().describe('Installation (platform) administrator, as granted by Ecopa (`users.platform_admin`). Read-only: never settable through `UserCreate`/`UserUpdate`. Same flag as `/me.platform_admin` for the signed-in user; grants no extra tenant data access.'),

@@ -39,8 +39,7 @@ LEFT JOIN LATERAL (SELECT t.id FROM tasks t
                    ORDER BY t.occurrence_date DESC LIMIT 1) lt ON true
 WHERE s.tenant_id = @tenant_id
   AND s.ended_at IS NULL
-  AND CASE WHEN @all_divisions::boolean THEN true ELSE s.division_id = ANY(@division_ids::uuid[]) END
-  AND s.division_id = coalesce(sqlc.narg(division_id)::uuid, s.division_id)
+  AND s.division_id = @division_id
   AND s.project_id IS NOT DISTINCT FROM coalesce(sqlc.narg(project_id)::uuid, s.project_id)
   AND s.kpi_id IS NOT DISTINCT FROM coalesce(sqlc.narg(kpi_id)::uuid, s.kpi_id)
 ORDER BY lower(s.title), s.id
@@ -73,10 +72,28 @@ SET last_occurrence_date = @occurrence_date
 WHERE tenant_id = @tenant_id AND id = @id
   AND coalesce(last_occurrence_date, '-infinity'::date) < @occurrence_date;
 
+-- name: ListRecurringDivisions :many
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = @tenant_id
+  AND EXISTS (SELECT 1 FROM recurring_series s
+              WHERE s.tenant_id = d.tenant_id AND s.division_id = d.id AND s.ended_at IS NULL)
+ORDER BY d.id
+LIMIT 1000;
+
+-- name: LockDivisionRecurringSeries :one
+SELECT id, division_id, kpi_id, project_id, title, description, priority, assignee_ids, reviewer_ids, review_required,
+       frequency, weekdays, month_day, non_working_day_rule, start_date, end_date, due_offset_days,
+       last_occurrence_date, created_by, ended_at, version
+FROM recurring_series
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND id = @id
+FOR UPDATE;
+
 -- name: DueRecurringSeries :many
 SELECT id, frequency, weekdays, month_day, non_working_day_rule, start_date, end_date, last_occurrence_date
 FROM recurring_series
 WHERE tenant_id = @tenant_id
+  AND division_id = @division_id
   AND ended_at IS NULL
   AND start_date <= @today
   AND coalesce(last_occurrence_date, '-infinity'::date) < @today
@@ -87,7 +104,7 @@ LIMIT 500;
 UPDATE recurring_series s
 SET ended_at = now(), end_reason = 'project_closed', version = s.version + 1
 FROM projects p
-WHERE s.tenant_id = @tenant_id AND s.ended_at IS NULL AND s.project_id IS NOT NULL
+WHERE s.tenant_id = @tenant_id AND s.division_id = @division_id AND s.ended_at IS NULL AND s.project_id IS NOT NULL
   AND p.tenant_id = s.tenant_id AND p.id = s.project_id
   AND NOT (p.status = 'active' AND p.deleted_at IS NULL)
 RETURNING s.id, p.status AS project_status;
@@ -97,7 +114,7 @@ UPDATE recurring_series s
 SET ended_at = now(), end_reason = 'parent_removed', version = s.version + 1
 FROM kpis k
 JOIN objectives o ON o.tenant_id = k.tenant_id AND o.id = k.objective_id
-WHERE s.tenant_id = @tenant_id AND s.ended_at IS NULL AND s.kpi_id IS NOT NULL
+WHERE s.tenant_id = @tenant_id AND s.division_id = @division_id AND s.ended_at IS NULL AND s.kpi_id IS NOT NULL
   AND k.tenant_id = s.tenant_id AND k.id = s.kpi_id
   AND NOT (k.deleted_at IS NULL AND o.deleted_at IS NULL)
 RETURNING s.id;
@@ -106,7 +123,7 @@ RETURNING s.id;
 UPDATE recurring_series s
 SET ended_at = now(), end_reason = 'division_archived', version = s.version + 1
 FROM divisions d
-WHERE s.tenant_id = @tenant_id AND s.ended_at IS NULL
+WHERE s.tenant_id = @tenant_id AND s.division_id = @division_id AND s.ended_at IS NULL
   AND d.tenant_id = s.tenant_id AND d.id = s.division_id
   AND NOT (d.deleted_at IS NULL AND d.archived_at IS NULL)
 RETURNING s.id;
@@ -114,7 +131,7 @@ RETURNING s.id;
 -- name: EndRecurringSeriesPastEndDate :many
 UPDATE recurring_series
 SET ended_at = now(), end_reason = 'end_date', version = version + 1
-WHERE tenant_id = @tenant_id AND ended_at IS NULL AND end_date < @today
+WHERE tenant_id = @tenant_id AND division_id = @division_id AND ended_at IS NULL AND end_date < @today
 RETURNING id;
 
 -- name: RecurringParentState :one
@@ -130,10 +147,10 @@ WHERE d.tenant_id = @tenant_id AND d.id = @division_id;
 -- name: CreateOccurrenceTask :one
 INSERT INTO tasks (tenant_id, division_id, kpi_id, project_id, title, description, assignee_id, priority, due_date,
                    position, created_by, review_required, review_required_by, status, recurring_series_id,
-                   occurrence_date)
+                   occurrence_date, number)
 VALUES (@tenant_id, @division_id, sqlc.narg(kpi_id), sqlc.narg(project_id), @title, sqlc.narg(description),
         sqlc.narg(assignee_id), @priority, @due_date, @position, @created_by, @review_required,
-        sqlc.narg(review_required_by), 'todo', @recurring_series_id, @occurrence_date)
+        sqlc.narg(review_required_by), 'todo', @recurring_series_id, @occurrence_date, @number)
 ON CONFLICT (tenant_id, recurring_series_id, occurrence_date) WHERE recurring_series_id IS NOT NULL DO NOTHING
 RETURNING id;
 

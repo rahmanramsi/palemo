@@ -104,8 +104,8 @@ func TestMigration43BackfillsReviewRequirementPerTenant(t *testing.T) {
 				t.Errorf("backfill order = %v, want by position", order)
 			}
 			var newRank string
-			if err := tx.QueryRow(ctx, `INSERT INTO tasks (tenant_id, division_id, title, created_by)
-				SELECT tenant_id, division_id, 'New', created_by FROM tasks WHERE id = $1 RETURNING board_rank`, s.plain).Scan(&newRank); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO tasks (tenant_id, division_id, title, created_by, number)
+				SELECT tenant_id, division_id, 'New', created_by, 1000 FROM tasks WHERE id = $1 RETURNING board_rank`, s.plain).Scan(&newRank); err != nil {
 				return err
 			}
 			if !strings.HasPrefix(newRank, "1") {

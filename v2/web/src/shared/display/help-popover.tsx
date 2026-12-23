@@ -5,6 +5,9 @@ import type { ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/shared/lib/utils";
 
+export const helpTriggerClass =
+  "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full align-middle text-muted-foreground hover:text-foreground after:absolute after:-inset-3 after:content-[''] pointer-fine:after:-inset-1";
+
 export function HelpPopover({
   label,
   triggerLabel,
@@ -21,11 +24,7 @@ export function HelpPopover({
     <Popover>
       <PopoverTrigger
         aria-label={triggerLabel ?? t`About ${label}`}
-        className={cn(
-          "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full align-middle text-muted-foreground hover:text-foreground",
-          "after:absolute after:-inset-3 after:content-[''] pointer-fine:after:-inset-1",
-          className,
-        )}
+        className={cn(helpTriggerClass, className)}
       >
         <CircleHelpIcon aria-hidden="true" className="size-4" />
       </PopoverTrigger>

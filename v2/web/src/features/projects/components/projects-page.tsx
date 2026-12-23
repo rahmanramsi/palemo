@@ -1,7 +1,7 @@
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { LayoutTemplateIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 
 import { isForbiddenError } from "@/api/client";
 import type { Project } from "@/api/generated/model/project";
@@ -13,6 +13,7 @@ import {
   DivisionName,
   ProgressSummary,
   ProjectStatusBadge,
+  showsProjectStatus,
   TaskCount,
 } from "@/features/projects/components/project-cells";
 import {
@@ -68,39 +69,22 @@ export function ProjectsPage() {
   if (isForbiddenError(query.error))
     return <Forbidden embedded requestId={query.error.requestId} />;
 
-  const hasFilters = Boolean(search.q || search.status || search.risk || search.division_id);
+  const hasFilters = Boolean(search.q || search.status || search.risk);
   const newButton = (
     <Link to="/projects/new" className={buttonVariants({ className: "pointer-coarse:h-11" })}>
       <PlusIcon aria-hidden="true" data-icon="inline-start" />
       {t`Create project`}
     </Link>
   );
+  const onlyClosed = search.status === "completed" || search.status === "cancelled";
   const progressLabel = (p: Project) => t`Progress of ${p.name}`;
-  const singleDivision =
-    Boolean(search.division_id) ||
-    (divisions.data !== undefined &&
-      !divisions.data.truncated &&
-      divisions.data.options.length <= 1);
 
   return (
     <>
       <PageHeader
         title={title}
         breadcrumb={<ListOriginBreadcrumb listArea="/projects" current={t`Projects`} />}
-        actions={
-          <>
-            {access.canManageTemplates ? (
-              <Link
-                to="/projects/templates"
-                className={buttonVariants({ variant: "outline", className: "pointer-coarse:h-11" })}
-              >
-                <LayoutTemplateIcon aria-hidden="true" data-icon="inline-start" />
-                {t`Project templates`}
-              </Link>
-            ) : null}
-            {access.canCreate ? newButton : null}
-          </>
-        }
+        actions={access.canCreate ? newButton : null}
       />
 
       <div className="grid gap-4">
@@ -119,29 +103,17 @@ export function ProjectsPage() {
               rowHeader: true,
               cell: (p) => <ProjectLink project={p} />,
             },
-            ...(singleDivision
-              ? []
-              : [
-                  {
-                    id: "division",
-                    header: t`Division`,
-                    width: "7.5rem",
-                    skeletonWidth: "6rem",
-                    cell: (p: Project) => (
-                      <DivisionName
-                        lookup={divisions.data}
-                        divisionId={p.division_id}
-                        isPending={divisions.isPending}
-                      />
-                    ),
-                  },
-                ]),
             {
               id: "pic",
               header: t`PIC`,
               width: "9rem",
               skeletonWidth: "6rem",
-              cell: (p) => <PicCell people={p.pics} />,
+              cell: (p) =>
+                p.status !== "active" && p.pics.length === 0 ? (
+                  <span className="sr-only">{t`No PIC`}</span>
+                ) : (
+                  <PicCell people={p.pics} />
+                ),
             },
             {
               id: "status",
@@ -157,19 +129,28 @@ export function ProjectsPage() {
               skeletonWidth: "10rem",
               cell: (p) => <DateRange start={p.start_date} finish={p.finish_date} />,
             },
-            {
-              id: "progress",
-              header: t`Progress`,
-              width: "9.5rem",
-              skeletonWidth: "6rem",
-              cell: (p) => (
-                <ProgressSummary
-                  done={p.tasks_done}
-                  total={p.tasks_total}
-                  label={progressLabel(p)}
-                />
-              ),
-            },
+            ...(onlyClosed
+              ? []
+              : [
+                  {
+                    id: "progress",
+                    header: t`Progress`,
+                    width: "9.5rem",
+                    skeletonWidth: "6rem",
+                    cell: (p: Project) =>
+                      p.status === "active" ? (
+                        <ProgressSummary
+                          done={p.tasks_done}
+                          total={p.tasks_total}
+                          label={progressLabel(p)}
+                        />
+                      ) : (
+                        <span className="sr-only">
+                          <TaskCount labelled done={p.tasks_done} total={p.tasks_total} />
+                        </span>
+                      ),
+                  },
+                ]),
           ]}
           renderCard={(p) => (
             <div className="relative grid grid-cols-1 gap-2 rounded-xl border bg-card p-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
@@ -178,34 +159,27 @@ export function ProjectsPage() {
                   <ProjectLink project={p} stretched />
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
-                  <ProjectStatusBadge status={p.status} />
+                  {showsProjectStatus(p) ? <ProjectStatusBadge status={p.status} /> : null}
                   {p.status === "active" ? <RiskBadge risk={p.risk} /> : null}
                 </div>
               </div>
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-                <p
-                  className="line-clamp-2 text-sm text-muted-foreground"
-                  title={divisions.data?.byId.get(p.division_id)?.name}
-                >
-                  <DivisionName
-                    lookup={divisions.data}
-                    divisionId={p.division_id}
-                    isPending={divisions.isPending}
-                  />
-                </p>
                 {p.pics.length > 0 ? (
                   <PicAvatars people={p.pics} withName className="w-fit text-sm" />
                 ) : null}
               </div>
-              {p.tasks_total > 0 ? (
+              {p.status === "active" && p.tasks_total > 0 ? (
                 <ProgressBar
+                  showValue={false}
                   value={completionPercent(p.tasks_done, p.tasks_total)}
                   label={progressLabel(p)}
                 />
               ) : null}
               <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
                 <DateRange start={p.start_date} finish={p.finish_date} />
-                <TaskCount done={p.tasks_done} total={p.tasks_total} />
+                {p.status === "active" ? (
+                  <TaskCount done={p.tasks_done} total={p.tasks_total} />
+                ) : null}
               </p>
             </div>
           )}

@@ -1,4 +1,5 @@
 import { expect, test } from "../lib/journey";
+import { navDrawer, shellRoot } from "../lib/shell";
 
 test("J-S3 Mencatat waktu dengan timer", { tag: "@mobile" }, async ({ j, page }) => {
   await j.login("staff");
@@ -7,9 +8,7 @@ test("J-S3 Mencatat waktu dengan timer", { tag: "@mobile" }, async ({ j, page })
   const time = main.getByRole("region", { name: "Time", exact: true });
   const logged = time.getByRole("region", { name: "Time logged" });
   const ctl = main;
-  const shellTimer = page
-    .getByRole("group", { name: "Running timer" })
-    .or(page.getByRole("region", { name: "Running timer" }));
+  const railTimer = async () => (await shellRoot(j)).getByRole("group", { name: "Running timer" });
 
   await j.step(1, "Buat task JRN lalu buka", async () => {
     await main.getByRole("button", { name: "Create task" }).click();
@@ -29,16 +28,18 @@ test("J-S3 Mencatat waktu dengan timer", { tag: "@mobile" }, async ({ j, page })
     await expect(ctl.getByText("Timer running")).toBeVisible();
   });
 
-  await j.step(3, "Pindah ke Projects: timer aktif terlihat di shell", async () => {
+  await j.step(3, "Pindah ke Projects: timer aktif terlihat di rail", async () => {
     await j.nav("Projects");
     await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
-    await expect(shellTimer).toBeVisible();
-    await expect(shellTimer.getByRole("link", { name: title })).toBeVisible();
+    const timer = await railTimer();
+    await expect(timer).toBeVisible();
+    await expect(timer.getByRole("link", { name: title })).toBeVisible();
   });
 
-  await j.step(4, "Kembali ke task lewat timer di shell", async () => {
-    await shellTimer.getByRole("link", { name: title }).click();
+  await j.step(4, "Kembali ke task lewat timer di rail", async () => {
+    await (await railTimer()).getByRole("link", { name: title }).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(navDrawer(page)).toBeHidden();
   });
 
   await j.step(5, "Stop timer: satu entri waktu tercatat", async () => {
@@ -57,6 +58,10 @@ test("J-S3 Mencatat waktu dengan timer", { tag: "@mobile" }, async ({ j, page })
     await expect(logged.getByRole("listitem")).toHaveCount(1);
     await expect(logged.getByRole("listitem").first()).not.toContainText("Running");
     await expect(ctl.getByRole("button", { name: "Start timer" })).toBeVisible();
-    await expect(shellTimer).toHaveCount(0);
+    await expect(await railTimer()).toHaveCount(0);
+    if (j.isMobile) {
+      await page.keyboard.press("Escape");
+      await expect(navDrawer(page)).toBeHidden();
+    }
   });
 });

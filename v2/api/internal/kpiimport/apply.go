@@ -13,6 +13,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 var errStale = apperr.New(apperr.ErrConflict, httpx.CodeConflict, "The data changed during the import; run it again.")
@@ -116,7 +117,7 @@ func (p *planner) apply(ctx context.Context, tx pgx.Tx, actor uuid.UUID) error {
 			Name: args.Name, Unit: pgText(args.Unit), Baseline: pgFloat(args.Baseline), Target: pgFloat(args.Target),
 			ActualSource: args.Source, Actual: pgFloat(args.Actual), Direction: args.Direction, PicID: args.PicID,
 			Frequency: string(args.Frequency), Aggregation: string(args.Aggregation), Definition: pgText(args.Definition),
-			TrackingOnly: args.TrackingOnly, TenantID: t, ID: kp.existing.id,
+			TrackingOnly: args.TrackingOnly, TenantID: t, DivisionID: d, ID: kp.existing.id,
 		})
 		if err != nil {
 			return err
@@ -288,7 +289,7 @@ func (p *planner) applyObjective(ctx context.Context, tx pgx.Tx, qq *q.Queries, 
 		}
 		o := op.existing
 		v, err := qq.ImportUpdateObjective(ctx, q.ImportUpdateObjectiveParams{
-			Name: op.name, Description: pgText(op.desc), MissionID: mid, TenantID: t, ID: o.id,
+			Name: op.name, Description: pgText(op.desc), MissionID: mid, TenantID: t, DivisionID: d, ID: o.id,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errStale
@@ -360,7 +361,19 @@ func (p *planner) applyWeights(ctx context.Context, tx pgx.Tx, qq *q.Queries, to
 func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, actor uuid.UUID) error {
 	t, d := p.st.tenantID, p.st.divisionID
 	next := map[*kpiPlan]int32{}
-	review := map[*kpiPlan]bool{}
+	creates := 0
+	for _, tp := range p.tasks {
+		if tp.ent.status() == StatusCreate {
+			creates++
+		}
+	}
+	if creates == 0 {
+		return nil
+	}
+	number, err := tasknum.Claim(ctx, qq, t, d, creates)
+	if err != nil {
+		return err
+	}
 	for _, tp := range p.tasks {
 		if tp.ent.status() != StatusCreate {
 			continue
@@ -376,31 +389,24 @@ func (p *planner) applyTasks(ctx context.Context, tx pgx.Tx, qq *q.Queries, acto
 			}
 		}
 		next[kp] = pos + 1
-		rr, seen := review[kp]
-		if !seen {
-			var err error
-			if rr, err = qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: t, KpiID: kp.ent.id}); err != nil {
-				return err
-			}
-			review[kp] = rr
-		}
 		id, err := qq.CreateTask(ctx, q.CreateTaskParams{
 			TenantID: t, DivisionID: d, KpiID: kp.ent.id, Title: tp.title, Priority: "normal", Position: pos, CreatedBy: actor,
-			Status: "todo", ReviewRequired: rr,
+			Status: "todo", Number: number,
 		})
 		if err != nil {
 			return err
 		}
 		tp.ent.id, tp.ent.created = &id, true
 		after := audit.Fields{
-			"division_id": d.String(), "kpi_id": kp.ent.id.String(), "project_id": nil, "title": tp.title,
+			"division_id": d.String(), "kpi_id": kp.ent.id.String(), "project_id": nil, "title": tp.title, "number": number,
 			"status": "todo", "priority": "normal", "assignee_id": nil, "start_date": nil, "due_date": nil,
-			"position": pos, "version": 1, "checklist_count": 0, "review_required": rr,
+			"position": pos, "version": 1, "review_required": false,
 		}
 		audit.PutText(after, "description", nil)
 		if err := audit.Record(ctx, tx, audit.Event{Action: "task.create", EntityType: audit.EntityTask, EntityID: id, After: after}); err != nil {
 			return err
 		}
+		number++
 	}
 	return nil
 }

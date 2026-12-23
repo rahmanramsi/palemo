@@ -6,7 +6,6 @@ import {
   FileDownIcon,
   HistoryIcon,
   InfoIcon,
-  LinkIcon,
   MessageSquareIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -15,7 +14,6 @@ import type { DetailAction } from "@/shared/detail/detail-actions";
 
 export type DocumentMenuHandlers = {
   info: () => void;
-  link: () => void;
   comments: () => void;
   history: () => void;
   name: () => void;
@@ -39,14 +37,9 @@ export function useDocumentMenuActions({
   const { t } = useLingui();
   const actions: DetailAction[] = [
     { id: "info", label: t`Info`, icon: InfoIcon, onSelect: on.info },
-  ];
-  if (editable) {
-    actions.push({ id: "link", label: t`Link to work`, icon: LinkIcon, onSelect: on.link });
-  }
-  actions.push(
     { id: "comments", label: t`Comments`, icon: MessageSquareIcon, onSelect: on.comments },
     { id: "history", label: t`Version history`, icon: HistoryIcon, onSelect: on.history },
-  );
+  ];
   if (editing) {
     actions.push({
       id: "name",

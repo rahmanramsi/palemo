@@ -5,7 +5,6 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { LoadingStatus, SkeletonBlock, SkeletonText } from "@/shared/async/skeletons";
 import { SettingsCard } from "@/shared/components/settings-frame";
-import { cn } from "@/shared/lib/utils";
 
 const FIRST_FIELD =
   'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), [role="combobox"], [role="radio"][tabindex="0"], button[role="radio"]:not([disabled])';
@@ -82,21 +81,10 @@ export function SettingsSummary({ children }: { children: ReactNode }) {
   );
 }
 
-export function SettingsSummarySkeleton({
-  valueLines = 1,
-  valueClassName,
-}: {
-  valueLines?: number;
-  valueClassName?: string;
-}) {
+export function SettingsSummarySkeleton() {
   return (
-    <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[14rem_minmax(0,1fr)]">
-      <SkeletonText width="9rem" />
-      <div className={cn("grid", valueClassName)}>
-        {Array.from({ length: valueLines }, (_, i) => (
-          <SkeletonText key={i} width={i === 0 ? "14rem" : "8rem"} />
-        ))}
-      </div>
+    <div className="text-sm">
+      <SkeletonText width="14rem" />
       <LoadingStatus />
     </div>
   );

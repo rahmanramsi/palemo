@@ -43,11 +43,11 @@ func seedTenant(t *testing.T, d *testdb.DB, name string) seed {
 	s := seed{tenant: d.SeedTenant(t, name), user: uuid.NewV7(), division: uuid.NewV7()}
 	d.Seed(t, s.tenant, func(tx pgx.Tx) error {
 		ctx := context.Background()
-		if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, role) VALUES ($1, $2, $3, 'Author', 'admin')`,
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id, tenant_id, email, display_name, tenant_role) VALUES ($1, $2, $3, 'Author', 'admin')`,
 			s.user, s.tenant, name+"@example.test"); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name) VALUES ($1, $2, 'D')`, s.division, s.tenant)
+		_, err := tx.Exec(ctx, `INSERT INTO divisions (id, tenant_id, name, task_prefix) VALUES ($1, $2, 'D', 'D')`, s.division, s.tenant)
 		return err
 	})
 	return s

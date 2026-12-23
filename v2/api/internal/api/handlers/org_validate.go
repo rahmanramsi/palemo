@@ -124,7 +124,7 @@ func projSort(raw *gen.ProjectSort) (pagination.Sort, error) {
 		return pagination.ParseSort("", "finish_date"), nil
 	}
 	if !raw.Valid() {
-		return pagination.Sort{}, errParam("sort", "sort must be one of finish_date, start_date, name, created_at (prefix - for descending).")
+		return pagination.Sort{}, errParam("sort", "sort must be one of finish_date, start_date, name, created_at, updated_at (prefix - for descending).")
 	}
 	return pagination.ParseSort(string(*raw), "finish_date"), nil
 }

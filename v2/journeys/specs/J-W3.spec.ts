@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
+import { switchDivision } from "../lib/division";
 import { expectNotOpen, expectTasksPage, searchTasks, showAssignedToMe } from "../lib/tasks";
 
 const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -63,8 +64,8 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
     await expect(main.getByRole("link", { name: task })).toBeVisible();
   });
 
-  await j.step(3, "More actions › Cancel project: isi alasan, konfirmasi", async () => {
-    await main.getByRole("button", { name: "More actions" }).click();
+  await j.step(3, "More › Cancel project: isi alasan, konfirmasi", async () => {
+    await main.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Cancel project" }).click();
     const dialog = page.getByRole("alertdialog", { name: `Cancel project “${project}”?` });
     await dialog.getByRole("textbox", { name: /^Reason/ }).fill(reason);
@@ -110,8 +111,10 @@ test("J-W3 Membatalkan project dengan alasan dan semua pihak melihatnya", async 
 
   await j.login("manager");
 
-  await j.step(9, "Manager: Projects › Status Active tidak memuat project itu", async () => {
+  await j.step(9, "Manager: Projects, Switch division › Operations; Status Active tidak memuat project itu", async () => {
     await j.nav("Projects");
+    await switchDivision(j, "Operations");
+    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await filterProjects(page, "Active", project);
     await expect(main.getByText("No results for these filters").first()).toBeVisible();
     await expect(main.getByRole("link", { name: project, exact: true })).toHaveCount(0);

@@ -11,11 +11,11 @@ import (
 type Pool = reviewroute.Pool
 
 const (
-	PoolDesignated          = reviewroute.PoolDesignated
-	PoolTask                = reviewroute.PoolTask
-	PoolDivisionSupervisors = reviewroute.PoolDivisionSupervisors
-	PoolManagers            = reviewroute.PoolManagers
-	PoolAdmins              = reviewroute.PoolAdmins
+	PoolDesignated  = reviewroute.PoolDesignated
+	PoolTask        = reviewroute.PoolTask
+	PoolSupervisors = reviewroute.PoolSupervisors
+	PoolManagers    = reviewroute.PoolManagers
+	PoolAdmins      = reviewroute.PoolAdmins
 )
 
 type RoutingInput = reviewroute.Input
@@ -30,12 +30,12 @@ func CurrentlyEligible(p authz.Principal, pool Pool, division uuid.UUID, inSnaps
 		return inSnapshot
 	case PoolTask:
 		return slices.Contains(taskReviewers, p.UserID) && !slices.Contains(pics, p.UserID)
-	case PoolDivisionSupervisors:
+	case PoolSupervisors:
 		return p.Supervises(division)
 	case PoolManagers:
-		return p.Role == authz.RoleManager
+		return p.IsManager()
 	case PoolAdmins:
-		return p.Role == authz.RoleAdmin
+		return p.IsAdmin()
 	}
 	return false
 }

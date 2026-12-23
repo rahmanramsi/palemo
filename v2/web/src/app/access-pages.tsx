@@ -6,7 +6,7 @@ import { CompassIcon, ShieldAlertIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Centered } from "@/app/error-pages";
-import { homeFor, navigationFor } from "@/app/navigation";
+import { homeFor, areasFor } from "@/app/shell/shell-model";
 import { useSession } from "@/app/session";
 import { usePageTitleOverride } from "@/app/shell/use-page-title";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
@@ -33,8 +33,7 @@ function HomeLink() {
   const { i18n } = useLinguiRuntime();
   const { role, me } = useSession();
   const home = homeFor(role);
-  const nav = navigationFor(role, me?.permissions);
-  const item = [...nav.primary, ...nav.secondary].find((i) => i.to === home.to);
+  const item = areasFor(role, me).find((area) => area.to === home.to);
   const areaName = item ? i18n._(item.label) : undefined;
   return (
     <Link {...home} className={buttonVariants({ className: "mt-2" })}>

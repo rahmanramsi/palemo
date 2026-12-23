@@ -12,7 +12,8 @@ dan risiko. Keputusan yang sudah final dicatat sebagai ADR di
   [0006](../decisions/0006-penulisan-ulang-tanpa-migrasi.md)). Gaya visual dashboard aplikasi lama
   dipertahankan: warna, preset tema (`--tone-*`), font, kepadatan, dan tata letak shell. Gaya itu
   dibangun ulang sebagai token Tailwind dan shadcn (lihat
-  [0026](../decisions/0026-tailwind-shadcn-dan-gaya-aplikasi-lama.md)).
+  [0026](../decisions/0026-tailwind-shadcn-dan-gaya-aplikasi-lama.md)). Preset tema kemudian dihapus dan
+  tinggal satu palet ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 - Layar diturunkan dari journey tiap role, bukan dari daftar fitur.
 - Web adalah SPA yang hanya bicara dengan API di origin yang sama dan memakai cookie sesi. Kontrak
   tunggalnya `api/openapi.yaml`; klien dibuat dari kontrak, tidak ditulis tangan.
@@ -39,6 +40,9 @@ v2/web/
     styles/         globals.css: token tema (tone preset dari aplikasi lama), light/dark
 
 ## Fase
+
+Pembuatan project dari template (W3) sudah dihapus, dan timer (W5) disembunyikan sementara; lihat
+[0058](../decisions/0058-dua-belas-pemangkasan-fitur.md).
 
 Fase web mengikuti fase API di [rencana API](api-plan.md#fase).
 

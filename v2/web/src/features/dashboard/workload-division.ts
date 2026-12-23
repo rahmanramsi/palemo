@@ -1,3 +1,9 @@
+import type { Me } from "@/api/generated/model/me";
+
+export function canOpenWorkload(me: Pick<Me, "permissions" | "memberships">): boolean {
+  return me.permissions.view_dashboard || me.memberships.some((m) => m.role === "supervisor");
+}
+
 export function pickWorkloadDivision({
   options,
   remembered,

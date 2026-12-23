@@ -52,7 +52,7 @@ func TestDivisionFacts(t *testing.T) {
 
 	f.seedTeam(t, f.tenant, divA, "Team A1", staff, sup, gone)
 	f.seedTeam(t, f.tenant, divA, "Team A2", staff, staff2)
-	deleted := f.seedTeam(t, f.tenant, divA, "Deleted", otherStaff)
+	deleted := f.seedTeam(t, f.tenant, divA, "Deleted")
 	f.seedTeam(t, f.tenant, divB, "Team B", otherStaff)
 	f.seedSupervisor(t, f.tenant, divA, sup, f.admin)
 	f.db.Seed(t, f.tenant, func(tx pgx.Tx) error {

@@ -11,37 +11,35 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
 	"github.com/palemo/palemo/v2/api/internal/collab"
-	"github.com/palemo/palemo/v2/api/internal/knowledgelinks"
 	"github.com/palemo/palemo/v2/api/internal/org"
 	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/progress"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 const (
 	CodeTaskParentConflict      = "task_parent_conflict"
 	CodeParentDivisionMismatch  = "parent_division_mismatch"
 	CodeAssigneeNotInDivision   = "assignee_not_in_division"
-	CodeChecklistLimitReached   = "checklist_limit_reached"
 	CodeInvalidStatusTransition = "invalid_status_transition"
 	CodeDateRangeInvalid        = "date_range_invalid"
 	CodeTaskInReview            = "task_in_review"
 	CodeTaskClosed              = "task_closed"
 	CodeProjectClosed           = "project_closed"
-	CodeReviewRequiredByParent  = "review_required_by_parent"
 	CodeBoardNeighborInvalid    = "board_neighbor_invalid"
 )
 
 const (
-	MaxChecklistItems = 200
-	MaxTaskPosition   = 1000000
-	MaxItemPosition   = 1000
+	MaxTaskPosition = 1000000
 )
 
 const (
+	StatusBacklog    = "backlog"
 	StatusTodo       = "todo"
 	StatusInProgress = "in_progress"
 	StatusReview     = "review"
+	StatusBlocked    = "blocked"
 	StatusDone       = "done"
 	StatusRejected   = "rejected"
 )
@@ -49,57 +47,65 @@ const (
 type TxRunner func(ctx context.Context, fn func(tx pgx.Tx) error) error
 
 type Service struct {
-	InTx       TxRunner
-	Today      func() time.Time
-	Events     collab.Enqueuer
-	OpenReview func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error
+	InTx         TxRunner
+	Today        func() time.Time
+	Events       collab.Enqueuer
+	OpenReview   func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error
+	SubmitReview func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error
 }
 
 type Task struct {
-	ID                uuid.UUID
-	DivisionID        uuid.UUID
-	DivisionName      string
-	KpiID             *uuid.UUID
-	KpiName           *string
-	ObjectiveID       *uuid.UUID
-	ObjectiveName     *string
-	ProjectID         *uuid.UUID
-	ProjectName       *string
-	ProjectStatus     *string
-	Title             string
-	Description       *string
-	Status            string
-	Priority          string
-	AssigneeID        *uuid.UUID
-	Assignee          *org.Person
-	StartDate         *time.Time
-	DueDate           *time.Time
-	Position          int32
-	ChecklistTotal    int32
-	ChecklistDone     int32
-	AttachmentCount   int32
-	CompletedAt       *time.Time
-	Version           int32
-	CreatedBy         uuid.UUID
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	Checklist         []ChecklistItem
-	Kpi               *KpiRule
-	RelatedKnowledge  []knowledgelinks.Related
-	Assignees         []Assignee
-	Reviewers         []org.Person
-	ReviewerSource    string
-	ReviewRequired    bool
-	RevisionRequested bool
-	AwaitingApproval  bool
-	ReviewRequiredBy  *uuid.UUID
-	ParentReview      bool
-	BoardRank         string
-	CallerInProject   bool
-	BoardColumnID     *uuid.UUID
-	ArchivedAt        *time.Time
-	Labels            []Label
-	Recurrence        *Recurrence
+	ID                 uuid.UUID
+	Number             int64
+	Key                string
+	DivisionID         uuid.UUID
+	DivisionName       string
+	KpiID              *uuid.UUID
+	KpiName            *string
+	ObjectiveID        *uuid.UUID
+	ObjectiveName      *string
+	ProjectID          *uuid.UUID
+	ProjectName        *string
+	ProjectStatus      *string
+	Title              string
+	Description        *string
+	Status             string
+	Priority           string
+	AssigneeID         *uuid.UUID
+	Assignee           *org.Person
+	AssigneeRoles      Roles
+	StartDate          *time.Time
+	DueDate            *time.Time
+	Position           int32
+	AttachmentCount    int32
+	CompletedAt        *time.Time
+	Version            int32
+	CreatedBy          uuid.UUID
+	CreatedByName      *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	Kpi                *KpiRule
+	Assignees          []Assignee
+	Reviewers          []org.Person
+	ReviewerSource     string
+	ReviewRequired     bool
+	RevisionRequested  bool
+	AwaitingApproval   bool
+	ReviewRequiredBy   *uuid.UUID
+	CallerWasPIC       bool
+	BoardRank          string
+	CallerInProject    bool
+	BoardColumnID      *uuid.UUID
+	ArchivedAt         *time.Time
+	Labels             []Label
+	Recurrence         *Recurrence
+	ParentTaskID       *uuid.UUID
+	SubtaskDone        int32
+	SubtaskTotal       int32
+	HasSubtasks        bool
+	Parent             *ParentRef
+	Subtasks           []Task
+	SubtasksNextCursor *string
 }
 
 func (t Task) TeamMember(p authz.Principal) bool {
@@ -109,6 +115,21 @@ func (t Task) TeamMember(p authz.Principal) bool {
 	return p.MemberOf(t.DivisionID)
 }
 
+type ParentRef struct {
+	ID    uuid.UUID
+	Key   string
+	Title string
+}
+
+type Roles struct {
+	Tenant   string
+	Division string
+}
+
+func person(id uuid.UUID, name string, tenantRole pgtype.Text) org.Person {
+	return org.Person{ID: id, Name: name, TenantRole: tenantRole.String}
+}
+
 type KpiRule struct {
 	DivisionID uuid.UUID
 	PicID      *uuid.UUID
@@ -116,50 +137,32 @@ type KpiRule struct {
 	PastYear   bool
 }
 
-type ChecklistItem struct {
-	ID        uuid.UUID
-	TaskID    uuid.UUID
-	Title     string
-	Done      bool
-	Position  int32
-	DoneAt    *time.Time
-	DoneBy    *uuid.UUID
-	Version   int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
 type taskRow = q.GetTaskRow
 
 func (s *Service) taskFrom(r taskRow) Task {
 	t := Task{
-		ID: r.ID, DivisionID: r.DivisionID, DivisionName: r.DivisionName,
+		ID: r.ID, Number: r.Number, Key: tasknum.Key(r.TaskPrefix, r.Number), DivisionID: r.DivisionID, DivisionName: r.DivisionName,
 		KpiID: r.KpiID, KpiName: textPtr(r.KpiName), ObjectiveID: r.ObjectiveID, ObjectiveName: textPtr(r.ObjectiveName),
 		ProjectID: r.ProjectID, ProjectName: textPtr(r.ProjectName), ProjectStatus: textPtr(r.ProjectStatus),
 		Title: r.Title, Description: textPtr(r.Description), Status: r.Status, Priority: r.Priority,
 		AssigneeID: r.AssigneeID, StartDate: datePtr(r.StartDate), DueDate: datePtr(r.DueDate),
-		Position: r.Position, ChecklistTotal: r.ChecklistTotal, ChecklistDone: r.ChecklistDone, AttachmentCount: r.AttachmentCount,
+		Position: r.Position, AttachmentCount: r.AttachmentCount,
 		CompletedAt: tsPtr(r.CompletedAt), Version: r.Version, CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(),
 		ReviewRequired: r.ReviewRequired, RevisionRequested: r.RevisionRequestedAt.Valid, AwaitingApproval: r.AwaitingApproval, BoardRank: r.BoardRank,
 		BoardColumnID: r.BoardColumnID, ArchivedAt: tsPtr(r.ArchivedAt),
+		ParentTaskID: r.ParentTaskID,
 	}
 	if r.AssigneeID != nil && r.AssigneeName.Valid {
-		t.Assignee = &org.Person{ID: *r.AssigneeID, Name: r.AssigneeName.String, Role: r.AssigneeRole.String}
+		pp := person(*r.AssigneeID, r.AssigneeName.String, r.AssigneeTenantRole)
+		t.Assignee = &pp
+		t.AssigneeRoles = Roles{Tenant: r.AssigneeTenantRole.String, Division: r.AssigneeDivisionRole.String}
 	}
 	if r.KpiLive && r.KpiDivisionID != nil && r.KpiYear.Valid {
 		t.Kpi = &KpiRule{DivisionID: *r.KpiDivisionID, PicID: r.KpiPicID, PicIDs: r.KpiPicIds,
 			PastYear: progress.IsPastYear(int(r.KpiYear.Int16), s.Today())}
 	}
 	return t
-}
-
-func itemFrom(r q.ListTaskChecklistRow) ChecklistItem {
-	return ChecklistItem{
-		ID: r.ID, TaskID: r.TaskID, Title: r.Title, Done: r.IsDone, Position: r.Position,
-		DoneAt: tsPtr(r.DoneAt), DoneBy: r.DoneBy, Version: r.Version,
-		CreatedAt: r.CreatedAt.Time.UTC(), UpdatedAt: r.UpdatedAt.Time.UTC(),
-	}
 }
 
 func convRows[A, B any](in []A, f func(A) B) []B {
@@ -243,26 +246,30 @@ func (s *Service) loadDetail(ctx context.Context, qq *q.Queries, tenantID, id uu
 	if err := s.loadReviewers(ctx, qq, tenantID, &t); err != nil {
 		return Task{}, err
 	}
-	items, err := qq.ListTaskChecklist(ctx, q.ListTaskChecklistParams{TenantID: tenantID, TaskID: id})
+	if t.ReviewRequiredBy, err = qq.TaskReviewRequiredBy(ctx, q.TaskReviewRequiredByParams{TenantID: tenantID, ID: id}); err != nil {
+		return Task{}, err
+	}
+	if p, ok := authz.PrincipalFrom(ctx); ok && t.ReviewRequired && t.CreatedBy == p.UserID {
+		if t.CallerWasPIC, err = qq.TaskCallerWasPicSinceReviewRequired(ctx, q.TaskCallerWasPicSinceReviewRequiredParams{
+			TenantID: tenantID, TaskID: &id, UserID: p.UserID.String()}); err != nil {
+			return Task{}, err
+		}
+	}
+	creators, err := qq.UserNamesByIDs(ctx, q.UserNamesByIDsParams{TenantID: tenantID, Ids: []uuid.UUID{t.CreatedBy}})
 	if err != nil {
 		return Task{}, err
 	}
-	t.Checklist = convRows(items, itemFrom)
-	if t.ParentReview, err = qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: tenantID,
-		ProjectID: t.ProjectID, KpiID: t.KpiID}); err != nil {
-		return Task{}, err
-	}
-	if t.ReviewRequiredBy, err = qq.TaskReviewRequiredBy(ctx, q.TaskReviewRequiredByParams{TenantID: tenantID, ID: id}); err != nil {
-		return Task{}, err
+	if len(creators) == 1 {
+		t.CreatedByName = &creators[0].DisplayName
 	}
 	if t.Recurrence, err = taskRecurrence(ctx, qq, tenantID, id); err != nil {
 		return Task{}, err
 	}
-	t.RelatedKnowledge = []knowledgelinks.Related{}
-	if p, ok := authz.PrincipalFrom(ctx); ok {
-		if t.RelatedKnowledge, err = knowledgelinks.RelatedForTask(ctx, qq, p, id, t.KpiID, t.ProjectID); err != nil {
-			return Task{}, err
-		}
+	if err := s.loadSubtasks(ctx, qq, tenantID, &t); err != nil {
+		return Task{}, err
+	}
+	if err := s.loadParentRef(ctx, qq, tenantID, &t); err != nil {
+		return Task{}, err
 	}
 	return t, nil
 }

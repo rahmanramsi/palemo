@@ -17,7 +17,7 @@
  * - Rate limits: the stable contract is `429` + `Retry-After`. `RateLimit`/`RateLimit-Policy` headers follow draft-ietf-httpapi-ratelimit-headers-12 and are **informative only**; clients must not depend on parsing them.
  * - Timeouts: requests have a server deadline (10 s default). A timeout returns a retryable problem with `Retry-After`: `503 timeout` / `query_timeout` / `transaction_timeout`, or `409 lock_timeout` when a row stays locked or the transaction lost a deadlock/serialization conflict (nothing was applied; safe to retry).
  * - Request bodies: every JSON operation is limited to 64 KiB unless its description states another limit (413 `payload_too_large`).
- * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProjectTemplate`, `deleteProject`, `deleteTask`, `deleteChecklistItem`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it.
+ * - Deletes: `deleteKnowledge` requires `If-Match` (428 when missing). The other deletes (`deleteObjective`, `deleteKpi`, `deleteProject`, `deleteTask`) and `submitTask` accept an optional `If-Match` (412 when stale) for compatibility; clients should always send it. `moveTask` accepts an optional `If-Match` (412 when stale).
  * - The API never returns HTML. User-written text (task descriptions, knowledge bodies) is raw Markdown text; clients render it with a safe Markdown renderer without raw HTML.
  * - Calendar rules ("today", due, week, risk) use the organization time zone (`Tenant.timezone`, IANA, default `Asia/Jakarta`).
  * - Probes `GET /livez` and `GET /readyz` are served at the root (outside `/api/v1`, path-level `servers`), unauthenticated.
@@ -144,6 +144,10 @@ import type {
 } from '../../model/listShareTargetsParams.ts';
 
 import type {
+  ListSharedKnowledgeParams
+} from '../../model/listSharedKnowledgeParams.ts';
+
+import type {
   NoContentResponse
 } from '../../model/noContentResponse.ts';
 
@@ -250,7 +254,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getListKnowledgeUrl = (params?: ListKnowledgeParams,) => {
+export const getListKnowledgeUrl = (params: ListKnowledgeParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -266,10 +270,10 @@ export const getListKnowledgeUrl = (params?: ListKnowledgeParams,) => {
 }
 
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
-export const listKnowledge = async (params?: ListKnowledgeParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeList> => {
+export const listKnowledge = async (params: ListKnowledgeParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeList> => {
 
   return apiFetch<KnowledgeList>(getListKnowledgeUrl(params),
   {
@@ -291,7 +295,7 @@ export const getListKnowledgeQueryKey = (params?: ListKnowledgeParams,) => {
     }
 
 
-export const getListKnowledgeQueryOptions = <TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListKnowledgeQueryOptions = <TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -310,15 +314,15 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListKnowledgeQueryResult = NonNullable<Awaited<ReturnType<typeof listKnowledge>>>
-export type ListKnowledgeQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+export type ListKnowledgeQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
 
 
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
-export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params: undefined |  ListKnowledgeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>> & Pick<
+export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListKnowledgeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listKnowledge>>,
           TError,
@@ -328,11 +332,11 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
-export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>> & Pick<
+export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listKnowledge>>,
           TError,
@@ -342,19 +346,19 @@ export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
-export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Knowledge items readable by the caller, newest update first (`updated_at` DESC, then id). Readable = author, members/supervisors of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class. Items owned by an archived division are left out unless `division_id` is given; `GET /knowledge/{id}` still reads them.
+ * Knowledge items owned by the required `division_id` (see the parameter for 404/400) and readable by the caller, newest update first (`updated_at` DESC, then id). Items of other divisions shared with the caller are listed by `GET /me/shared-knowledge`. Readable = author, members of the owning division, members of divisions/teams it is shared with, managers and admins; anything else is excluded (and `GET /knowledge/{id}` returns 404). Drafts (`status: draft`) are readable by their author only, also for managers and admins; without `status` the list holds published items and the caller's own drafts. `q` is a full-text search over the title, the legacy `body_markdown` and the text extracted from the document (Postgres `websearch_to_tsquery`, `simple` configuration: quotes, `or`, `-word`); it filters only, the order stays `updated_at` DESC. Requests with `q` use the search rate-limit class.
  * @summary Knowledge items I may read
  */
-export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
- params?: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListKnowledge<TData = Awaited<ReturnType<typeof listKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: ListKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -379,7 +383,7 @@ export const getCreateKnowledgeUrl = () => {
 }
 
 /**
- * Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
+ * Any member of the owning division (any division role), managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
  * @summary Create a knowledge item
  */
 export const createKnowledge = async (knowledgeCreate: KnowledgeCreate,
@@ -433,7 +437,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateKnowledgeMutationVariables = {data: BodyType<KnowledgeCreate>;headers: CreateKnowledgeHeaders}
 
     /**
- * Any member or supervisor of the owning division, managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
+ * Any member of the owning division (any division role), managers and admins (403 otherwise; 404 when the division is not readable). `body_markdown` is stored raw; the API never returns HTML. Request body limit 192 KiB (413). Audited without the body (title, kind, shares and the body length/hash only). 409 `division_archived` when the owning `division_id` is archived.
  * @summary Create a knowledge item
  */
 export const useCreateKnowledge = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | PayloadTooLargeResponse | UnsupportedMediaTypeResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1853,7 +1857,7 @@ export const useRestoreKnowledgeDocumentVersion = <TError = ErrorType<BadRequest
 
 /**
  * Called when the editor closes. Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key`; no `If-Match` and no body.
- * A draft of the caller without any content (no document, no working copy, no Markdown body, no links) is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
+ * A draft of the caller without any content (no document, no working copy, no Markdown body) that is not KPI evidence is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
  * @summary End an editing session
  */
 export const closeKnowledgeEditor = async (knowledgeId: string,
@@ -1908,7 +1912,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * Called when the editor closes. Same permission as `putKnowledgeDocument`. Requires `Idempotency-Key`; no `If-Match` and no body.
- * A draft of the caller without any content (no document, no working copy, no Markdown body, no links) is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
+ * A draft of the caller without any content (no document, no working copy, no Markdown body) that is not KPI evidence is deleted (`discarded: true`, `item: null`, audited as `knowledge_item.discard_empty_draft`). Otherwise the working copy, when present, becomes a new version (audited as `knowledge_item.create_document_version`) and the item `version` increments. Rate limited (default class).
  * @summary End an editing session
  */
 export const useCloseKnowledgeEditor = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | UnprocessableEntityResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>,
@@ -1938,7 +1942,7 @@ export const useCloseKnowledgeEditor = <TError = ErrorType<BadRequestResponse | 
 }
 
 /**
- * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
  * @summary Activity of a knowledge item
  */
 export const listKnowledgeActivity = async (knowledgeId: string,
@@ -1989,7 +1993,7 @@ export type ListKnowledgeActivityQueryError = ErrorType<InvalidCursorResponse | 
 
 
 /**
- * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
  * @summary Activity of a knowledge item
  */
 export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2004,7 +2008,7 @@ export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listK
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
  * @summary Activity of a knowledge item
  */
 export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2019,7 +2023,7 @@ export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listK
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
  * @summary Activity of a knowledge item
  */
 export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2028,7 +2032,7 @@ export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listK
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Events of the knowledge item (create, edits, publish, versions, restores, link changes are on the linked records). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
+ * Events of the knowledge item (create, edits, publish, versions, restores). Autosaves are left out. Newest first (`at` DESC, then `id`), cursor-paged (`limit` 1–50, default 20). Built from the tenant's audit trail. Same read rule as `getKnowledge` (not readable → 404). Entries never contain free text, email addresses or secrets; see `ActivityEntry`.
  * @summary Activity of a knowledge item
  */
 export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listKnowledgeActivity>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
@@ -2038,6 +2042,126 @@ export function useListKnowledgeActivity<TData = Awaited<ReturnType<typeof listK
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListKnowledgeActivityQueryOptions(knowledgeId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListSharedKnowledgeUrl = (params?: ListSharedKnowledgeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/shared-knowledge?${stringifiedParams}` : `/api/v1/me/shared-knowledge`
+}
+
+/**
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * @summary Knowledge shared with me from other divisions
+ */
+export const listSharedKnowledge = async (params?: ListSharedKnowledgeParams, options?: Parameters<typeof apiFetch>[1]): Promise<KnowledgeList> => {
+
+  return apiFetch<KnowledgeList>(getListSharedKnowledgeUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSharedKnowledgeQueryKey = (params?: ListSharedKnowledgeParams,) => {
+    return [
+    `/api/v1/me/shared-knowledge`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSharedKnowledgeQueryOptions = <TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(params?: ListSharedKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSharedKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSharedKnowledgeQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSharedKnowledge>>> = ({ signal }) => listSharedKnowledge(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSharedKnowledge>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSharedKnowledgeQueryResult = NonNullable<Awaited<ReturnType<typeof listSharedKnowledge>>>
+export type ListSharedKnowledgeQueryError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>
+
+
+/**
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * @summary Knowledge shared with me from other divisions
+ */
+export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params: undefined |  ListSharedKnowledgeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSharedKnowledge>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSharedKnowledge>>,
+          TError,
+          Awaited<ReturnType<typeof listSharedKnowledge>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * @summary Knowledge shared with me from other divisions
+ */
+export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListSharedKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSharedKnowledge>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSharedKnowledge>>,
+          TError,
+          Awaited<ReturnType<typeof listSharedKnowledge>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * @summary Knowledge shared with me from other divisions
+ */
+export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListSharedKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSharedKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Published knowledge items owned by another division and shared (`shares`) with a division or team the caller is a member of, newest update first (`updated_at` DESC, then id). The only list that crosses divisions; writing stays in the owning division. Same item schema, `q` search and pagination as `GET /knowledge`. Items owned by archived or deleted divisions are left out. Requests with `q` use the search rate-limit class.
+ * @summary Knowledge shared with me from other divisions
+ */
+export function useListSharedKnowledge<TData = Awaited<ReturnType<typeof listSharedKnowledge>>, TError = ErrorType<InvalidCursorResponse | UnauthorizedResponse | ForbiddenResponse | TooManyRequestsResponse | InternalErrorResponse | TimeoutResponse>>(
+ params?: ListSharedKnowledgeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSharedKnowledge>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSharedKnowledgeQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

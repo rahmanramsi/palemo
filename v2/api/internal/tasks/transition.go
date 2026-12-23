@@ -8,7 +8,7 @@ const (
 	MoveSubmit
 )
 
-var boardStatuses = []string{StatusTodo, StatusInProgress, StatusReview, StatusDone, StatusRejected}
+var boardStatuses = allStatuses
 
 func PlanStatus(from, to string) MoveKind {
 	switch {

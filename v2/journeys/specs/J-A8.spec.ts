@@ -11,7 +11,7 @@ test("J-A8 Mengatur integrasi Ecopa sebagai pemilik platform", async ({ j, page 
 
   await j.login("platform");
 
-  await j.step(1, "Sidebar Installation › Ecopa integration: status integrasi tampil", async () => {
+  await j.step(1, "Organization › Installation › Ecopa integration: status integrasi tampil", async () => {
     await j.nav("Ecopa integration");
     await expect(main.getByRole("heading", { level: 1, name: "Ecopa integration" })).toBeVisible();
     await expect(ecopaNav().getByRole("link", { name: "Configuration" })).toHaveAttribute("aria-current", "page");

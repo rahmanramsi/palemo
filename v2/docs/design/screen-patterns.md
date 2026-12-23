@@ -15,19 +15,24 @@ punya papan, tanpa pilihan Daftar/Papan. Keputusannya ada di
      terlambat. Isinya jumlah KPI sebagai tautan ke [KPI saya](#kpi-saya), badge **Realisasi
      terlambat** bila ada yang terlambat, dan satu aksi: **Isi semua (n)** bila ada dua periode atau
      lebih, atau **Isi realisasi** bila tepat satu. Aksi membuka dialog realisasi di KPI saya.
-  2. Baris filter: **Ditugaskan ke saya**, **Tenggat**, **Cari**, dan tombol **Filter**.
+  2. Baris filter: **Tenggat**, **Cari**, dan tombol **Filter**.
   3. Papan task (lihat [Papan task](#papan-task)).
-- **Ditugaskan ke saya** adalah tombol tekan yang mengisi `?pic=` dengan ID pemirsa.
+- View bawaan **Semua tugas** dan **Ditugaskan ke saya** ada di bagian **Tugas** panel Work.
+  **Ditugaskan ke saya** adalah **Semua tugas** dengan kondisi tetap PIC = pemirsa (setiap PIC
+  dihitung). Kondisi tetap tidak bisa dihapus atau diperluas lewat filter; filter lain boleh
+  mempersempit. Tugas tidak punya tombol tekan **Ditugaskan ke saya**
+  ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)).
 - **Tenggat** berupa `Select` (Semua tenggat, Terlambat, Hari ini, Minggu ini, Tanpa tenggat),
   disimpan di URL `?due=overdue|today|week|none`. Pilihan ini menyaring semua kolom.
-- **Filter** berisi PIC (`?pic=`, ID user atau `none`), Label (`?label=`), Project (`?project=`), dan
-  Divisi (`?division=`). Divisi hanya tampil bila pemirsa bisa membaca lebih dari satu divisi.
+- **Filter** berisi PIC (`?pic=`, ID user atau `none`), Label (`?label=`), dan Project (`?project=`).
+  Tugas tidak punya filter Divisi, karena isinya hanya divisi aktif
+  ([0051](../decisions/0051-blok-work-dan-kotak-masuk.md)).
 - Nilai awal: semua task tim, tanpa filter PIC.
 - Setiap kolom memuat datanya sendiri lewat `GET /tasks?sort=board&status=…`, 50 kartu per halaman.
-  Request tidak membawa lingkup divisi, KPI, atau project, kecuali `division_id` bila filter Divisi
-  terisi.
-- Tombol **Buat task** membuka dialog `?new=task`. Kartu cepat di kolom memakai divisi dari filter
-  Divisi, atau divisi bawaan pemirsa.
+  Request membawa `division_id` divisi aktif
+  ([0049](../decisions/0049-divisi-sebagai-workspace-dengan-role-per-workspace.md)), tanpa lingkup KPI
+  atau project.
+- Tombol **Buat task** membuka dialog `?new=task`. Kartu cepat di kolom memakai divisi aktif.
 - Tenggat di kartu ditandai terlambat dengan ikon dan teks; merah hanya tambahan.
 
 ## KPI saya
@@ -46,73 +51,134 @@ Layar ini (`/my-kpis`) berisi KPI yang PIC-nya user.
 
 ## Detail task
 
-- **Ponsel** (satu kolom), dari atas ke bawah:
-  1. header: tautan ke induk (KPI atau Project), judul, badge status, tenggat absolut;
-  2. alasan revisi terakhir (bila status revisi) sebagai `Alert`;
-  3. checklist (baris ≥ 44 px; centang langsung disimpan);
-  4. knowledge terkait;
-  5. riwayat review sebagai timeline (append-only, terbaru di atas).
-- **Aksi utama** (satu tombol, mis. **Ajukan review**) berada di footer sticky di ponsel. Footer
-  diberi `env(safe-area-inset-bottom)` dan tidak menutupi elemen yang fokus
-  (`scroll-padding-bottom`).
-- **Timer**: di bawah `lg`, tombol mulai dan hentikan berada di bawah fakta utama, dan kartu Waktu
-  hanya berisi log waktu. Mulai `lg`, timer berada di kolom samping.
-- **Desktop mulai `lg`**: dua kolom. Kolom utama berisi deskripsi, checklist, dan riwayat review;
-  kolom samping berisi timer dan **Standar** (knowledge yang ditautkan ke task, KPI, atau project sebagai acuan kerja).
-- **Mengedit**: detail dan perencanaan task diubah lewat dialog `?edit=details` dan
-  `?edit=planning` dari menu **Lainnya** di header halaman.
-- Centang checklist memakai optimistic update lewat UI (`variables` + `isPending`), karena hasilnya
-  hanya tampil di satu tempat.
-  [TanStack optimistic updates](https://tanstack.com/query/v5/docs/framework/react/guides/optimistic-updates) — V.
+Keputusan: [0063](../decisions/0063-susunan-detail-task.md). Halaman memakai bingkainya sendiri
+(`src/features/tasks/detail`), bukan `DetailPage`.
 
-## Komentar task
+- **Bar atas** (sticky): tombol kembali ke asal (di bawah `sm` hanya ikon), nomor dan judul (ponsel:
+  nomor saja), aksi utama, menu ⋯, dan tombol **Properti** untuk membuka atau menutup panel.
+  Di ponsel aksi utama satu baris dengan label pendek (**Ajukan lagi**, **Mulai**); nama aksesibelnya
+  tetap lengkap.
+- **Urutan kolom isi**: penanda tunda, banner, judul 24 px, properti ringkas (bila tanpa panel),
+  deskripsi tanpa judul bagian, lampiran, **Keputusan** (hanya bagi yang boleh memutuskan review yang
+  menunggu), **Sub-tugas** ([0055](../decisions/0055-sub-task-menggantikan-checklist.md)), **Riwayat review**, garis,
+  **Aktivitas**. Kotak komentar menempel di bawah; saat ada keputusan, bar keputusan ada di sana.
+- **Panel properti** (260 px, setinggi layar) tampil di kanan bila bingkai halaman minimal 800 px.
+  Terbuka atau tertutupnya diingat per perangkat. **Info** (divisi, pembuat, dibuat, diperbarui) berupa
+  baris teks di bawahnya. Di ponsel, properti dan **Info** tampil ringkas di bawah judul,
+  tanpa waktu diperbarui.
+- **Properti**: **Status**, **PIC**, dan **Tenggat** selalu tampil. **Review** tampil dengan nilai
+  **Wajib** hanya bila wajib. **Reviewer** tampil bila review wajib, sedang berjalan, atau reviewer dipilih
+  di task itu. **Prioritas** (selain Normal), **Tanggal mulai**, **Label**, **Bagian dari**, **Induk**, dan
+  **Berulang** tampil bila ada isinya.
+- **Tambah properti** memuat properti yang belum tampil dan boleh diubah user. Memilihnya langsung membuka
+  pilihannya. Bila dibatalkan, properti hilang lagi dan fokus kembali ke tombol.
+- **Mengedit** ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)): setiap isian
+  diubah di tempatnya, tanpa dialog edit.
+  - PIC, reviewer, prioritas, tanggal, dan **Bagian dari** membuka daftar atau kalender (popover di
+    desktop, drawer di ponsel). Pilihan langsung tersimpan.
+  - Daftar PIC diawali **Tanpa PIC**; **PIC pendukung** membuka daftar multi-pilih. Daftar reviewer
+    diawali **Bawaan**; **Beberapa reviewer** membuka daftar multi-pilih. Orang dimuat 20 per
+    pencarian. Daftar reviewer tidak memuat PIC dan diri sendiri, kecuali sudah terpilih; form buat task
+    dan seri berulang memakai daftar yang sama. Di form buat task, reviewer hanya disembunyikan untuk task
+    berulang yang PIC-nya diri sendiri. Selama kotak pencarian berisi teks, pilihan pertama itu
+    disembunyikan, sehingga Enter hanya memilih hasil pencarian.
+  - Judul: klik, Enter menyimpan, Escape membatalkan. **Batal** dan **Simpan** muncul di bawah isian
+    setelah teks berubah. Klik di luar menutup hanya bila teks belum berubah.
+  - Selama menyimpan, isian yang disimpan menampilkan spinner di tempat ikonnya dan isian lain meredup.
+  - Meninggalkan halaman dengan judul atau catatan keputusan yang belum disimpan meminta satu konfirmasi.
+- **Aksi utama** (satu tombol): **Ajukan review** untuk PIC, juga bila review tidak wajib.
+- **Timer** ([disembunyikan sementara](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)):
+  bila ditampilkan lagi, bagian **Waktu** berada di bawah deskripsi.
+- **Urungkan**: toast 8 detik setelah mengubah PIC, reviewer, prioritas, tanggal, project, KPI, atau
+  status, dan setelah mengarsip. **Perlu review** hanya menampilkan toast.
+  Tidak ditawarkan bila server akan menolak kebalikannya. Yang memindahkan task ke Selesai selalu bisa
+  mengurungkannya.
+- **Terkunci**: saat review, Selesai, Ditolak, atau project tertutup, isian menjadi teks biasa. Alasannya
+  tampil sebagai teks di banner halaman dan panel; **Bagian dari** yang terkunci karena sub-tugas atau
+  tahun yang ditutup menampilkan alasannya di bawah nilai. Tooltip hanya tambahan. Saat review, reviewer
+  tetap bisa diubah.
+- **Kosong**: **Tanpa PIC** dan tenggat **Tidak ada** tampil bagi semua orang. **Tambah deskripsi** hanya
+  tampil bagi yang bisa mengisinya.
+- **Status** hanya diubah lewat kontrol status dan aksi utama; menu ⋯ tidak mengulangnya
+  ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
+- **Menu ⋯**, berurutan: sematkan, tunda, **Perlu review** (centang; menu tetap terbuka), jadikan atau
+  lepas dari induk, arsipkan, hapus. **Perlu review** tidak tampil saat isi task
+  terkunci atau user tidak boleh mengubahnya.
+- **Sub-tugas**: judul bagian dan teks "1 dari 2 selesai" baru muncul setelah ada sub-tugas. Tidak ada
+  bar progres.
+- **Jangan**: memuat halaman dengan isi yang bergeser. Kerangka muat memakai bingkai dan ukuran yang sama.
+- **Cek**: di 1280 × 800 tanpa banner, deskripsi mulai sekitar 140 px dari atas layar bila judulnya satu
+  baris.
 
-Bagian **Komentar** berada di kolom utama detail task dan sheet task, di bawah riwayat review. Kode
-bagian ini dimuat lazy (`src/features/collaboration`).
+## Deskripsi task
 
-- **Header bagian**: judul **Komentar**, tombol ghost **Pengikut** (ikon orang dan jumlah pengikut,
-  nama aksesibel "Pengikut: N"), dan tombol ghost **Ikuti** atau **Berhenti ikuti**. Keduanya bukan
-  aksi primary.
+- **Membuka**: klik teks menaruh kursor di titik itu; keyboard memakai tombol **Ubah deskripsi** yang
+  tampil saat difokus. Tampilan baca dan editor memakai gaya yang sama, jadi teks tidak bergeser. Klik
+  link, centang, atau Toggle tidak membuka editor.
+- **Tersimpan otomatis** 1,5 detik setelah berhenti mengetik, saat keluar dari editor, dan sebelum
+  status diubah atau review diajukan. Tidak ada **Simpan** dan **Batal**. Status di bawah teks:
+  **Menyimpan…**, **Tersimpan**, atau **Belum tersimpan**. Escape menutup editor.
+- **Gagal tersimpan**: teks tetap ada, dengan **Coba lagi**. Bila orang lain mengubah deskripsi yang
+  sama, simpan otomatis berhenti dan user memilih teksnya sendiri atau teks orang lain. Perubahan pada
+  field lain tidak mengganggu.
+- **Format**: pintasan Markdown (`#`, `-`, `1.`, `[ ]`, `>`), menu `/` (teks, judul, daftar, checklist,
+  Toggle, kutipan, kode, garis, dan lima jenis Callout), dan toolbar saat teks dipilih. Gagang blok
+  menggeser blok; menunya berisi **Pindah ke atas**, **Pindah ke bawah**, dan **Hapus**.
+- **Penyimpanan**: Markdown. Callout sebagai `> [!NOTE]`, Toggle sebagai `<details><summary>`. Markdown
+  yang tidak didukung editor (mis. tabel) dibuka sebagai teks Markdown biasa supaya tidak ada isi yang
+  hilang.
+
+## Aktivitas dan komentar task
+
+Komentar dan perubahan tampil dalam satu alur di kolom isi (`src/features/collaboration`, dimuat lazy).
+Tidak ada tombol **Aktivitas** di Detail task; `?activity=open` menggulir ke bagian ini.
+
+- **Header bagian**: judul **Aktivitas**, tombol ghost **Ikuti** atau **Berhenti ikuti**, dan tombol ghost
+  **Pengikut** (ikon orang; nama aksesibel "Pengikut: N").
+- **Urutan**: terlama di atas, terbaru tepat di atas kotak komentar. Bagian terbaru dimuat dulu;
+  **Tampilkan aktivitas lebih lama** memuat sebelumnya.
+- **Perubahan**: satu kalimat, mis. "Dev Manager mengubah prioritas dari Normal ke Tinggi", dengan waktu
+  relatif. Perubahan yang sama oleh orang yang sama secara beruntun digabung dengan jumlahnya. Mengajukan review tampil satu
+  baris, "mengajukan review", dengan catatan pengaju di bawahnya bila ada.
+- **Komentar**: inisial, nama, waktu relatif, penanda **Diubah** (membuka popover **Versi
+  sebelumnya**), dan menu ⋯ berisi **Ubah** dan **Hapus** bila diizinkan. Komentar yang dihapus
+  menampilkan **Komentar dihapus** di posisinya. Isi dirender dengan `SafeMarkdown` (heading digeser ke
+  level 4 ke bawah) dan mention tampil tebal sebagai `@Nama`.
+- **Kotak komentar** menempel di bawah layar. Di ponsel satu baris sampai difokus. Mod+Enter
+  mengirim. Mengetik `@` membuka daftar orang (`role="listbox"`); panah memilih, Enter atau Tab
+  menyisipkan, Esc menutup. Penghitung karakter baru muncul di atas 80% batas 4.000. Tanpa hak
+  komentar, kotak tidak tampil.
+- **Draf** disimpan di `sessionStorage` per task dan dihapus setelah terkirim.
 - **Dialog Pengikut** ([ADR 0047](../decisions/0047-digest-feedback-bukti-wajib-dan-pengikut.md)):
-  daftar pengikut dengan nama dan alasan (**Pembuat**, **PIC**, **Peninjau**, **Berkomentar**,
+  daftar pengikut dengan nama dan alasan (**Pembuat**, **PIC**, **Reviewer**, **Berkomentar**,
   **Disebut**, **Mengikuti**, **Ditambahkan**). Bila `can_manage` (PIC, supervisor divisi, admin):
   pemilih orang **Tambah pengikut** di atas daftar, dengan kandidat dari kandidat mention, dan tombol
   ikon **Hapus ‹nama›** per baris. Galat tampil di bawah pemilih. Tanpa hak, dialog hanya daftar.
-- **Daftar**: kronologis, terlama di atas. Setiap komentar menampilkan inisial, nama, waktu relatif,
-  penanda **Diubah** (membuka popover **Versi sebelumnya**), dan menu ⋯ berisi **Ubah** dan
-  **Hapus** bila diizinkan. Komentar yang dihapus menampilkan **Komentar dihapus** di posisinya.
-  Isi dirender dengan `SafeMarkdown` (heading digeser ke level 4 ke bawah) dan mention tampil tebal
-  sebagai `@Nama`.
-- **Kolom input**: satu `Textarea` dengan placeholder **Tulis komentar** dan tombol **Komentar**.
-  Mod+Enter mengirim. Mengetik `@` membuka daftar orang (`role="listbox"`) di bawah kolom; panah
-  atas dan bawah memilih, Enter atau Tab menyisipkan, Esc menutup. Penghitung karakter baru muncul di
-  atas 80% batas 4.000. Galat field tampil di bawah kolom.
-- **Tanpa hak komentar**: kolom input tidak ditampilkan. Tidak ada kalimat penjelasan.
-- **Draf** disimpan di `sessionStorage` per task dan dihapus setelah terkirim.
 - **Fokus dari notifikasi**: `?comment=<id>` menggulir komentar itu ke tengah layar dan memberi latar
   `primary/10` selama 2,4 detik. Dengan `prefers-reduced-motion`, gulir tanpa animasi.
 
 ## Lampiran task
 
-Bagian **Lampiran** berada di kolom utama detail task dan sheet task, tepat sebelum **Komentar**
+Lampiran berada tepat di bawah deskripsi, tanpa judul bagian yang terlihat
 ([ADR 0044](../decisions/0044-lampiran-task-dan-layanan-berkas.md)).
 
-- **Tampil** bila pemirsa boleh mengunggah, bila ada lampiran, atau bila ada unggahan yang sedang
-  berjalan. Selain itu bagian disembunyikan.
-- **Header bagian**: judul **Lampiran** dan tombol garis **Unggah** (ikon unggah) untuk tim task.
-  Tombol membuka pemilih berkas dengan `accept` dari `limits.extensions` dan menerima beberapa
+- **Tombol klip** (nama aksesibel **Tambah lampiran**) untuk tim task. Tooltip menampilkan nama dan batas
+  berkas. Tombol membuka pemilih berkas dengan `accept` dari `limits.extensions` dan menerima beberapa
   berkas sekaligus.
+- **Tampil** bila pemirsa boleh mengunggah, bila ada lampiran, atau bila ada unggahan yang sedang
+  berjalan.
+- **Ruang dicadangkan** selama daftar dimuat, menurut jumlah lampiran dan izin di task. Gagal memuat
+  menampilkan pesan ringkas dengan **Coba lagi**.
 - **Antrean unggah** di atas daftar: satu baris per berkas dengan nama, ukuran, dan progres.
   Pemeriksaan awal di klien (tipe, ukuran, kosong, sisa slot) menolak berkas sebelum dikirim. Baris
   gagal menampilkan pesan galat di bawah nama. **Coba lagi** hanya muncul untuk galat jaringan,
   `408`, `429`, dan `5xx`; galat tipe, ukuran, kuota, dan hak hanya bisa ditutup.
-- **Daftar**: ikon tipe atau thumbnail gambar (`size-10`), nama, ukuran, pengunggah, dan waktu
-  relatif. Thumbnail adalah tombol **Pratinjau ‹nama›** yang membuka dialog gambar. Aksi baris:
-  tautan unduh (ikon) dan **Hapus ‹nama›** (ikon, dengan konfirmasi) bila `can_delete`.
+- **Daftar**: ikon tipe atau thumbnail gambar (`size-10`), nama, lalu satu baris berisi ukuran,
+  pengunggah, dan waktu relatif. Thumbnail adalah tombol **Pratinjau ‹nama›** yang membuka dialog gambar.
+  Aksi baris: tautan unduh (ikon) dan **Hapus ‹nama›** (ikon, dengan konfirmasi) bila `can_delete`.
 - Berkas `pending` menampilkan **Memindai** sebagai pengganti tombol unduh.
-- **Kartu papan**: ikon penjepit kertas dengan angka bila `attachment_count` > 0. Nama aksesibel
-  "N lampiran". Tanpa lampiran tidak ada penanda.
-- Event SSE `task.attachments` memuat ulang daftar dan kartu tanpa muat ulang halaman.
+- **Kartu papan** tidak menampilkan penanda lampiran ([0056](../decisions/0056-papan-dan-kartu.md)).
+- Event SSE `task.attachments` memuat ulang daftar tanpa muat ulang halaman.
 
 ## Bukti hasil realisasi
 
@@ -122,7 +188,8 @@ Bagian **Bukti hasil** berada di dialog **Isi realisasi**, di bawah **Catatan**
 - **Judul** dengan bantuan "Bukti hasil kerja, bukan bukti aktivitas." di popover, lalu penghitung
   `n/10`.
 - **Aksi**: **Tambah berkas**, **Tambah tautan**, dan **Tambah pengetahuan** sebagai tombol kecil
-  bergaris. Saat batas tercapai, ketiganya disembunyikan.
+  bergaris. Saat batas tercapai, ketiganya disembunyikan. **Tambah pengetahuan** membuka daftar
+  pencarian di popover (drawer di ponsel), sehingga isi dialog tidak bergeser.
 - **Tambah tautan** membuka form sebaris dengan **Tautan** dan **Label (opsional)**. Galat URL tampil
   di bawah field.
 - **Daftar**: ikon jenis, judul atau URL (tautan keluar `rel="noopener noreferrer"`), dan aksi hapus.
@@ -154,40 +221,45 @@ Umpan balik atasan berada di riwayat periode Detail KPI
 
 ## Lonceng dan Inbox
 
-- **Tempat**: di ponsel, ikon lonceng di baris atas, sebelum avatar akun. Mulai `md`, item **Inbox**
-  di bagian atas sidebar atau icon rail, terpisah dari navigasi area oleh garis. Di layar `lg`
-  dengan bar halaman terbuka mati, baris atas disembunyikan, jadi lonceng tidak ditaruh di sana.
-- **Angka**: badge seperti badge Antrean tinjauan, `99+` di atas 99. Nama aksesibel memuat jumlah,
-  mis. "Inbox, 3 belum dibaca". Live region `polite` di shell mengumumkan "N notifikasi baru" paling
+- **Tempat**: shell tidak punya lonceng. Notifikasi hanya dibuka lewat **Kotak masuk**: bagian
+  **Kotak masuk** di panel Work, dan item **Kotak masuk** di rail bagi admin yang bukan anggota divisi
+  aktif ([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
+- **Angka**: angka belum dibaca tampil di bagian **Kotak masuk** panel Work dan sebagai badge item
+  **Kotak masuk** rail, seperti badge Antrean review, `99+` di atas 99. Nama aksesibel memuat
+  jumlah, mis. "Kotak masuk, 3 belum dibaca". Live region `polite` di shell mengumumkan "N notifikasi baru" paling
   sering sekali per menit; fokus tidak pernah dipindahkan.
-- **Halaman Inbox** (`/inbox`): judul, aksi sekunder **Tandai semua dibaca** (hanya bila ada yang belum
-  dibaca), dan pilihan **Tampilkan** (**Semua** atau **Belum dibaca**, `?filter=unread`). Satu baris
+- **Halaman Inbox** (`/inbox`): judul, tab **Kotak masuk**, **Ditunda**, dan **Diarsipkan**, menu ⋯
+  berisi **Tandai semua dibaca** dan **Arsipkan semua**, dan pilihan **Tampilkan** (**Semua** atau **Belum dibaca**, `?filter=unread`). Satu baris
   per task: ikon jenis, judul task, label jenis dan pelaku, jumlah lain ("2 lainnya"), titik belum
   dibaca, dan waktu relatif. Baris belum dibaca bertulisan tebal.
+- **Aksi baris**: satu menu ⋯ yang selalu tampil di semua lebar. Tidak ada ikon aksi saat hover, menu
+  klik kanan, filter selain **Tampilkan**, atau **Hapus** ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)).
 - **Subjek baris**: task (judul task), KPI (nama KPI), divisi (nama divisi, digest supervisor), atau
   organisasi (**Semua divisi**, digest manager). Satu baris per subjek.
 - **Membuka baris** menandai grup itu dibaca dan membuka tujuannya: halaman task (notifikasi komentar
   menambahkan `?comment=<id>`), Detail KPI untuk **Umpan balik KPI**, dan untuk **Ringkasan tim**
   **Tugas terlambat** divisinya (digest divisi) atau **Kinerja** (digest organisasi), atau **Antrean
-  tinjauan** bila hanya ada tinjauan menunggu. Subjek yang tidak lagi terbaca tampil **Task tidak tersedia**, **KPI tidak
+  review** bila hanya ada review menunggu. Subjek yang tidak lagi terbaca tampil **Task tidak tersedia**, **KPI tidak
   tersedia**, atau **Ringkasan tidak tersedia** tanpa tautan.
-- **Ringkasan tim** menampilkan angka di baris keterangan: "‹n› terlambat · ‹n› tinjauan menunggu".
+- **Ringkasan tim** menampilkan angka di baris keterangan: "‹n› terlambat · ‹n› review menunggu".
   **Status berubah** menampilkan status baru setelah label.
 - Teks notifikasi berupa label dan nilai: **Ditambahkan sebagai PIC**, **Menyebut Anda**,
-  **Komentar baru**, **Tinjauan diminta**, **Tinjauan: Disetujui**, **Lampiran baru**, **Tenggat besok**,
+  **Komentar baru**, **Review diminta**, **Review: Disetujui**, **Tenggat besok**,
   **Tenggat hari ini**, **Status berubah**, **Umpan balik KPI**, **Ringkasan tim**.
 
 ## Timer
 
-Timer aktif selalu terlihat di shell.
+Timer disembunyikan sementara di semua layar ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#disembunyikan-sementara)). Pola di bagian ini berlaku bila timer
+ditampilkan lagi.
 
-- **Ponsel**: bar ringkas di atas bottom nav berisi nama task (dipotong), durasi (format di bawah), dan
-  tombol Stop (44 px). Mengetuk bar membuka task. Ruangnya dicadangkan (lihat
-  [Layout shift](foundations.md#layout-shift)).
-- **Tablet dan desktop**: kartu di kaki sidebar, tepat di atas menu akun. Kartu berisi nama task
-  (tautan), durasi, dan tombol Stop. Di icon rail, kartu hanya berisi ikon (tautan ke task),
-  durasi, dan Stop. Sidebar selalu tampil, sehingga timer tidak bergantung pada baris atas dan tidak
-  menggeser konten.
+Timer aktif ada di bagian bawah rail, tepat di atas menu akun
+([0050](../decisions/0050-shell-rail-ruang-organisasi-panel-work-laci-ponsel.md)).
+
+- **Tablet dan desktop**: rail selalu tampil, sehingga timer selalu terlihat dan tidak menggeser
+  konten (lihat [Layout shift](foundations.md#layout-shift)).
+- **Ponsel**: rail ada di laci, jadi timer tampil saat laci dibuka lewat **Buka navigasi**.
+- Timer di rail berisi durasi (format di bawah) sebagai tautan ke task, dan tombol Stop. Nama task
+  menjadi bagian nama aksesibel tautan (dari prototipe yang disetujui pemilik).
 - Durasi dihitung dari `started_at` milik server, bukan dari penghitung lokal. Tampilan diperbarui
   setiap detik dengan Manrope `tabular-nums`. Saat tab browser tidak terlihat, pembaruan berhenti
   dan dihitung ulang saat tab kembali.
@@ -204,7 +276,7 @@ Timer aktif selalu terlihat di shell.
 
 ## Papan task
 
-- Di Detail project dan Divisi › Task, papan adalah tampilan lain dari daftar task yang sama.
+- Di Detail project, papan adalah tampilan lain dari daftar task yang sama.
   Pilihannya ada di grup **Tampilan** (**Daftar** / **Papan**) dan disimpan di URL (`?view=board`),
   bukan di halaman terpisah. [Tugas](#tugas) hanya punya papan.
 - Aturan pindah mengikuti [0048](../decisions/0048-papan-task-bebas-dan-review-tidak-menahan.md):
@@ -214,25 +286,29 @@ Timer aktif selalu terlihat di shell.
   Ditolak membuka kembali task tanpa langkah lain. Kolom tujuan berasal dari
   `permissions.move_targets`.
 - Melepas kartu di **Dalam review** langsung mengajukan review dengan catatan kosong, tanpa dialog.
-  Toast konfirmasi punya aksi **Tambah catatan** untuk menulis catatan bagi reviewer. Dialog
-  **Ajukan review** tetap ada di Detail task.
+  Toast konfirmasi 8 detik punya dua aksi: **Urungkan** seperti pindah status lain, dan **Tambah
+  catatan** yang membuka dialog catatan untuk reviewer. Urungkan menarik review menjadi Ditarik.
+  Dialog **Ajukan review** dengan catatan bagi reviewer tetap ada di Detail task.
 - Memindahkan kartu keluar dari **Dalam review** menarik review yang menunggu, tanpa dialog. Untuk
   task dengan review wajib, pindah ke **Selesai** mempertahankan review itu di Review queue.
 - Penanda review di kartu berupa teks dengan ikon, bukan kolom atau badge: **Revision requested**
   (reviewer meminta revisi; kartu kembali ke Sedang dikerjakan) dan **Review requested** (task
   wajib review yang belum diajukan). Task wajib review di Selesai yang belum disetujui tidak diberi
   penanda. Catatan revisi tampil di riwayat review sheet.
-- Pemirsa tanpa hak pindah yang menjadi reviewer bisa melepas kartu Dalam review di **Selesai** atau
-  **Ditolak** untuk membuka dialog keputusan. Pemirsa lain mendapat toast "You can’t move this task."
+- Pemirsa tanpa hak pindah tidak bisa menyeret kartu, juga bila ia reviewer. Reviewer memutuskan di
+  bagian **Keputusan** di Detail task atau lewat kontrol status di sana
+  ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)).
 - Urutan kartu di kolom diubah dengan menyeret kartu ke atas atau ke bawah, dan urutan itu
   tersimpan. Kolom diurutkan menurut urutan papan (`GET /tasks?sort=board`); urutan relatif dua task
   sama di setiap papan.
 - Setiap aksi seret dan lepas punya alternatif tanpa seret (WCAG 2.2 SC 2.5.7): tombol
   **Pindahkan ke…** di kartu membuka menu berisi kolom tujuan serta **Naik**, **Turun**,
   **Ke atas kolom**, dan **Ke bawah kolom**.
-- Anggota tim task boleh memindahkan kartu, bukan hanya PIC: orang di project untuk task project,
-  dan anggota divisi untuk task KPI dan task lepas. Izinnya dibaca dari `permissions.can_move`;
-  otorisasi tetap di API.
+- Setiap anggota divisi boleh memindahkan kartu terbuka. Kartu di **Selesai** dan **Ditolak** hanya
+  dipindahkan PIC, pembuat, tim task, supervisor divisi, manager, dan admin
+  ([0059](../decisions/0059-anggota-divisi-boleh-mengubah-task.md)). Izinnya dibaca dari
+  `permissions.can_move`, dan untuk label serta arsip dari `can_label` dan `can_archive`; otorisasi tetap
+  di API.
 - Setiap kolom dipaginasi (50 kartu + **Muat lainnya**). Jumlah di heading kolom ditulis `50+`
   selama masih ada halaman berikutnya.
 - **Pembaruan langsung**: perubahan dari orang lain (kartu dipindah, PIC berubah, kolom diubah) tampil
@@ -264,10 +340,10 @@ Timer aktif selalu terlihat di shell.
 - **Filter task**: Daftar dan Papan memakai baris filter yang sama, yaitu **Tampilan**, **Cari**,
   dan tombol **Filter**. **Filter** membuka popover dengan field yang relevan untuk layar itu
   (detail project: PIC, Tenggat, Label, dan di Daftar juga Status dan Urutkan). Tugas tidak punya
-  **Tampilan**; baris filternya berisi **Ditugaskan ke saya**, **Tenggat**, **Cari**, dan **Filter**
-  dengan PIC, Label, Project, dan Divisi (lihat [Tugas](#tugas)). Perubahan langsung berlaku. Filter
+  **Tampilan**; baris filternya berisi **Tenggat**, **Cari**, dan **Filter** dengan PIC, Label, dan
+  Project (lihat [Tugas](#tugas)). Perubahan langsung berlaku. Filter
   aktif tampil sebagai chip "Nama: nilai" dengan tombol hapus, diikuti **Hapus semua**. Semua nilai
-  ada di URL (`q`, `due`, `pic`, `label`, `project`, `division`, `status`, `sort`) dan tetap saat
+  ada di URL (`q`, `due`, `pic`, `label`, `project`, `status`, `sort`) dan tetap saat
   pindah tampilan. Filter berjalan di server per kolom papan, bukan menyaring kartu yang sudah
   dimuat. Papan tidak punya **Urutkan**; urutan kartu selalu urutan papan. Keputusannya ada di
   [0039](../decisions/0039-filter-urutan-task-di-daftar-dan-papan.md) dan
@@ -276,10 +352,17 @@ Timer aktif selalu terlihat di shell.
   **Tambah kartu** di bawah kartu terakhir. Tombol itu membuka isian judul di tempat: Enter membuat
   kartu di kolom itu dan mengosongkan isian untuk kartu berikutnya, Esc menutup isian. Kartu baru
   ditaruh di urutan terakhir kolom.
-- **Sheet kartu**: mengeklik judul kartu membuka detail task di sheet samping tanpa meninggalkan
-  papan. Task yang terbuka disimpan di URL (`?task=`), sehingga tombol kembali menutup sheet dan
-  tautannya bisa dibagikan. Sheet memuat fakta, label, checklist, dan aksi status, serta tautan
-  **Buka halaman penuh** ke Detail task. Ctrl/Cmd+klik tetap membuka Detail task di tab baru.
+- **Buka kartu**: mengeklik kartu membuka halaman [Detail task](#detail-task)
+  ([0063](../decisions/0063-susunan-detail-task.md#tambahan-pemilik-2026-12-23)). Ctrl/Cmd+klik
+  membukanya di tab baru; menyeret kartu tidak pernah membukanya.
+  - Kode halaman dan data task dimuat lebih dulu saat kartu disorot, difokus, atau disentuh. Nomor dan
+    judul dari kartu tampil selama sisanya dimuat.
+  - Tautan kembali di bar atas menyebut asalnya: **Tugas**, **Ditugaskan ke saya**, **Diikuti**, nama
+    project, atau nomor induk bila dibuka dari **Sub-tugas**.
+  - Kembali, lewat tautan itu atau tombol kembali browser, menampilkan papan yang sama: view, filter,
+    posisi gulir papan dan setiap kolom, kartu yang sudah dimuat, dan fokus di kartu tadi. Perubahan di
+    Detail task langsung terlihat di kartunya.
+  - Tautan lama `?task=` dialihkan ke Detail task.
 - **Kolom kustom** hanya ada di papan project. Setiap kolom dipetakan ke satu kategori status
   (Belum dikerjakan, Sedang dikerjakan, Dalam review, Selesai), dan setiap kategori minimal punya
   satu kolom; maksimal 12 kolom. Aturan pindah mengikuti kategori kolom tujuan. Tugas dan Divisi ›
@@ -299,8 +382,8 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
   - **Lewati Sabtu dan Minggu** (checkbox, bantuan "Pindah ke Senin berikutnya"), **Mulai** dan
     **Berakhir** (DatePicker; Berakhir opsional), dan **Tenggat** (`Select`: **Hari yang sama** sampai
     31 hari kemudian).
-- **Penanda di task**: satu baris teks di bawah fakta header sheet dan halaman Detail task, mis.
-  "Berulang setiap minggu pada Sen, Kam". Teks itu tombol yang membuka dialog seri. Bukan badge.
+- **Penanda di task**: properti **Berulang** di Detail task, mis. "Setiap minggu pada Sen, Kam".
+  Nilainya tombol yang membuka dialog seri. Bukan badge.
 - **Daftar seri**: tombol sekunder **Berulang** di bar filter halaman [Tugas](#tugas) membuka dialog
   **Seri berulang**: judul, aturan, PIC, dan **Berikutnya** ‹tanggal›. Satu baris membuka dialog seri.
 - **Dialog seri**: fakta (aturan, PIC, berikutnya atau alasan berakhir, tenggat, mulai, berakhir,
@@ -312,26 +395,37 @@ Aturan seri ada di [0046](../decisions/0046-tenggat-dan-tugas-berulang.md).
 ## Antrean review dan keputusan
 
 - Daftar diurutkan dari yang paling lama menunggu. Kolomnya: task, KPI atau Project, PIC utama,
-  dan lama menunggu (relatif, "3 hari"). Filter status disimpan di URL `?status=pending|decided`.
+  dan lama menunggu (relatif, "3 hari", tanpa ikon). Filter status disimpan di URL `?status=pending|decided`.
 - Lama menunggu hanya ditampilkan sebagai angka, tanpa warna merah.
-- Setiap review dibuka di route `/reviews/$id` di semua lebar layar.
-- Keputusan diambil di halaman, bukan modal, karena reviewer perlu melihat hasil kerja:
-  - catatan (`Textarea`) di kolom utama, wajib untuk minta revisi dan tolak (labelnya menyebut
-    wajib); catatan kosong memfokuskan field beserta error-nya;
-  - tombol keputusan (setujui, minta revisi, tolak) di bar keputusan yang sticky.
+- Baris antrean membuka Detail task. `/reviews/$reviewId` dari notifikasi dan email mengalihkan ke task
+  yang sama ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)).
+- Keputusan diambil di bagian **Keputusan** di bawah deskripsi dan lampiran, di atas
+  **Sub-tugas**, bukan modal, karena reviewer perlu
+  melihat hasil kerja:
+  - isinya pengaju, waktu, "Pengajuan #N" bila lebih dari satu, catatan pengaju, dan antrean bersama
+    manager atau admin;
+  - catatan (`Textarea`) wajib untuk minta revisi dan tolak (labelnya menyebut wajib); catatan kosong
+    menggulir ke field, memfokuskannya, dan menampilkan error-nya;
+  - tombol keputusan (setujui, minta revisi, tolak) di bar bawah yang sticky; di ponsel
+    labelnya pendek (**Tolak**, **Setujui**).
+- Bagian yang sama tampil untuk task Selesai yang review-nya masih menunggu.
 - Setujui dan tolak memakai konfirmasi (lihat [Konfirmasi dan urungkan](interaction-and-motion.md#konfirmasi-dan-urungkan)).
-- Bila orang lain sudah memutuskan lebih dulu (`409`), halaman menjelaskannya dan menampilkan
-  keputusan tersebut.
-- Setelah keputusan, review berikutnya yang menunggu terbuka (atau antrean kosong), dan
-  `role="status"` mengumumkan hasilnya, mis. "Disetujui. 4 tersisa."
+- Bila orang lain sudah memutuskan lebih dulu, bagian itu menampilkan **Orang lain sudah memutuskan lebih
+  dulu**; bila pengajuannya ditarik, **Pengajuan ditarik**. Catatan yang sudah diketik tetap tampil
+  dan bisa disalin, dan fokus pindah ke judul bagian.
+- Setelah keputusan, task berikutnya yang menunggu terbuka, fokus pindah ke judulnya,
+  dan `role="status"` mengumumkan hasilnya, mis. "Disetujui. 4 tersisa." Antrean kosong kembali ke
+  Antrean review. Bila antrean gagal dibaca, halaman tetap di task itu.
+- Bila task dibuka dari papan, halaman tetap di task itu setelah keputusan, hasilnya tampil di toast, dan fokus pindah ke
+  **Riwayat review**.
 - Self-review: tombol keputusan tidak ditampilkan, dan API tetap menolak dengan `403`.
 
 ## Divisi, objective, KPI, dan editor bobot
 
 - Halaman divisi menampilkan visi dan daftar misi (bisa dilipat di ponsel), dengan **Ubah visi**,
   **Tambah misi**, dan menu per misi (**Ubah**, **Arsipkan**) untuk role dengan
-  `permissions.can_edit`. Header tidak punya tombol **Ubah visi dan misi**; dialog gabungan
-  (`?about=edit`, untuk mengurutkan misi) dibuka dari menu **⋯** header. Mulai `md`, visi dipotong dua
+  `permissions.can_edit`. Visi dan setiap misi diubah sendiri-sendiri, dan urutan misi tidak
+  bisa diubah di aplikasi ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md)). Mulai `md`, visi dipotong dua
   baris dan misi ditampilkan dua pertama satu baris; satu tombol **Tampilkan lebih banyak** /
   **Tampilkan lebih sedikit** (`aria-expanded`) membuka seluruh blok, tanpa pengembang kedua seperti
   "+n lainnya". Lalu objective tahun
@@ -370,7 +464,7 @@ Dashboard Palemo bersifat operasional: dibaca sekilas, satu fokus, dan interaksi
 - **Kinerja** (manager): tile risiko berisi total, lalu `DataTable` satu baris per divisi (kartu di
   ponsel) berisi capaian sasaran %, capaian KPI %, dan jumlah per status risiko. Divisi berisiko
   di atas. `/overview?division=ID` menampilkan **Kinerja ‹Divisi›**: paling banyak 5 tile, setiap
-  tile tautan ke daftarnya, dan satu **Cara membaca**.
+  tile tautan ke daftarnya, dan satu ikon **?** (**Cara membaca**).
 
 - Status risiko memakai badge teks dan ikon dari set tetap (lihat
   [Set kata risiko kecil dan tetap](ui-messages.md#set-kata-risiko-kecil-dan-tetap)); token warnanya di
@@ -393,7 +487,7 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 - **Lakukan**: **New document** di daftar Knowledge membuka menu template (Blank, SOP, Guide).
   Memilih template langsung membuat draf privat (`status=draft`, `Idempotency-Key`) dan membuka
-  editor; `/knowledge/new?template=` melakukan hal yang sama lalu mengganti entri riwayat.
+  editor.
 - **Jangan**: form judul, jenis, divisi, atau berbagi sebelum editor terbuka.
 - **Cek**: dari daftar Knowledge, pilih **New document › SOP**. Editor terbuka dengan heading SOP,
   kursor berada di paragraf pertama di bawah heading pertama (bukan di heading), dan mengetik tanpa
@@ -405,7 +499,7 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 - **Lakukan**: dokumen memakai layout `_editor` tanpa shell aplikasi (`/knowledge/$id`;
   `/knowledge/$id/edit` hanya mengalihkan ke sana dengan `replace`). Bar atas dalam Editing berisi,
   berurutan: Kembali (`Esc`), judul yang bisa diubah langsung, badge Draft (desktop), **Undo** dan
-  **Redo** (tombol ikon), **Link to work** (tombol ikon tautan), status simpan, **Share**, dan menu
+  **Redo** (tombol ikon), status simpan, **Share**, dan menu
   **⋯**. Di 360 px, **Share** tetap terlihat sebagai tombol ikon dengan nama aksesibel "Share".
   Kembali dan `Esc` menutup sesi lalu kembali ke layar asal (riwayat browser; tanpa riwayat: daftar
   asal atau daftar Knowledge).
@@ -428,8 +522,7 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
   editor, **Restore version N**. Selama Viewing, region tersembunyi-visual **Document text** memuat
   struktur baca dari server untuk pembaca layar. Selama Wordcraft dimuat, kerangka bar atas `h-14`
   dan kanvas berukuran tetap.
-- **Jangan**: status simpan, Undo, Redo, judul yang bisa diubah, atau **Link to work** dalam
-  Viewing; menyimpan atau menutup sesi (`POST /close`) bila user tidak masuk ke Editing.
+- **Jangan**: status simpan, Undo, Redo, atau judul yang bisa diubah dalam Viewing; menyimpan atau menutup sesi (`POST /close`) bila user tidak masuk ke Editing.
 - **Pengecualian**: menu Editing/Reviewing dan tombol Share di dalam Wordcraft tetap tampil karena
   API Wordcraft tidak bisa menyembunyikannya. `Esc` di dalam iframe keluar dari mode fokus dan
   menampilkan ribbon. Perubahan tetap ditolak oleh proteksi `readOnly` dan oleh API. Wordcraft tidak
@@ -442,11 +535,11 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 - **Lakukan**: **⋯ › Info** membuka sheet **Info** berisi Kind (deskripsi di tooltip), Status (dengan
   waktu terbit), Division, Shared with (status berbagi dan nama target), Author, Created, Updated
-  (oleh siapa), Version (bila ada dokumen tersimpan), Comments (bila ada komentar terbuka), chip
-  **Used in**, dan **Edit details** untuk editor. Tombol Share milik Wordcraft membuka Info bagi
+  (oleh siapa), Version (bila ada dokumen tersimpan), Comments (bila ada komentar terbuka), dan
+  **Edit details** untuk editor. Tombol Share milik Wordcraft membuka Info bagi
   pembaca dan dialog Bagikan bagi editor.
 - **Jangan**: meta dokumen di bar atas selain badge Draft.
-- **Cek**: buka **⋯ › Info** di 360 px: chip **Used in** membungkus tanpa scroll horizontal.
+- **Cek**: buka **⋯ › Info** di 360 px: judul dan nama panjang membungkus tanpa scroll horizontal.
 - **Status**: S
 
 ### Chrome Wordcraft di dalam editor
@@ -494,32 +587,25 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 
 ### Aksi lain di menu ⋯
 
-- **Lakukan**: menu **⋯** berisi, berurutan: Info, Link to work (editor), Comments, Version history,
-  Name version (hanya Editing), Activity, Download DOCX, Export PDF, lalu Delete document (editor;
-  destruktif, terakhir). Pembaca melihat Info, Comments, Version history, Activity, Download DOCX,
+- **Lakukan**: menu **⋯** berisi, berurutan: Info, Comments, Version history, Name version (hanya
+  Editing), Activity, Download DOCX, Export PDF, lalu Delete document (editor; destruktif, terakhir). Pembaca melihat Info, Comments, Version history, Activity, Download DOCX,
   dan Export PDF. Item yang tidak bisa dipakai tetap tampil nonaktif dengan alasan di tooltip
   (mis. "Nothing saved yet").
 - **Jangan**: item yang hilang tanpa alasan; Delete di posisi selain terakhir.
 - **Cek**: buka **⋯** sebagai penulis dan sebagai pembaca; urutan dan item sesuai daftar di atas.
 - **Status**: S
 
-### Tautan ke pekerjaan dari dalam editor
+### Tautan di dalam dokumen
 
-- **Lakukan**: tombol **Link to work** di bar atas, dan `Ctrl+K` / `Cmd+K` saat ada teks terpilih,
-  membuka pemilih yang sama dengan **⋯ › Link to work** (Type, lalu target yang boleh ditautkan
-  menurut `permissions` API). Target yang sudah tertaut tetap bisa dipilih. Setelah memilih, Palemo
-  membuat knowledge link di API (idempoten) dan menyisipkan hyperlink di posisi kursor: teksnya
-  adalah teks terpilih, atau nama target bila tidak ada pilihan; URL-nya adalah rute Palemo absolut
-  (`/tasks/ID`, `/kpis/ID`, `/projects/ID`, `/objectives/ID`). Tooltip tombol menyebut aturannya:
-  menghapus hyperlink dari teks tidak menghapus link di "Used in"; link dikelola di **⋯ › Link to
-  work**. Tanpa teks terpilih, `Ctrl+K` tetap membuka dialog Link milik Wordcraft.
+- **Lakukan**: `Ctrl+K` / `Cmd+K` membuka dialog tautan milik Wordcraft. Penulis menempelkan alamat
+  halaman Palemo atau situs lain. Palemo tidak punya pemilih pekerjaan di editor, dan tautan di dokumen
+  tidak tercatat di pekerjaan yang dituju ([0058](../decisions/0058-dua-belas-pemangkasan-fitur.md#tautan-knowledge)).
 - **Lakukan**: Wordcraft membuka hyperlink lewat `window.open`; Palemo menangkapnya. Hyperlink ke
   rute Palemo di origin yang sama dibuka oleh router di tab yang sama; hyperlink lain dibuka di tab
   baru dengan `noopener,noreferrer`. Dalam Editing, hyperlink diikuti dengan `Ctrl`/`Cmd`+klik
   (perilaku Wordcraft); dalam Viewing, klik biasa sudah mengikutinya.
-- **Jangan**: menghapus knowledge link saat hyperlink dihapus dari dokumen; menyisipkan URL relatif
-  (Word dan PDF tidak bisa membukanya).
-- **Cek**: jalankan J-W10.
+- **Jangan**: menyisipkan URL relatif (Word dan PDF tidak bisa membukanya).
+- **Cek**: jalankan J-W2.
 - **Status**: S
 
 ### Komentar Wordcraft
@@ -567,7 +653,7 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 ### Draf privat
 
 - **Lakukan**: dokumen baru adalah draf yang hanya terlihat oleh pembuatnya ("Draft · Only you").
-  **Share › Publish** membuatnya terlihat sesuai berbagi. Draf kosong dihapus saat editor ditutup.
+  **Share › Publish** membuatnya terlihat sesuai berbagi. Draf kosong dihapus saat editor ditutup, kecuali menjadi bukti KPI.
   Privasi draf ditegakkan di API (authz dan query), bukan hanya di UI.
 - **Jangan**: menampilkan target berbagi divisi pada draf seolah sudah terlihat.
 - **Cek**: jalankan J-W9: supervisor tidak menemukan draf staff sampai draf itu dipublikasikan.
@@ -585,14 +671,15 @@ di editor yang sama dalam mode **Viewing** atau **Editing**; tidak ada halaman b
 ### Daftar Knowledge
 
 - **Lakukan**: filter **Show** (All documents / My drafts, `?status=draft`) bagi yang boleh menulis,
-  bersama filter Comments (Has open comments), Kind, dan Division. Baris **Recently opened** (paling banyak 6) selalu tampil di atas daftar
+  bersama filter Comments (Has open comments), Kind, dan Division. Baris **Recently opened** (paling banyak 6) tampil di atas daftar bila ada dokumen
+  yang pernah dibuka ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)),
   sebagai satu baris kartu bergulir horizontal dengan tinggi tetap: kerangka 6 kartu saat dimuat,
-  "None" bila kosong, dan ruang kosong setinggi sama bila gagal dimuat. Kartu daftar dan kartu recent
+  tidak tampil bila kosong, dan ruang kosong setinggi sama bila gagal dimuat. Kartu daftar dan kartu recent
   memakai `grid-cols-1` dan `min-w-0` sehingga judul panjang tidak melebarkannya.
 - **Pengecualian**: **Recently opened** adalah satu-satunya bagian selain daftar utama yang boleh
   ada di halaman daftar (lihat [Halaman daftar hanya berisi daftar](navigation-pages-and-settings.md#halaman-daftar-hanya-berisi-daftar));
   bagian itu berisi link, bukan field atau tombol Simpan.
-- **Jangan**: menyembunyikan atau mengubah tinggi **Recently opened** saat data tiba, saat pencarian
+- **Jangan**: menyembunyikan atau mengubah tinggi **Recently opened** saat datanya berisi, saat pencarian
   diisi, atau saat filter berubah, karena daftar di bawahnya akan bergeser.
 - **Jangan**: tab "All / My drafts" (lihat
   [Filter memakai kontrol filter, bukan tab](navigation-pages-and-settings.md#filter-memakai-kontrol-filter-bukan-tab)).

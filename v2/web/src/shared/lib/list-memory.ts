@@ -11,8 +11,6 @@ const OVERLAY_PARAMS = new Set([
   "actual",
   "event",
   "people",
-  "rename",
-  "supervisors",
   "task",
   "team",
 ]);

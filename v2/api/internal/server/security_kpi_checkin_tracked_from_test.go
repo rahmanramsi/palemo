@@ -77,7 +77,7 @@ func TestPeriodsEndingBeforeKpiCreationInOrganizationTimeZoneAreNeverDueOrOverdu
 	if !slices.Equal(needing, want) {
 		t.Errorf("needs_checkin=true = %v, want %v", needing, want)
 	}
-	myWork := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?pic_id=me&needs_checkin=true", picCookie, "")))
+	myWork := kpiListIDs(t, do(h, req(http.MethodGet, "/api/v1/kpis?division_id="+div.String()+"&pic_id=me&needs_checkin=true", picCookie, "")))
 	slices.Sort(myWork)
 	if !slices.Equal(myWork, want) {
 		t.Errorf("PIC needs_checkin=true = %v, want %v", myWork, want)

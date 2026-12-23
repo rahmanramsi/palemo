@@ -81,8 +81,12 @@ func TestAuditEntityTypesMatchContract(t *testing.T) {
 	values := make([]string, 0, len(consts))
 	for name, v := range consts {
 		values = append(values, v)
-		if !used[name] {
+		onlyInOldRows := slices.Contains(audit.EntityTypesOnlyInOldRows, v)
+		if !used[name] && !onlyInOldRows {
 			t.Errorf("audit.%s (%q) is never recorded: remove it from audit and the contract enum", name, v)
+		}
+		if used[name] && onlyInOldRows {
+			t.Errorf("audit.%s (%q) is recorded again: remove it from audit.EntityTypesOnlyInOldRows", name, v)
 		}
 	}
 	slices.Sort(values)

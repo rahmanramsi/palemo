@@ -2,6 +2,7 @@ package collab
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -10,15 +11,22 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/palemo/palemo/v2/api/internal/authz"
+	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
+	"github.com/palemo/palemo/v2/api/internal/platform/intconv"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 const (
 	FilterAll       = "all"
 	FilterUnread    = "unread"
+	StateActive     = "active"
+	StateArchived   = "archived"
 	UnreadCountCap  = 100
 	MaxReadSubjects = 100
+	groupScanBudget = 2100
+	groupScanChunk  = 51
 )
 
 const (
@@ -36,19 +44,24 @@ type Digest struct {
 }
 
 type Notification struct {
-	ID         uuid.UUID
-	Kind       string
-	Actor      *Person
-	CommentID  *uuid.UUID
-	TaskStatus *string
-	Digest     *Digest
-	CreatedAt  time.Time
-	Read       bool
+	ID           uuid.UUID
+	Kind         string
+	Actor        *Person
+	CommentID    *uuid.UUID
+	TaskStatus   *string
+	Digest       *Digest
+	CreatedAt    time.Time
+	ArchivedAt   *time.Time
+	ReturnedAt   *time.Time
+	SnoozedUntil *time.Time
+	Read         bool
 }
 
 type NotificationTask struct {
-	ID    uuid.UUID
-	Title string
+	ID     uuid.UUID
+	Key    string
+	Title  string
+	Status string
 }
 
 type NotificationKpi struct {
@@ -62,14 +75,23 @@ type NotificationDivision struct {
 }
 
 type NotificationGroup struct {
-	SubjectType string
-	SubjectID   uuid.UUID
-	Task        *NotificationTask
-	Kpi         *NotificationKpi
-	Division    *NotificationDivision
-	Latest      Notification
-	UnreadCount int32
-	TotalCount  int32
+	SubjectType          string
+	SubjectID            uuid.UUID
+	Task                 *NotificationTask
+	Kpi                  *NotificationKpi
+	Division             *NotificationDivision
+	Latest               Notification
+	ReceivedAt           time.Time
+	UnreadCount          int32
+	TotalCount           int32
+	ArchivedAt           *time.Time
+	ReturnedFromSnoozeAt *time.Time
+	SnoozedUpdates       *int32
+}
+
+type groupQuery struct {
+	tenantID, userID, divisionID uuid.UUID
+	archived, unreadOnly         bool
 }
 
 type UnreadCount struct {
@@ -139,12 +161,13 @@ func resolveSubjects(ctx context.Context, qq *q.Queries, p authz.Principal, refs
 			divisionIDs = appendUnique(divisionIDs, *r.DivisionID)
 		}
 	}
-	v := visibility{kpis: map[uuid.UUID]NotificationKpi{}, divisions: map[uuid.UUID]NotificationDivision{},
+	v := visibility{tasks: map[uuid.UUID]taskRef{}, kpis: map[uuid.UUID]NotificationKpi{}, divisions: map[uuid.UUID]NotificationDivision{},
 		org: p.SeesAllDivisions()}
-	var err error
-	if v.tasks, err = readableTasks(ctx, qq, p, taskIDs); err != nil {
+	tasks, err := readableTasks(ctx, qq, p, taskIDs)
+	if err != nil {
 		return v, err
 	}
+	v.tasks = tasks
 	if len(kpiIDs) > 0 {
 		ks, err := qq.CollabKpis(ctx, q.CollabKpisParams{TenantID: p.TenantID, UserID: p.UserID, Ids: kpiIDs})
 		if err != nil {
@@ -161,9 +184,8 @@ func resolveSubjects(ctx context.Context, qq *q.Queries, p authz.Principal, refs
 		if err != nil {
 			return v, err
 		}
-		scope := authz.DashboardDivisions(p)
 		for _, d := range ds {
-			if scope.All || slices.Contains(scope.IDs, d.ID) {
+			if authz.Can(p, authz.ActionDashboardDivision, authz.Resource{DivisionID: d.ID}) {
 				v.divisions[d.ID] = NotificationDivision{ID: d.ID, Name: d.Name}
 			}
 		}
@@ -182,73 +204,211 @@ func refOf(r groupRow) subjectRef {
 	return subjectRef{TaskID: r.TaskID, KpiID: r.KpiID, DivisionID: r.DivisionID, Scope: r.DigestScope.String}
 }
 
-func subjectOf(r groupRow) uuid.UUID {
-	if r.SubjectID == nil {
+func subjectOf(r groupRow) uuid.UUID { return subjectOrNil(r.SubjectID) }
+
+func subjectOrNil(id *uuid.UUID) uuid.UUID {
+	if id == nil {
 		return uuid.Nil()
 	}
-	return *r.SubjectID
+	return *id
 }
 
-func (s *Service) Inbox(ctx context.Context, filter string, cursor *string, limit int) (pagination.Page[NotificationGroup], error) {
+func inboxScope(ctx context.Context, divisionID uuid.UUID, a authz.Action) (authz.Principal, uuid.UUID, error) {
 	p, err := principal(ctx)
+	if err != nil {
+		return p, uuid.Nil(), err
+	}
+	sc, err := authz.DivisionScope(ctx, divisionID)
+	if err != nil {
+		return p, uuid.Nil(), err
+	}
+	if err := authz.Require(ctx, a, authz.Resource{DivisionID: sc.DivisionID}); err != nil {
+		return p, uuid.Nil(), err
+	}
+	return p, sc.DivisionID, nil
+}
+
+func requireLiveDivision(ctx context.Context, qq *q.Queries, tenantID, divisionID uuid.UUID) error {
+	live, err := qq.RefDivisions(ctx, q.RefDivisionsParams{TenantID: tenantID, Ids: []uuid.UUID{divisionID}})
+	if err != nil {
+		return err
+	}
+	if len(live) == 0 {
+		return apperr.ErrNotFound
+	}
+	return nil
+}
+
+func (v visibility) merge(o visibility) visibility {
+	maps.Copy(v.tasks, o.tasks)
+	maps.Copy(v.kpis, o.kpis)
+	maps.Copy(v.divisions, o.divisions)
+	v.org = o.org
+	return v
+}
+
+func (v visibility) listed(r subjectRef) bool {
+	switch r.kind() {
+	case SubjectTask, SubjectKpi:
+		return v.visible(r)
+	}
+	return true
+}
+
+type groupFetch func(after []string, id uuid.UUID, lim int32, backward bool) ([]groupRow, error)
+
+type groupScan struct {
+	rows      []groupRow
+	vis       visibility
+	more      bool
+	stopped   bool
+	stopAfter []string
+	stopID    uuid.UUID
+}
+
+func groupKey(r groupRow) ([]string, uuid.UUID) {
+	return []string{pagination.TimeValue(r.SortAt)}, subjectOf(r)
+}
+
+func scanVisibleGroups(ctx context.Context, qq *q.Queries, p authz.Principal, cur pagination.Cursor, size int, fetch groupFetch) (groupScan, error) {
+	out := groupScan{vis: visibility{tasks: map[uuid.UUID]taskRef{}, kpis: map[uuid.UUID]NotificationKpi{},
+		divisions: map[uuid.UUID]NotificationDivision{}}}
+	after, id := cur.Values, uuid.Nil()
+	if !cur.IsZero() {
+		id = cur.ID
+	}
+	backward := cur.Dir == pagination.Prev
+	chunk := max(size+1, groupScanChunk)
+	for scanned := 0; ; {
+		raw, err := fetch(after, id, intconv.SaturateInt32(chunk), backward)
+		if err != nil {
+			return out, err
+		}
+		refs := make([]subjectRef, 0, len(raw))
+		for _, r := range raw {
+			refs = append(refs, refOf(r))
+		}
+		vis, err := resolveSubjects(ctx, qq, p, refs)
+		if err != nil {
+			return out, err
+		}
+		out.vis = out.vis.merge(vis)
+		for i, r := range raw {
+			if out.vis.listed(refs[i]) {
+				out.rows = append(out.rows, r)
+			}
+			if len(out.rows) > size {
+				out.rows, out.more = out.rows[:size], true
+				return out, nil
+			}
+		}
+		scanned += len(raw)
+		if len(raw) < chunk {
+			return out, nil
+		}
+		after, id = groupKey(raw[len(raw)-1])
+		if scanned >= groupScanBudget {
+			out.more, out.stopped, out.stopAfter, out.stopID = true, true, after, id
+			return out, nil
+		}
+	}
+}
+
+func groupPage(cur pagination.Cursor, fh string, sc groupScan) (rows []groupRow, next, prev *string, err error) {
+	backward := cur.Dir == pagination.Prev
+	rows = sc.rows
+	if backward {
+		slices.Reverse(rows)
+	}
+	encode := func(dir pagination.Direction, vals []string, id uuid.UUID) (*string, error) {
+		s, err := pagination.Encode(pagination.Cursor{Dir: dir, Values: vals, ID: id}, fh)
+		if err != nil {
+			return nil, err
+		}
+		return &s, nil
+	}
+	at := func(i int) ([]string, uuid.UUID) { return groupKey(rows[i]) }
+	type end struct {
+		ok   bool
+		vals []string
+		id   uuid.UUID
+	}
+	var newer, older end
+	if len(rows) > 0 {
+		v, i := at(0)
+		newer = end{true, v, i}
+		v, i = at(len(rows) - 1)
+		older = end{true, v, i}
+	} else if !cur.IsZero() {
+		newer = end{true, cur.Values, cur.ID}
+		older = newer
+	}
+	hasOlder, hasNewer := sc.more, !cur.IsZero()
+	if backward {
+		hasOlder, hasNewer = !cur.IsZero(), sc.more
+	}
+	if sc.stopped {
+		if backward {
+			newer = end{true, sc.stopAfter, sc.stopID}
+		} else {
+			older = end{true, sc.stopAfter, sc.stopID}
+		}
+	}
+	if hasOlder && older.ok {
+		if next, err = encode(pagination.Next, older.vals, older.id); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if hasNewer && newer.ok {
+		if prev, err = encode(pagination.Prev, newer.vals, newer.id); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return rows, next, prev, nil
+}
+
+func (s *Service) Inbox(ctx context.Context, divisionID uuid.UUID, state, filter string, cursor *string, limit int) (pagination.Page[NotificationGroup], error) {
+	p, divisionID, err := inboxScope(ctx, divisionID, authz.ActionMeRead)
 	if err != nil {
 		return pagination.Page[NotificationGroup]{}, err
 	}
-	minUnread := int32(0)
-	if filter == FilterUnread {
-		minUnread = 1
+	archived, unreadOnly := state == StateArchived, filter == FilterUnread
+	sort := "received_at_desc"
+	if archived {
+		sort = "archived_at_desc"
+	}
+	fh := pagination.FilterHash(sort, pagination.Filters{"filter": filter, "state": state, "division_id": divisionID.String()})
+	cur, err := pagination.Decode(cursor, fh)
+	if err != nil {
+		return pagination.Page[NotificationGroup]{}, err
+	}
+	if !cur.IsZero() && len(cur.Values) == 0 {
+		return pagination.Page[NotificationGroup]{}, pagination.ErrInvalidCursor
+	}
+	size := limit
+	if size < 1 || size > pagination.MaxLimit {
+		size = pagination.DefaultLimit
 	}
 	var out pagination.Page[NotificationGroup]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		fh := pagination.FilterHash("latest_at_desc", pagination.Filters{"filter": filter})
-		resolve := func(id uuid.UUID) ([]string, error) {
-			at, err := qq.NotificationGroupLatestAt(ctx, q.NotificationGroupLatestAtParams{TenantID: p.TenantID, RecipientID: p.UserID, SubjectID: id})
-			if err != nil || !at.Valid {
-				return nil, pagination.ErrInvalidCursor
-			}
-			return []string{pagination.TimeValue(at)}, nil
+		if err := requireLiveDivision(ctx, qq, p.TenantID, divisionID); err != nil {
+			return err
 		}
-		fetch := func(after []string, id uuid.UUID, lim int32, backward bool) ([]groupRow, error) {
-			if backward {
-				at, err := pagination.TimeBound(after, pagination.After)
-				if err != nil {
-					return nil, err
-				}
-				rs, err := qq.ListNotificationGroupsAfter(ctx, q.ListNotificationGroupsAfterParams{TenantID: p.TenantID,
-					RecipientID: p.UserID, MinUnread: minUnread, AfterAt: at, AfterID: id, RowLimit: lim})
-				return convRows(rs, func(r q.ListNotificationGroupsAfterRow) groupRow { return groupRow(r) }), err
-			}
-			shape := pagination.Before
-			if after == nil {
-				shape = pagination.Last
-				id = uuid.Max()
-			}
-			at, err := pagination.TimeBound(after, shape)
-			if err != nil {
-				return nil, err
-			}
-			return qq.ListNotificationGroupsBefore(ctx, q.ListNotificationGroupsBeforeParams{TenantID: p.TenantID,
-				RecipientID: p.UserID, MinUnread: minUnread, BeforeAt: at, BeforeID: id, RowLimit: lim})
-		}
-		key := func(r groupRow) ([]string, uuid.UUID) {
-			return []string{pagination.TimeValue(r.LatestAt)}, subjectOf(r)
-		}
-		page, err := pagination.Keyset(cursor, limit, fh, key, resolve, fetch)
+		gq := groupQuery{tenantID: p.TenantID, userID: p.UserID, divisionID: divisionID, archived: archived, unreadOnly: unreadOnly}
+		sc, err := scanVisibleGroups(ctx, qq, p, cur, size, groupFetcher(ctx, qq, gq))
 		if err != nil {
 			return err
 		}
-		refs := make([]subjectRef, 0, len(page.Items))
+		rows, next, prev, err := groupPage(cur, fh, sc)
+		if err != nil {
+			return err
+		}
 		actorIDs := []uuid.UUID{}
-		for _, r := range page.Items {
-			refs = append(refs, refOf(r))
+		for _, r := range rows {
 			if r.ActorID != nil {
-				actorIDs = append(actorIDs, *r.ActorID)
+				actorIDs = appendUnique(actorIDs, *r.ActorID)
 			}
-		}
-		vis, err := resolveSubjects(ctx, qq, p, refs)
-		if err != nil {
-			return err
 		}
 		names, err := qq.CollabUserNames(ctx, q.CollabUserNamesParams{TenantID: p.TenantID, Ids: actorIDs})
 		if err != nil {
@@ -256,25 +416,70 @@ func (s *Service) Inbox(ctx context.Context, filter string, cursor *string, limi
 		}
 		people := make(map[uuid.UUID]Person, len(names))
 		for _, n := range names {
-			people[n.ID] = Person{ID: n.ID, Name: n.DisplayName, Role: n.Role}
+			people[n.ID] = Person{ID: n.ID, Name: n.DisplayName, TenantRole: n.TenantRole.String}
 		}
-		items := make([]NotificationGroup, 0, len(page.Items))
-		for _, r := range page.Items {
-			items = append(items, groupFrom(r, vis, people))
+		items := make([]NotificationGroup, 0, len(rows))
+		for _, r := range rows {
+			g := groupFrom(r, sc.vis, people)
+			if archived {
+				g.ArchivedAt = tsPtr(r.SortAt)
+			}
+			items = append(items, g)
 		}
-		out = pagination.Page[NotificationGroup]{Items: items, NextCursor: page.NextCursor, PrevCursor: page.PrevCursor}
+		out = pagination.Page[NotificationGroup]{Items: items, NextCursor: next, PrevCursor: prev}
 		return nil
 	})
 	return out, err
 }
 
+func groupFetcher(ctx context.Context, qq *q.Queries, g groupQuery) groupFetch {
+	return func(after []string, id uuid.UUID, lim int32, backward bool) ([]groupRow, error) {
+		if backward {
+			at, err := pagination.TimeBound(after, pagination.After)
+			if err != nil {
+				return nil, err
+			}
+			if g.archived {
+				rs, err := qq.ListArchivedNotificationGroupsAfter(ctx, q.ListArchivedNotificationGroupsAfterParams{TenantID: g.tenantID,
+					RecipientID: g.userID, DivisionID: g.divisionID, AfterAt: at, AfterID: id, UnreadOnly: g.unreadOnly, RowLimit: lim})
+				return convRows(rs, func(r q.ListArchivedNotificationGroupsAfterRow) groupRow { return groupRow(r) }), err
+			}
+			rs, err := qq.ListNotificationGroupsAfter(ctx, q.ListNotificationGroupsAfterParams{TenantID: g.tenantID,
+				RecipientID: g.userID, DivisionID: g.divisionID, AfterAt: at, AfterID: id, UnreadOnly: g.unreadOnly, RowLimit: lim})
+			return convRows(rs, func(r q.ListNotificationGroupsAfterRow) groupRow { return groupRow(r) }), err
+		}
+		shape := pagination.Before
+		if after == nil {
+			shape = pagination.Last
+			id = uuid.Max()
+		}
+		at, err := pagination.TimeBound(after, shape)
+		if err != nil {
+			return nil, err
+		}
+		if g.archived {
+			rs, err := qq.ListArchivedNotificationGroupsBefore(ctx, q.ListArchivedNotificationGroupsBeforeParams{TenantID: g.tenantID,
+				RecipientID: g.userID, DivisionID: g.divisionID, BeforeAt: at, BeforeID: id, UnreadOnly: g.unreadOnly, RowLimit: lim})
+			return convRows(rs, func(r q.ListArchivedNotificationGroupsBeforeRow) groupRow { return groupRow(r) }), err
+		}
+		return qq.ListNotificationGroupsBefore(ctx, q.ListNotificationGroupsBeforeParams{TenantID: g.tenantID,
+			RecipientID: g.userID, DivisionID: g.divisionID, BeforeAt: at, BeforeID: id, UnreadOnly: g.unreadOnly, RowLimit: lim})
+	}
+}
+
 func groupFrom(r groupRow, vis visibility, people map[uuid.UUID]Person) NotificationGroup {
 	ref := refOf(r)
 	g := NotificationGroup{SubjectType: ref.kind(), SubjectID: subjectOf(r), UnreadCount: r.UnreadCount, TotalCount: r.TotalCount,
-		Latest: Notification{ID: r.ID, Kind: r.Kind, CreatedAt: r.CreatedAt.Time.UTC(), Read: r.ReadAt.Valid}}
+		ReceivedAt: r.LatestAt.Time.UTC(), Latest: Notification{ID: r.ID, Kind: r.Kind, CreatedAt: r.CreatedAt.Time.UTC(),
+			ArchivedAt: tsPtr(r.ArchivedAt), ReturnedAt: tsPtr(r.ReturnedAt), Read: r.ReadAt.Valid}}
 	if r.TaskStatus.Valid {
 		st := r.TaskStatus.String
 		g.Latest.TaskStatus = &st
+	}
+	if r.SnoozeReturnedAt.Valid && r.SnoozedUpdates.Valid {
+		g.ReturnedFromSnoozeAt = tsPtr(r.SnoozeReturnedAt)
+		n := r.SnoozedUpdates.Int32
+		g.SnoozedUpdates = &n
 	}
 	if r.OverdueCount.Valid && r.ReviewCount.Valid {
 		g.Latest.Digest = &Digest{OverdueTasks: r.OverdueCount.Int32, PendingReviews: r.ReviewCount.Int32}
@@ -283,7 +488,7 @@ func groupFrom(r groupRow, vis visibility, people map[uuid.UUID]Person) Notifica
 		switch g.SubjectType {
 		case SubjectTask:
 			t := vis.tasks[*ref.TaskID]
-			g.Task = &NotificationTask{ID: t.ID, Title: t.Title}
+			g.Task = &NotificationTask{ID: t.ID, Key: tasknum.Key(t.TaskPrefix, t.Number), Title: t.Title, Status: t.Status}
 			if commentKind(r.Kind) {
 				c := r.SourceID
 				g.Latest.CommentID = &c
@@ -306,37 +511,54 @@ func groupFrom(r groupRow, vis visibility, people map[uuid.UUID]Person) Notifica
 	return g
 }
 
-func (s *Service) UnreadCount(ctx context.Context) (UnreadCount, error) {
-	p, err := principal(ctx)
+func (s *Service) UnreadCount(ctx context.Context, divisionID uuid.UUID) (UnreadCount, error) {
+	p, divisionID, err := inboxScope(ctx, divisionID, authz.ActionMeRead)
 	if err != nil {
 		return UnreadCount{}, err
 	}
 	var out UnreadCount
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		rows, err := qq.ListUnreadNotificationSubjects(ctx, q.ListUnreadNotificationSubjectsParams{TenantID: p.TenantID, RecipientID: p.UserID})
-		if err != nil {
+		if err := requireLiveDivision(ctx, qq, p.TenantID, divisionID); err != nil {
 			return err
 		}
-		refs := make([]subjectRef, 0, len(rows))
-		for _, r := range rows {
-			refs = append(refs, subjectRef{TaskID: r.TaskID, KpiID: r.KpiID, DivisionID: r.DivisionID, Scope: r.DigestScope.String})
-		}
-		vis, err := resolveSubjects(ctx, qq, p, refs)
-		if err != nil {
-			return err
-		}
-		newest := uuid.Nil()
-		for i, r := range rows {
-			if vis.visible(refs[i]) {
-				if out.Count == 0 {
-					newest = r.ID
+		var rows []q.ListUnreadNotificationSubjectsRow
+		var vis visibility
+		visible := 0
+		for _, lim := range []int32{UnreadCountCap + 1, groupScanBudget + 1} {
+			rows, err = qq.ListUnreadNotificationSubjects(ctx, q.ListUnreadNotificationSubjectsParams{TenantID: p.TenantID,
+				RecipientID: p.UserID, DivisionID: divisionID, RowLimit: lim})
+			if err != nil {
+				return err
+			}
+			refs := make([]subjectRef, 0, len(rows))
+			for _, r := range rows {
+				refs = append(refs, subjectRef{TaskID: r.TaskID, KpiID: r.KpiID, DivisionID: r.DivisionID, Scope: r.DigestScope.String})
+			}
+			if vis, err = resolveSubjects(ctx, qq, p, refs); err != nil {
+				return err
+			}
+			visible = 0
+			for _, r := range refs {
+				if vis.listed(r) {
+					visible++
 				}
-				out.Count++
+			}
+			if visible > UnreadCountCap || len(rows) < int(lim) {
+				break
 			}
 		}
-		out.Capped = len(rows) >= UnreadCountCap && out.Count >= UnreadCountCap
-		out.ETag = `"` + strconv.Itoa(int(out.Count)) + "-" + newest.String() + `"`
+		newest, newestAt := uuid.Nil(), int64(0)
+		for _, r := range rows {
+			if vis.listed(subjectRef{TaskID: r.TaskID, KpiID: r.KpiID, DivisionID: r.DivisionID, Scope: r.DigestScope.String}) {
+				newest, newestAt = subjectOrNil(r.SubjectID), r.LatestAt.Time.UnixMicro()
+				break
+			}
+		}
+		out.Count = intconv.SaturateInt32(min(visible, UnreadCountCap))
+		out.Capped = visible > UnreadCountCap
+		out.ETag = `"` + divisionID.String() + "-" + strconv.Itoa(int(out.Count)) + "-" + newest.String() + "-" +
+			strconv.FormatInt(newestAt, 10) + `"`
 		return nil
 	})
 	return out, err
@@ -350,15 +572,5 @@ func (s *Service) MarkRead(ctx context.Context, subjectIDs []uuid.UUID) error {
 	return s.InTx(ctx, func(tx pgx.Tx) error {
 		return q.New(tx).MarkNotificationsReadForSubjects(ctx, q.MarkNotificationsReadForSubjectsParams{TenantID: p.TenantID,
 			RecipientID: p.UserID, SubjectIds: subjectIDs})
-	})
-}
-
-func (s *Service) MarkAllRead(ctx context.Context) error {
-	p, err := principal(ctx)
-	if err != nil {
-		return err
-	}
-	return s.InTx(ctx, func(tx pgx.Tx) error {
-		return q.New(tx).MarkAllNotificationsRead(ctx, q.MarkAllNotificationsReadParams{TenantID: p.TenantID, RecipientID: p.UserID})
 	})
 }

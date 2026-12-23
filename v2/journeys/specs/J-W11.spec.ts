@@ -57,7 +57,7 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
     await expectSaved(page);
   });
 
-  await j.step(3, "Editor › More actions › Comments: komentar tampil, klik membawa ke teksnya", async () => {
+  await j.step(3, "Editor › More › Comments: komentar tampil, klik membawa ke teksnya", async () => {
     await moreAction(page, "Comments");
     const sheet = page.getByRole("dialog", { name: "Comments" });
     await expect(sheet.getByText(note)).toBeVisible();
@@ -82,7 +82,7 @@ test("J-W11 Reviewer berkomentar di Wordcraft, penulis melihatnya di Palemo", as
     await expect(row.getByText("1 comment", { exact: true })).toBeVisible();
   });
 
-  await j.step(5, "Buka dokumen: Info 1 comment, More actions › Comments berisi komentar reviewer", async () => {
+  await j.step(5, "Buka dokumen: Info 1 comment, More › Comments berisi komentar reviewer", async () => {
     await main.getByRole("link", { name: title }).first().click();
     await expectViewing(page, title);
     const info = await openInfo(page);

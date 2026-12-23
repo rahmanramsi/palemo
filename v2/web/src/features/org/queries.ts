@@ -22,7 +22,6 @@ import {
 } from "@/api/generated/endpoints/organization/organization";
 import {
   getGetDashboardDivisionQueryKey,
-  getGetDashboardDurationsQueryKey,
   getGetDashboardOverviewQueryKey,
   getGetDashboardWorkloadQueryKey,
 } from "@/api/generated/endpoints/dashboard/dashboard";
@@ -134,7 +133,6 @@ export async function refreshAfterArchiveChange(queryClient: QueryClient, divisi
     meQueryOptions.queryKey,
     getGetDashboardOverviewQueryKey(),
     getGetDashboardWorkloadQueryKey(),
-    getGetDashboardDurationsQueryKey(),
     getGetDashboardDivisionQueryKey(division.id),
     getListTeamsQueryKey(),
     getListPeopleQueryKey(),

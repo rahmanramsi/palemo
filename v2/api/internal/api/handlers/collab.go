@@ -9,6 +9,7 @@ import (
 
 	"github.com/palemo/palemo/v2/api/internal/api/gen"
 	"github.com/palemo/palemo/v2/api/internal/collab"
+	"github.com/palemo/palemo/v2/api/internal/platform/apperr"
 	"github.com/palemo/palemo/v2/api/internal/platform/reqctx"
 )
 
@@ -20,9 +21,8 @@ func (h *CollabHandlers) svc() *collab.Service {
 
 func collabPersonOut(p collab.Person) gen.UserSummary {
 	out := gen.UserSummary{Id: p.ID, Name: p.Name}
-	if p.Role != "" {
-		r := gen.Role(p.Role)
-		out.Role = &r
+	if p.TenantRole != "" {
+		out.TenantRole = nullable.NewNullableWithValue(gen.TenantRole(p.TenantRole))
 	}
 	return out
 }
@@ -157,27 +157,39 @@ func (h *CollabHandlers) ListMentionCandidates(ctx context.Context, req gen.List
 		Headers: gen.ListMentionCandidates200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
+func notificationOut(n collab.Notification) gen.Notification {
+	out := gen.Notification{Id: n.ID, Kind: gen.NotificationKind(n.Kind), CreatedAt: n.CreatedAt,
+		Read: n.Read, Actor: nullable.NewNullNullable[gen.UserSummary](), CommentId: nullable.NewNullNullable[uuid.UUID](),
+		TaskStatus: nullable.NewNullNullable[gen.TaskStatus](), Digest: nullable.NewNullNullable[gen.NotificationDigest](),
+		ArchivedAt: nullableTime(n.ArchivedAt), ReturnedAt: nullableTime(n.ReturnedAt), SnoozedUntil: nullableTime(n.SnoozedUntil)}
+	if n.Actor != nil {
+		out.Actor = nullable.NewNullableWithValue(collabPersonOut(*n.Actor))
+	}
+	if n.CommentID != nil {
+		out.CommentId = nullable.NewNullableWithValue(*n.CommentID)
+	}
+	if n.TaskStatus != nil {
+		out.TaskStatus = nullable.NewNullableWithValue(gen.TaskStatus(*n.TaskStatus))
+	}
+	if d := n.Digest; d != nil {
+		out.Digest = nullable.NewNullableWithValue(gen.NotificationDigest{OverdueTasks: d.OverdueTasks, PendingReviews: d.PendingReviews})
+	}
+	return out
+}
+
 func groupOut(g collab.NotificationGroup) gen.NotificationGroup {
-	latest := gen.Notification{Id: g.Latest.ID, Kind: gen.NotificationKind(g.Latest.Kind), CreatedAt: g.Latest.CreatedAt,
-		Read: g.Latest.Read, Actor: nullable.NewNullNullable[gen.UserSummary](), CommentId: nullable.NewNullNullable[uuid.UUID](),
-		TaskStatus: nullable.NewNullNullable[gen.TaskStatus](), Digest: nullable.NewNullNullable[gen.NotificationDigest]()}
-	if g.Latest.Actor != nil {
-		latest.Actor = nullable.NewNullableWithValue(collabPersonOut(*g.Latest.Actor))
-	}
-	if g.Latest.CommentID != nil {
-		latest.CommentId = nullable.NewNullableWithValue(*g.Latest.CommentID)
-	}
-	if g.Latest.TaskStatus != nil {
-		latest.TaskStatus = nullable.NewNullableWithValue(gen.TaskStatus(*g.Latest.TaskStatus))
-	}
-	if d := g.Latest.Digest; d != nil {
-		latest.Digest = nullable.NewNullableWithValue(gen.NotificationDigest{OverdueTasks: d.OverdueTasks, PendingReviews: d.PendingReviews})
-	}
+	latest := notificationOut(g.Latest)
 	out := gen.NotificationGroup{SubjectType: gen.NotificationSubjectType(g.SubjectType), SubjectId: g.SubjectID, Latest: latest,
-		UnreadCount: g.UnreadCount, TotalCount: g.TotalCount, Task: nullable.NewNullNullable[gen.NotificationTask](),
-		Kpi: nullable.NewNullNullable[gen.NotificationKpi](), Division: nullable.NewNullNullable[gen.NotificationDivision]()}
+		UnreadCount: g.UnreadCount, TotalCount: g.TotalCount, ReceivedAt: g.ReceivedAt, Task: nullable.NewNullNullable[gen.NotificationTask](),
+		Kpi: nullable.NewNullNullable[gen.NotificationKpi](), Division: nullable.NewNullNullable[gen.NotificationDivision](),
+		ArchivedAt: nullableTime(g.ArchivedAt), ReturnedFromSnoozeAt: nullableTime(g.ReturnedFromSnoozeAt),
+		SnoozedUpdates: nullable.NewNullNullable[int32]()}
+	if g.SnoozedUpdates != nil {
+		out.SnoozedUpdates = nullable.NewNullableWithValue(*g.SnoozedUpdates)
+	}
 	if g.Task != nil {
-		out.Task = nullable.NewNullableWithValue(gen.NotificationTask{Id: g.Task.ID, Title: g.Task.Title})
+		out.Task = nullable.NewNullableWithValue(gen.NotificationTask{Id: g.Task.ID, Key: g.Task.Key, Title: g.Task.Title,
+			Status: gen.TaskStatus(g.Task.Status)})
 	}
 	if g.Kpi != nil {
 		out.Kpi = nullable.NewNullableWithValue(gen.NotificationKpi{Id: g.Kpi.ID, Name: g.Kpi.Name})
@@ -189,6 +201,16 @@ func groupOut(g collab.NotificationGroup) gen.NotificationGroup {
 }
 
 func (h *CollabHandlers) ListMyNotifications(ctx context.Context, req gen.ListMyNotificationsRequestObject) (gen.ListMyNotificationsResponseObject, error) {
+	state := collab.StateActive
+	if req.Params.State != nil {
+		switch *req.Params.State {
+		case gen.NotificationStateArchived:
+			state = collab.StateArchived
+		case gen.NotificationStateActive:
+		default:
+			return nil, errParam("state", "state must be active or archived.")
+		}
+	}
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
@@ -203,7 +225,7 @@ func (h *CollabHandlers) ListMyNotifications(ctx context.Context, req gen.ListMy
 			return nil, errParam("filter", "filter must be all or unread.")
 		}
 	}
-	page, err := h.svc().Inbox(ctx, filter, lq.Cursor, lq.Limit)
+	page, err := h.svc().Inbox(ctx, req.Params.DivisionId, state, filter, lq.Cursor, lq.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +236,7 @@ func (h *CollabHandlers) ListMyNotifications(ctx context.Context, req gen.ListMy
 }
 
 func (h *CollabHandlers) GetMyUnreadNotificationCount(ctx context.Context, req gen.GetMyUnreadNotificationCountRequestObject) (gen.GetMyUnreadNotificationCountResponseObject, error) {
-	c, err := h.svc().UnreadCount(ctx)
+	c, err := h.svc().UnreadCount(ctx, req.Params.DivisionId)
 	if err != nil {
 		return nil, err
 	}
@@ -249,11 +271,106 @@ func (h *CollabHandlers) MarkMyNotificationsRead(ctx context.Context, req gen.Ma
 	return gen.MarkMyNotificationsRead204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
-func (h *CollabHandlers) MarkAllMyNotificationsRead(ctx context.Context, _ gen.MarkAllMyNotificationsReadRequestObject) (gen.MarkAllMyNotificationsReadResponseObject, error) {
-	if err := h.svc().MarkAllRead(ctx); err != nil {
+func notificationSubjects(body *gen.NotificationSubjectsInput) ([]uuid.UUID, error) {
+	if body == nil {
+		return nil, errEmptyBody
+	}
+	if n := len(body.SubjectIds); n < 1 || n > collab.MaxReadSubjects {
+		return nil, errParam("subject_ids", "subject_ids must have 1 to 100 entries.")
+	}
+	seen := make(map[uuid.UUID]bool, len(body.SubjectIds))
+	for _, id := range body.SubjectIds {
+		if seen[id] {
+			return nil, errParam("subject_ids", "subject_ids must be unique.")
+		}
+		seen[id] = true
+	}
+	return body.SubjectIds, nil
+}
+
+func (h *CollabHandlers) MarkMyNotificationsUnread(ctx context.Context, req gen.MarkMyNotificationsUnreadRequestObject) (gen.MarkMyNotificationsUnreadResponseObject, error) {
+	ids, err := notificationSubjects(req.Body)
+	if err != nil {
 		return nil, err
 	}
-	return gen.MarkAllMyNotificationsRead204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+	if err := h.svc().MarkUnread(ctx, req.Params.DivisionId, ids); err != nil {
+		return nil, err
+	}
+	return gen.MarkMyNotificationsUnread204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *CollabHandlers) ArchiveMyNotifications(ctx context.Context, req gen.ArchiveMyNotificationsRequestObject) (gen.ArchiveMyNotificationsResponseObject, error) {
+	ids, err := notificationSubjects(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc().Archive(ctx, req.Params.DivisionId, ids); err != nil {
+		return nil, err
+	}
+	return gen.ArchiveMyNotifications204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *CollabHandlers) UnarchiveMyNotifications(ctx context.Context, req gen.UnarchiveMyNotificationsRequestObject) (gen.UnarchiveMyNotificationsResponseObject, error) {
+	ids, err := notificationSubjects(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc().Unarchive(ctx, req.Params.DivisionId, ids); err != nil {
+		return nil, err
+	}
+	return gen.UnarchiveMyNotifications204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *CollabHandlers) BulkMyNotifications(ctx context.Context, req gen.BulkMyNotificationsRequestObject) (gen.BulkMyNotificationsResponseObject, error) {
+	if req.Body == nil {
+		return nil, errEmptyBody
+	}
+	if !req.Body.Action.Valid() || !collab.BulkAction(string(req.Body.Action)) {
+		v := &apperr.ValidationError{}
+		v.Add("action", "not_allowed", "Unknown action.")
+		return nil, v
+	}
+	res, err := h.svc().Bulk(ctx, req.Params.DivisionId, string(req.Body.Action), h.NowTime())
+	if err != nil {
+		return nil, err
+	}
+	undo := nullable.NewNullNullable[string]()
+	if res.UndoToken != nil {
+		undo = nullable.NewNullableWithValue(*res.UndoToken)
+	}
+	if res.Queued {
+		return gen.BulkMyNotifications202JSONResponse{Body: gen.NotificationBulkResult{Status: gen.NotificationBulkResultStatusQueued,
+			JobId: nullable.NewNullableWithValue(res.JobID), UndoToken: undo}, Headers: gen.BulkMyNotifications202ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+	}
+	return gen.BulkMyNotifications200JSONResponse{Body: gen.NotificationBulkResult{Status: gen.NotificationBulkResultStatusDone,
+		JobId: nullable.NewNullNullable[string](), UndoToken: undo}, Headers: gen.BulkMyNotifications200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *CollabHandlers) UnfollowArchiveMyNotifications(ctx context.Context, req gen.UnfollowArchiveMyNotificationsRequestObject) (gen.UnfollowArchiveMyNotificationsResponseObject, error) {
+	if req.Body == nil {
+		return nil, errEmptyBody
+	}
+	include := req.Body.IncludeSubtasks != nil && *req.Body.IncludeSubtasks
+	res, err := h.svc().UnfollowArchive(ctx, req.Params.DivisionId, req.Body.SubjectId, include, h.NowTime())
+	if err != nil {
+		return nil, err
+	}
+	undo := nullable.NewNullNullable[string]()
+	if res.UndoToken != nil {
+		undo = nullable.NewNullableWithValue(*res.UndoToken)
+	}
+	return gen.UnfollowArchiveMyNotifications200JSONResponse{Body: gen.UnfollowArchiveResult{ArchivedSubjectIds: res.ArchivedSubjectIDs,
+		UndoToken: undo}, Headers: gen.UnfollowArchiveMyNotifications200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+}
+
+func (h *CollabHandlers) UndoMyNotifications(ctx context.Context, req gen.UndoMyNotificationsRequestObject) (gen.UndoMyNotificationsResponseObject, error) {
+	if req.Body == nil {
+		return nil, errEmptyBody
+	}
+	if err := h.svc().Undo(ctx, req.Params.DivisionId, req.Body.UndoToken, h.NowTime()); err != nil {
+		return nil, err
+	}
+	return gen.UndoMyNotifications204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func followerListOut(l collab.FollowerList) gen.TaskFollowerList {

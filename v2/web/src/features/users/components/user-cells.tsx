@@ -4,24 +4,12 @@ import { useLingui as useLinguiMacro } from "@lingui/react/macro";
 import type { User } from "@/api/generated/model/user";
 import { Badge } from "@/components/ui/badge";
 import { isEcopaLinked } from "@/features/users/ecopa-link";
-import { initialsOf, roleLabels, statusLabels } from "@/features/users/labels";
+import { roleLabels, statusLabels } from "@/features/users/labels";
 import { divisionNames, type DivisionLookup } from "@/shared/lookups/divisions";
-
-export function UserAvatar({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent font-heading text-xs font-bold text-accent-foreground"
-    >
-      {initialsOf(name)}
-    </span>
-  );
-}
 
 export function UserName({ user, isSelf }: { user: User; isSelf: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <UserAvatar name={user.name} />
       <span className="min-w-0 truncate font-medium" title={user.name}>
         {user.name}
       </span>
@@ -49,10 +37,15 @@ function SelfBadge() {
 export function RoleText({ user }: { user: User }) {
   const { i18n } = useLingui();
   const { t } = useLinguiMacro();
-  if (!user.is_platform_admin) return <>{i18n._(roleLabels[user.role])}</>;
+  const role = user.tenant_role ? (
+    i18n._(roleLabels[user.tenant_role])
+  ) : (
+    <span className="sr-only">{t`No organization role`}</span>
+  );
+  if (!user.is_platform_admin) return <>{role}</>;
   return (
     <span className="grid">
-      <span>{i18n._(roleLabels[user.role])}</span>
+      <span>{role}</span>
       <span className="text-xs text-muted-foreground">{t`Platform admin`}</span>
     </span>
   );
@@ -61,7 +54,7 @@ export function RoleText({ user }: { user: User }) {
 export function StatusBadge({ user }: { user: User }) {
   const { i18n } = useLingui();
   if (user.status === "active")
-    return <span className="text-muted-foreground">{i18n._(statusLabels[user.status])}</span>;
+    return <span className="sr-only">{i18n._(statusLabels[user.status])}</span>;
   return <Badge variant="destructive">{i18n._(statusLabels[user.status])}</Badge>;
 }
 

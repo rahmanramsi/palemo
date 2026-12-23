@@ -23,18 +23,13 @@ func (h *ProjectHandlers) projSvc(ctx context.Context) *projects.Service {
 	return &projects.Service{InTx: h.InTx, Today: func() time.Time { return h.TodayFor(ctx) }}
 }
 
-const (
-	projMaxDescription     = 4000
-	projMaxTypeLen         = 64
-	projMaxTaskDescription = 10000
-	projMaxChecklistTitle  = 500
-)
+const projMaxDescription = 4000
 
 func projOut(p projects.Project) gen.Project {
 	return gen.Project{
 		Id: p.ID, DivisionId: p.DivisionID, Name: p.Name, Description: nullableOf(p.Description),
-		ProjectType: nullableOf(p.ProjectType), Status: gen.ProjectStatus(p.Status),
-		StartDate: dateOut(p.StartDate), FinishDate: dateOut(p.FinishDate), TemplateId: nullableOf(p.TemplateID),
+		Status:    gen.ProjectStatus(p.Status),
+		StartDate: dateOut(p.StartDate), FinishDate: dateOut(p.FinishDate),
 		TasksTotal: p.TasksTotal, TasksDone: p.TasksDone, Progress: p.Progress, Risk: gen.Risk(p.Risk),
 		CompletedAt: nullableTimeOut(p.CompletedAt), Version: p.Version, CreatedBy: p.CreatedBy,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Pics: projPicsOut(p.PICs),
@@ -48,12 +43,7 @@ func projOut(p projects.Project) gen.Project {
 func projPicsOut(ps []projects.Person) []gen.UserSummary {
 	out := make([]gen.UserSummary, 0, len(ps))
 	for _, x := range ps {
-		s := gen.UserSummary{Id: x.UserID, Name: x.Name}
-		if x.UserRole != "" {
-			r := gen.Role(x.UserRole)
-			s.Role = &r
-		}
-		out = append(out, s)
+		out = append(out, gen.UserSummary{Id: x.UserID, Name: x.Name, TenantRole: objTenantRoleOut(x.UserTenantRole)})
 	}
 	return out
 }
@@ -79,23 +69,19 @@ func projDetailOut(ctx context.Context, p projects.Project) gen.ProjectDetail {
 	b := projOut(p)
 	people := make([]gen.PersonAssignment, 0, len(p.People))
 	for _, x := range p.People {
-		s := gen.UserSummary{Id: x.UserID, Name: x.Name}
-		if x.UserRole != "" {
-			r := gen.Role(x.UserRole)
-			s.Role = &r
-		}
+		s := gen.UserSummary{Id: x.UserID, Name: x.Name, TenantRole: objTenantRoleOut(x.UserTenantRole)}
 		pic := x.IsPIC
 		people = append(people, gen.PersonAssignment{User: s, Role: gen.PeopleRole(x.Role), IsPic: &pic})
 	}
 	d := gen.ProjectDetail{
-		Id: b.Id, DivisionId: b.DivisionId, Name: b.Name, Description: b.Description, ProjectType: b.ProjectType,
-		Status: b.Status, StartDate: b.StartDate, FinishDate: b.FinishDate, TemplateId: b.TemplateId,
+		Id: b.Id, DivisionId: b.DivisionId, Name: b.Name, Description: b.Description,
+		Status: b.Status, StartDate: b.StartDate, FinishDate: b.FinishDate,
 		TasksTotal: b.TasksTotal, TasksDone: b.TasksDone, Progress: b.Progress, Risk: b.Risk,
 		CompletedAt: b.CompletedAt, Version: b.Version, CreatedBy: b.CreatedBy, CreatedAt: b.CreatedAt,
 		UpdatedAt: b.UpdatedAt, People: people, Pics: b.Pics,
 		CreatedByUser: b.CreatedByUser, StatusChangedAt: b.StatusChangedAt, StatusChangedBy: b.StatusChangedBy,
-		StatusReason: b.StatusReason, KnowledgeLinks: knowledgeLinksOut(p.KnowledgeLinks),
-		ReviewRequired: p.ReviewRequired,
+		StatusReason: b.StatusReason,
+		HasTasks:     p.HasTasks,
 	}
 	if pr, ok := caller(ctx); ok {
 		d.Permissions = projPerms(pr, p)
@@ -103,87 +89,21 @@ func projDetailOut(ctx context.Context, p projects.Project) gen.ProjectDetail {
 	return d
 }
 
-func projTemplateOut(t projects.Template) gen.ProjectTemplate {
-	return gen.ProjectTemplate{
-		Id: t.ID, Name: t.Name, Description: nullableOf(t.Description), ProjectType: nullableOf(t.ProjectType),
-		DurationDays: t.DurationDays, TaskCount: t.TaskCount, Version: t.Version,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
-	}
-}
-
-func projTemplateDetailOut(t projects.Template) gen.ProjectTemplateDetail {
-	tasks := make([]gen.ProjectTemplateTask, 0, len(t.Tasks))
-	for _, x := range t.Tasks {
-		tasks = append(tasks, gen.ProjectTemplateTask{
-			Title: x.Title, Description: nullableOf(x.Description), OffsetStartDays: x.OffsetStartDays,
-			OffsetDueDays: x.OffsetDueDays, Checklist: x.Checklist, Knowledge: mapItems(x.Knowledge, knowledgeRefOut),
-		})
-	}
-	return gen.ProjectTemplateDetail{
-		Id: t.ID, Name: t.Name, Description: nullableOf(t.Description), ProjectType: nullableOf(t.ProjectType),
-		DurationDays: t.DurationDays, TaskCount: t.TaskCount, Version: t.Version,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Tasks: tasks,
-	}
-}
-
-func projLabel(v *apperr.ValidationError, field string, n nullable.Nullable[string], maxLen int) (val *string, set bool) {
-	val, set = optionalText(v, field, n, maxLen)
-	if val != nil && strings.ContainsAny(*val, "\r\n\t") {
-		v.Add(field, "invalid_format", "Must be a single line of text.")
-	}
-	return val, set
-}
-
-func projTemplateTasks(v *apperr.ValidationError, in []gen.ProjectTemplateTaskInput) []projects.TemplateTask {
+func projStatusesFilter(in *gen.ProjectStatusFilter) ([]string, error) {
 	if in == nil {
-		v.Add("tasks", "required", "Required (send [] for no tasks).")
-		return nil
-	}
-	if len(in) > projects.MaxTemplateTasks {
-		v.Add("tasks", "too_many", "At most 100 tasks.")
-		return nil
-	}
-	out := make([]projects.TemplateTask, 0, len(in))
-	for i, t := range in {
-		f := apperr.Index("tasks", i)
-		task := projects.TemplateTask{
-			Title:           requiredName(v, f+".title", t.Title, maxNameLen),
-			OffsetStartDays: t.OffsetStartDays, OffsetDueDays: t.OffsetDueDays, Checklist: []string{},
-		}
-		task.Description, _ = optionalText(v, f+".description", t.Description, projMaxTaskDescription)
-		if t.OffsetStartDays < 0 || t.OffsetStartDays > projects.MaxOffsetDays {
-			v.Add(f+".offset_start_days", "out_of_range", "Must be 0 to 3650.")
-		}
-		switch {
-		case t.OffsetDueDays < 0 || t.OffsetDueDays > projects.MaxOffsetDays:
-			v.Add(f+".offset_due_days", "out_of_range", "Must be 0 to 3650.")
-		case t.OffsetDueDays < t.OffsetStartDays:
-			v.Add(f+".offset_due_days", "out_of_range", "Must be on or after offset_start_days.")
-		}
-		task.KnowledgeIDs = linkIDsIn(v, f+".knowledge_ids", t.KnowledgeIds)
-		if t.Checklist != nil {
-			if len(*t.Checklist) > projects.MaxTemplateChecklist {
-				v.Add(f+".checklist", "too_many", "At most 30 checklist items.")
-			} else {
-				for j, c := range *t.Checklist {
-					task.Checklist = append(task.Checklist, requiredName(v, apperr.Index(f+".checklist", j), c, projMaxChecklistTitle))
-				}
-			}
-		}
-		out = append(out, task)
-	}
-	return out
-}
-
-func projStatusFilter(s *gen.ProjectStatus) (*string, error) {
-	if s == nil {
 		return nil, nil
 	}
-	if !s.Valid() {
-		return nil, errParam("status", "Unknown status.")
+	if len(*in) == 0 || len(*in) > len(projects.AllStatuses) {
+		return nil, errParam("status", "Give 1 to 3 statuses.")
 	}
-	v := string(*s)
-	return &v, nil
+	out := make([]string, 0, len(*in))
+	for _, st := range *in {
+		if !st.Valid() {
+			return nil, errParam("status", "Unknown status.")
+		}
+		out = append(out, string(st))
+	}
+	return out, nil
 }
 
 func projRiskFilter(r *gen.Risk) (*string, error) {
@@ -226,131 +146,64 @@ func projStatusReason(v *apperr.ValidationError, raw string, status *gen.Project
 	return &s
 }
 
-func (h *ProjectHandlers) ListProjectTemplates(ctx context.Context, req gen.ListProjectTemplatesRequestObject) (gen.ListProjectTemplatesResponseObject, error) {
-	nl, err := nameList(req.Params.Q, req.Params.Sort)
-	if err != nil {
-		return nil, err
-	}
-	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
-	if err != nil {
-		return nil, err
-	}
-	page, err := h.projSvc(ctx).ListTemplates(ctx, lq.Cursor, lq.Limit, projects.TemplateList{Q: nl.Q, Sort: nl.Sort})
-	if err != nil {
-		return nil, err
-	}
-	next, prev := pageCursors(page)
-	return gen.ListProjectTemplates200JSONResponse{Body: gen.ProjectTemplateList{
-		Items: mapItems(page.Items, projTemplateOut), NextCursor: next, PrevCursor: prev,
-	}, Headers: gen.ListProjectTemplates200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *ProjectHandlers) GetProjectTemplate(ctx context.Context, req gen.GetProjectTemplateRequestObject) (gen.GetProjectTemplateResponseObject, error) {
-	t, err := h.projSvc(ctx).GetTemplate(ctx, req.TemplateId)
-	if err != nil {
-		return nil, err
-	}
-	return gen.GetProjectTemplate200JSONResponse{Body: projTemplateDetailOut(t), Headers: gen.GetProjectTemplate200ResponseHeaders{
-		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *ProjectHandlers) CreateProjectTemplate(ctx context.Context, req gen.CreateProjectTemplateRequestObject) (gen.CreateProjectTemplateResponseObject, error) {
-	if req.Body == nil {
-		return nil, errEmptyBody
-	}
-	b := req.Body
-	v := &apperr.ValidationError{}
-	in := projects.TemplateInput{Name: requiredName(v, "name", b.Name, maxNameLen)}
-	in.Description, _ = optionalText(v, "description", b.Description, projMaxDescription)
-	in.ProjectType, _ = projLabel(v, "project_type", b.ProjectType, projMaxTypeLen)
-	in.Tasks = projTemplateTasks(v, b.Tasks)
-	if err := v.OrNil(); err != nil {
-		return nil, err
-	}
-	t, err := h.projSvc(ctx).CreateTemplate(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.CreateProjectTemplate201JSONResponse{Body: projTemplateDetailOut(t), Headers: gen.CreateProjectTemplate201ResponseHeaders{
-		ETag: ETag(t.Version), Location: apiBase + "/project-templates/" + t.ID.String(), XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *ProjectHandlers) UpdateProjectTemplate(ctx context.Context, req gen.UpdateProjectTemplateRequestObject) (gen.UpdateProjectTemplateResponseObject, error) {
-	version, err := ParseIfMatch(req.Params.IfMatch)
-	if err != nil {
-		return nil, err
-	}
-	if req.Body == nil {
-		return nil, errEmptyBody
-	}
-	b := req.Body
-	if b.Name == nil && !b.Description.IsSpecified() && !b.ProjectType.IsSpecified() && b.Tasks == nil {
-		return nil, errNoFields()
-	}
-	v := &apperr.ValidationError{}
-	var in projects.TemplatePatch
-	if b.Name != nil {
-		n := requiredName(v, "name", *b.Name, maxNameLen)
-		in.Name = &n
-	}
-	in.Description, in.SetDescription = optionalText(v, "description", b.Description, projMaxDescription)
-	in.ProjectType, in.SetType = projLabel(v, "project_type", b.ProjectType, projMaxTypeLen)
-	if b.Tasks != nil {
-		tasks := projTemplateTasks(v, *b.Tasks)
-		in.Tasks = &tasks
-	}
-	if err := v.OrNil(); err != nil {
-		return nil, err
-	}
-	t, err := h.projSvc(ctx).UpdateTemplate(ctx, req.TemplateId, version, in)
-	if err != nil {
-		return nil, err
-	}
-	return gen.UpdateProjectTemplate200JSONResponse{Body: projTemplateDetailOut(t), Headers: gen.UpdateProjectTemplate200ResponseHeaders{
-		ETag: ETag(t.Version), XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
-func (h *ProjectHandlers) DeleteProjectTemplate(ctx context.Context, req gen.DeleteProjectTemplateRequestObject) (gen.DeleteProjectTemplateResponseObject, error) {
-	version, err := projIfMatchOptional(req.Params.IfMatch)
-	if err != nil {
-		return nil, err
-	}
-	if err := h.projSvc(ctx).DeleteTemplate(ctx, req.TemplateId, version); err != nil {
-		return nil, err
-	}
-	return gen.DeleteProjectTemplate204Response{Headers: gen.NoContentResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
-}
-
 func (h *ProjectHandlers) ListProjects(ctx context.Context, req gen.ListProjectsRequestObject) (gen.ListProjectsResponseObject, error) {
 	lq, err := listQuery(req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
-	f := projects.ListFilter{Cursor: lq.Cursor, Limit: lq.Limit}
+	f := projects.ListFilter{Cursor: lq.Cursor, Limit: lq.Limit, Mine: req.Params.Mine != nil && *req.Params.Mine}
 	if f.Q, err = nameQuery(req.Params.Q); err != nil {
 		return nil, err
 	}
 	if f.Sort, err = projSort(req.Params.Sort); err != nil {
 		return nil, err
 	}
-	if req.Params.DivisionId != nil {
-		d := uuid.UUID(*req.Params.DivisionId)
-		f.DivisionID = &d
-	}
-	if f.Status, err = projStatusFilter(req.Params.Status); err != nil {
+	if f.Statuses, err = projStatusesFilter(req.Params.Status); err != nil {
 		return nil, err
 	}
 	if f.Risk, err = projRiskFilter(req.Params.Risk); err != nil {
 		return nil, err
 	}
-	page, err := h.projSvc(ctx).ListProjects(ctx, f)
-	if err != nil {
-		return nil, err
+	compact := false
+	if req.Params.Fields != nil {
+		if !req.Params.Fields.Valid() {
+			return nil, errParam("fields", "fields must be full or compact.")
+		}
+		compact = *req.Params.Fields == gen.ListProjectsParamsFieldsCompact
 	}
-	next, prev := pageCursors(page)
-	return gen.ListProjects200JSONResponse{Body: gen.ProjectList{
-		Items: projItemsOut(ctx, page.Items), NextCursor: next, PrevCursor: prev,
-	}, Headers: gen.ListProjects200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
+	var body gen.ListProjects200JSONResponseBody
+	if compact {
+		if f.Risk != nil {
+			return nil, errParam("risk", "risk cannot be combined with fields=compact.")
+		}
+		page, err := h.projSvc(ctx).ListProjectsCompact(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		next, prev := pageCursors(page)
+		items := make([]gen.ProjectCompact, 0, len(page.Items))
+		for _, p := range page.Items {
+			items = append(items, gen.ProjectCompact{Id: p.ID, DivisionId: p.DivisionID, Name: p.Name,
+				Status: gen.ProjectStatus(p.Status), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt})
+		}
+		err = body.FromProjectCompactList(gen.ProjectCompactList{Fields: gen.ProjectCompactListFieldsCompact, Items: items,
+			NextCursor: next, PrevCursor: prev})
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		page, err := h.projSvc(ctx).ListProjects(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		next, prev := pageCursors(page)
+		if err := body.FromProjectList(gen.ProjectList{
+			Fields: gen.ProjectListFieldsFull, Items: projItemsOut(ctx, page.Items), NextCursor: next, PrevCursor: prev,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return gen.ListProjects200JSONResponse{Body: body, Headers: gen.ListProjects200ResponseHeaders{XRequestId: reqctx.RequestID(ctx)}}, nil
 }
 
 func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProjectRequestObject) (gen.CreateProjectResponseObject, error) {
@@ -360,12 +213,10 @@ func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProje
 	b := req.Body
 	v := &apperr.ValidationError{}
 	in := projects.CreateInput{DivisionID: b.DivisionId, Name: requiredName(v, "name", b.Name, maxNameLen)}
-	in.ReviewRequired = b.ReviewRequired != nil && *b.ReviewRequired
 	if in.DivisionID == uuid.Nil() {
 		v.Add("division_id", "required", "Required.")
 	}
 	in.Description, _ = optionalText(v, "description", b.Description, projMaxDescription)
-	in.ProjectType, _ = projLabel(v, "project_type", b.ProjectType, projMaxTypeLen)
 	if b.StartDate.IsZero() {
 		v.Add("start_date", "required", "Required.")
 	}
@@ -373,12 +224,6 @@ func (h *ProjectHandlers) CreateProject(ctx context.Context, req gen.CreateProje
 		v.Add("finish_date", "required", "Required.")
 	}
 	in.StartDate, in.FinishDate = dateIn(b.StartDate), dateIn(b.FinishDate)
-	if tid, _ := nullableIn(b.TemplateId); tid != nil {
-		if *tid == uuid.Nil() {
-			v.Add("template_id", "not_found", "Template not found.")
-		}
-		in.TemplateID = tid
-	}
 	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
@@ -408,19 +253,17 @@ func (h *ProjectHandlers) UpdateProject(ctx context.Context, req gen.UpdateProje
 		return nil, errEmptyBody
 	}
 	b := req.Body
-	if b.Name == nil && !b.Description.IsSpecified() && !b.ProjectType.IsSpecified() &&
-		b.StartDate == nil && b.FinishDate == nil && b.Status == nil && b.StatusReason == nil && b.ReviewRequired == nil {
+	if b.Name == nil && !b.Description.IsSpecified() &&
+		b.StartDate == nil && b.FinishDate == nil && b.Status == nil && b.StatusReason == nil {
 		return nil, errNoFields()
 	}
 	v := &apperr.ValidationError{}
 	var in projects.Patch
-	in.ReviewRequired = b.ReviewRequired
 	if b.Name != nil {
 		n := requiredName(v, "name", *b.Name, maxNameLen)
 		in.Name = &n
 	}
 	in.Description, in.SetDescription = optionalText(v, "description", b.Description, projMaxDescription)
-	in.ProjectType, in.SetType = projLabel(v, "project_type", b.ProjectType, projMaxTypeLen)
 	if b.StartDate != nil {
 		d := dateIn(*b.StartDate)
 		in.StartDate = &d

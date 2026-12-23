@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { useEffect, useRef } from "react";
+
 import { ifMatch } from "@/api/client";
 import {
   addTaskFollower,
@@ -7,9 +9,9 @@ import {
   deleteTaskComment,
   followTask,
   getGetTaskFollowQueryKey,
-  getListTaskCommentsQueryKey,
+  getListTaskFeedQueryKey,
   getListTaskFollowersQueryKey,
-  listTaskComments,
+  listTaskFeed,
   removeTaskFollower,
   unfollowTask,
   updateTaskComment,
@@ -17,23 +19,22 @@ import {
 import type { TaskComment } from "@/api/generated/model/taskComment";
 import type { TaskFollow } from "@/api/generated/model/taskFollow";
 import type { TaskFollowerList } from "@/api/generated/model/taskFollowerList";
-import { nextCursorParam } from "@/shared/data-table/load-more";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 
-const COMMENT_PAGE_SIZE = 100;
-
-export function useTaskComments(taskId: string) {
-  const params = { limit: COMMENT_PAGE_SIZE };
+export function useTaskFeed(taskId: string, version: number) {
+  const queryClient = useQueryClient();
+  const seenVersion = useRef(version);
+  useEffect(() => {
+    if (seenVersion.current === version) return;
+    seenVersion.current = version;
+    void queryClient.invalidateQueries({ queryKey: getListTaskFeedQueryKey(taskId) });
+  }, [queryClient, taskId, version]);
   return useInfiniteQuery({
-    queryKey: [...getListTaskCommentsQueryKey(taskId, params), "infinite"],
+    queryKey: [...getListTaskFeedQueryKey(taskId), "infinite"],
     queryFn: ({ pageParam, signal }) =>
-      listTaskComments(
-        taskId,
-        { ...params, ...(pageParam ? { cursor: pageParam } : {}) },
-        { signal },
-      ),
+      listTaskFeed(taskId, pageParam ? { cursor: pageParam } : {}, { signal }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: nextCursorParam,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
 }
 
@@ -41,7 +42,7 @@ function useCommentsRefresh(taskId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: getListTaskCommentsQueryKey(taskId) }),
+      queryClient.invalidateQueries({ queryKey: getListTaskFeedQueryKey(taskId) }),
       queryClient.invalidateQueries({ queryKey: getGetTaskFollowQueryKey(taskId) }),
     ]);
 }

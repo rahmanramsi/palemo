@@ -16,6 +16,7 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/progress"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
 
 var ErrVersionMismatch = apperr.New(apperr.ErrPrecondition, httpx.CodeVersionMismatch,
@@ -34,12 +35,8 @@ var (
 		"The project is completed or cancelled.")
 	errDateRange = ruleErr(apperr.ErrValidation, CodeDateRangeInvalid, "due_date",
 		"The due date must be on or after the start date.")
-	errReviewRequiredByParent = ruleErr(apperr.ErrValidation, CodeReviewRequiredByParent, "review_required",
-		"The project or objective of this task requires a review.")
 	errColumnStatusMismatch = ruleErr(apperr.ErrValidation, CodeInvalidStatusTransition, "status",
 		"The status must match the category of the board column.")
-	errCreateInReview = ruleErr(apperr.ErrConflict, CodeInvalidStatusTransition, "status",
-		"A new task starts in To do, In progress, or Done. Submit it for review after it is created.")
 )
 
 func ruleErr(kind error, code, field, detail string) *apperr.Error {
@@ -56,6 +53,14 @@ func fieldNotFound(field string) error {
 
 func closed(status string) bool { return status == StatusDone || status == StatusRejected }
 
+func patchableStatus(status string) bool {
+	switch status {
+	case StatusBacklog, StatusTodo, StatusInProgress, StatusBlocked:
+		return true
+	}
+	return false
+}
+
 func asForbidden(err error) error {
 	if errors.Is(err, apperr.ErrNotFound) {
 		return authz.Decision{Effect: authz.Deny}.Err()
@@ -63,10 +68,14 @@ func asForbidden(err error) error {
 	return err
 }
 
-func (s *Service) requireKpiTaskWrite(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID, divisionID *uuid.UUID) error {
+func (s *Service) requireKpiTaskCreate(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID, divisionID *uuid.UUID) error {
+	return s.requireKpiAction(ctx, qq, p, authz.ActionTaskLinkKpi, kpiID, divisionID)
+}
+
+func (s *Service) requireKpiAction(ctx context.Context, qq *q.Queries, p authz.Principal, a authz.Action, kpiID uuid.UUID, divisionID *uuid.UUID) error {
 	k, err := qq.TaskKpiParent(ctx, q.TaskKpiParentParams{TenantID: p.TenantID, ID: kpiID})
 	isPIC := err == nil && slices.Contains(k.PicIds, p.UserID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !p.CanReadDivision(k.DivisionID) && !isPIC) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !p.CanReadDivision(k.DivisionID)) {
 		return fieldNotFound("kpi_id")
 	}
 	if err != nil {
@@ -75,23 +84,21 @@ func (s *Service) requireKpiTaskWrite(ctx context.Context, qq *q.Queries, p auth
 	if divisionID != nil && k.DivisionID != *divisionID {
 		return ruleErr(apperr.ErrValidation, CodeParentDivisionMismatch, "kpi_id", "The KPI belongs to another division.")
 	}
-	return asForbidden(authz.Require(ctx, authz.ActionKpiUpdateActual, authz.Resource{
+	return asForbidden(authz.Require(ctx, a, authz.Resource{
 		DivisionID: k.DivisionID, IsPIC: isPIC, PastYear: progress.IsPastYear(int(k.Year), s.Today()),
 	}))
 }
 
-func (s *Service) requireKpiTaskRemove(ctx context.Context, qq *q.Queries, p authz.Principal, kpiID uuid.UUID) error {
-	k, err := qq.TaskKpiParent(ctx, q.TaskKpiParentParams{TenantID: p.TenantID, ID: kpiID})
+func requireKpiTaskRemove(ctx context.Context, qq *q.Queries, p authz.Principal, cur q.LockTaskRow, today time.Time) error {
+	k, err := qq.TaskKpiParent(ctx, q.TaskKpiParentParams{TenantID: p.TenantID, ID: *cur.KpiID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	isPIC := slices.Contains(k.PicIds, p.UserID)
-	return asForbidden(authz.Require(ctx, authz.ActionKpiUpdateActual, authz.Resource{
-		DivisionID: k.DivisionID, IsPIC: isPIC, PastYear: progress.IsPastYear(int(k.Year), s.Today()),
-	}))
+	return authz.Require(ctx, authz.ActionTaskDelete, authz.Resource{DivisionID: cur.DivisionID,
+		IsCreator: cur.CreatedBy == p.UserID, PastYear: progress.IsPastYear(int(k.Year), today)})
 }
 
 func checkProject(ctx context.Context, qq *q.Queries, p authz.Principal, projectID, divisionID uuid.UUID) error {
@@ -147,6 +154,9 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Task, error) {
 		if err != nil {
 			return notFoundIfNoRows(err)
 		}
+		if _, err := authz.DivisionScope(ctx, r.DivisionID); err != nil {
+			return err
+		}
 		pics, err := picIDs(ctx, qq, p.TenantID, id)
 		if err != nil {
 			return err
@@ -173,10 +183,10 @@ type CreateInput struct {
 	ReviewerIDs    []uuid.UUID
 	StartDate      *time.Time
 	DueDate        *time.Time
-	Checklist      []string
 	ReviewRequired *bool
 	Status         *string
 	BoardColumnID  *uuid.UUID
+	ParentTaskID   *uuid.UUID
 }
 
 var errAssigneeConflict = ruleErr(apperr.ErrValidation, CodeAssigneeConflict, "assignee_id",
@@ -193,13 +203,11 @@ func mergePICs(legacy *uuid.UUID, setLegacy bool, list []uuid.UUID, setList bool
 		if legacy == nil {
 			return []uuid.UUID{}, nil
 		}
-		out := []uuid.UUID{*legacy}
-		for i, id := range current {
-			if i > 0 && id != *legacy {
-				out = append(out, id)
-			}
+		if !slices.Contains(current, *legacy) {
+			return append([]uuid.UUID{*legacy}, current[min(1, len(current)):]...), nil
 		}
-		return out, nil
+		others := slices.DeleteFunc(slices.Clone(current), func(id uuid.UUID) bool { return id == *legacy })
+		return append([]uuid.UUID{*legacy}, others...), nil
 	}
 	return current, nil
 }
@@ -223,21 +231,47 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Task, error) {
 	if err := checkDates(in.StartDate, in.DueDate); err != nil {
 		return Task{}, err
 	}
+	if _, err := authz.DivisionScope(ctx, in.DivisionID); err != nil {
+		return Task{}, err
+	}
 	var t Task
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		if in.KpiID != nil {
-			if err := s.requireKpiTaskWrite(ctx, qq, p, *in.KpiID, &in.DivisionID); err != nil {
+		if in.ParentTaskID != nil {
+			par, err := lockReadableParent(ctx, qq, p, *in.ParentTaskID, in.DivisionID)
+			if err != nil {
 				return err
 			}
-		} else if err := authz.Require(ctx, authz.ActionTaskCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
-			return asForbidden(err)
-		}
-		if _, err := qq.GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: in.DivisionID}); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return fieldNotFound("division_id")
+			if par.Archived {
+				return errSubtaskParentArchived
 			}
+			if par.ParentTaskID != nil {
+				return errSubtaskDepth
+			}
+			if in.KpiID != nil && !sameID(in.KpiID, par.KpiID) {
+				return errSubtaskContext("kpi_id")
+			}
+			if in.ProjectID != nil && !sameID(in.ProjectID, par.ProjectID) {
+				return errSubtaskContext("project_id")
+			}
+			in.KpiID, in.ProjectID = par.KpiID, par.ProjectID
+		}
+		if in.KpiID == nil {
+			if err := authz.Require(ctx, authz.ActionTaskCreate, authz.Resource{DivisionID: in.DivisionID}); err != nil {
+				return asForbidden(err)
+			}
+		}
+		number, err := tasknum.Claim(ctx, qq, p.TenantID, in.DivisionID, 1)
+		if errors.Is(err, tasknum.ErrDivisionGone) {
+			return fieldNotFound("division_id")
+		}
+		if err != nil {
 			return err
+		}
+		if in.KpiID != nil {
+			if err := s.requireKpiTaskCreate(ctx, qq, p, *in.KpiID, &in.DivisionID); err != nil {
+				return err
+			}
 		}
 		var pos int32
 		switch {
@@ -266,24 +300,16 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Task, error) {
 			return err
 		}
 		if len(in.ReviewerIDs) > 0 {
-			if err := requireSetReviewers(ctx, in.DivisionID, true, pics, p.UserID); err != nil {
+			if err := requireSetReviewers(ctx, in.DivisionID); err != nil {
 				return asForbidden(err)
 			}
-			if err := checkReviewers(ctx, qq, p.TenantID, in.DivisionID, in.ReviewerIDs, pics); err != nil {
+			if err := checkReviewers(ctx, qq, p, in.DivisionID, in.ReviewerIDs, nil, pics); err != nil {
 				return err
 			}
 		}
-		parentReview, err := qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: p.TenantID,
-			ProjectID: in.ProjectID, KpiID: in.KpiID})
-		if err != nil {
-			return err
-		}
-		reviewRequired, reviewBy := parentReview, (*uuid.UUID)(nil)
-		switch {
-		case in.ReviewRequired != nil && !*in.ReviewRequired && parentReview:
-			return errReviewRequiredByParent
-		case in.ReviewRequired != nil && *in.ReviewRequired && !parentReview:
-			reviewRequired, reviewBy = true, &p.UserID
+		reviewRequired, reviewBy := in.ReviewRequired != nil && *in.ReviewRequired, (*uuid.UUID)(nil)
+		if reviewRequired {
+			reviewBy = &p.UserID
 		}
 		status, err := createStatus(ctx, qq, p.TenantID, in)
 		if err != nil {
@@ -294,6 +320,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Task, error) {
 			Title: in.Title, Description: ptrText(in.Description), AssigneeID: primaryOf(pics), Priority: in.Priority,
 			StartDate: ptrDate(in.StartDate), DueDate: ptrDate(in.DueDate), Position: pos, CreatedBy: p.UserID,
 			ReviewRequired: reviewRequired, ReviewRequiredBy: reviewBy, Status: status, BoardColumnID: in.BoardColumnID,
+			Number: number, ParentTaskID: in.ParentTaskID,
 		})
 		if err != nil {
 			return err
@@ -307,22 +334,32 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Task, error) {
 		if err := s.notifyPeople(ctx, tx, p, id, nil, pics, nil, in.ReviewerIDs); err != nil {
 			return err
 		}
-		if status == StatusDone && reviewRequired && s.OpenReview != nil {
-			if err := s.OpenReview(ctx, tx, id); err != nil {
-				return err
-			}
-		}
-		if len(in.Checklist) > 0 {
-			if err := qq.InsertTaskChecklist(ctx, q.InsertTaskChecklistParams{TenantID: p.TenantID, TaskID: id, Titles: in.Checklist}); err != nil {
-				return err
-			}
-		}
 		if t, err = s.loadDetail(ctx, qq, p.TenantID, id); err != nil {
 			return err
 		}
 		after := taskFields(t)
-		after["checklist_count"] = len(in.Checklist)
-		return audit.Record(ctx, tx, audit.Event{Action: "task.create", EntityType: audit.EntityTask, EntityID: id, After: after})
+		after["number"] = t.Number
+		if err := audit.Record(ctx, tx, audit.Event{Action: "task.create", EntityType: audit.EntityTask, EntityID: id, After: after}); err != nil {
+			return err
+		}
+		var open func(ctx context.Context, tx pgx.Tx, taskID uuid.UUID) error
+		switch {
+		case status == StatusReview:
+			open = s.SubmitReview
+		case status == StatusDone && reviewRequired:
+			open = s.OpenReview
+		}
+		if open == nil && status == StatusReview {
+			return errors.New("tasks: review submission is not configured")
+		}
+		if open == nil {
+			return nil
+		}
+		if err := open(ctx, tx, id); err != nil {
+			return err
+		}
+		t, err = s.loadDetail(ctx, qq, p.TenantID, id)
+		return err
 	})
 	return t, err
 }
@@ -333,6 +370,7 @@ func taskFields(t Task) audit.Fields {
 		"title": t.Title, "status": t.Status, "priority": t.Priority,
 		"assignee_id": idStr(t.AssigneeID), "start_date": dateStr(t.StartDate), "due_date": dateStr(t.DueDate),
 		"position": t.Position, "version": t.Version, "review_required": t.ReviewRequired,
+		"parent_task_id": idStr(t.ParentTaskID),
 	}
 	audit.PutText(f, "description", t.Description)
 	f["assignee_ids"] = idStrs(t.AssigneeIDs())
@@ -353,6 +391,7 @@ func lockedFields(r q.LockTaskRow) audit.Fields {
 		"title": r.Title, "status": r.Status, "priority": r.Priority,
 		"assignee_id": idStr(r.AssigneeID), "start_date": dateStr(datePtr(r.StartDate)), "due_date": dateStr(datePtr(r.DueDate)),
 		"position": r.Position, "version": r.Version, "review_required": r.ReviewRequired,
+		"parent_task_id": idStr(r.ParentTaskID),
 	}
 	audit.PutText(f, "description", textPtr(r.Description))
 	return f
@@ -380,11 +419,15 @@ type Patch struct {
 	ReviewerIDs    []uuid.UUID
 	SetReviewers   bool
 	ReviewRequired *bool
+	ParentTaskID   *uuid.UUID
+	SetParent      bool
+
+	UndoContextChange bool
 }
 
 func (in Patch) changesFrozenSubmittedWork() bool {
 	return in.Title != nil || in.SetDescription || in.Priority != nil ||
-		in.SetAssignee || in.SetAssignees || in.SetKpi || in.SetProject || in.SetStart || in.SetDue
+		in.SetAssignee || in.SetAssignees || in.SetKpi || in.SetProject || in.SetStart || in.SetDue || in.SetParent
 }
 
 func sameID(a, b *uuid.UUID) bool {
@@ -395,6 +438,9 @@ func lockFor(ctx context.Context, qq *q.Queries, p authz.Principal, id uuid.UUID
 	cur, err := qq.LockTask(ctx, q.LockTaskParams{TenantID: p.TenantID, ID: id})
 	if err != nil {
 		return cur, nil, notFoundIfNoRows(err)
+	}
+	if _, err := authz.DivisionScope(ctx, cur.DivisionID); err != nil {
+		return cur, nil, err
 	}
 	pics, err := picIDs(ctx, qq, p.TenantID, id)
 	if err != nil {
@@ -412,6 +458,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 	var t Task
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
+		newParent, err := s.lockNewParent(ctx, qq, p, id, in)
+		if err != nil {
+			return err
+		}
 		cur, curPICs, err := lockFor(ctx, qq, p, id, authz.ActionTaskUpdate)
 		if err != nil {
 			return err
@@ -434,12 +484,18 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		if err := requireProjectOpen(ctx, qq, p.TenantID, cur.ProjectID); err != nil {
 			return err
 		}
-		if in.changesFrozenSubmittedWork() {
+		if in.UndoContextChange && (in.ReviewRequired != nil || in.SetParent) {
+			return errUndoAlone
+		}
+		if in.SetParent {
 			if err := authz.Require(ctx, authz.ActionTaskManage, authz.Resource{
 				DivisionID: cur.DivisionID, IsCreator: cur.CreatedBy == p.UserID,
 			}); err != nil {
 				return err
 			}
+		}
+		if err := applyParentContext(ctx, qq, p.TenantID, cur, newParent, &in); err != nil {
+			return err
 		}
 		m := q.UpdateTaskParams{
 			TenantID: p.TenantID, ID: id, Version: version,
@@ -461,12 +517,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			m.Position = *in.Position
 		}
 		if in.Status != nil && *in.Status != cur.Status {
-			switch cur.Status {
-			case StatusTodo, StatusInProgress:
-				m.Status = *in.Status
-			default:
+			if !patchableStatus(cur.Status) || !patchableStatus(*in.Status) {
 				return errStatusTransition
 			}
+			m.Status = *in.Status
 		}
 		if in.SetKpi {
 			m.KpiID = in.KpiID
@@ -477,12 +531,19 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		if m.KpiID != nil && m.ProjectID != nil {
 			return errParentConflict
 		}
+		contextChanged := !sameID(m.KpiID, cur.KpiID) || !sameID(m.ProjectID, cur.ProjectID)
+		var undo *contextMove
+		if in.UndoContextChange {
+			if undo, err = ownLastMove(ctx, qq, p, cur, m.KpiID, m.ProjectID); err != nil {
+				return err
+			}
+		}
 		if !sameID(m.KpiID, cur.KpiID) {
 			for _, k := range []*uuid.UUID{cur.KpiID, m.KpiID} {
 				if k == nil {
 					continue
 				}
-				if err := s.requireKpiTaskWrite(ctx, qq, p, *k, &cur.DivisionID); err != nil {
+				if err := s.requireKpiAction(ctx, qq, p, authz.ActionTaskLinkKpi, *k, &cur.DivisionID); err != nil {
 					return err
 				}
 			}
@@ -515,10 +576,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		}
 		newReviewers := curReviewers
 		if in.SetReviewers {
-			if err := requireSetReviewers(ctx, cur.DivisionID, cur.CreatedBy == p.UserID, append(slices.Clone(curPICs), newPICs...), p.UserID); err != nil {
+			if err := requireSetReviewers(ctx, cur.DivisionID); err != nil {
 				return err
 			}
-			if err := checkReviewers(ctx, qq, p.TenantID, cur.DivisionID, in.ReviewerIDs, newPICs); err != nil {
+			if err := checkReviewers(ctx, qq, p, cur.DivisionID, in.ReviewerIDs, curReviewers, newPICs); err != nil {
 				return err
 			}
 			newReviewers = in.ReviewerIDs
@@ -526,7 +587,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			return ruleErr(apperr.ErrValidation, CodeReviewerIsPIC, "assignee_ids", "Every reviewer of this task would be a PIC. Change the reviewers first.")
 		}
 		reviewersChanged := !samePeople(newReviewers, curReviewers)
-		if err := s.applyReviewRequired(ctx, qq, p, cur, curPICs, in.ReviewRequired, &m); err != nil {
+		if err := applyReviewRequired(ctx, qq, p, cur, slices.Concat(curPICs, newPICs), in.ReviewRequired, &m); err != nil {
 			return err
 		}
 		if in.SetStart {
@@ -543,6 +604,23 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 				return ErrVersionMismatch
 			}
 			return err
+		}
+		if undo != nil {
+			if err := undo.restoreColumn(ctx, qq, p.TenantID, id); err != nil {
+				return err
+			}
+		}
+		if err := setParent(ctx, tx, qq, p.TenantID, cur, in); err != nil {
+			return err
+		}
+		parentAfter := cur.ParentTaskID
+		if in.SetParent {
+			parentAfter = in.ParentTaskID
+		}
+		if parentAfter == nil && contextChanged {
+			if err := s.cascadeSubtaskContext(ctx, tx, qq, p, cur, m.KpiID, m.ProjectID, undo); err != nil {
+				return err
+			}
 		}
 		if picsChanged {
 			if err := writeAssignees(ctx, qq, p.TenantID, id, newPICs); err != nil {
@@ -564,7 +642,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 			return err
 		}
 		if (reviewersChanged || picsChanged) && m.Status == StatusReview {
-			if err := s.reroutePending(ctx, tx, qq, p.TenantID, cur, m.AssigneeID); err != nil {
+			if err := s.reroutePending(ctx, tx, qq, p.TenantID, cur, m.AssigneeID, curReviewers, newReviewers); err != nil {
 				return err
 			}
 		}
@@ -573,42 +651,38 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version int32, in Pa
 		}
 		after := taskFields(t)
 		after["reviewer_ids"] = idStrs(newReviewers)
+		if contextChanged {
+			before[auditBoardColumn], after[auditBoardColumn] = idStr(cur.BoardColumnID), idStr(t.BoardColumnID)
+		}
 		return audit.Record(ctx, tx, audit.Event{Action: "task.update", EntityType: audit.EntityTask, EntityID: id,
 			Before: before, After: after})
 	})
 	return t, err
 }
 
-func (s *Service) applyReviewRequired(ctx context.Context, qq *q.Queries, p authz.Principal, cur q.LockTaskRow,
+func applyReviewRequired(ctx context.Context, qq *q.Queries, p authz.Principal, cur q.LockTaskRow,
 	pics []uuid.UUID, want *bool, m *q.UpdateTaskParams) error {
-	parentChanged := !sameID(m.KpiID, cur.KpiID) || !sameID(m.ProjectID, cur.ProjectID)
-	if want == nil && !parentChanged {
+	if want == nil || *want == cur.ReviewRequired {
 		return nil
 	}
-	parentReview, err := qq.TaskParentRequiresReview(ctx, q.TaskParentRequiresReviewParams{TenantID: p.TenantID,
-		ProjectID: m.ProjectID, KpiID: m.KpiID})
-	if err != nil {
-		return err
+	if *want {
+		m.ReviewRequired, m.ReviewRequiredBy = true, &p.UserID
+		return nil
 	}
-	if want != nil && !*want && parentReview {
-		return errReviewRequiredByParent
-	}
-	if want != nil && *want != cur.ReviewRequired {
-		if !*want {
-			res := authz.Resource{DivisionID: cur.DivisionID, IsCreator: cur.CreatedBy == p.UserID,
-				IsAssignee: slices.Contains(pics, p.UserID)}
-			self := cur.ReviewRequiredBy != nil && *cur.ReviewRequiredBy == p.UserID
-			if !authz.CanTurnOffReview(p, res, authz.TaskState{ReviewRequiredBySelf: self}) {
-				return authz.Decision{Effect: authz.Deny}.Err()
-			}
-			m.ReviewRequired, m.ReviewRequiredBy = false, nil
-		} else {
-			m.ReviewRequired, m.ReviewRequiredBy = true, &p.UserID
+	res := authz.Resource{DivisionID: cur.DivisionID, IsCreator: cur.CreatedBy == p.UserID,
+		IsAssignee: slices.Contains(pics, p.UserID)}
+	if res.IsCreator {
+		var err error
+		if res.WasAssignee, err = qq.TaskCallerWasPicSinceReviewRequired(ctx, q.TaskCallerWasPicSinceReviewRequiredParams{
+			TenantID: p.TenantID, TaskID: &cur.ID, UserID: p.UserID.String()}); err != nil {
+			return err
 		}
 	}
-	if parentChanged && parentReview && !m.ReviewRequired {
-		m.ReviewRequired, m.ReviewRequiredBy = true, nil
+	self := cur.ReviewRequiredBy != nil && *cur.ReviewRequiredBy == p.UserID
+	if !authz.CanTurnOffReview(p, res, authz.TaskState{ReviewRequiredBySelf: self}) {
+		return authz.Decision{Effect: authz.Deny}.Err()
 	}
+	m.ReviewRequired, m.ReviewRequiredBy = false, nil
 	return nil
 }
 
@@ -633,7 +707,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID, version int32, check
 			return err
 		}
 		if cur.KpiID != nil {
-			if err := s.requireKpiTaskRemove(ctx, qq, p, *cur.KpiID); err != nil {
+			if err := requireKpiTaskRemove(ctx, qq, p, cur, s.Today()); err != nil {
 				return err
 			}
 		}
@@ -644,6 +718,9 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID, version int32, check
 			return err
 		}
 		if err := StopTaskTimers(ctx, tx, qq, p.TenantID, id, "task_deleted"); err != nil {
+			return err
+		}
+		if err := releaseSubtasks(ctx, tx, qq, p.TenantID, id); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Action: "task.delete", EntityType: audit.EntityTask, EntityID: id,
@@ -674,9 +751,6 @@ func createStatus(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, in Cre
 			return "", errColumnStatusMismatch
 		}
 		status = col.Category
-	}
-	if status == StatusReview {
-		return "", errCreateInReview
 	}
 	return status, nil
 }

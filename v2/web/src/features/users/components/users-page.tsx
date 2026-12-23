@@ -45,9 +45,7 @@ function EmailText({ email }: { email: string }) {
   }
   return (
     <span className="flex min-w-0" title={email} dir="ltr">
-      <span className={at <= 3 ? "shrink-0" : "min-w-[3ch] truncate"}>
-        {email.slice(0, at)}
-      </span>
+      <span className={at <= 3 ? "shrink-0" : "min-w-[3ch] truncate"}>{email.slice(0, at)}</span>
       <span className="min-w-0 shrink-[0.001] truncate">{email.slice(at)}</span>
     </span>
   );
@@ -113,7 +111,7 @@ export function UsersPage() {
             {
               id: "name",
               header: t`Name`,
-              width: "14rem",
+              width: "11.5rem",
               rowHeader: true,
               cell: (u) => <UserName user={u} isSelf={u.id === selfId} />,
             },
@@ -157,19 +155,25 @@ export function UsersPage() {
             <div className="flex items-start gap-3 rounded-xl border bg-card p-3">
               <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
                 <UserName user={u} isSelf={u.id === selfId} />
-                <p className="pl-10.5 text-sm break-all text-muted-foreground">{u.email}</p>
-                <p className="flex flex-wrap items-center gap-2 pl-10.5 text-sm text-muted-foreground">
+                <p className="text-sm break-all text-muted-foreground">{u.email}</p>
+                <p
+                  className={
+                    u.tenant_role || u.is_platform_admin || u.status !== "active"
+                      ? "flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+                      : "sr-only"
+                  }
+                >
                   <RoleText user={u} />
                   {u.status === "active" ? null : <StatusBadge user={u} />}
                 </p>
-                <p className="pl-10.5 text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   <UserDivisions user={u} lookup={divisions} failed={lookupFailed} />
                 </p>
               </div>
               <UserRowActions user={u} isSelf={u.id === selfId} onAction={onAction} />
             </div>
           )}
-          cardSkeletonClassName="h-[8.125rem]"
+          cardSkeletonClassName="h-[6.125rem]"
           empty={
             hasFilters ? (
               <EmptyState

@@ -6,8 +6,7 @@ konfirmasi, dan tooltip.
 ## Target sentuh
 
 - Batas wajib semua target: 24×24 CSS px (WCAG 2.5.8, AA).
-- Target utama di ponsel berukuran **44×44 px**: item bottom nav, tombol aksi, checkbox checklist
-  termasuk area labelnya, dan tombol timer. Ukuran ini setara WCAG 2.5.5 (AAA) dan default Apple;
+- Target utama di ponsel berukuran **44×44 px**: item navigasi di laci dan tombol aksi. Ukuran ini setara WCAG 2.5.5 (AAA) dan default Apple;
   bukan kewajiban WCAG AA.
 - Rujukan platform: Apple default 44×44 pt, minimum 28×28 pt, dengan padding ±12 pt di sekitar
   elemen berbingkai; Android minimal 48×48 dp.
@@ -30,6 +29,21 @@ Sumber: [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-min
 | Highlight tap bawaan dihilangkan (`-webkit-tap-highlight-color: transparent`), tetapi state `:active` sendiri tetap disediakan. | P |
 | Tombol bereaksi saat ditekan: `active:scale-[0.97]`, dimatikan dengan `motion-reduce`. | P |
 
+## Area scroll
+
+| Area | Scroll | Status |
+|---|---|---|
+| Kolom papan, geser samping papan, panel Work (termasuk panel Organisasi di wadah yang sama). | `ScrollArea` (`src/components/ui/scroll-area.tsx`). | Aturan proyek |
+| Halaman, tabel, menu, pemilih, dialog, dan sheet atau drawer lain (`PanelSheet`, `OverlayBody`). | Scroll bawaan browser. | Aturan proyek |
+
+- **Lakukan**: isi satu arah per `ScrollArea` (`orientation`). Padding tepi minimal 8 px diberikan di
+  `viewportProps.className` atau di isi, supaya scrollbar tidak menutupi teks atau tombol. Kode yang
+  perlu elemen scroll memakai viewport, bukan root.
+- **Jangan**: memakai `overscroll-contain` pada kolom papan; pakai `overscroll-y-contain` agar geser
+  samping tetap sampai ke papan. Jangan menambah `tabIndex` pada viewport.
+- **Cek**: kursor di atas kolom, geser samping: papan bergerak. Scrollbar terlihat saat hover dan
+  scroll, bisa ditarik, dan lebar isi tidak berubah saat scrollbar muncul.
+
 ## Umpan balik dan loading
 
 | Situasi | Pola | Sumber | Status |
@@ -51,22 +65,33 @@ menyetujui tanpa membaca. Label tombol konfirmasi menyebut hasilnya ("Tolak task
 "Ya" atau "Tidak".
 [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) — V.
 
+Dialog konfirmasi di tabel berikut memakai satu komponen, `ConfirmDialog` dari
+`@/shared/overlays/confirm-dialog`, bukan `AlertDialog` mentah ([temuan UI #10](../plans/implementasi-workspace-dan-work.md#g5-k-perbaikan-konsistensi-ui)).
+
 | Aksi | Pola |
 |---|---|
-| Centang checklist, ubah urutan, ubah filter | Langsung berjalan, tanpa konfirmasi dan tanpa toast. |
-| Hapus item checklist, lepas tautan knowledge | Langsung berjalan, dengan toast **Urungkan**. |
+| Ubah urutan, ubah filter | Langsung berjalan, tanpa konfirmasi dan tanpa toast. |
+| Ubah PIC, reviewer, prioritas, tanggal, project, atau KPI task | Langsung tersimpan, dengan toast **Urungkan** bila kebalikannya diizinkan ([0060](../decisions/0060-ubah-task-langsung-dan-review-di-detail-task.md)). |
 | Hapus task, item knowledge, objective, atau KPI | `AlertDialog` yang menyebut nama objek dan berisi "Tindakan ini tidak bisa dibatalkan." API tidak menyediakan pemulihan. |
 | Arsipkan divisi | `AlertDialog`, lalu toast **Urungkan**. Divisi yang diarsipkan bisa dipulihkan. |
 | Nonaktifkan user, ubah role | `AlertDialog` yang menyebut nama user dan dampaknya. User tidak dihapus. |
-| Ajukan review | `ConfirmDialog` "Ajukan TASK untuk review?" yang menyebut jumlah item checklist yang masih terbuka, menyatakan bahwa detail dan checklist tidak bisa diubah selama review, dan berisi catatan opsional untuk reviewer (paling banyak 4000 karakter). Error tetap ditampilkan di dalam dialog. |
-| Setujui atau tolak review | `AlertDialog` yang menyebut bahwa review berikutnya akan terbuka. Keputusan review bersifat append-only dan tidak bisa diurungkan. Fokus awal pada opsi yang tidak destruktif. |
+| Ajukan review | `ConfirmDialog` "Ajukan TASK untuk review?" yang menyatakan bahwa detail tidak bisa diubah selama review dan berisi catatan opsional untuk reviewer (paling banyak 4000 karakter). Error tetap ditampilkan di dalam dialog. |
+| Setujui atau tolak review | `AlertDialog`; menyebut bahwa review berikutnya akan terbuka, kecuali bila task dibuka dari papan. Keputusan review bersifat append-only dan tidak bisa diurungkan. Fokus awal pada opsi yang tidak destruktif. |
 | Keluar dari form dengan perubahan belum tersimpan | `AlertDialog` "Buang perubahan" / "Lanjut mengedit". |
 
 Toast yang berisi aksi memakai `timeout` lebih panjang dari bawaan 5 detik: 8 detik untuk
-**Urungkan** pada checklist dan tautan knowledge serta untuk **Buka task**; 10 detik untuk arsip
-divisi dan penutupan tab di **Halaman terbuka**. Toast Base UI berhenti menghitung saat di-hover,
+**Urungkan** pada perubahan task
+([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#urungkan-perubahan-task)) serta untuk
+**Buka task**; 10 detik untuk arsip divisi dan untuk arsip, tunda,
+atau berhenti ikuti di Kotak masuk
+([0052](../decisions/0052-sematkan-ikuti-tunda-dan-urungkan.md#urungkan-aksi-kotak-masuk)). Toast Base UI berhenti menghitung saat di-hover,
 mendapat fokus, atau saat jendela kehilangan fokus. Dasarnya WCAG 2.2.1 (Timing Adjustable, A), yang
 berlaku untuk aksi berbatas waktu. — S
+
+Toast berada di atas panel, drawer, dialog, dan popover (`z-60`), dan naik di atas bar sticky serta
+footer overlay (`src/components/ui/toast-clearance.ts`). Menekan toast tidak mengambil fokus dari field
+yang sedang diisi; F6 memindahkan fokus ke toast. Di drawer ponsel yang pendek, toast bisa menutupi satu
+field selama paling lama 8 detik.
 
 Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`. Jangan menambah
 `sonner` atau `vaul`.
@@ -77,10 +102,12 @@ Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`.
 - Tooltip bukan satu-satunya tempat info penting. Tooltip tidak berfungsi di layar sentuh dan
   harus muncul juga saat fokus keyboard.
   [NN/g tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/) — V.
+- Alasan field terkunci di Detail task tampil sebagai teks; tooltip hanya mengulangnya
+  ([Detail task](screen-patterns.md#detail-task)).
 - Tombol yang hanya berisi ikon tetap punya `aria-label`; tooltip hanya tambahan.
 - Tooltip pertama muncul setelah jeda. Bila satu tooltip sudah terbuka, tooltip di sebelahnya
   langsung muncul tanpa animasi. — P. Base UI `Tooltip.Provider` mendukungnya lewat `timeout`;
-  aplikasi saat ini hanya memasang `delay` 400 ms di sidebar. — B
+  aplikasi saat ini hanya memasang `TooltipProvider` (bawaan `delay` 400 ms) di rail shell. — B
 
 - Aturan atau penjelasan yang perlu dibaca di layar sentuh memakai popover **?** yang bisa dibuka
   dengan tap dan keyboard (lihat [Penjelasan sistem bukan teks permanen](ui-writing.md#penjelasan-sistem-bukan-teks-permanen)).
@@ -92,7 +119,7 @@ Toast memakai komponen Toast shadcn (primitif Base UI) dari `src/components/ui`.
 |---|---|---|---|
 | Durasi sebagian besar animasi 100–400 ms. Umpan balik kecil ±100 ms. Modal dan perubahan layar besar 200–300 ms. Animasi masuk sedikit lebih lama dari keluar. 500 ms sudah terasa lambat. | Token: `--dur-fast: 100ms` (tekan, toggle), `--dur-base: 200ms` (popover, dropdown), `--dur-slow: 300ms` (dialog, sheet, drawer masuk). Keluar ±200 ms. | [NN/g animation duration](https://www.nngroup.com/articles/animation-duration/) | V |
 | Easing `ease-out` untuk UI; jangan `ease-in`. Kurva `cubic-bezier(0.23, 1, 0.32, 1)`. Dropdown di bawah 300 ms. | Token `--ease-out`. | — | P |
-| Animasi menurut frekuensi: aksi yang sering (centang checklist, keputusan review berurutan, mulai dan hentikan timer, pintasan keyboard) tidak dianimasikan atau cukup ±100 ms. Aksi keyboard tidak dianimasikan. | — | — | P |
+| Animasi menurut frekuensi: aksi yang sering (keputusan review berurutan, mulai dan hentikan timer, pintasan keyboard) tidak dianimasikan atau cukup ±100 ms. Aksi keyboard tidak dianimasikan. | — | — | P |
 | Hanya animasikan `transform` dan `opacity`. Jangan memakai `transition: all`. `will-change` hanya bila terlihat pergeseran 1 px. Animasi `blur()` di bawah 20 px. | — | web.dev optimize CLS (transform): V. Sisanya P. | V, P |
 | Popover tumbuh dari pemicunya (`transform-origin`). Modal tetap di tengah. | Base UI menyediakan variabel origin. | — | P |
 | `prefers-reduced-motion`: gerak dimatikan atau diganti fade. Spinner tidak berputar. | Varian Tailwind `motion-reduce` dan `motion-safe`. | [WCAG 2.3.3 C39](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html), [Tailwind states](https://tailwindcss.com/docs/hover-focus-and-other-states) | V |

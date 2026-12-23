@@ -1,75 +1,79 @@
 import { useLingui } from "@lingui/react/macro";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { isApiError, isProblem } from "@/api/client";
 import { getListMyReviewsQueryOptions } from "@/api/generated/endpoints/me/me";
-import { getGetReviewQueryOptions } from "@/api/generated/endpoints/reviews/reviews";
+import { getGetTaskQueryOptions } from "@/api/generated/endpoints/tasks/tasks";
+import type { Review } from "@/api/generated/model/review";
 import type { ReviewDecision } from "@/api/generated/model/reviewDecision";
-import type { ReviewQueueItem } from "@/api/generated/model/reviewQueueItem";
+import type { TaskDetail } from "@/api/generated/model/taskDetail";
 import { meQueryOptions } from "@/app/session";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast-manager";
 import {
-  announceDecision,
+  announceDecisionOnNextPage,
   useDecisionDoneText,
 } from "@/features/reviews/components/decision-announcement";
-import type { DecisionBridge } from "@/features/reviews/components/review-decision-area";
+import { TASK_REVIEWS_HEADING_ID } from "@/features/reviews/components/task-review-panel";
+import type { TaskDecision } from "@/features/reviews/decision-context";
+import { nextInQueue } from "@/features/reviews/decision-model";
 import { useDecide, type DecisionPayload } from "@/features/reviews/mutations";
 import { decisionFormSchema, NOTES_MAX, type DecisionFormValues } from "@/features/reviews/schemas";
 import { ApiForm } from "@/shared/forms/api-form";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
 import { FormField } from "@/shared/forms/form-field";
 import { LengthCounter } from "@/shared/forms/length-counter";
-import {
-  apiFormOptions,
-  useApiFormErrors,
-  useUnsavedChanges,
-} from "@/shared/forms/use-api-form-errors";
+import { apiFormOptions, useApiFormErrors } from "@/shared/forms/use-api-form-errors";
 import { PAGE_HEADING_ID } from "@/shared/components/page";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
-import { DiscardChangesGuard } from "@/shared/overlays/discard-guard";
-import { skipNextDiscardGuard } from "@/shared/overlays/use-overlay-param";
+import { useReportUnsavedText } from "@/shared/overlays/unsaved-text";
 
 async function nextPending(queryClient: QueryClient, decidedId: string) {
+  const divisionId = queryClient.getQueryData(meQueryOptions.queryKey)?.active_division_id;
+  if (!divisionId) return { nextTaskId: null, remaining: 0 };
   const [list, me] = await Promise.all([
     queryClient.fetchQuery({
-      ...getListMyReviewsQueryOptions({ status: "pending" }),
+      ...getListMyReviewsQueryOptions({ division_id: divisionId, status: "pending" }),
       staleTime: 0,
     }),
     queryClient.fetchQuery({ ...meQueryOptions, staleTime: 0 }).catch(() => null),
   ]);
-  const rest = list.items.filter((item) => item.id !== decidedId);
-  const count = me?.pending_reviews_count;
-  const next = rest[0];
-  if (next) await queryClient.prefetchQuery(getGetReviewQueryOptions(next.id));
-  return {
-    next,
-    remaining: typeof count === "number" && count >= rest.length ? count : rest.length,
-  };
+  const target = nextInQueue(list.items, decidedId, me?.pending_reviews_count);
+  if (target.nextTaskId) {
+    await queryClient.prefetchQuery(getGetTaskQueryOptions(target.nextTaskId));
+  }
+  return target;
 }
 
+const afterDialogReturnsFocus = (focus: () => void) =>
+  requestAnimationFrame(() => requestAnimationFrame(focus));
+
+const focusReviewHistory = () =>
+  afterDialogReturnsFocus(() => document.getElementById(TASK_REVIEWS_HEADING_ID)?.focus());
+
 export default function ReviewDecisionForm({
+  task,
   review,
-  bridge,
-  onDecided,
-  onLostRace,
+  decision: { bridge, hold, loseRace, draftOf, reportDraft },
 }: {
-  review: ReviewQueueItem;
-  bridge: DecisionBridge;
-  onDecided: () => void;
-  onLostRace: () => void;
+  task: TaskDetail;
+  review: Review;
+  decision: TaskDecision;
 }) {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const staysOnTask = useLocation({ select: (l) => l.state.palemoOpenedFrom !== undefined });
   const errors = useApiFormErrors();
-  const { decide, refresh } = useDecide(review);
+  const { decide, refresh } = useDecide(task, review.id);
   const [confirming, setConfirming] = useState<DecisionPayload | null>(null);
   const [deciding, setDeciding] = useState(false);
-  const taskTitle = review.task.title;
+  const leaving = useRef(false);
+  const taskTitle = task.title;
   const [lastConfirm, setLastConfirm] = useState<ReviewDecision>("approve");
   const approving = (confirming?.decision ?? lastConfirm) === "approve";
 
@@ -77,43 +81,63 @@ export default function ReviewDecisionForm({
 
   const run = async (payload: DecisionPayload) => {
     errors.clear();
+    hold(review);
     try {
       await decide(payload);
     } catch (e) {
       if (isProblem(e, "review_already_decided")) {
-        onLostRace();
+        leaving.current = true;
+        loseRace(review);
         void refresh();
         return;
       }
+      hold(null);
       if (isApiError(e) && (e.status === 404 || e.status === 403)) void refresh();
       errors.handleError(form, e);
       return;
     }
-    await moveOn(payload.decision);
+    await (staysOnTask ? stay(payload.decision) : moveOn(payload.decision));
+  };
+
+  const closeForm = () => {
+    leaving.current = true;
+    flushSync(() => {
+      reportDraft({ review, notes: "", confirming: false });
+      hold(null);
+    });
+  };
+
+  const stay = (decision: ReviewDecision) => {
+    toast.add({ type: "success", title: doneText(decision, taskTitle) });
+    closeForm();
+    focusReviewHistory();
   };
 
   const moveOn = async (decision: ReviewDecision) => {
-    const doneTextBuiltOutsideTryForReactCompiler = doneText(decision, taskTitle);
     let target: Awaited<ReturnType<typeof nextPending>>;
     try {
       target = await nextPending(queryClient, review.id);
     } catch {
-      toast.add({ type: "success", title: doneTextBuiltOutsideTryForReactCompiler });
-      onDecided();
+      stay(decision);
       return;
     }
-    const { next, remaining } = target;
-    skipNextDiscardGuard();
-    await (next
-      ? navigate({ to: "/reviews/$reviewId", params: { reviewId: next.id } })
+    const { nextTaskId, remaining } = target;
+    closeForm();
+    announceDecisionOnNextPage({ taskId: task.id, taskTitle, decision, remaining });
+    await (nextTaskId
+      ? navigate({
+          to: "/tasks/$taskId",
+          params: { taskId: nextTaskId },
+          search: { from: "reviews" },
+        })
       : navigate({ to: "/reviews" }));
-    announceDecision({ reviewId: review.id, taskTitle, decision, remaining });
     requestAnimationFrame(() => document.getElementById(PAGE_HEADING_ID)?.focus());
   };
 
+  const [startNotes] = useState(() => draftOf(review.id)?.notes ?? "");
   const form = useForm({
     ...apiFormOptions,
-    defaultValues: { decision: "", notes: "" } as DecisionFormValues,
+    defaultValues: { decision: "", notes: startNotes } as DecisionFormValues,
     validators: { onChange: decisionFormSchema },
     onSubmitInvalid: errors.focusFirstInvalid,
     onSubmit: async ({ value }) => {
@@ -130,7 +154,13 @@ export default function ReviewDecisionForm({
       await run(payload);
     },
   });
-  const dirty = useUnsavedChanges(form, errors);
+  const notes = useStore(form.store, (s) => s.values.notes);
+  const dirty = notes.trim() !== "";
+  const awaitingConfirm = confirming !== null;
+  useEffect(() => {
+    if (!leaving.current) reportDraft({ review, notes, confirming: awaitingConfirm });
+  }, [reportDraft, review, notes, awaitingConfirm]);
+  useReportUnsavedText(dirty);
   const submitting = useStore(form.store, (s) => s.isSubmitting);
   const busy = submitting || deciding;
 
@@ -149,7 +179,6 @@ export default function ReviewDecisionForm({
   return (
     <>
       <ApiForm form={form} formRef={errors.formRef} className="grid gap-4">
-        <DiscardChangesGuard dirty={dirty} />
         <FormErrorAlert
           error={errors.error}
           unmappedFieldErrors={errors.unmappedFieldErrors}
@@ -189,13 +218,18 @@ export default function ReviewDecisionForm({
         title={approving ? t`Approve task “${taskTitle}”?` : t`Reject task “${taskTitle}”?`}
         description={
           approving
-            ? t`The task is marked done. The next pending review opens.`
-            : t`The task is closed and can’t be resubmitted. The next pending review opens.`
+            ? staysOnTask
+              ? t`The task is marked done.`
+              : t`The task is marked done. The next pending review opens.`
+            : staysOnTask
+              ? t`The task is closed and can’t be resubmitted.`
+              : t`The task is closed and can’t be resubmitted. The next pending review opens.`
         }
         confirmLabel={approving ? t`Approve task` : t`Reject task`}
         cancelLabel={t`Cancel`}
         destructive={!approving}
         pending={deciding}
+        finalFocus={() => !leaving.current}
         onConfirm={() => {
           if (!confirming) return;
           setDeciding(true);

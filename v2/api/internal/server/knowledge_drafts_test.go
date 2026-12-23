@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -72,22 +74,23 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	manager := f.addUser(t, f.tenant, "manager@example.test", "manager")
 	f.seedTeam(t, f.tenant, divA, "A Team", author, peer)
 	ac, pc, mc := f.login(t, author), f.login(t, peer), f.login(t, manager)
+	listA := "/api/v1/knowledge?division_id=" + divA.String()
 
-	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"status":"draft","kind":"sop"}`), "draft-create"))
+	w := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"sop"}`), "draft-create"))
 	created := decodeAs[draftDetail](t, w, http.StatusCreated)
 	if created.Status != knowledge.StatusDraft || created.Title != "Untitled document" || created.Kind != "sop" ||
 		created.DivisionID != divA.String() || created.PublishedAt != nil || created.WorkingCopy != nil {
 		t.Fatalf("draft defaults: %s", w.Body)
 	}
 	item := w.Header().Get("Location")
-	replay := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"status":"draft","kind":"sop"}`), "draft-create"))
+	replay := do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"sop"}`), "draft-create"))
 	if replay.Code != http.StatusCreated || replay.Header().Get("Location") != item {
 		t.Fatalf("idempotent replay = %d %s", replay.Code, replay.Header().Get("Location"))
 	}
 	if n := f.countRows(t, f.tenant, `SELECT count(*) FROM knowledge_items WHERE author_id = $1`, author); n != 1 {
 		t.Fatalf("items after replay = %d, want 1", n)
 	}
-	problemOf(t, do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"status":"draft","kind":"guide"}`), "draft-create")),
+	problemOf(t, do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft","kind":"guide"}`), "draft-create")),
 		http.StatusUnprocessableEntity, "idempotency_key_reused")
 
 	content := dt.Minimal("platypus procedure")
@@ -103,8 +106,8 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		problemOf(t, do(h, req(http.MethodGet, item+"/document", cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		problemOf(t, do(h, req(http.MethodGet, item+"/activity", cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
 		problemOf(t, do(h, req(http.MethodPut, "/api/v1/me/recent-knowledge/"+created.ID, cookie, "")), http.StatusNotFound, httpx.CodeNotFound)
-		for _, path := range []string{"/api/v1/knowledge", "/api/v1/knowledge?q=platypus", "/api/v1/knowledge?q=Untitled",
-			"/api/v1/knowledge?status=draft", "/api/v1/knowledge?division_id=" + divA.String()} {
+		for _, path := range []string{listA, listA + "&q=platypus", listA + "&q=Untitled",
+			listA + "&status=draft", "/api/v1/me/shared-knowledge", "/api/v1/me/shared-knowledge?q=platypus"} {
 			if slices.Contains(listIDs(t, do(h, req(http.MethodGet, path, cookie, ""))), created.ID) {
 				t.Errorf("%s: %s lists another user's draft", name, path)
 			}
@@ -112,12 +115,12 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 	}
 	hidden("division peer", pc)
 	hidden("manager", mc)
-	for _, path := range []string{"/api/v1/knowledge?status=draft", "/api/v1/knowledge?q=platypus", "/api/v1/knowledge"} {
+	for _, path := range []string{listA + "&status=draft", listA + "&q=platypus", listA} {
 		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, path, ac, ""))), created.ID) {
 			t.Errorf("author: %s misses the own draft", path)
 		}
 	}
-	if slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?status=published", ac, ""))), created.ID) {
+	if slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&status=published", ac, ""))), created.ID) {
 		t.Error("status=published lists a draft")
 	}
 
@@ -217,7 +220,7 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		if w := do(h, req(http.MethodGet, item, c, "")); w.Code != http.StatusOK {
 			t.Fatalf("published item = %d", w.Code)
 		}
-		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, "/api/v1/knowledge?q=platypus", c, ""))), created.ID) {
+		if !slices.Contains(listIDs(t, do(h, req(http.MethodGet, listA+"&q=platypus", c, ""))), created.ID) {
 			t.Error("search misses the published item")
 		}
 	}
@@ -228,7 +231,7 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Error("recent list misses the opened item")
 	}
 
-	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"status":"draft"}`), "draft-empty"))
+	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft"}`), "draft-empty"))
 	empty := w.Header().Get("Location")
 	problemOf(t, do(h, ifMatchReq(http.MethodPost, empty+"/close", pc, "", "close-empty-peer", "")), http.StatusNotFound, httpx.CodeNotFound)
 	w = do(h, ifMatchReq(http.MethodPost, empty+"/close", ac, "", "close-empty", ""))
@@ -242,7 +245,33 @@ func TestKnowledgeDraftsAndEditingSessions(t *testing.T) {
 		t.Errorf("discard audit rows = %d, want 1", n)
 	}
 
-	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"kind":"guide","title":"Old style"}`), "published-default"))
+	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","status":"draft"}`), "draft-evidence"))
+	cited := w.Header().Get("Location")
+	kpi, checkin := f.seedTaskWork(t, f.tenant, divA, f.admin, nil).kpi, uuid.NewV7()
+	f.exec(t, f.tenant, `INSERT INTO kpi_checkins (id, tenant_id, kpi_id, period_start, value, created_by, updated_by)
+		VALUES ($1, $2, $3, date_trunc('year', now())::date, 5, $4, $4)`, checkin, f.tenant, kpi, f.admin)
+	f.exec(t, f.tenant, `INSERT INTO kpi_checkin_evidence (tenant_id, kpi_id, checkin_id, kind, knowledge_id, created_by)
+		VALUES ($1, $2, $3, 'knowledge', $4, $5)`, f.tenant, kpi, checkin, strings.TrimPrefix(cited, "/api/v1/knowledge/"), f.admin)
+	closeDiscards := func(key string) bool {
+		t.Helper()
+		return decodeAs[struct {
+			Discarded bool `json:"discarded"`
+		}](t, do(h, ifMatchReq(http.MethodPost, cited+"/close", ac, "", key, "")), http.StatusOK).Discarded
+	}
+	if closeDiscards("close-evidence") {
+		t.Fatal("empty draft used as KPI evidence was discarded")
+	}
+	if w := do(h, req(http.MethodGet, cited, ac, "")); w.Code != http.StatusOK {
+		t.Fatalf("evidence draft = %d %s", w.Code, w.Body)
+	}
+	f.exec(t, f.tenant, `DELETE FROM kpi_checkin_evidence WHERE checkin_id = $1`, checkin)
+	if !closeDiscards("close-no-evidence") {
+		t.Error("empty draft kept after its evidence was removed")
+	}
+
+	problemOf(t, do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"kind":"guide","title":"No division"}`), "no-division")),
+		http.StatusUnprocessableEntity, httpx.CodeValidation)
+	w = do(h, knowIdem(req(http.MethodPost, "/api/v1/knowledge", ac, `{"division_id":"`+divA.String()+`","kind":"guide","title":"Old style"}`), "published-default"))
 	if p := decodeAs[draftDetail](t, w, http.StatusCreated); p.Status != knowledge.StatusPublished || p.PublishedAt == nil {
 		t.Fatalf("create without status: %s", w.Body)
 	}

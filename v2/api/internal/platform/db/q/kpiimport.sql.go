@@ -207,16 +207,18 @@ func (q *Queries) ImportListActiveMissions(ctx context.Context, arg ImportListAc
 }
 
 const importListCheckins = `-- name: ImportListCheckins :many
-SELECT id, kpi_id, period_start, value, note
-FROM kpi_checkins
-WHERE tenant_id = $1 AND kpi_id = ANY($2::uuid[])
-ORDER BY kpi_id, period_start
+SELECT c.id, c.kpi_id, c.period_start, c.value, c.note
+FROM kpi_checkins c
+JOIN kpis k ON k.tenant_id = c.tenant_id AND k.id = c.kpi_id AND k.division_id = $1
+WHERE c.tenant_id = $2 AND c.kpi_id = ANY($3::uuid[])
+ORDER BY c.kpi_id, c.period_start
 LIMIT 300001
 `
 
 type ImportListCheckinsParams struct {
-	TenantID uuid.UUID
-	KpiIds   []uuid.UUID
+	DivisionID uuid.UUID
+	TenantID   uuid.UUID
+	KpiIds     []uuid.UUID
 }
 
 type ImportListCheckinsRow struct {
@@ -228,7 +230,7 @@ type ImportListCheckinsRow struct {
 }
 
 func (q *Queries) ImportListCheckins(ctx context.Context, arg ImportListCheckinsParams) ([]ImportListCheckinsRow, error) {
-	rows, err := q.db.Query(ctx, importListCheckins, arg.TenantID, arg.KpiIds)
+	rows, err := q.db.Query(ctx, importListCheckins, arg.DivisionID, arg.TenantID, arg.KpiIds)
 	if err != nil {
 		return nil, err
 	}
@@ -258,14 +260,9 @@ SELECT u.id, u.email, u.display_name
 FROM users u
 WHERE u.tenant_id = $1 AND u.deactivated_at IS NULL
   AND u.id IN (
-    SELECT tm.user_id
-    FROM team_members tm
-    JOIN teams t ON t.tenant_id = tm.tenant_id AND t.id = tm.team_id AND t.deleted_at IS NULL
-    WHERE tm.tenant_id = $1 AND t.division_id = $2
-    UNION
-    SELECT ds.user_id
-    FROM division_supervisors ds
-    WHERE ds.tenant_id = $1 AND ds.division_id = $2
+    SELECT dm.user_id
+    FROM division_members dm
+    WHERE dm.tenant_id = $1 AND dm.division_id = $2
   )
 ORDER BY u.id
 LIMIT 5001
@@ -308,13 +305,14 @@ SELECT k.id, k.objective_id, k.name, k.unit, k.baseline, k.target, k.actual_sour
        k.definition, k.tracking_only, u.display_name AS pic_name
 FROM kpis k
 LEFT JOIN users u ON u.tenant_id = k.tenant_id AND u.id = k.pic_id
-WHERE k.tenant_id = $1 AND k.objective_id = ANY($2::uuid[]) AND k.deleted_at IS NULL
+WHERE k.tenant_id = $1 AND k.division_id = $2 AND k.objective_id = ANY($3::uuid[]) AND k.deleted_at IS NULL
 ORDER BY k.objective_id, k.position, k.id
 LIMIT 25001
 `
 
 type ImportListKpisParams struct {
 	TenantID     uuid.UUID
+	DivisionID   uuid.UUID
 	ObjectiveIds []uuid.UUID
 }
 
@@ -340,7 +338,7 @@ type ImportListKpisRow struct {
 }
 
 func (q *Queries) ImportListKpis(ctx context.Context, arg ImportListKpisParams) ([]ImportListKpisRow, error) {
-	rows, err := q.db.Query(ctx, importListKpis, arg.TenantID, arg.ObjectiveIds)
+	rows, err := q.db.Query(ctx, importListKpis, arg.TenantID, arg.DivisionID, arg.ObjectiveIds)
 	if err != nil {
 		return nil, err
 	}
@@ -435,14 +433,16 @@ func (q *Queries) ImportListObjectives(ctx context.Context, arg ImportListObject
 const importListTasks = `-- name: ImportListTasks :many
 SELECT id, kpi_id, title, position
 FROM tasks
-WHERE tenant_id = $1 AND kpi_id = ANY($2::uuid[]) AND deleted_at IS NULL
+WHERE tenant_id = $1 AND division_id = $2 AND kpi_id = ANY($3::uuid[]) AND deleted_at IS NULL
+  AND parent_task_id IS NULL
 ORDER BY kpi_id, position, id
 LIMIT 50001
 `
 
 type ImportListTasksParams struct {
-	TenantID uuid.UUID
-	KpiIds   []uuid.UUID
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	KpiIds     []uuid.UUID
 }
 
 type ImportListTasksRow struct {
@@ -453,7 +453,7 @@ type ImportListTasksRow struct {
 }
 
 func (q *Queries) ImportListTasks(ctx context.Context, arg ImportListTasksParams) ([]ImportListTasksRow, error) {
-	rows, err := q.db.Query(ctx, importListTasks, arg.TenantID, arg.KpiIds)
+	rows, err := q.db.Query(ctx, importListTasks, arg.TenantID, arg.DivisionID, arg.KpiIds)
 	if err != nil {
 		return nil, err
 	}
@@ -570,7 +570,7 @@ SET name = $1, unit = $2::text, baseline = $3::float8,
     direction = $7, pic_id = $8::uuid, frequency = $9,
     aggregation = $10, definition = $11::text, tracking_only = $12,
     version = version + 1
-WHERE tenant_id = $13 AND id = $14 AND deleted_at IS NULL
+WHERE tenant_id = $13 AND division_id = $14 AND id = $15 AND deleted_at IS NULL
 `
 
 type ImportUpdateKpiParams struct {
@@ -587,6 +587,7 @@ type ImportUpdateKpiParams struct {
 	Definition   pgtype.Text
 	TrackingOnly bool
 	TenantID     uuid.UUID
+	DivisionID   uuid.UUID
 	ID           uuid.UUID
 }
 
@@ -605,6 +606,7 @@ func (q *Queries) ImportUpdateKpi(ctx context.Context, arg ImportUpdateKpiParams
 		arg.Definition,
 		arg.TrackingOnly,
 		arg.TenantID,
+		arg.DivisionID,
 		arg.ID,
 	)
 	if err != nil {
@@ -642,7 +644,7 @@ func (q *Queries) ImportUpdateMissionText(ctx context.Context, arg ImportUpdateM
 const importUpdateObjective = `-- name: ImportUpdateObjective :one
 UPDATE objectives
 SET name = $1, description = $2::text, mission_id = $3, version = version + 1
-WHERE tenant_id = $4 AND id = $5 AND deleted_at IS NULL
+WHERE tenant_id = $4 AND division_id = $5 AND id = $6 AND deleted_at IS NULL
 RETURNING version
 `
 
@@ -651,6 +653,7 @@ type ImportUpdateObjectiveParams struct {
 	Description pgtype.Text
 	MissionID   uuid.UUID
 	TenantID    uuid.UUID
+	DivisionID  uuid.UUID
 	ID          uuid.UUID
 }
 
@@ -660,6 +663,7 @@ func (q *Queries) ImportUpdateObjective(ctx context.Context, arg ImportUpdateObj
 		arg.Description,
 		arg.MissionID,
 		arg.TenantID,
+		arg.DivisionID,
 		arg.ID,
 	)
 	var version int32

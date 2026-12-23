@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, type LinkOptions } from "@tanstack/react-router";
 import { ArrowDownWideNarrowIcon } from "lucide-react";
 
+import { ActiveDivisionLink } from "@/app/active-division";
 import type { DashboardDivisionSummary } from "@/api/generated/model/dashboardDivisionSummary";
 import type { RiskStatus } from "@/api/generated/model/riskStatus";
 import { DashboardDivisionPage } from "@/features/dashboard/components/division-dashboard-page";
@@ -108,14 +109,14 @@ function OverviewContent() {
         </div>
         <div aria-busy={busy || undefined} className="grid gap-3 sm:grid-cols-3">
           <RiskTile
-            label={t`Objectives ${year}`}
+            label={<YearLabel label={t`Objectives`} year={year} />}
             counts={data?.totals.objectives}
             busy={busy}
             countLink={
               onlyDivision
                 ? (risk) => ({
                     to: "/division",
-                    search: { from: "overview", division: onlyDivision, year: search.year, risk },
+                    search: { from: "overview", year: search.year, risk },
                   })
                 : undefined
             }
@@ -125,7 +126,6 @@ function OverviewContent() {
                     to: "/division",
                     search: {
                       from: "overview",
-                      division: onlyDivision,
                       year: search.year,
                       risk: "not_measured",
                     },
@@ -134,7 +134,7 @@ function OverviewContent() {
             }
           />
           <RiskTile
-            label={t`KPIs ${year}`}
+            label={<YearLabel label={t`KPIs`} year={year} />}
             counts={data?.totals.kpis}
             busy={busy}
             monitoring
@@ -142,7 +142,7 @@ function OverviewContent() {
               onlyDivision
                 ? (risk) => ({
                     to: "/division/kpis",
-                    search: { from: "overview", division: onlyDivision, year: search.year, risk },
+                    search: { from: "overview", year: search.year, risk },
                   })
                 : undefined
             }
@@ -152,7 +152,6 @@ function OverviewContent() {
                     to: "/division/kpis",
                     search: {
                       from: "overview",
-                      division: onlyDivision,
                       year: search.year,
                       risk: "not_measured",
                     },
@@ -175,7 +174,7 @@ function OverviewContent() {
           />
         </div>
         <section aria-labelledby="divisions-heading" className="grid gap-3">
-          <h2 id="divisions-heading" className="font-heading text-lg font-semibold">
+          <h2 id="divisions-heading" className="sr-only">
             {t`Divisions ${year}`}
           </h2>
           {data?.truncated ? (
@@ -260,6 +259,14 @@ function OverviewContent() {
   );
 }
 
+function YearLabel({ label, year }: { label: string; year: number }) {
+  return (
+    <>
+      {label} <span className="sr-only">{year}</span>
+    </>
+  );
+}
+
 function objectiveRiskLink(division: string, year: number | undefined) {
   return (risk: RiskStatus): LinkOptions => ({
     to: "/division",
@@ -286,13 +293,14 @@ function NeedsCheckinLink({
   if (row.kpis_needing_checkin <= 0) return null;
   const count = format.number(row.kpis_needing_checkin);
   return (
-    <Link
+    <ActiveDivisionLink
+      divisionId={row.division.id}
       to="/division/kpis"
-      search={{ from: "overview", division: row.division.id, year, needs_checkin: true }}
+      search={{ from: "overview", year, needs_checkin: true }}
       className="relative z-10 w-fit text-xs underline underline-offset-4"
     >
       {t`${count} need actuals`}
-    </Link>
+    </ActiveDivisionLink>
   );
 }
 
@@ -341,9 +349,13 @@ function DivisionCard({ row, year }: { row: DashboardDivisionSummary; year: numb
       <DivisionLink row={row} year={year} stretched />
       <div className="grid gap-1 text-sm">
         <span className="text-muted-foreground">{t`Objective achievement`}</span>
-        <ProgressBar value={row.objective_achievement} label={t`Objective achievement`} />
+        <ProgressBar
+          emptyAtStart
+          value={row.objective_achievement}
+          label={t`Objective achievement`}
+        />
         <span className="text-muted-foreground">{t`KPI achievement`}</span>
-        <ProgressBar value={row.kpi_achievement} label={t`KPI achievement`} />
+        <ProgressBar emptyAtStart value={row.kpi_achievement} label={t`KPI achievement`} />
       </div>
       <dl className="grid gap-1 text-sm">
         {lines.map((l) => (

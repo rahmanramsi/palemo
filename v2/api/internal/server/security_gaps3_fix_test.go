@@ -29,7 +29,7 @@ func TestGaps3KnowledgeListDisplayVersion(t *testing.T) {
 	id := item[strings.LastIndex(item, "/")+1:]
 	list := func() (int32, int32) {
 		t.Helper()
-		w := do(h, req(http.MethodGet, "/api/v1/knowledge?limit=50", c, ""))
+		w := do(h, req(http.MethodGet, "/api/v1/knowledge?limit=50&division_id="+div.String(), c, ""))
 		var page struct {
 			Items []struct {
 				ID             string `json:"id"`

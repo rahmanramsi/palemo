@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { inlineFilterCount } from "@/shared/data-table/filter-layout";
+import { FilterLabels } from "@/shared/forms/filter-labels";
 import { revealOnOpen } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { MD_QUERY, useMediaQuery } from "@/shared/overlays/use-media-query";
@@ -48,47 +49,59 @@ export function CollapsibleFilters({
 
   if (desktop && inline < fields.length) {
     return (
-      <DesktopFilters
-        label={label}
-        search={search}
-        inline={fields.slice(0, inline)}
-        more={fields.slice(inline)}
-        activeCount={activeCount}
-        moreActiveCount={moreActiveCount ?? activeCount}
-        onClearAll={onClearAll}
-        expanded={expanded}
-        setExpanded={setExpanded}
-        className={className}
-      />
+      <FilterLabels hidden>
+        <DesktopFilters
+          label={label}
+          search={search}
+          inline={fields.slice(0, inline)}
+          more={fields.slice(inline)}
+          activeCount={activeCount}
+          moreActiveCount={moreActiveCount ?? activeCount}
+          onClearAll={onClearAll}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          className={className}
+        />
+      </FilterLabels>
     );
   }
 
   return (
-    <div role="search" aria-label={label} className={cn("grid items-start gap-3", className)}>
-      <div className="flex items-end gap-2 md:contents">
-        {search ? <div className="grid min-w-0 flex-1 md:contents">{search}</div> : null}
-        <Button
-          type="button"
-          variant="outline"
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={() => setExpanded((v) => !v)}
-          className="shrink-0 pointer-coarse:h-11 md:hidden"
+    <FilterLabels hidden>
+      <div role="search" aria-label={label} className={cn("grid items-start gap-3", className)}>
+        <div className="flex items-end gap-2 md:contents">
+          {search ? <div className="grid min-w-0 flex-1 md:contents">{search}</div> : null}
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            aria-label={
+              activeCount > 0 ? t`Filters, ${{ moreActiveCount: activeCount }} active` : undefined
+            }
+            onClick={() => setExpanded((v) => !v)}
+            className="shrink-0 pointer-coarse:h-11 md:hidden"
+          >
+            <SlidersHorizontalIcon aria-hidden="true" data-icon="inline-start" />
+            {t`Filters`}
+            {activeCount > 0 ? (
+              <Badge variant="secondary" className="font-numeric tabular-nums">
+                {activeCount}
+              </Badge>
+            ) : null}
+          </Button>
+        </div>
+        <div
+          id={panelId}
+          className={cn(
+            expanded ? ["grid items-start gap-3 sm:grid-cols-2", revealOnOpen] : "hidden",
+            "md:contents",
+          )}
         >
-          <SlidersHorizontalIcon aria-hidden="true" data-icon="inline-start" />
-          {activeCount > 0 ? t`Filters (${activeCount})` : t`Filters`}
-        </Button>
+          {children}
+        </div>
       </div>
-      <div
-        id={panelId}
-        className={cn(
-          expanded ? ["grid items-start gap-3 sm:grid-cols-2", revealOnOpen] : "hidden",
-          "md:contents",
-        )}
-      >
-        {children}
-      </div>
-    </div>
+    </FilterLabels>
   );
 }
 

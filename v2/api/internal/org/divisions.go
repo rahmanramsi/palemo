@@ -15,12 +15,16 @@ import (
 	"github.com/palemo/palemo/v2/api/internal/platform/db/q"
 	"github.com/palemo/palemo/v2/api/internal/platform/httpx"
 	"github.com/palemo/palemo/v2/api/internal/platform/pagination"
+	"github.com/palemo/palemo/v2/api/internal/tasknum"
 )
-
-const CodeSupervisorRoleRequired = "supervisor_role_required"
 
 var errDivisionNameTaken = apperr.New(apperr.ErrConflict, httpx.CodeConflict,
 	"A division with this name already exists.")
+
+const CodeTaskPrefixTaken = "task_prefix_taken"
+
+var errTaskPrefixTaken = apperr.New(apperr.ErrConflict, CodeTaskPrefixTaken,
+	"Another division uses this task prefix.")
 
 type divisionRow = q.GetDivisionRow
 
@@ -42,7 +46,7 @@ func divisionFrom(r divisionRow, x divisionExtras) Division {
 		ms = []Mission{}
 	}
 	return Division{
-		ID: r.ID, Name: r.Name, Vision: textPtr(r.Vision), Missions: ms,
+		ID: r.ID, Name: r.Name, TaskPrefix: r.TaskPrefix, Vision: textPtr(r.Vision), Missions: ms,
 		Supervisors: sups, TeamCount: x.counts[r.ID], MemberCount: x.members[r.ID], ObjectiveCount: x.objectives[r.ID], Version: r.Version, CreatedAt: UTC(r.CreatedAt), UpdatedAt: UTC(r.UpdatedAt),
 		ArchivedAt: timePtr(r.ArchivedAt),
 	}
@@ -59,7 +63,7 @@ func supervisorsOf(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, ids [
 		return divisionExtras{}, err
 	}
 	for _, r := range rows {
-		out.sups[r.DivisionID] = append(out.sups[r.DivisionID], Person{ID: r.UserID, Name: r.DisplayName, Role: r.Role})
+		out.sups[r.DivisionID] = append(out.sups[r.DivisionID], Person{ID: r.UserID, Name: r.DisplayName, TenantRole: r.TenantRole.String})
 	}
 	counts, err := qq.CountDivisionTeams(ctx, q.CountDivisionTeamsParams{TenantID: tenantID, DivisionIds: ids})
 	if err != nil {
@@ -108,10 +112,10 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 	if err := authz.Require(ctx, authz.ActionDivisionList, authz.Resource{}); err != nil {
 		return Page[Division]{}, err
 	}
-	if archived && p.Role != authz.RoleAdmin {
+	if archived && !p.IsAdmin() {
 		return Page[Division]{}, authz.Decision{Effect: authz.Deny}.Err()
 	}
-	vis := authz.ReadableDivisions(p)
+	vis := divisionVisibility{membersOnly: !p.SeesAllDivisions(), viewerID: p.UserID}
 	filters := pagination.Filters{"q": f.Q}
 	if archived {
 		filters["archived"] = "true"
@@ -120,11 +124,6 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 	var out Page[Division]
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
-		if !vis.All && len(vis.IDs) == 0 {
-			_, err := pagination.Decode(lq.Cursor, fh)
-			out = Page[Division]{Items: []Division{}}
-			return err
-		}
 		resolveBoundaryWithListVisibility := func(id uuid.UUID) ([]string, error) {
 			r, err := qq.GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: id})
 			if err != nil {
@@ -133,7 +132,7 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 				}
 				return nil, err
 			}
-			if !vis.All && !slices.Contains(vis.IDs, r.ID) {
+			if vis.membersOnly && !p.MemberOf(r.ID) {
 				return nil, pagination.ErrInvalidCursor
 			}
 			return []string{r.Name}, nil
@@ -161,51 +160,40 @@ func (s *Service) ListDivisions(ctx context.Context, lq ListQuery, f NameList, a
 	return out, err
 }
 
-func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis authz.DivisionFilter, f NameList, archived bool, after []string, id uuid.UUID, limit int32, backward bool) ([]divisionRow, error) {
+type divisionVisibility struct {
+	membersOnly bool
+	viewerID    uuid.UUID
+}
+
+func fetchDivisions(ctx context.Context, qq *q.Queries, tenantID uuid.UUID, vis divisionVisibility, f NameList, archived bool, after []string, id uuid.UUID, limit int32, backward bool) ([]divisionRow, error) {
 	shape := f.Sort.ShapeOf(after == nil, backward)
+	mo, viewer := vis.membersOnly, vis.viewerID
 	if f.Sort.Key == SortCreatedAt {
 		at, err := pagination.TimeBound(after, shape)
 		if err != nil {
 			return nil, err
 		}
-		switch {
-		case vis.All && shape == pagination.After:
-			rs, err := qq.ListDivisionsByCreated(ctx, q.ListDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, Archived: archived, AfterAt: at, AfterID: id, RowLimit: limit})
+		if shape == pagination.After {
+			rs, err := qq.ListDivisionsByCreated(ctx, q.ListDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, Archived: archived, MembersOnly: mo, ViewerID: viewer, AfterAt: at, AfterID: id, RowLimit: limit})
 			return convRows(rs, func(r q.ListDivisionsByCreatedRow) divisionRow { return divisionRow(r) }), err
-		case vis.All:
-			rs, err := qq.ListDivisionsByCreatedBefore(ctx, q.ListDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, BeforeAt: at, BeforeID: id, RowLimit: limit})
-			return convRows(rs, func(r q.ListDivisionsByCreatedBeforeRow) divisionRow { return divisionRow(r) }), err
-		case shape == pagination.After:
-			rs, err := qq.ListVisibleDivisionsByCreated(ctx, q.ListVisibleDivisionsByCreatedParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, AfterAt: at, AfterID: id, RowLimit: limit})
-			return convRows(rs, func(r q.ListVisibleDivisionsByCreatedRow) divisionRow { return divisionRow(r) }), err
-		default:
-			rs, err := qq.ListVisibleDivisionsByCreatedBefore(ctx, q.ListVisibleDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, BeforeAt: at, BeforeID: id, RowLimit: limit})
-			return convRows(rs, func(r q.ListVisibleDivisionsByCreatedBeforeRow) divisionRow { return divisionRow(r) }), err
 		}
+		rs, err := qq.ListDivisionsByCreatedBefore(ctx, q.ListDivisionsByCreatedBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, MembersOnly: mo, ViewerID: viewer, BeforeAt: at, BeforeID: id, RowLimit: limit})
+		return convRows(rs, func(r q.ListDivisionsByCreatedBeforeRow) divisionRow { return divisionRow(r) }), err
 	}
 	name, err := pagination.NameBound(after)
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case vis.All && shape == pagination.After:
-		rs, err := qq.ListDivisions(ctx, q.ListDivisionsParams{TenantID: tenantID, Q: f.Q, Archived: archived, AfterName: name, AfterID: id, RowLimit: limit})
+	switch shape {
+	case pagination.After:
+		rs, err := qq.ListDivisions(ctx, q.ListDivisionsParams{TenantID: tenantID, Q: f.Q, Archived: archived, MembersOnly: mo, ViewerID: viewer, AfterName: name, AfterID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListDivisionsRow) divisionRow { return divisionRow(r) }), err
-	case vis.All && shape == pagination.Before:
-		rs, err := qq.ListDivisionsBefore(ctx, q.ListDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, BeforeName: name, BeforeID: id, RowLimit: limit})
+	case pagination.Before:
+		rs, err := qq.ListDivisionsBefore(ctx, q.ListDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, MembersOnly: mo, ViewerID: viewer, BeforeName: name, BeforeID: id, RowLimit: limit})
 		return convRows(rs, func(r q.ListDivisionsBeforeRow) divisionRow { return divisionRow(r) }), err
-	case vis.All:
-		rs, err := qq.ListDivisionsLast(ctx, q.ListDivisionsLastParams{TenantID: tenantID, Q: f.Q, Archived: archived, RowLimit: limit})
-		return convRows(rs, func(r q.ListDivisionsLastRow) divisionRow { return divisionRow(r) }), err
-	case shape == pagination.After:
-		rs, err := qq.ListVisibleDivisions(ctx, q.ListVisibleDivisionsParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, AfterName: name, AfterID: id, RowLimit: limit})
-		return convRows(rs, func(r q.ListVisibleDivisionsRow) divisionRow { return divisionRow(r) }), err
-	case shape == pagination.Before:
-		rs, err := qq.ListVisibleDivisionsBefore(ctx, q.ListVisibleDivisionsBeforeParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, BeforeName: name, BeforeID: id, RowLimit: limit})
-		return convRows(rs, func(r q.ListVisibleDivisionsBeforeRow) divisionRow { return divisionRow(r) }), err
 	default:
-		rs, err := qq.ListVisibleDivisionsLast(ctx, q.ListVisibleDivisionsLastParams{TenantID: tenantID, Q: f.Q, Archived: archived, DivisionIds: vis.IDs, RowLimit: limit})
-		return convRows(rs, func(r q.ListVisibleDivisionsLastRow) divisionRow { return divisionRow(r) }), err
+		rs, err := qq.ListDivisionsLast(ctx, q.ListDivisionsLastParams{TenantID: tenantID, Q: f.Q, Archived: archived, MembersOnly: mo, ViewerID: viewer, RowLimit: limit})
+		return convRows(rs, func(r q.ListDivisionsLastRow) divisionRow { return divisionRow(r) }), err
 	}
 }
 
@@ -242,8 +230,12 @@ func (s *Service) CreateDivision(ctx context.Context, in DivisionInput) (Divisio
 	var d Division
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
+		prefix, err := tasknum.AutoPrefix(ctx, qq, p.TenantID, in.Name)
+		if err != nil {
+			return err
+		}
 		r, err := qq.CreateDivision(ctx, q.CreateDivisionParams{
-			TenantID: p.TenantID, Name: in.Name, Vision: ptrText(in.Vision),
+			TenantID: p.TenantID, Name: in.Name, Vision: ptrText(in.Vision), TaskPrefix: prefix,
 		})
 		if IsUniqueViolation(err, "divisions_tenant_name_uidx") {
 			return errDivisionNameTaken
@@ -260,7 +252,7 @@ func (s *Service) CreateDivision(ctx context.Context, in DivisionInput) (Divisio
 			x.missions = map[uuid.UUID][]Mission{r.ID: ms}
 		}
 		d = divisionFrom(divisionRow(r), x)
-		after := profileFields(audit.Fields{"name": r.Name}, d.Vision)
+		after := profileFields(audit.Fields{"name": r.Name, "task_prefix": r.TaskPrefix}, d.Vision)
 		after["missions"] = missionsAudit(d.Missions)
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "division.create", EntityType: audit.EntityDivision, EntityID: r.ID,
@@ -276,11 +268,12 @@ func profileFields(f audit.Fields, vision *string) audit.Fields {
 }
 
 type DivisionPatch struct {
-	Name      *string
-	SetVision bool
-	Vision    *string
-	Missions  []MissionItem
-	MatchText bool
+	Name       *string
+	TaskPrefix *string
+	SetVision  bool
+	Vision     *string
+	Missions   []MissionItem
+	MatchText  bool
 }
 
 func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int32, in DivisionPatch) (Division, error) {
@@ -297,6 +290,11 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 			return Division{}, err
 		}
 	}
+	if in.TaskPrefix != nil {
+		if err := authz.Require(ctx, authz.ActionDivisionSetTaskPrefix, res); err != nil {
+			return Division{}, err
+		}
+	}
 	var d Division
 	err = s.InTx(ctx, func(tx pgx.Tx) error {
 		qq := q.New(tx)
@@ -306,6 +304,11 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 		}
 		if err := CheckVersion(version, missionReplacementLock.Version); err != nil {
 			return err
+		}
+		if in.TaskPrefix != nil {
+			if err := qq.LockDivisionTaskPrefixes(ctx, p.TenantID); err != nil {
+				return err
+			}
 		}
 		cur, err := qq.GetDivision(ctx, q.GetDivisionParams{TenantID: p.TenantID, ID: id})
 		if err != nil {
@@ -318,11 +321,14 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 			}
 		}
 		r, err := qq.UpdateDivision(ctx, q.UpdateDivisionParams{
-			Name: ptrText(in.Name), SetVision: in.SetVision, Vision: ptrText(in.Vision),
+			Name: ptrText(in.Name), SetVision: in.SetVision, Vision: ptrText(in.Vision), TaskPrefix: ptrText(in.TaskPrefix),
 			TenantID: p.TenantID, ID: id, Version: version,
 		})
 		if IsUniqueViolation(err, "divisions_tenant_name_uidx") {
 			return errDivisionNameTaken
+		}
+		if IsUniqueViolation(err, "divisions_tenant_task_prefix_key") {
+			return errTaskPrefixTaken
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrVersionMismatch
@@ -335,67 +341,14 @@ func (s *Service) UpdateDivision(ctx context.Context, id uuid.UUID, version int3
 			return err
 		}
 		d = divisionFrom(divisionRow(r), sups)
-		before := profileFields(audit.Fields{"name": cur.Name, "version": cur.Version}, textPtr(cur.Vision))
-		after := profileFields(audit.Fields{"name": r.Name, "version": r.Version}, d.Vision)
+		before := profileFields(audit.Fields{"name": cur.Name, "task_prefix": cur.TaskPrefix, "version": cur.Version}, textPtr(cur.Vision))
+		after := profileFields(audit.Fields{"name": r.Name, "task_prefix": r.TaskPrefix, "version": r.Version}, d.Vision)
 		if in.Missions != nil {
 			before["missions"], after["missions"] = missionsAudit(msBefore), missionsAudit(msAfter)
 		}
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "division.update", EntityType: audit.EntityDivision, EntityID: id,
 			Before: before, After: after,
-		})
-	})
-	return d, err
-}
-
-func (s *Service) SetDivisionSupervisors(ctx context.Context, id uuid.UUID, version int32, userIDs []uuid.UUID) (Division, error) {
-	p, err := authz.MustPrincipal(ctx)
-	if err != nil {
-		return Division{}, err
-	}
-	if err := authz.Require(ctx, authz.ActionDivisionSetSupervisors, authz.Resource{DivisionID: id}); err != nil {
-		return Division{}, err
-	}
-	var d Division
-	err = s.InTx(ctx, func(tx pgx.Tx) error {
-		qq := q.New(tx)
-		lock, err := qq.LockDivision(ctx, q.LockDivisionParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return notFoundIfNoRows(err)
-		}
-		if err := CheckVersion(version, lock.Version); err != nil {
-			return err
-		}
-		before, err := qq.DeleteDivisionSupervisors(ctx, q.DeleteDivisionSupervisorsParams{TenantID: p.TenantID, DivisionID: id})
-		if err != nil {
-			return err
-		}
-		after := []uuid.UUID{}
-		if len(userIDs) > 0 {
-			after, err = qq.InsertDivisionSupervisors(ctx, q.InsertDivisionSupervisorsParams{
-				DivisionID: id, CreatedBy: p.UserID, TenantID: p.TenantID, UserIds: userIDs,
-			})
-			if err != nil {
-				return err
-			}
-		}
-		if len(after) != len(userIDs) {
-			return apperr.New(apperr.ErrValidation, CodeSupervisorRoleRequired,
-				"Every supervisor must be an active user with role supervisor.")
-		}
-		r, err := qq.BumpDivisionVersion(ctx, q.BumpDivisionVersionParams{TenantID: p.TenantID, ID: id})
-		if err != nil {
-			return err
-		}
-		sups, err := supervisorsOf(ctx, qq, p.TenantID, []uuid.UUID{id}, s.currentYear(ctx, p))
-		if err != nil {
-			return err
-		}
-		d = divisionFrom(divisionRow(r), sups)
-		return audit.Record(ctx, tx, audit.Event{
-			Action: "division.set_supervisors", EntityType: audit.EntityDivision, EntityID: id,
-			Before: audit.Fields{"supervisor_ids": sortedIDs(before), "version": lock.Version},
-			After:  audit.Fields{"supervisor_ids": sortedIDs(after), "version": r.Version},
 		})
 	})
 	return d, err

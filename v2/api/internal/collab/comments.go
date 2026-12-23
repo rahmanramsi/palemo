@@ -243,7 +243,7 @@ func (s *Service) DeleteComment(ctx context.Context, taskID, id uuid.UUID, versi
 		if err != nil {
 			return err
 		}
-		if cur.AuthorID != p.UserID && p.Role != authz.RoleAdmin {
+		if cur.AuthorID != p.UserID && !p.IsAdmin() {
 			return errNotAuthor
 		}
 		if cur.DeletedAt.Valid {
@@ -275,7 +275,7 @@ func (s *Service) commentOut(ctx context.Context, qq *q.Queries, p authz.Princip
 	row := q.ListTaskCommentsAfterRow{ID: r.ID, TaskID: r.TaskID, AuthorID: r.AuthorID, Body: r.Body, CreatedAt: r.CreatedAt,
 		EditedAt: r.EditedAt, DeletedAt: r.DeletedAt, Version: r.Version}
 	if len(names) == 1 {
-		row.AuthorName, row.AuthorRole = names[0].DisplayName, names[0].Role
+		row.AuthorName, row.AuthorTenantRole = names[0].DisplayName, names[0].TenantRole
 	}
 	out, err := s.withMentions(ctx, qq, p, canComment(p, res), []q.ListTaskCommentsAfterRow{row})
 	if err != nil {
@@ -296,20 +296,20 @@ func (s *Service) withMentions(ctx context.Context, qq *q.Queries, p authz.Princ
 			return nil, err
 		}
 		for _, m := range ms {
-			byComment[m.CommentID] = append(byComment[m.CommentID], Person{ID: m.UserID, Name: m.DisplayName, Role: m.Role})
+			byComment[m.CommentID] = append(byComment[m.CommentID], Person{ID: m.UserID, Name: m.DisplayName, TenantRole: m.TenantRole.String})
 		}
 	}
 	out := make([]Comment, 0, len(rows))
 	for _, r := range rows {
 		deleted := r.DeletedAt.Valid
-		c := Comment{ID: r.ID, TaskID: r.TaskID, Author: Person{ID: r.AuthorID, Name: r.AuthorName, Role: r.AuthorRole},
+		c := Comment{ID: r.ID, TaskID: r.TaskID, Author: Person{ID: r.AuthorID, Name: r.AuthorName, TenantRole: r.AuthorTenantRole.String},
 			Body: r.Body, CreatedAt: r.CreatedAt.Time.UTC(), EditedAt: tsPtr(r.EditedAt), Deleted: deleted, Version: r.Version,
 			Mentions: byComment[r.ID]}
 		if c.Mentions == nil {
 			c.Mentions = []Person{}
 		}
 		c.CanEdit = !deleted && mayComment && r.AuthorID == p.UserID
-		c.CanDelete = !deleted && (r.AuthorID == p.UserID || p.Role == authz.RoleAdmin)
+		c.CanDelete = !deleted && (r.AuthorID == p.UserID || p.IsAdmin())
 		out = append(out, c)
 	}
 	return out, nil

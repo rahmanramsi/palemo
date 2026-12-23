@@ -14,9 +14,9 @@ import {
   When,
 } from "@/features/reviews/components/review-meta";
 import {
-  AssigneeName,
   ResubmissionNo,
   ReviewParent,
+  ReviewPic,
   ReviewQueueCard,
   ReviewRowMenu,
   ReviewTaskLink,
@@ -29,7 +29,6 @@ import { EmptyState } from "@/shared/async/empty-state";
 import { PageHeader } from "@/shared/components/page";
 import { DataTable } from "@/shared/data-table/data-table";
 import type { DataTableColumn } from "@/shared/data-table/types";
-import { HelpPopover } from "@/shared/display/help-popover";
 import { useRememberListSearch } from "@/shared/lib/list-memory";
 
 const routeApi = getRouteApi("/_app/reviews/");
@@ -49,7 +48,7 @@ export function ReviewsPage() {
 
   const pending = status === "pending";
   const items = query.data?.items ?? [];
-  const showScope = pending && items.some((r) => r.reviewer_scope !== "division_supervisors");
+  const showScope = pending && items.some((r) => r.reviewer_scope !== "supervisors");
   const columns: DataTableColumn<ReviewQueueItem>[] = [
     {
       id: "task",
@@ -75,19 +74,12 @@ export function ReviewsPage() {
       header: t`PIC`,
       width: "9rem",
       skeletonWidth: "6rem",
-      cell: (r) => <AssigneeName item={r} />,
+      cell: (r) => <ReviewPic item={r} />,
     },
     pending
       ? {
           id: "waiting",
-          header: (
-            <span className="inline-flex items-center gap-0.5">
-              {t`Waiting`}
-              <HelpPopover label={t`Waiting`} className="-my-1">
-                {t`Hourglass: waiting 2 days or longer`}
-              </HelpPopover>
-            </span>
-          ),
+          header: t`Waiting`,
           width: "7rem",
           align: "end",
           skeletonWidth: "4rem",
@@ -137,7 +129,7 @@ export function ReviewsPage() {
       <PageHeader title={title} />
       <div className="grid gap-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <div className="flex items-end gap-2">
+          <div className="flex items-center gap-2">
             <ReviewQueueFilter current={status} />
             {pending && role !== "staff" ? (
               <span className="flex h-9 items-center pointer-coarse:h-11">

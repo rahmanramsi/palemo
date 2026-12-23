@@ -10,10 +10,18 @@ import { TASK_REVIEWS_HEADING_ID } from "@/features/reviews/components/task-revi
 import { fetchLatestTask, useSubmitForReview } from "@/features/reviews/mutations";
 import { useReviewerSummary } from "@/features/tasks/components/task-reviewer";
 import { FormErrorAlert } from "@/shared/forms/form-error-alert";
-import { useFormat } from "@/shared/lib/format";
+import { PAGE_HEADING_ID } from "@/shared/components/page";
 import { ConfirmDialog } from "@/shared/overlays/confirm-dialog";
 
 const NOTES_MAX = 4000;
+
+const focusAfterSubmit = () => {
+  const target =
+    document.getElementById(TASK_REVIEWS_HEADING_ID) ??
+    document.querySelector<HTMLElement>("[data-task-status-control]") ??
+    document.getElementById(PAGE_HEADING_ID);
+  target?.focus();
+};
 
 export default function SubmitReviewDialog({
   task,
@@ -25,14 +33,12 @@ export default function SubmitReviewDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useLingui();
-  const format = useFormat();
   const queryClient = useQueryClient();
   const notesId = useId();
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<unknown>(null);
   const { submit, isPending } = useSubmitForReview(task);
   const title = task.title;
-  const unchecked = task.checklist_total - task.checklist_done;
   const reviewer = useReviewerSummary(task);
 
   const confirm = () => {
@@ -42,7 +48,7 @@ export default function SubmitReviewDialog({
       .then(() => {
         onOpenChange(false);
         setNotes("");
-        requestAnimationFrame(() => document.getElementById(TASK_REVIEWS_HEADING_ID)?.focus());
+        requestAnimationFrame(focusAfterSubmit);
       })
       .catch((e: unknown) => {
         setError(e);
@@ -58,7 +64,7 @@ export default function SubmitReviewDialog({
         onOpenChange(next);
       }}
       title={t`Submit “${title}” for review?`}
-      description={t`Details and checklist can’t be changed while in review.`}
+      description={t`Details can’t be changed while in review.`}
       confirmLabel={t`Submit for review`}
       pending={isPending}
       onConfirm={confirm}
@@ -70,12 +76,6 @@ export default function SubmitReviewDialog({
           <span className="text-muted-foreground"> · {reviewer.source}</span>
         ) : null}
       </p>
-      {unchecked > 0 ? (
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t`Open checklist items`}</span>{" "}
-          <span className="font-numeric font-medium tabular-nums">{format.number(unchecked)}</span>
-        </p>
-      ) : null}
       <div className="grid gap-1.5">
         <Label htmlFor={notesId}>{t`Note for the reviewer`}</Label>
         <Textarea

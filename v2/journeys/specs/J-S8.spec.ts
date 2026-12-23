@@ -1,6 +1,7 @@
+import { taskStatusControl } from "../lib/detail";
 import { expect, test } from "../lib/journey";
-import { expectNotOpen, expectTasksPage, findMyTask, laneCard, openTaskPage } from "../lib/tasks";
-import type { Locator, Page } from "@playwright/test";
+import { decisionAnnouncement, decisionSection, expectNotInQueue, findInQueue, openReviewQueue } from "../lib/supervisor-reviews";
+import { expectNotOpen, expectTasksPage, findMyTask, laneCard, openTaskDetail } from "../lib/tasks";
 
 test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async ({ j, page }) => {
   const title = `${j.uid("selesai")} ${j.project}`;
@@ -9,7 +10,6 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   const resubmitNote = "JRN angka sudah dilengkapi";
   const main = page.getByRole("main");
   const history = main.getByRole("region", { name: "Review history" });
-  const queueLink = main.getByRole("table", { name: "Waiting reviews" }).getByRole("link", { name: title, exact: true });
 
   async function signOut() {
     await j.account("Sign out");
@@ -17,18 +17,14 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   }
 
   async function openFromReviewQueue() {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    await clickNextThroughQueueUntilVisible(page, queueLink);
-    await queueLink.click();
+    await openReviewQueue(j);
+    await (await findInQueue(page, title)).click();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
   }
 
   async function expectQueueWithoutTask() {
-    await j.nav("Review queue");
-    await expect(page.getByRole("heading", { level: 1, name: "Review queue" })).toBeVisible();
-    await clickNextThroughQueueUntilVisible(page, queueLink);
-    await expect(queueLink).toHaveCount(0);
+    await openReviewQueue(j);
+    await expectNotInQueue(page, title);
   }
 
   await j.login("staff");
@@ -46,7 +42,7 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
     const confirm = page.getByRole("alertdialog", { name: `Submit “${title}” for review?` });
     await confirm.getByRole("textbox", { name: "Note for the reviewer" }).fill(submitNote);
     await confirm.getByRole("button", { name: "Submit for review" }).click();
-    await expect(main.getByText("In review", { exact: true }).first()).toBeVisible();
+    await expect(taskStatusControl(main)).toHaveAccessibleName("Status: In review");
     await signOut();
   });
 
@@ -55,25 +51,28 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   await j.step(2, `Supervisor meminta revisi dengan catatan "${revisionNote}", lalu keluar`, async () => {
     await openFromReviewQueue();
     await main.getByRole("textbox", { name: "Notes for the PIC" }).fill(revisionNote);
+    await expect(main.getByRole("button", { name: "Request revision" })).toBeEnabled();
     await main.getByRole("button", { name: "Request revision" }).click();
-    await expect(main.getByText(`Revision requested for “${title}”`)).toBeVisible();
+    await expect(decisionAnnouncement(page, `Revision requested for “${title}”`)).toBeVisible();
     await signOut();
   });
 
   await j.login("staff");
 
-  await j.step(3, "Staff membuka task dari kolom \"In progress\" (penanda Revision requested) di Tasks dan mengajukan ulang", async () => {
+  await j.step(3, "Staff: Tasks › Assigned to me, cari judul, buka kartu di kolom \"In progress\" (Detail task berpenanda Revision requested) lalu ajukan ulang", async () => {
     await expectTasksPage(page);
     await findMyTask(page, title);
-    await expect(laneCard(page, "In progress", title)).toContainText("Revision requested");
-    await openTaskPage(page, title);
+    await expect(laneCard(page, "In progress", title)).toHaveCount(1);
+    await openTaskDetail(page, title);
     await expect(main.getByRole("alert").filter({ hasText: "Revision requested" })).toContainText(revisionNote);
     await main.getByRole("button", { name: "Resubmit for review" }).click();
     const confirm = page.getByRole("alertdialog", { name: /for review\?$/ });
     await confirm.getByRole("textbox", { name: "Note for the reviewer" }).fill(resubmitNote);
     await confirm.getByRole("button", { name: /^(Resubmit|Submit) for review$/ }).click();
-    await expect(main.getByText("In review", { exact: true }).first()).toBeVisible();
-    await expect(history.getByText(/Submission #2\s*In review/)).toBeVisible();
+    await expect(taskStatusControl(main)).toHaveAccessibleName("Status: In review");
+    await expect(main.getByText(/^Submitted .+ by Dev Staff$/)).toBeVisible();
+    await expect(history.getByText("Submission #2", { exact: true })).toBeVisible();
+    await expect(history.getByText(resubmitNote)).toBeVisible();
     await signOut();
   });
 
@@ -81,10 +80,11 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
 
   await j.step(4, "Supervisor menemukan pengajuan ke-2 di Review queue dan menyetujuinya", async () => {
     await openFromReviewQueue();
-    await expect(main.getByRole("region", { name: "Submitted work" }).getByText(resubmitNote)).toBeVisible();
+    await expect(decisionSection(page).getByText("Submission #2")).toBeVisible();
+    await expect(decisionSection(page).getByText(resubmitNote)).toBeVisible();
     await main.getByRole("button", { name: "Approve task" }).click();
     await page.getByRole("alertdialog", { name: `Approve task “${title}”?` }).getByRole("button", { name: "Approve task" }).click();
-    await expect(page.getByRole("status").filter({ hasText: `Approved “${title}”` })).toBeVisible();
+    await expect(decisionAnnouncement(page, `Approved “${title}”`)).toBeVisible();
   });
 
   await j.step(5, "Task tidak lagi ada di Review queue, lalu keluar", async () => {
@@ -102,7 +102,7 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   });
 
   await j.step(7, "Buka task dari kolom Done: status Done, riwayat dua pengajuan", async () => {
-    await openTaskPage(page, title);
+    await openTaskDetail(page, title);
     await expectDoneWithFullHistory();
   });
 
@@ -113,22 +113,12 @@ test("J-S8 Menyelesaikan task sampai Done setelah revisi (lintas role)", async (
   });
 
   async function expectDoneWithFullHistory() {
-    await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
-    await expect(main.getByRole("button", { name: /^(Resubmit|Submit) for review$/ })).toHaveCount(0);
+    await expect(taskStatusControl(main)).toHaveAccessibleName("Status: Done");
+    await expect(main.getByRole("button", { name: "Resubmit for review" })).toHaveCount(0);
+    await expect(main.getByText(/^Approved .+ by Dev Supervisor$/)).toBeVisible();
     await expect(history.getByText(/Submission #1\s*Revision requested/)).toBeVisible();
     await expect(history.getByText(revisionNote)).toBeVisible();
     await expect(history.getByText(/Submission #2\s*Approved/)).toBeVisible();
     await expect(history.getByText(resubmitNote)).toBeVisible();
   }
 });
-
-async function clickNextThroughQueueUntilVisible(page: Page, target: Locator) {
-  const next = page.getByRole("navigation", { name: "Review pages" }).getByRole("button", { name: "Next" });
-  await expect(page.getByRole("table", { name: "Waiting reviews" }).or(page.getByText(/No .*reviews/)).first()).toBeVisible();
-  for (let i = 0; i < 20; i++) {
-    if (await target.isVisible()) return;
-    if (!(await next.isVisible()) || (await next.isDisabled())) return;
-    await next.click();
-    await page.waitForTimeout(800);
-  }
-}

@@ -52,7 +52,10 @@ describe("batchMatcher", () => {
     expect(match(["/api/v1/tasks", { assignee: "me" }])).toBe(true);
     expect(match([`/api/v1/tasks/${task}`])).toBe(true);
     expect(match([`/api/v1/tasks/${task}/activity`])).toBe(true);
+    expect(match([`/api/v1/tasks/${task}/feed`, "infinite", 3])).toBe(true);
+    expect(match([`/api/v1/tasks/${other}/feed`])).toBe(false);
     expect(match(["/api/v1/me/reviews"])).toBe(true);
+    expect(match(["/api/v1/me/pins", { division_id: task }])).toBe(true);
     expect(match([`/api/v1/tasks/${other}`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/comments`])).toBe(false);
     expect(match([`/api/v1/tasks/${task}/attachments`])).toBe(false);
@@ -80,8 +83,11 @@ describe("batchMatcher", () => {
     const match = batchMatcher(batch);
     expect(match([`/api/v1/tasks/${task}/comments`, {}])).toBe(true);
     expect(match([`/api/v1/tasks/${task}/comments/x/revisions`])).toBe(true);
+    expect(match([`/api/v1/tasks/${task}/feed`])).toBe(true);
     expect(match([`/api/v1/projects/${other}/board-columns`])).toBe(true);
     expect(match(["/api/v1/me/notifications/unread-count"])).toBe(true);
+    expect(match(["/api/v1/me/snoozes", {}, "infinite"])).toBe(true);
+    expect(match([`/api/v1/me/snoozes/${task}`, {}])).toBe(true);
     expect(match(["/api/v1/tasks"])).toBe(false);
     expect(match(["/api/v1/me/notifications-other"])).toBe(false);
   });
@@ -101,6 +107,7 @@ describe("batchMatcher", () => {
     const match = batchMatcher(batch);
     expect(match([`/api/v1/tasks/${task}/comments`])).toBe(true);
     expect(match(["/api/v1/me/notifications/unread-count"])).toBe(true);
+    expect(match(["/api/v1/me/snoozes", {}])).toBe(true);
     expect(match(["/api/v1/kpis"])).toBe(false);
   });
 });

@@ -36,10 +36,10 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 - **Lakukan**: aktivitas record (divisi, objective, KPI, project, task) dibuka dari tombol
   **Aktivitas** di header, bukan tampil di bawah halaman. Isinya tampil di sheet
   (`?activity=open`): sheet samping di desktop, sheet bawah di ponsel; fokus kembali ke tombol saat
-  ditutup, dan Back menutupnya. Konten kerja tetap inline: di detail task, **Riwayat review**
-  (pengajuan, keputusan, catatan reviewer) tetap di isi utama; tombol **Aktivitas** membuka log
-  perubahan lengkap. Satu aliran aktivitas dengan filter (Semua, Komentar, Riwayat) dan
-  urutan terlama atau terbaru. Event sistem sejenis yang berurutan digabung. Riwayat panjang dilipat. Paging memakai
+  ditutup, dan Back menutupnya. Pengecualian: di Detail task, komentar dan perubahan tampil dalam satu
+  alur di isi utama, tanpa tombol **Aktivitas**
+  ([Aktivitas dan komentar task](screen-patterns.md#aktivitas-dan-komentar-task)). **Riwayat review**
+  (pengajuan, keputusan, catatan reviewer) juga tetap di isi utama. Event sistem sejenis yang berurutan digabung. Riwayat panjang dilipat. Paging memakai
   cursor di server.
 - **Jangan**: setiap perubahan field sebagai baris penuh; aktivitas tanpa paging.
 - **Cek**: pada record dengan banyak perubahan, event digabung, riwayat lama terlipat, dan **Muat
@@ -106,7 +106,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 ### Breadcrumb di desktop, tautan induk di ponsel
 
 - **Lakukan**: di 1280 px, breadcrumb menurut hierarki (bukan riwayat), dengan `aria-current` di item
-  terakhir. Di 360 px, satu tautan ke induk. Keduanya tidak pernah tampil bersamaan.
+  terakhir. Item terakhir hanya untuk pembaca layar, karena judul halaman ada tepat di bawahnya
+  ([0061](../decisions/0061-informasi-tampil-hanya-bila-berguna.md)). Di 360 px, satu tautan ke induk. Keduanya tidak pernah tampil bersamaan.
 - **Jangan**: breadcrumb dari riwayat browsing; tombol Kembali dan breadcrumb di layar yang sama.
   Route buat dan ubah memakai tautan Kembali (lihat
   [Tautan Kembali di halaman buat dan ubah](navigation.md#tautan-kembali-di-halaman-buat-dan-ubah)), bukan
@@ -141,11 +142,11 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 - **Lakukan**: di bawah lebar desktop, satu kolom. Panel samping menjadi bagian di bawah fakta kunci
   (atau bottom sheet). Header menciut saat digulir. Hanya fakta kunci prioritas tinggi yang tampil;
-  sisanya di balik **Tampilkan lainnya**.
+  sisanya di balik **Tampilkan detail**.
 - **Jangan**: dua kolom sempit di 360 px; metadata yang hilang di ponsel tanpa jalan untuk
   membukanya.
 - **Cek**: di 360 px tidak ada scroll horizontal, panel samping ada di bawah, dan **Tampilkan
-  lainnya** membuka sisa fakta.
+  detail** membuka sisa fakta.
 - **Sumber**: SAP Fiori object page, SLDS layout, M3 supporting pane.
 - **Status**: V
 
@@ -154,9 +155,9 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 - **Lakukan**: aksi utama atau final berada di bar bawah yang sticky dengan
   `env(safe-area-inset-bottom)`. Edit pendek di bottom sheet, dengan konfirmasi **Buang
   perubahan?** saat ditutup.
-- **Jangan**: bar bawah yang menutupi field yang fokus, bar timer, atau bottom nav.
+- **Jangan**: bar bawah yang menutupi field yang fokus.
 - **Cek**: di 360 px dan di ponsel nyata, aksi utama terlihat di semua posisi gulir dan tidak
-  tertutup notch atau bottom nav. Menggeser sheet yang sudah diubah meminta konfirmasi.
+  tertutup notch. Menggeser sheet yang sudah diubah meminta konfirmasi.
 - **Sumber**: SAP Fiori object page, Apple HIG sheets.
 - **Status**: S
 
@@ -212,6 +213,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 - **Lakukan**: tampil atau tidaknya aksi diambil dari objek `permissions` di respons API. Aksi yang
   tidak pernah dimiliki role disembunyikan. Aksi yang terhalang state (mis. draf, ditutup)
   dinonaktifkan, dengan alasan di popover **?** yang bisa dibuka dengan tap dan keyboard (lihat [Tooltip](interaction-and-motion.md#tooltip)). Backend tetap menegakkan otorisasi.
+  Di Detail task, field yang terkunci tampil sebagai teks biasa, dengan alasan sebagai teks di banner
+  atau di bawah nilai ([Detail task](screen-patterns.md#detail-task)).
 - **Jangan**: menghitung izin dari role di klien; tombol tersembunyi sebagai satu-satunya otorisasi.
 - **Cek**: sebagai staff, supervisor, dan manager, aksi sesuai `permissions` di tab Network. Kirim
   `PATCH` untuk aksi tersembunyi lewat DevTools: API membalas `403`.
@@ -222,16 +225,18 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 ### Semua detail memakai `DetailPage`
 
-- **Lakukan**: setiap route detail memakai `DetailPage` di `src/shared/detail` (bersama
+- **Lakukan**: setiap route detail, kecuali Detail task ([0063](../decisions/0063-susunan-detail-task.md)),
+  memakai `DetailPage` di `src/shared/detail` (bersama
   `DetailSection`, `DetailFacts`, `DetailBanner`, `DetailFallback`, `DetailSkeleton`, dan
   `DetailUnavailable`), dengan slot (header halaman umum `PageHeader` ada di
   `src/shared/components/page.tsx`):
   - breadcrumb atau tautan induk;
   - judul (`<h1>` dengan `PAGE_HEADING_ID`), status, dan meta (**Dibuat oleh**);
-  - tombol **Aktivitas** (`activity`), aksi utama, dan aksi di menu **Lainnya** (`recordId` menambah
-    **Salin ID** sebagai item terakhir);
+  - tombol **Aktivitas** (`activity`), aksi utama, dan aksi di menu **Lainnya** (tanpa aksi, menu tidak
+    tampil);
   - banner untuk ditutup, diarsipkan, atau hanya lihat;
-  - fakta kunci: paling banyak 5 pasangan sebagai `<dl>`;
+  - fakta kunci: paling banyak 5 pasangan sebagai `<dl>` (lihat
+    [Ringkasan fakta kunci](detail-pages.md#ringkasan-fakta-kunci));
   - `main` (bagian atau tab) dan `aside` (panel metadata);
   - state memuat (skeleton seukuran slot) dan tidak tersedia.
 
@@ -248,12 +253,12 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
 
 | Layar | Struktur |
 |---|---|
-| `tasks/$taskId` | Header: judul, status, PIC (avatar bertumpuk + nama PIC utama), aksi utama **Ajukan review**, menu **Lainnya** berisi dialog `?edit=details`, `?edit=planning`, dan saat review `?edit=reviewer`. Fakta: tenggat, prioritas, induk (KPI atau project), reviewer efektif dengan sumbernya. Main: deskripsi, checklist, catatan revisi, riwayat review. Aside: timer dan knowledge standar. Ponsel: aksi utama di bar bawah (lihat [Detail task](screen-patterns.md#detail-task)). |
-| `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Fakta: tanggal mulai dan selesai, progres, jumlah task. Main: task project yang dibatasi dengan **Lihat semua**, aktivitas. Aside: anggota, reviewer, template asal. Tutup atau arsip dengan alasan. |
-| `objectives/$objectiveId` | Header: nama, status risiko, **Dibuat oleh**, tahun. Fakta: progres dan sumbernya, jumlah KPI. Main: KPI dan editor bobot, realisasi, aktivitas. Aside: divisi, anggota. Objective tahun lalu hanya lihat. |
+| `tasks/$taskId` | Bingkai sendiri: bar atas (kembali, nomor, aksi utama **Ajukan review**, menu ⋯, tombol **Properti**), kolom isi (**Keputusan** bagi yang memutuskan, judul, deskripsi, lampiran, **Sub-tugas**, riwayat review, aktivitas dan komentar), dan panel properti dengan **Info**. Ponsel: properti ringkas di bawah judul (lihat [Detail task](screen-patterns.md#detail-task)). |
+| `projects/$projectId` | Header: nama, status, **Dibuat oleh**. Fakta: tanggal mulai dan selesai, progres, jumlah task. Main: task project yang dibatasi dengan **Lihat semua**, aktivitas. Aside: anggota, reviewer. Tutup atau arsip dengan alasan. |
+| `objectives/$objectiveId` | Header: nama, status risiko, **Dibuat oleh**, tahun bila bukan tahun berjalan. Fakta: progres dan sumbernya. Main: KPI dan editor bobot, realisasi, aktivitas. Aside: divisi, anggota. Objective tahun lalu hanya lihat. |
 | `kpis/$kpiId` | Breadcrumb Divisi › Objective › KPI. Header: nama, penanggung jawab, status. Fakta: satuan, nilai awal, target, realisasi, arah, sumber realisasi. Main: riwayat realisasi, task tertaut. |
 | `knowledge/$id` | Header: judul, status dan versi, **Dibuat oleh**, aksi utama **Ubah** (route `edit`). Main: tampilan baca ±65ch dari teks yang diekstrak server; editor Wordcraft hanya di halaman buat dan ubah. Aside: metadata, versi. Tanpa tab. |
-| `reviews/$reviewId` | Header: judul task, status review, pengaju. Main: hasil kerja dan catatan. Bar bawah sticky berisi keputusan. Aside: riwayat review. |
-| `org/divisions/$divisionId` | Halaman **Divisi › Tim**, saudara dari halaman objective dan anggota divisi, dengan header divisi bersama (nama, supervisor, menu berisi `?rename=division`, `?supervisors=edit`, `?about=edit`). Main: tim yang dibatasi; tim diubah di sheet `?team=ID`. Aside: visi dan misi. `/org/divisions/$divisionId/edit` hanya mengalihkan ke `?rename=division`. |
+| `reviews/$reviewId` | Bukan halaman: mengalihkan ke `tasks/$taskId`, tempat keputusan diambil. |
+| `org/divisions/$divisionId` | Halaman **Divisi › Tim**, saudara dari halaman objective dan anggota divisi, dengan header divisi bersama (nama, **Tentang divisi**, menu **Lainnya** berisi **Ubah prefix nomor tugas** bila boleh). Main: tim yang dibatasi; tim diubah di sheet `?team=ID`. |
 | User | Belum ada route detail (`/users` adalah daftar). Bila dibuat: header nama, role, status; fakta email dan divisi; **Ubah role** dengan konfirmasi; main berisi aktivitas dari audit; tanpa header halaman di dalam sheet. |
 | Event audit | Belum ada route detail (`/audit` adalah daftar). Bila dibuat: header aksi dan entitas, waktu di zona organisasi; fakta aktor, request ID yang bisa disalin, entitas tertaut; main berisi sebelum dan sesudah; hanya lihat. |

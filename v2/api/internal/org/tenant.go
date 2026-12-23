@@ -30,7 +30,7 @@ func (s *Service) GetTenant(ctx context.Context) (Tenant, error) {
 		if err != nil {
 			return err
 		}
-		t = Tenant{ID: row.ID, Name: row.Name, Tone: row.Tone, TimeZone: row.Timezone, AuditRetentionDays: row.AuditRetentionDays, Version: row.Version}
+		t = Tenant{ID: row.ID, Name: row.Name, TimeZone: row.Timezone, AuditRetentionDays: row.AuditRetentionDays, Version: row.Version}
 		return nil
 	})
 	return t, err
@@ -38,7 +38,6 @@ func (s *Service) GetTenant(ctx context.Context) (Tenant, error) {
 
 type TenantPatch struct {
 	Name               *string
-	Tone               *string
 	TimeZone           *string
 	AuditRetentionDays *int32
 }
@@ -62,7 +61,7 @@ func (s *Service) UpdateTenant(ctx context.Context, version int32, in TenantPatc
 			return err
 		}
 		row, err := qq.UpdateTenant(ctx, q.UpdateTenantParams{
-			Name: ptrText(in.Name), Tone: ptrText(in.Tone), AuditRetentionDays: ptrInt4(in.AuditRetentionDays),
+			Name: ptrText(in.Name), AuditRetentionDays: ptrInt4(in.AuditRetentionDays),
 			TenantID: p.TenantID, Version: version,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -78,12 +77,12 @@ func (s *Service) UpdateTenant(ctx context.Context, version int32, in TenantPatc
 			}
 			row = q.UpdateTenantRow(r2)
 		}
-		t = Tenant{ID: row.ID, Name: row.Name, Tone: row.Tone, TimeZone: row.Timezone, AuditRetentionDays: row.AuditRetentionDays, Version: row.Version}
+		t = Tenant{ID: row.ID, Name: row.Name, TimeZone: row.Timezone, AuditRetentionDays: row.AuditRetentionDays, Version: row.Version}
 		return audit.Record(ctx, tx, audit.Event{
 			Action: "tenant.update", EntityType: audit.EntityTenant, EntityID: row.ID,
-			Before: audit.Fields{"name": cur.Name, "tone": cur.Tone, "timezone": cur.Timezone,
+			Before: audit.Fields{"name": cur.Name, "timezone": cur.Timezone,
 				"audit_retention_days": cur.AuditRetentionDays, "version": cur.Version},
-			After: audit.Fields{"name": row.Name, "tone": row.Tone, "timezone": row.Timezone,
+			After: audit.Fields{"name": row.Name, "timezone": row.Timezone,
 				"audit_retention_days": row.AuditRetentionDays, "version": row.Version},
 		})
 	})

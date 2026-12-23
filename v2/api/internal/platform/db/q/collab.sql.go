@@ -71,6 +71,161 @@ func (q *Queries) AddTaskFollower(ctx context.Context, arg AddTaskFollowerParams
 	return err
 }
 
+const archiveInboxOverflow = `-- name: ArchiveInboxOverflow :execrows
+UPDATE notifications n
+SET archived_at = now()
+WHERE n.tenant_id = $1 AND n.id = ANY(ARRAY(
+    SELECT x.id
+    FROM notifications x
+    WHERE x.tenant_id = $1 AND x.recipient_id = $2 AND x.division_id = $3::uuid
+      AND NOT x.archived AND x.snoozed_until IS NULL
+    ORDER BY x.received_at DESC, x.subject_id DESC, x.id DESC
+    OFFSET $4::bigint
+    LIMIT $5
+))
+`
+
+type ArchiveInboxOverflowParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	MaxActive   int64
+	BatchSize   int32
+}
+
+func (q *Queries) ArchiveInboxOverflow(ctx context.Context, arg ArchiveInboxOverflowParams) (int64, error) {
+	result, err := q.db.Exec(ctx, archiveInboxOverflow,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.MaxActive,
+		arg.BatchSize,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const archiveNotificationSubjects = `-- name: ArchiveNotificationSubjects :exec
+UPDATE notifications
+SET archived_at = coalesce($1::timestamptz, now()), snoozed_until = NULL, snooze_returned_at = NULL, snoozed_updates = NULL
+WHERE tenant_id = $2 AND recipient_id = $3 AND subject_id = ANY($4::uuid[]) AND NOT archived
+  AND coalesce(division_id, CASE WHEN digest_scope = 'organization' THEN $5::uuid END) = $5::uuid
+`
+
+type ArchiveNotificationSubjectsParams struct {
+	ArchivedAt  pgtype.Timestamptz
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	SubjectIds  []uuid.UUID
+	DivisionID  uuid.UUID
+}
+
+func (q *Queries) ArchiveNotificationSubjects(ctx context.Context, arg ArchiveNotificationSubjectsParams) error {
+	_, err := q.db.Exec(ctx, archiveNotificationSubjects,
+		arg.ArchivedAt,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.SubjectIds,
+		arg.DivisionID,
+	)
+	return err
+}
+
+const bulkArchiveNotifications = `-- name: BulkArchiveNotifications :execrows
+WITH s AS (
+    SELECT DISTINCT n.subject_id
+    FROM (
+        SELECT d.subject_id
+        FROM notifications d
+        WHERE d.tenant_id = $2 AND d.recipient_id = $3 AND d.division_id = $4::uuid
+          AND NOT d.archived AND d.snoozed_until IS NULL AND d.received_at <= $1::timestamptz
+        UNION ALL
+        SELECT o.subject_id
+        FROM notifications o
+        WHERE o.tenant_id = $2 AND o.recipient_id = $3 AND o.division_id IS NULL
+          AND o.digest_scope = 'organization' AND NOT o.archived AND o.received_at <= $1::timestamptz
+    ) n
+    LIMIT $5
+)
+UPDATE notifications n
+SET archived_at = $1::timestamptz, snooze_returned_at = NULL, snoozed_updates = NULL
+FROM s
+WHERE n.tenant_id = $2 AND n.recipient_id = $3 AND n.subject_id = s.subject_id
+  AND coalesce(n.division_id, CASE WHEN n.digest_scope = 'organization' THEN $4::uuid END) = $4::uuid
+  AND NOT n.archived AND n.snoozed_until IS NULL AND n.received_at <= $1::timestamptz
+`
+
+type BulkArchiveNotificationsParams struct {
+	Cutoff      pgtype.Timestamptz
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	BatchSize   int32
+}
+
+func (q *Queries) BulkArchiveNotifications(ctx context.Context, arg BulkArchiveNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, bulkArchiveNotifications,
+		arg.Cutoff,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.BatchSize,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const bulkReadNotifications = `-- name: BulkReadNotifications :execrows
+WITH s AS (
+    SELECT DISTINCT n.subject_id
+    FROM (
+        SELECT d.subject_id
+        FROM notifications d
+        WHERE d.tenant_id = $1 AND d.recipient_id = $2 AND d.division_id = $3::uuid
+          AND d.read_at IS NULL AND d.archived_at IS NULL AND d.snoozed_until IS NULL AND d.received_at <= $4::timestamptz
+        UNION ALL
+        SELECT o.subject_id
+        FROM notifications o
+        WHERE o.tenant_id = $1 AND o.recipient_id = $2 AND o.division_id IS NULL
+          AND o.digest_scope = 'organization' AND o.read_at IS NULL AND o.archived_at IS NULL
+          AND o.received_at <= $4::timestamptz
+    ) n
+    LIMIT $5
+)
+UPDATE notifications n
+SET read_at = now(), snooze_returned_at = NULL, snoozed_updates = NULL
+FROM s
+WHERE n.tenant_id = $1 AND n.recipient_id = $2 AND n.subject_id = s.subject_id
+  AND coalesce(n.division_id, CASE WHEN n.digest_scope = 'organization' THEN $3::uuid END) = $3::uuid
+  AND NOT n.archived AND n.snoozed_until IS NULL AND n.received_at <= $4::timestamptz AND n.read_at IS NULL
+`
+
+type BulkReadNotificationsParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	Cutoff      pgtype.Timestamptz
+	BatchSize   int32
+}
+
+func (q *Queries) BulkReadNotifications(ctx context.Context, arg BulkReadNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, bulkReadNotifications,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.Cutoff,
+		arg.BatchSize,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const collabCallerTaskFlags = `-- name: CollabCallerTaskFlags :many
 SELECT t.id,
        EXISTS (SELECT 1 FROM task_assignees a
@@ -245,8 +400,9 @@ func (q *Queries) CollabKpis(ctx context.Context, arg CollabKpisParams) ([]Colla
 }
 
 const collabTask = `-- name: CollabTask :one
-SELECT t.id, t.division_id, t.project_id, t.created_by, t.title
+SELECT t.id, t.division_id, t.project_id, t.created_by, t.title, t.number, t.status, d.task_prefix
 FROM tasks t
+JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id
 WHERE t.tenant_id = $1 AND t.id = $2 AND t.deleted_at IS NULL
 `
 
@@ -261,6 +417,9 @@ type CollabTaskRow struct {
 	ProjectID  *uuid.UUID
 	CreatedBy  uuid.UUID
 	Title      string
+	Number     int64
+	Status     string
+	TaskPrefix string
 }
 
 func (q *Queries) CollabTask(ctx context.Context, arg CollabTaskParams) (CollabTaskRow, error) {
@@ -272,13 +431,17 @@ func (q *Queries) CollabTask(ctx context.Context, arg CollabTaskParams) (CollabT
 		&i.ProjectID,
 		&i.CreatedBy,
 		&i.Title,
+		&i.Number,
+		&i.Status,
+		&i.TaskPrefix,
 	)
 	return i, err
 }
 
 const collabTasks = `-- name: CollabTasks :many
-SELECT t.id, t.division_id, t.project_id, t.created_by, t.title
+SELECT t.id, t.division_id, t.project_id, t.created_by, t.title, t.number, t.status, d.task_prefix
 FROM tasks t
+JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id
 WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[]) AND t.deleted_at IS NULL
 `
 
@@ -293,6 +456,9 @@ type CollabTasksRow struct {
 	ProjectID  *uuid.UUID
 	CreatedBy  uuid.UUID
 	Title      string
+	Number     int64
+	Status     string
+	TaskPrefix string
 }
 
 func (q *Queries) CollabTasks(ctx context.Context, arg CollabTasksParams) ([]CollabTasksRow, error) {
@@ -310,6 +476,9 @@ func (q *Queries) CollabTasks(ctx context.Context, arg CollabTasksParams) ([]Col
 			&i.ProjectID,
 			&i.CreatedBy,
 			&i.Title,
+			&i.Number,
+			&i.Status,
+			&i.TaskPrefix,
 		); err != nil {
 			return nil, err
 		}
@@ -322,7 +491,7 @@ func (q *Queries) CollabTasks(ctx context.Context, arg CollabTasksParams) ([]Col
 }
 
 const collabUserNames = `-- name: CollabUserNames :many
-SELECT u.id, u.display_name, u.role
+SELECT u.id, u.display_name, u.tenant_role
 FROM users u
 WHERE u.tenant_id = $1 AND u.id = ANY($2::uuid[])
 `
@@ -335,7 +504,7 @@ type CollabUserNamesParams struct {
 type CollabUserNamesRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) CollabUserNames(ctx context.Context, arg CollabUserNamesParams) ([]CollabUserNamesRow, error) {
@@ -347,7 +516,7 @@ func (q *Queries) CollabUserNames(ctx context.Context, arg CollabUserNamesParams
 	items := []CollabUserNamesRow{}
 	for rows.Next() {
 		var i CollabUserNamesRow
-		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Role); err != nil {
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.TenantRole); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -359,13 +528,12 @@ func (q *Queries) CollabUserNames(ctx context.Context, arg CollabUserNamesParams
 }
 
 const collabUserTaskFacts = `-- name: CollabUserTaskFacts :many
-SELECT u.id AS user_id, u.role,
-       EXISTS (SELECT 1 FROM division_supervisors ds
-               JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL
-               WHERE ds.tenant_id = u.tenant_id AND ds.user_id = u.id AND ds.division_id = $1::uuid)::boolean AS supervises,
-       EXISTS (SELECT 1 FROM team_members tm
-               JOIN teams tt ON tt.tenant_id = tm.tenant_id AND tt.id = tm.team_id AND tt.deleted_at IS NULL
-               WHERE tm.tenant_id = u.tenant_id AND tm.user_id = u.id AND tt.division_id = $1::uuid)::boolean AS division_member,
+SELECT u.id AS user_id, u.tenant_role,
+       EXISTS (SELECT 1 FROM division_members ds
+               WHERE ds.tenant_id = u.tenant_id AND ds.user_id = u.id AND ds.division_id = $1::uuid
+                 AND ds.role = 'supervisor')::boolean AS supervises,
+       EXISTS (SELECT 1 FROM division_members dm
+               WHERE dm.tenant_id = u.tenant_id AND dm.user_id = u.id AND dm.division_id = $1::uuid)::boolean AS division_member,
        EXISTS (SELECT 1 FROM project_people pp
                WHERE pp.tenant_id = u.tenant_id AND pp.user_id = u.id AND pp.project_id = $2::uuid
                UNION ALL
@@ -397,7 +565,7 @@ type CollabUserTaskFactsParams struct {
 
 type CollabUserTaskFactsRow struct {
 	UserID         uuid.UUID
-	Role           string
+	TenantRole     pgtype.Text
 	Supervises     bool
 	DivisionMember bool
 	ProjectMember  bool
@@ -424,7 +592,7 @@ func (q *Queries) CollabUserTaskFacts(ctx context.Context, arg CollabUserTaskFac
 		var i CollabUserTaskFactsRow
 		if err := rows.Scan(
 			&i.UserID,
-			&i.Role,
+			&i.TenantRole,
 			&i.Supervises,
 			&i.DivisionMember,
 			&i.ProjectMember,
@@ -441,6 +609,87 @@ func (q *Queries) CollabUserTaskFacts(ctx context.Context, arg CollabUserTaskFac
 		return nil, err
 	}
 	return items, nil
+}
+
+const countBulkNotificationSubjects = `-- name: CountBulkNotificationSubjects :one
+SELECT count(*)::integer
+FROM (
+    SELECT DISTINCT n.subject_id
+    FROM (
+        SELECT d.subject_id
+        FROM notifications d
+        WHERE d.tenant_id = $1 AND d.recipient_id = $2 AND d.division_id = $3::uuid
+          AND NOT d.archived AND d.snoozed_until IS NULL AND d.received_at <= $4::timestamptz
+        UNION ALL
+        SELECT o.subject_id
+        FROM notifications o
+        WHERE o.tenant_id = $1 AND o.recipient_id = $2 AND o.division_id IS NULL
+          AND o.digest_scope = 'organization' AND NOT o.archived AND o.received_at <= $4::timestamptz
+    ) n
+    LIMIT $5
+) s
+`
+
+type CountBulkNotificationSubjectsParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	Cutoff      pgtype.Timestamptz
+	RowLimit    int32
+}
+
+func (q *Queries) CountBulkNotificationSubjects(ctx context.Context, arg CountBulkNotificationSubjectsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countBulkNotificationSubjects,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.Cutoff,
+		arg.RowLimit,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countBulkUnreadNotificationSubjects = `-- name: CountBulkUnreadNotificationSubjects :one
+SELECT count(*)::integer
+FROM (
+    SELECT DISTINCT n.subject_id
+    FROM (
+        SELECT d.subject_id
+        FROM notifications d
+        WHERE d.tenant_id = $1 AND d.recipient_id = $2 AND d.division_id = $3::uuid
+          AND d.read_at IS NULL AND d.archived_at IS NULL AND d.snoozed_until IS NULL AND d.received_at <= $4::timestamptz
+        UNION ALL
+        SELECT o.subject_id
+        FROM notifications o
+        WHERE o.tenant_id = $1 AND o.recipient_id = $2 AND o.division_id IS NULL
+          AND o.digest_scope = 'organization' AND o.read_at IS NULL AND o.archived_at IS NULL
+          AND o.received_at <= $4::timestamptz
+    ) n
+    LIMIT $5
+) s
+`
+
+type CountBulkUnreadNotificationSubjectsParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	Cutoff      pgtype.Timestamptz
+	RowLimit    int32
+}
+
+func (q *Queries) CountBulkUnreadNotificationSubjects(ctx context.Context, arg CountBulkUnreadNotificationSubjectsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countBulkUnreadNotificationSubjects,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.Cutoff,
+		arg.RowLimit,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteTaskCommentMentions = `-- name: DeleteTaskCommentMentions :exec
@@ -468,6 +717,28 @@ type DeleteTaskCommentRevisionsParams struct {
 
 func (q *Queries) DeleteTaskCommentRevisions(ctx context.Context, arg DeleteTaskCommentRevisionsParams) error {
 	_, err := q.db.Exec(ctx, deleteTaskCommentRevisions, arg.TenantID, arg.CommentID)
+	return err
+}
+
+const deleteUndoneTaskFollow = `-- name: DeleteUndoneTaskFollow :exec
+DELETE FROM task_followers
+WHERE tenant_id = $1 AND task_id = $2 AND user_id = $3 AND reason = 'manual' AND muted_at = $4::timestamptz
+`
+
+type DeleteUndoneTaskFollowParams struct {
+	TenantID uuid.UUID
+	TaskID   uuid.UUID
+	UserID   uuid.UUID
+	MutedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) DeleteUndoneTaskFollow(ctx context.Context, arg DeleteUndoneTaskFollowParams) error {
+	_, err := q.db.Exec(ctx, deleteUndoneTaskFollow,
+		arg.TenantID,
+		arg.TaskID,
+		arg.UserID,
+		arg.MutedAt,
+	)
 	return err
 }
 
@@ -612,32 +883,48 @@ func (q *Queries) GetTaskFollower(ctx context.Context, arg GetTaskFollowerParams
 }
 
 const insertDueSoonNotifications = `-- name: InsertDueSoonNotifications :execrows
-INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, source_id)
+INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, division_id, source_id, snoozed_until)
 SELECT t.tenant_id, a.user_id,
        CASE WHEN t.due_date = $1::date THEN 'due_today' ELSE 'due_tomorrow' END,
-       t.id,
-       md5(concat_ws(':', t.id::text, t.due_date::text, CASE WHEN t.due_date = $1::date THEN 'due_today' ELSE 'due_tomorrow' END))::uuid
+       t.id, t.division_id,
+       md5(concat_ws(':', t.id::text, t.due_date::text, CASE WHEN t.due_date = $1::date THEN 'due_today' ELSE 'due_tomorrow' END))::uuid,
+       (SELECT z.until FROM task_snoozes z WHERE z.tenant_id = t.tenant_id AND z.user_id = a.user_id AND z.task_id = t.id)
 FROM tasks t
 JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
 JOIN task_assignees a ON a.tenant_id = t.tenant_id AND a.task_id = t.id
 JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.user_id AND u.deactivated_at IS NULL
      AND u.identity_status = 'active' AND u.app_access_status = 'active'
 WHERE t.tenant_id = $2
+  AND t.division_id = $3
   AND t.deleted_at IS NULL
   AND t.archived_at IS NULL
-  AND t.status IN ('todo', 'in_progress', 'review')
-  AND t.due_date BETWEEN $1::date AND $3::date
+  AND task_is_open(t.status)
+  AND task_in_due_scope(t.parent_task_id)
+  AND t.due_date BETWEEN $1::date AND $4::date
+  AND (a.user_id, t.id) IN (SELECT pu.user_id, pt.task_id
+                            FROM unnest($5::uuid[]) WITH ORDINALITY AS pu(user_id, n)
+                            JOIN unnest($6::uuid[]) WITH ORDINALITY AS pt(task_id, n) ON pt.n = pu.n)
 ON CONFLICT (tenant_id, recipient_id, kind, source_id) DO NOTHING
 `
 
 type InsertDueSoonNotificationsParams struct {
-	Today    pgtype.Date
-	TenantID uuid.UUID
-	Tomorrow pgtype.Date
+	Today      pgtype.Date
+	TenantID   uuid.UUID
+	DivisionID uuid.UUID
+	Tomorrow   pgtype.Date
+	UserIds    []uuid.UUID
+	TaskIds    []uuid.UUID
 }
 
 func (q *Queries) InsertDueSoonNotifications(ctx context.Context, arg InsertDueSoonNotificationsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertDueSoonNotifications, arg.Today, arg.TenantID, arg.Tomorrow)
+	result, err := q.db.Exec(ctx, insertDueSoonNotifications,
+		arg.Today,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Tomorrow,
+		arg.UserIds,
+		arg.TaskIds,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -645,57 +932,126 @@ func (q *Queries) InsertDueSoonNotifications(ctx context.Context, arg InsertDueS
 }
 
 const insertKpiNotifications = `-- name: InsertKpiNotifications :exec
-INSERT INTO notifications (tenant_id, recipient_id, kind, kpi_id, source_id, actor_id)
-SELECT $1::uuid, x.recipient_id, $2::text, $3::uuid, $4::uuid, $5::uuid
-FROM unnest($6::uuid[]) AS x(recipient_id)
+INSERT INTO notifications (tenant_id, recipient_id, kind, kpi_id, division_id, source_id, actor_id)
+SELECT k.tenant_id, x.recipient_id, $1::text, k.id, k.division_id, $2::uuid, $3::uuid
+FROM unnest($4::uuid[]) AS x(recipient_id)
+JOIN kpis k ON k.tenant_id = $5::uuid AND k.id = $6::uuid
 ON CONFLICT (tenant_id, recipient_id, kind, source_id) DO NOTHING
 `
 
 type InsertKpiNotificationsParams struct {
-	TenantID     uuid.UUID
 	Kind         string
-	KpiID        uuid.UUID
 	SourceID     uuid.UUID
 	ActorID      *uuid.UUID
 	RecipientIds []uuid.UUID
+	TenantID     uuid.UUID
+	KpiID        uuid.UUID
 }
 
 func (q *Queries) InsertKpiNotifications(ctx context.Context, arg InsertKpiNotificationsParams) error {
 	_, err := q.db.Exec(ctx, insertKpiNotifications,
-		arg.TenantID,
 		arg.Kind,
-		arg.KpiID,
 		arg.SourceID,
 		arg.ActorID,
 		arg.RecipientIds,
+		arg.TenantID,
+		arg.KpiID,
 	)
 	return err
 }
 
+const insertManagerDigestNotifications = `-- name: InsertManagerDigestNotifications :execrows
+WITH overdue AS (
+    SELECT count(*)::integer AS n
+    FROM tasks t
+    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+    WHERE t.tenant_id = $1
+      AND t.deleted_at IS NULL
+      AND task_is_open(t.status)
+      AND task_in_due_scope(t.parent_task_id)
+      AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
+      AND t.due_date < $2::date
+), pending AS (
+    SELECT r.id, r.reviewer_pool, r.task_id, r.assignee_id, r.submitted_by
+    FROM reviews r
+    JOIN divisions d ON d.tenant_id = r.tenant_id AND d.id = r.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+    JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
+    WHERE r.tenant_id = $1 AND r.status = 'pending'
+), recipients AS (
+    SELECT u.id AS user_id
+    FROM users u
+    WHERE u.tenant_id = $1
+      AND u.tenant_role = 'manager'
+      AND u.deactivated_at IS NULL
+      AND u.identity_status = 'active'
+      AND u.app_access_status = 'active'
+), counts AS (
+    SELECT rc.user_id,
+           (SELECT o.n FROM overdue o)::integer AS overdue_count,
+           (SELECT count(*)
+            FROM pending pr
+            WHERE pr.assignee_id <> rc.user_id
+              AND pr.submitted_by <> rc.user_id
+              AND NOT EXISTS (SELECT 1 FROM task_assignees xa
+                              WHERE xa.tenant_id = $1 AND xa.task_id = pr.task_id AND xa.user_id = rc.user_id)
+              AND (CASE pr.reviewer_pool
+                       WHEN 'managers' THEN true
+                       WHEN 'assigned_reviewers' THEN EXISTS (SELECT 1 FROM review_reviewers rr
+                                                              WHERE rr.tenant_id = $1 AND rr.review_id = pr.id AND rr.user_id = rc.user_id)
+                       WHEN 'task_reviewers' THEN EXISTS (SELECT 1 FROM task_reviewers tr
+                                                          WHERE tr.tenant_id = $1 AND tr.task_id = pr.task_id AND tr.user_id = rc.user_id)
+                       ELSE false
+                   END))::integer AS review_count
+    FROM recipients rc
+)
+INSERT INTO notifications (tenant_id, recipient_id, kind, source_id, division_id, digest_scope, overdue_count, review_count)
+SELECT $1::uuid, c.user_id, 'team_digest',
+       md5(concat_ws(':', 'team_digest', c.user_id::text, ($2::date)::text, 'organization', ''))::uuid,
+       NULL::uuid, 'organization', c.overdue_count, c.review_count
+FROM counts c
+WHERE c.overdue_count + c.review_count > 0
+ON CONFLICT (tenant_id, recipient_id, kind, source_id) DO NOTHING
+`
+
+type InsertManagerDigestNotificationsParams struct {
+	TenantID uuid.UUID
+	Today    pgtype.Date
+}
+
+func (q *Queries) InsertManagerDigestNotifications(ctx context.Context, arg InsertManagerDigestNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertManagerDigestNotifications, arg.TenantID, arg.Today)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertNotifications = `-- name: InsertNotifications :exec
-INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, source_id, actor_id)
-SELECT $1::uuid, x.recipient_id, $2::text, $3::uuid, $4::uuid, $5::uuid
-FROM unnest($6::uuid[]) AS x(recipient_id)
+INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, division_id, source_id, actor_id, snoozed_until)
+SELECT t.tenant_id, x.recipient_id, $1::text, t.id, t.division_id, $2::uuid, $3::uuid,
+       (SELECT z.until FROM task_snoozes z WHERE z.tenant_id = t.tenant_id AND z.user_id = x.recipient_id AND z.task_id = t.id)
+FROM unnest($4::uuid[]) AS x(recipient_id)
+JOIN tasks t ON t.tenant_id = $5::uuid AND t.id = $6::uuid
 ON CONFLICT (tenant_id, recipient_id, kind, source_id) DO NOTHING
 `
 
 type InsertNotificationsParams struct {
-	TenantID     uuid.UUID
 	Kind         string
-	TaskID       uuid.UUID
 	SourceID     uuid.UUID
 	ActorID      *uuid.UUID
 	RecipientIds []uuid.UUID
+	TenantID     uuid.UUID
+	TaskID       uuid.UUID
 }
 
 func (q *Queries) InsertNotifications(ctx context.Context, arg InsertNotificationsParams) error {
 	_, err := q.db.Exec(ctx, insertNotifications,
-		arg.TenantID,
 		arg.Kind,
-		arg.TaskID,
 		arg.SourceID,
 		arg.ActorID,
 		arg.RecipientIds,
+		arg.TenantID,
+		arg.TaskID,
 	)
 	return err
 }
@@ -786,84 +1142,69 @@ func (q *Queries) InsertTaskCommentRevision(ctx context.Context, arg InsertTaskC
 }
 
 const insertTaskStatusNotifications = `-- name: InsertTaskStatusNotifications :exec
-INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, source_id, actor_id, task_status)
-SELECT $1::uuid, x.recipient_id, 'task_status_changed', $2::uuid, $3::uuid, $4::uuid,
-       $5::text
-FROM unnest($6::uuid[]) AS x(recipient_id)
+INSERT INTO notifications (tenant_id, recipient_id, kind, task_id, division_id, source_id, actor_id, task_status, snoozed_until)
+SELECT t.tenant_id, x.recipient_id, 'task_status_changed', t.id, t.division_id, $1::uuid, $2::uuid,
+       $3::text, (SELECT z.until FROM task_snoozes z WHERE z.tenant_id = t.tenant_id AND z.user_id = x.recipient_id AND z.task_id = t.id)
+FROM unnest($4::uuid[]) AS x(recipient_id)
+JOIN tasks t ON t.tenant_id = $5::uuid AND t.id = $6::uuid
 ON CONFLICT (tenant_id, recipient_id, kind, source_id) DO NOTHING
 `
 
 type InsertTaskStatusNotificationsParams struct {
-	TenantID     uuid.UUID
-	TaskID       uuid.UUID
 	SourceID     uuid.UUID
 	ActorID      *uuid.UUID
 	TaskStatus   string
 	RecipientIds []uuid.UUID
+	TenantID     uuid.UUID
+	TaskID       uuid.UUID
 }
 
 func (q *Queries) InsertTaskStatusNotifications(ctx context.Context, arg InsertTaskStatusNotificationsParams) error {
 	_, err := q.db.Exec(ctx, insertTaskStatusNotifications,
-		arg.TenantID,
-		arg.TaskID,
 		arg.SourceID,
 		arg.ActorID,
 		arg.TaskStatus,
 		arg.RecipientIds,
+		arg.TenantID,
+		arg.TaskID,
 	)
 	return err
 }
 
 const insertTeamDigestNotifications = `-- name: InsertTeamDigestNotifications :execrows
 WITH overdue AS (
-    SELECT t.division_id, count(*)::integer AS n
+    SELECT count(*)::integer AS n
     FROM tasks t
-    JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
     WHERE t.tenant_id = $1
+      AND t.division_id = $3
       AND t.deleted_at IS NULL
-      AND t.status IN ('todo', 'in_progress', 'review')
+      AND task_is_open(t.status)
+      AND task_in_due_scope(t.parent_task_id)
       AND NOT EXISTS (SELECT 1 FROM projects cp WHERE cp.tenant_id = t.tenant_id AND cp.id = t.project_id AND cp.status <> 'active')
       AND t.due_date < $2::date
-    GROUP BY t.division_id
 ), pending AS (
-    SELECT r.id, r.division_id, r.reviewer_pool, r.task_id, r.assignee_id, r.submitted_by
+    SELECT r.id, r.reviewer_pool, r.task_id, r.assignee_id, r.submitted_by
     FROM reviews r
-    JOIN divisions d ON d.tenant_id = r.tenant_id AND d.id = r.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
     JOIN tasks t ON t.tenant_id = r.tenant_id AND t.id = r.task_id AND t.deleted_at IS NULL
-    WHERE r.tenant_id = $1 AND r.status = 'pending'
-), people AS (
-    SELECT u.id, u.role
-    FROM users u
-    WHERE u.tenant_id = $1
-      AND u.role IN ('supervisor', 'manager')
-      AND u.deactivated_at IS NULL
-      AND u.identity_status = 'active'
-      AND u.app_access_status = 'active'
+    WHERE r.tenant_id = $1 AND r.division_id = $3 AND r.status = 'pending'
 ), recipients AS (
-    SELECT ds.user_id, ds.division_id, 'division'::text AS scope
-    FROM division_supervisors ds
-    JOIN people pp ON pp.id = ds.user_id AND pp.role = 'supervisor'
-    JOIN divisions d ON d.tenant_id = ds.tenant_id AND d.id = ds.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
-    WHERE ds.tenant_id = $1
-    UNION ALL
-    SELECT pp.id, NULL::uuid, 'organization'::text
-    FROM people pp
-    WHERE pp.role = 'manager'
+    SELECT dm.user_id
+    FROM division_members dm
+    JOIN users u ON u.tenant_id = dm.tenant_id AND u.id = dm.user_id
+         AND u.deactivated_at IS NULL AND u.identity_status = 'active' AND u.app_access_status = 'active'
+    JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+    WHERE dm.tenant_id = $1 AND dm.division_id = $3 AND dm.role = 'supervisor'
 ), counts AS (
-    SELECT rc.user_id, rc.division_id, rc.scope,
-           (CASE WHEN rc.scope = 'division'
-                 THEN coalesce((SELECT o.n FROM overdue o WHERE o.division_id = rc.division_id), 0)
-                 ELSE coalesce((SELECT sum(o.n) FROM overdue o), 0) END)::integer AS overdue_count,
+    SELECT rc.user_id,
+           (SELECT o.n FROM overdue o)::integer AS overdue_count,
            (SELECT count(*)
             FROM pending pr
-            WHERE pr.division_id = coalesce(rc.division_id, pr.division_id)
-              AND pr.assignee_id <> rc.user_id
+            WHERE pr.assignee_id <> rc.user_id
               AND pr.submitted_by <> rc.user_id
               AND NOT EXISTS (SELECT 1 FROM task_assignees xa
                               WHERE xa.tenant_id = $1 AND xa.task_id = pr.task_id AND xa.user_id = rc.user_id)
               AND (CASE pr.reviewer_pool
-                       WHEN 'division_supervisors' THEN rc.scope = 'division'
-                       WHEN 'managers' THEN rc.scope = 'organization'
+                       WHEN 'supervisors' THEN true
                        WHEN 'assigned_reviewers' THEN EXISTS (SELECT 1 FROM review_reviewers rr
                                                               WHERE rr.tenant_id = $1 AND rr.review_id = pr.id AND rr.user_id = rc.user_id)
                        WHEN 'task_reviewers' THEN EXISTS (SELECT 1 FROM task_reviewers tr
@@ -874,87 +1215,603 @@ WITH overdue AS (
 )
 INSERT INTO notifications (tenant_id, recipient_id, kind, source_id, division_id, digest_scope, overdue_count, review_count)
 SELECT $1::uuid, c.user_id, 'team_digest',
-       md5(concat_ws(':', 'team_digest', c.user_id::text, ($2::date)::text, c.scope, coalesce(c.division_id::text, '')))::uuid,
-       c.division_id, c.scope, c.overdue_count, c.review_count
+       md5(concat_ws(':', 'team_digest', c.user_id::text, ($2::date)::text, 'division', ($3::uuid)::text))::uuid,
+       $3::uuid, 'division', c.overdue_count, c.review_count
 FROM counts c
 WHERE c.overdue_count + c.review_count > 0
 ON CONFLICT (tenant_id, recipient_id, kind, source_id) DO NOTHING
 `
 
 type InsertTeamDigestNotificationsParams struct {
-	TenantID uuid.UUID
-	Today    pgtype.Date
+	TenantID   uuid.UUID
+	Today      pgtype.Date
+	DivisionID uuid.UUID
 }
 
 func (q *Queries) InsertTeamDigestNotifications(ctx context.Context, arg InsertTeamDigestNotificationsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertTeamDigestNotifications, arg.TenantID, arg.Today)
+	result, err := q.db.Exec(ctx, insertTeamDigestNotifications, arg.TenantID, arg.Today, arg.DivisionID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const listNotificationGroupsAfter = `-- name: ListNotificationGroupsAfter :many
-SELECT g.subject_id, g.latest_at, g.unread_count, g.total_count,
-       n.id, n.kind, n.source_id, n.actor_id, n.created_at, n.read_at, n.task_id, n.kpi_id, n.division_id,
-       n.digest_scope, n.task_status, n.overdue_count, n.review_count
+const listArchivedNotificationGroupsAfter = `-- name: ListArchivedNotificationGroupsAfter :many
+SELECT g.subject_id, c.latest_at, g.sort_at, c.unread_count, c.total_count, mk.snooze_returned_at, mk.snoozed_updates,
+       n.id, n.kind, n.source_id, n.actor_id, n.created_at, n.read_at, n.archived_at, n.returned_at, n.task_id, n.kpi_id,
+       n.division_id, n.digest_scope, n.task_status, n.overdue_count, n.review_count
 FROM (
-    SELECT x.subject_id, max(x.created_at)::timestamptz AS latest_at,
-           count(*) FILTER (WHERE x.read_at IS NULL)::integer AS unread_count, count(*)::integer AS total_count
-    FROM notifications x
-    WHERE x.tenant_id = $1 AND x.recipient_id = $2
-    GROUP BY x.subject_id
+    (SELECT d.subject_id, d.archived_at AS sort_at
+     FROM (SELECT r.id, r.tenant_id, r.recipient_id, r.subject_id, r.task_id, r.archived_at
+           FROM notifications r
+           WHERE r.tenant_id = $1 AND r.recipient_id = $2 AND r.division_id = $3::uuid
+             AND r.archived_at IS NOT NULL
+             AND r.archived_at >= $4::timestamptz AND (r.archived_at, r.subject_id) > ($4::timestamptz, $5::uuid)) d
+     WHERE (SELECT NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = d.tenant_id AND z.recipient_id = d.recipient_id
+                       AND z.subject_id = d.subject_id AND z.archived
+                       AND (z.archived_at, z.id) > (d.archived_at, d.id)))
+       AND (SELECT NOT EXISTS (SELECT 1 FROM notifications x WHERE x.tenant_id = d.tenant_id
+                       AND x.recipient_id = d.recipient_id AND x.subject_id = d.subject_id AND NOT x.archived))
+       AND (SELECT NOT EXISTS (SELECT 1 FROM task_snoozes sz WHERE sz.tenant_id = d.tenant_id AND sz.user_id = d.recipient_id
+                       AND sz.task_id = d.subject_id))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = d.subject_id
+                       AND u.archived AND u.read_at IS NULL))
+     ORDER BY d.archived_at, d.subject_id
+     LIMIT $7)
+    UNION ALL
+    (SELECT o.subject_id, o.archived_at AS sort_at
+     FROM (SELECT r.id, r.tenant_id, r.recipient_id, r.subject_id, r.task_id, r.archived_at
+           FROM notifications r
+           WHERE r.tenant_id = $1 AND r.recipient_id = $2 AND r.division_id IS NULL AND r.digest_scope = 'organization'
+             AND r.archived_at IS NOT NULL
+             AND r.archived_at >= $4::timestamptz AND (r.archived_at, r.subject_id) > ($4::timestamptz, $5::uuid)) o
+     WHERE (SELECT NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = o.tenant_id AND z.recipient_id = o.recipient_id
+                       AND z.subject_id = o.subject_id AND z.archived
+                       AND (z.archived_at, z.id) > (o.archived_at, o.id)))
+       AND (SELECT NOT EXISTS (SELECT 1 FROM notifications x WHERE x.tenant_id = o.tenant_id
+                       AND x.recipient_id = o.recipient_id AND x.subject_id = o.subject_id AND NOT x.archived))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = o.subject_id
+                       AND u.archived AND u.read_at IS NULL))
+     ORDER BY o.archived_at, o.subject_id
+     LIMIT $7)
 ) g
 CROSS JOIN LATERAL (
-    SELECT y.id, y.kind, y.source_id, y.actor_id, y.created_at, y.read_at, y.task_id, y.kpi_id, y.division_id,
-           y.digest_scope, y.task_status, y.overdue_count, y.review_count
+    SELECT count(*) FILTER (WHERE c.read_at IS NULL)::integer AS unread_count, count(*)::integer AS total_count,
+           max(c.received_at)::timestamptz AS latest_at
+    FROM notifications c
+    WHERE c.tenant_id = $1 AND c.recipient_id = $2 AND c.subject_id = g.subject_id
+      AND c.archived
+) c
+CROSS JOIN LATERAL (
+    SELECT y.id, y.kind, y.source_id, y.actor_id, y.created_at, y.read_at, y.archived_at, y.returned_at, y.task_id, y.kpi_id,
+           y.division_id, y.digest_scope, y.task_status, y.overdue_count, y.review_count
     FROM notifications y
     WHERE y.tenant_id = $1 AND y.recipient_id = $2 AND y.subject_id = g.subject_id
+      AND y.archived
     ORDER BY y.created_at DESC, y.id DESC
     LIMIT 1
 ) n
-WHERE g.unread_count >= $3::integer
-  AND (g.latest_at, g.subject_id) > ($4::timestamptz, $5::uuid)
-ORDER BY g.latest_at, g.subject_id
-LIMIT $6
+LEFT JOIN LATERAL (
+    SELECT m.snooze_returned_at, m.snoozed_updates
+    FROM notifications m
+    WHERE m.tenant_id = $1 AND m.recipient_id = $2 AND m.subject_id = g.subject_id
+      AND m.archived AND m.snooze_returned_at IS NOT NULL
+    ORDER BY m.snooze_returned_at DESC, m.id DESC
+    LIMIT 1
+) mk ON true
+ORDER BY g.sort_at, g.subject_id
+LIMIT $7
+`
+
+type ListArchivedNotificationGroupsAfterParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	AfterAt     pgtype.Timestamptz
+	AfterID     uuid.UUID
+	UnreadOnly  bool
+	RowLimit    int32
+}
+
+type ListArchivedNotificationGroupsAfterRow struct {
+	SubjectID        *uuid.UUID
+	LatestAt         pgtype.Timestamptz
+	SortAt           pgtype.Timestamptz
+	UnreadCount      int32
+	TotalCount       int32
+	SnoozeReturnedAt pgtype.Timestamptz
+	SnoozedUpdates   pgtype.Int4
+	ID               uuid.UUID
+	Kind             string
+	SourceID         uuid.UUID
+	ActorID          *uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	ReadAt           pgtype.Timestamptz
+	ArchivedAt       pgtype.Timestamptz
+	ReturnedAt       pgtype.Timestamptz
+	TaskID           *uuid.UUID
+	KpiID            *uuid.UUID
+	DivisionID       *uuid.UUID
+	DigestScope      pgtype.Text
+	TaskStatus       pgtype.Text
+	OverdueCount     pgtype.Int4
+	ReviewCount      pgtype.Int4
+}
+
+func (q *Queries) ListArchivedNotificationGroupsAfter(ctx context.Context, arg ListArchivedNotificationGroupsAfterParams) ([]ListArchivedNotificationGroupsAfterRow, error) {
+	rows, err := q.db.Query(ctx, listArchivedNotificationGroupsAfter,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.UnreadOnly,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListArchivedNotificationGroupsAfterRow{}
+	for rows.Next() {
+		var i ListArchivedNotificationGroupsAfterRow
+		if err := rows.Scan(
+			&i.SubjectID,
+			&i.LatestAt,
+			&i.SortAt,
+			&i.UnreadCount,
+			&i.TotalCount,
+			&i.SnoozeReturnedAt,
+			&i.SnoozedUpdates,
+			&i.ID,
+			&i.Kind,
+			&i.SourceID,
+			&i.ActorID,
+			&i.CreatedAt,
+			&i.ReadAt,
+			&i.ArchivedAt,
+			&i.ReturnedAt,
+			&i.TaskID,
+			&i.KpiID,
+			&i.DivisionID,
+			&i.DigestScope,
+			&i.TaskStatus,
+			&i.OverdueCount,
+			&i.ReviewCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listArchivedNotificationGroupsBefore = `-- name: ListArchivedNotificationGroupsBefore :many
+SELECT g.subject_id, c.latest_at, g.sort_at, c.unread_count, c.total_count, mk.snooze_returned_at, mk.snoozed_updates,
+       n.id, n.kind, n.source_id, n.actor_id, n.created_at, n.read_at, n.archived_at, n.returned_at, n.task_id, n.kpi_id,
+       n.division_id, n.digest_scope, n.task_status, n.overdue_count, n.review_count
+FROM (
+    (SELECT d.subject_id, d.archived_at AS sort_at
+     FROM (SELECT r.id, r.tenant_id, r.recipient_id, r.subject_id, r.task_id, r.archived_at
+           FROM notifications r
+           WHERE r.tenant_id = $1 AND r.recipient_id = $2 AND r.division_id = $3::uuid
+             AND r.archived_at IS NOT NULL
+             AND r.archived_at <= $4::timestamptz AND (r.archived_at, r.subject_id) < ($4::timestamptz, $5::uuid)) d
+     WHERE (SELECT NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = d.tenant_id AND z.recipient_id = d.recipient_id
+                       AND z.subject_id = d.subject_id AND z.archived
+                       AND (z.archived_at, z.id) > (d.archived_at, d.id)))
+       AND (SELECT NOT EXISTS (SELECT 1 FROM notifications x WHERE x.tenant_id = d.tenant_id
+                       AND x.recipient_id = d.recipient_id AND x.subject_id = d.subject_id AND NOT x.archived))
+       AND (SELECT NOT EXISTS (SELECT 1 FROM task_snoozes sz WHERE sz.tenant_id = d.tenant_id AND sz.user_id = d.recipient_id
+                       AND sz.task_id = d.subject_id))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = d.subject_id
+                       AND u.archived AND u.read_at IS NULL))
+     ORDER BY d.archived_at DESC, d.subject_id DESC
+     LIMIT $7)
+    UNION ALL
+    (SELECT o.subject_id, o.archived_at AS sort_at
+     FROM (SELECT r.id, r.tenant_id, r.recipient_id, r.subject_id, r.task_id, r.archived_at
+           FROM notifications r
+           WHERE r.tenant_id = $1 AND r.recipient_id = $2 AND r.division_id IS NULL AND r.digest_scope = 'organization'
+             AND r.archived_at IS NOT NULL
+             AND r.archived_at <= $4::timestamptz AND (r.archived_at, r.subject_id) < ($4::timestamptz, $5::uuid)) o
+     WHERE (SELECT NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = o.tenant_id AND z.recipient_id = o.recipient_id
+                       AND z.subject_id = o.subject_id AND z.archived
+                       AND (z.archived_at, z.id) > (o.archived_at, o.id)))
+       AND (SELECT NOT EXISTS (SELECT 1 FROM notifications x WHERE x.tenant_id = o.tenant_id
+                       AND x.recipient_id = o.recipient_id AND x.subject_id = o.subject_id AND NOT x.archived))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = o.subject_id
+                       AND u.archived AND u.read_at IS NULL))
+     ORDER BY o.archived_at DESC, o.subject_id DESC
+     LIMIT $7)
+) g
+CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE c.read_at IS NULL)::integer AS unread_count, count(*)::integer AS total_count,
+           max(c.received_at)::timestamptz AS latest_at
+    FROM notifications c
+    WHERE c.tenant_id = $1 AND c.recipient_id = $2 AND c.subject_id = g.subject_id
+      AND c.archived
+) c
+CROSS JOIN LATERAL (
+    SELECT y.id, y.kind, y.source_id, y.actor_id, y.created_at, y.read_at, y.archived_at, y.returned_at, y.task_id, y.kpi_id,
+           y.division_id, y.digest_scope, y.task_status, y.overdue_count, y.review_count
+    FROM notifications y
+    WHERE y.tenant_id = $1 AND y.recipient_id = $2 AND y.subject_id = g.subject_id
+      AND y.archived
+    ORDER BY y.created_at DESC, y.id DESC
+    LIMIT 1
+) n
+LEFT JOIN LATERAL (
+    SELECT m.snooze_returned_at, m.snoozed_updates
+    FROM notifications m
+    WHERE m.tenant_id = $1 AND m.recipient_id = $2 AND m.subject_id = g.subject_id
+      AND m.archived AND m.snooze_returned_at IS NOT NULL
+    ORDER BY m.snooze_returned_at DESC, m.id DESC
+    LIMIT 1
+) mk ON true
+ORDER BY g.sort_at DESC, g.subject_id DESC
+LIMIT $7
+`
+
+type ListArchivedNotificationGroupsBeforeParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	BeforeAt    pgtype.Timestamptz
+	BeforeID    uuid.UUID
+	UnreadOnly  bool
+	RowLimit    int32
+}
+
+type ListArchivedNotificationGroupsBeforeRow struct {
+	SubjectID        *uuid.UUID
+	LatestAt         pgtype.Timestamptz
+	SortAt           pgtype.Timestamptz
+	UnreadCount      int32
+	TotalCount       int32
+	SnoozeReturnedAt pgtype.Timestamptz
+	SnoozedUpdates   pgtype.Int4
+	ID               uuid.UUID
+	Kind             string
+	SourceID         uuid.UUID
+	ActorID          *uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	ReadAt           pgtype.Timestamptz
+	ArchivedAt       pgtype.Timestamptz
+	ReturnedAt       pgtype.Timestamptz
+	TaskID           *uuid.UUID
+	KpiID            *uuid.UUID
+	DivisionID       *uuid.UUID
+	DigestScope      pgtype.Text
+	TaskStatus       pgtype.Text
+	OverdueCount     pgtype.Int4
+	ReviewCount      pgtype.Int4
+}
+
+func (q *Queries) ListArchivedNotificationGroupsBefore(ctx context.Context, arg ListArchivedNotificationGroupsBeforeParams) ([]ListArchivedNotificationGroupsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listArchivedNotificationGroupsBefore,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.UnreadOnly,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListArchivedNotificationGroupsBeforeRow{}
+	for rows.Next() {
+		var i ListArchivedNotificationGroupsBeforeRow
+		if err := rows.Scan(
+			&i.SubjectID,
+			&i.LatestAt,
+			&i.SortAt,
+			&i.UnreadCount,
+			&i.TotalCount,
+			&i.SnoozeReturnedAt,
+			&i.SnoozedUpdates,
+			&i.ID,
+			&i.Kind,
+			&i.SourceID,
+			&i.ActorID,
+			&i.CreatedAt,
+			&i.ReadAt,
+			&i.ArchivedAt,
+			&i.ReturnedAt,
+			&i.TaskID,
+			&i.KpiID,
+			&i.DivisionID,
+			&i.DigestScope,
+			&i.TaskStatus,
+			&i.OverdueCount,
+			&i.ReviewCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDigestDivisions = `-- name: ListDigestDivisions :many
+SELECT DISTINCT dm.division_id
+FROM division_members dm
+JOIN divisions d ON d.tenant_id = dm.tenant_id AND d.id = dm.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+WHERE dm.tenant_id = $1 AND dm.role = 'supervisor'
+ORDER BY dm.division_id
+LIMIT 1000
+`
+
+func (q *Queries) ListDigestDivisions(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listDigestDivisions, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var division_id uuid.UUID
+		if err := rows.Scan(&division_id); err != nil {
+			return nil, err
+		}
+		items = append(items, division_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDueSoonPairs = `-- name: ListDueSoonPairs :many
+SELECT a.user_id, t.id AS task_id
+FROM tasks t
+JOIN divisions d ON d.tenant_id = t.tenant_id AND d.id = t.division_id AND d.deleted_at IS NULL AND d.archived_at IS NULL
+JOIN task_assignees a ON a.tenant_id = t.tenant_id AND a.task_id = t.id
+JOIN users u ON u.tenant_id = a.tenant_id AND u.id = a.user_id AND u.deactivated_at IS NULL
+     AND u.identity_status = 'active' AND u.app_access_status = 'active'
+WHERE t.tenant_id = $1
+  AND t.division_id = $2
+  AND t.deleted_at IS NULL
+  AND t.archived_at IS NULL
+  AND task_is_open(t.status)
+  AND task_in_due_scope(t.parent_task_id)
+  AND t.due_date BETWEEN $3::date AND $4::date
+  AND (a.user_id, t.id) > ($5::uuid, $6::uuid)
+ORDER BY a.user_id, t.id
+LIMIT $7
+`
+
+type ListDueSoonPairsParams struct {
+	TenantID    uuid.UUID
+	DivisionID  uuid.UUID
+	Today       pgtype.Date
+	Tomorrow    pgtype.Date
+	AfterUserID uuid.UUID
+	AfterTaskID uuid.UUID
+	RowLimit    int32
+}
+
+type ListDueSoonPairsRow struct {
+	UserID uuid.UUID
+	TaskID uuid.UUID
+}
+
+func (q *Queries) ListDueSoonPairs(ctx context.Context, arg ListDueSoonPairsParams) ([]ListDueSoonPairsRow, error) {
+	rows, err := q.db.Query(ctx, listDueSoonPairs,
+		arg.TenantID,
+		arg.DivisionID,
+		arg.Today,
+		arg.Tomorrow,
+		arg.AfterUserID,
+		arg.AfterTaskID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDueSoonPairsRow{}
+	for rows.Next() {
+		var i ListDueSoonPairsRow
+		if err := rows.Scan(&i.UserID, &i.TaskID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveDivisionIDs = `-- name: ListLiveDivisionIDs :many
+SELECT d.id
+FROM divisions d
+WHERE d.tenant_id = $1 AND d.deleted_at IS NULL AND d.archived_at IS NULL
+ORDER BY d.id
+LIMIT 1000
+`
+
+func (q *Queries) ListLiveDivisionIDs(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listLiveDivisionIDs, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveSubtaskIDs = `-- name: ListLiveSubtaskIDs :many
+SELECT t.id
+FROM tasks t
+WHERE t.tenant_id = $1 AND t.parent_task_id = $2::uuid AND t.division_id = $3::uuid AND t.deleted_at IS NULL
+  AND t.archived_at IS NULL
+ORDER BY t.id
+LIMIT $4
+`
+
+type ListLiveSubtaskIDsParams struct {
+	TenantID   uuid.UUID
+	ParentID   uuid.UUID
+	DivisionID uuid.UUID
+	RowLimit   int32
+}
+
+func (q *Queries) ListLiveSubtaskIDs(ctx context.Context, arg ListLiveSubtaskIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listLiveSubtaskIDs,
+		arg.TenantID,
+		arg.ParentID,
+		arg.DivisionID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotificationGroupsAfter = `-- name: ListNotificationGroupsAfter :many
+SELECT g.subject_id, c.latest_at, g.sort_at, c.unread_count, c.total_count, mk.snooze_returned_at, mk.snoozed_updates,
+       n.id, n.kind, n.source_id, n.actor_id, n.created_at, n.read_at, n.archived_at, n.returned_at, n.task_id, n.kpi_id,
+       n.division_id, n.digest_scope, n.task_status, n.overdue_count, n.review_count
+FROM (
+    (SELECT d.subject_id, d.received_at AS sort_at
+     FROM notifications d
+     WHERE d.tenant_id = $1 AND d.recipient_id = $2 AND d.division_id = $3::uuid
+       AND NOT d.archived AND d.snoozed_until IS NULL
+       AND NOT EXISTS (SELECT 1 FROM task_snoozes sz WHERE sz.tenant_id = d.tenant_id AND sz.user_id = d.recipient_id
+                       AND sz.task_id = d.subject_id)
+       AND d.received_at >= $4::timestamptz AND (d.received_at, d.subject_id) > ($4::timestamptz, $5::uuid)
+       AND NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = d.tenant_id AND z.recipient_id = d.recipient_id
+                       AND z.subject_id = d.subject_id AND NOT z.archived
+                       AND (z.received_at, z.id) > (d.received_at, d.id))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = d.subject_id
+                       AND NOT u.archived AND u.read_at IS NULL))
+     ORDER BY d.received_at, d.subject_id
+     LIMIT $7)
+    UNION ALL
+    (SELECT o.subject_id, o.received_at AS sort_at
+     FROM notifications o
+     WHERE o.tenant_id = $1 AND o.recipient_id = $2 AND o.division_id IS NULL AND o.digest_scope = 'organization'
+       AND NOT o.archived
+       AND o.received_at >= $4::timestamptz AND (o.received_at, o.subject_id) > ($4::timestamptz, $5::uuid)
+       AND NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = o.tenant_id AND z.recipient_id = o.recipient_id
+                       AND z.subject_id = o.subject_id AND NOT z.archived
+                       AND (z.received_at, z.id) > (o.received_at, o.id))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = o.subject_id
+                       AND NOT u.archived AND u.read_at IS NULL))
+     ORDER BY o.received_at, o.subject_id
+     LIMIT $7)
+) g
+CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE c.read_at IS NULL)::integer AS unread_count, count(*)::integer AS total_count,
+           max(c.received_at)::timestamptz AS latest_at
+    FROM notifications c
+    WHERE c.tenant_id = $1 AND c.recipient_id = $2 AND c.subject_id = g.subject_id
+      AND NOT c.archived
+) c
+CROSS JOIN LATERAL (
+    SELECT y.id, y.kind, y.source_id, y.actor_id, y.created_at, y.read_at, y.archived_at, y.returned_at, y.task_id, y.kpi_id,
+           y.division_id, y.digest_scope, y.task_status, y.overdue_count, y.review_count
+    FROM notifications y
+    WHERE y.tenant_id = $1 AND y.recipient_id = $2 AND y.subject_id = g.subject_id
+      AND NOT y.archived
+    ORDER BY y.created_at DESC, y.id DESC
+    LIMIT 1
+) n
+LEFT JOIN LATERAL (
+    SELECT m.snooze_returned_at, m.snoozed_updates
+    FROM notifications m
+    WHERE m.tenant_id = $1 AND m.recipient_id = $2 AND m.subject_id = g.subject_id
+      AND NOT m.archived AND m.snooze_returned_at IS NOT NULL
+    ORDER BY m.snooze_returned_at DESC, m.id DESC
+    LIMIT 1
+) mk ON true
+ORDER BY g.sort_at, g.subject_id
+LIMIT $7
 `
 
 type ListNotificationGroupsAfterParams struct {
 	TenantID    uuid.UUID
 	RecipientID uuid.UUID
-	MinUnread   int32
+	DivisionID  uuid.UUID
 	AfterAt     pgtype.Timestamptz
 	AfterID     uuid.UUID
+	UnreadOnly  bool
 	RowLimit    int32
 }
 
 type ListNotificationGroupsAfterRow struct {
-	SubjectID    *uuid.UUID
-	LatestAt     pgtype.Timestamptz
-	UnreadCount  int32
-	TotalCount   int32
-	ID           uuid.UUID
-	Kind         string
-	SourceID     uuid.UUID
-	ActorID      *uuid.UUID
-	CreatedAt    pgtype.Timestamptz
-	ReadAt       pgtype.Timestamptz
-	TaskID       *uuid.UUID
-	KpiID        *uuid.UUID
-	DivisionID   *uuid.UUID
-	DigestScope  pgtype.Text
-	TaskStatus   pgtype.Text
-	OverdueCount pgtype.Int4
-	ReviewCount  pgtype.Int4
+	SubjectID        *uuid.UUID
+	LatestAt         pgtype.Timestamptz
+	SortAt           pgtype.Timestamptz
+	UnreadCount      int32
+	TotalCount       int32
+	SnoozeReturnedAt pgtype.Timestamptz
+	SnoozedUpdates   pgtype.Int4
+	ID               uuid.UUID
+	Kind             string
+	SourceID         uuid.UUID
+	ActorID          *uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	ReadAt           pgtype.Timestamptz
+	ArchivedAt       pgtype.Timestamptz
+	ReturnedAt       pgtype.Timestamptz
+	TaskID           *uuid.UUID
+	KpiID            *uuid.UUID
+	DivisionID       *uuid.UUID
+	DigestScope      pgtype.Text
+	TaskStatus       pgtype.Text
+	OverdueCount     pgtype.Int4
+	ReviewCount      pgtype.Int4
 }
 
 func (q *Queries) ListNotificationGroupsAfter(ctx context.Context, arg ListNotificationGroupsAfterParams) ([]ListNotificationGroupsAfterRow, error) {
 	rows, err := q.db.Query(ctx, listNotificationGroupsAfter,
 		arg.TenantID,
 		arg.RecipientID,
-		arg.MinUnread,
+		arg.DivisionID,
 		arg.AfterAt,
 		arg.AfterID,
+		arg.UnreadOnly,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -967,14 +1824,19 @@ func (q *Queries) ListNotificationGroupsAfter(ctx context.Context, arg ListNotif
 		if err := rows.Scan(
 			&i.SubjectID,
 			&i.LatestAt,
+			&i.SortAt,
 			&i.UnreadCount,
 			&i.TotalCount,
+			&i.SnoozeReturnedAt,
+			&i.SnoozedUpdates,
 			&i.ID,
 			&i.Kind,
 			&i.SourceID,
 			&i.ActorID,
 			&i.CreatedAt,
 			&i.ReadAt,
+			&i.ArchivedAt,
+			&i.ReturnedAt,
 			&i.TaskID,
 			&i.KpiID,
 			&i.DivisionID,
@@ -994,66 +1856,111 @@ func (q *Queries) ListNotificationGroupsAfter(ctx context.Context, arg ListNotif
 }
 
 const listNotificationGroupsBefore = `-- name: ListNotificationGroupsBefore :many
-SELECT g.subject_id, g.latest_at, g.unread_count, g.total_count,
-       n.id, n.kind, n.source_id, n.actor_id, n.created_at, n.read_at, n.task_id, n.kpi_id, n.division_id,
-       n.digest_scope, n.task_status, n.overdue_count, n.review_count
+SELECT g.subject_id, c.latest_at, g.sort_at, c.unread_count, c.total_count, mk.snooze_returned_at, mk.snoozed_updates,
+       n.id, n.kind, n.source_id, n.actor_id, n.created_at, n.read_at, n.archived_at, n.returned_at, n.task_id, n.kpi_id,
+       n.division_id, n.digest_scope, n.task_status, n.overdue_count, n.review_count
 FROM (
-    SELECT x.subject_id, max(x.created_at)::timestamptz AS latest_at,
-           count(*) FILTER (WHERE x.read_at IS NULL)::integer AS unread_count, count(*)::integer AS total_count
-    FROM notifications x
-    WHERE x.tenant_id = $1 AND x.recipient_id = $2
-    GROUP BY x.subject_id
+    (SELECT d.subject_id, d.received_at AS sort_at
+     FROM notifications d
+     WHERE d.tenant_id = $1 AND d.recipient_id = $2 AND d.division_id = $3::uuid
+       AND NOT d.archived AND d.snoozed_until IS NULL
+       AND NOT EXISTS (SELECT 1 FROM task_snoozes sz WHERE sz.tenant_id = d.tenant_id AND sz.user_id = d.recipient_id
+                       AND sz.task_id = d.subject_id)
+       AND d.received_at <= $4::timestamptz AND (d.received_at, d.subject_id) < ($4::timestamptz, $5::uuid)
+       AND NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = d.tenant_id AND z.recipient_id = d.recipient_id
+                       AND z.subject_id = d.subject_id AND NOT z.archived
+                       AND (z.received_at, z.id) > (d.received_at, d.id))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = d.subject_id
+                       AND NOT u.archived AND u.read_at IS NULL))
+     ORDER BY d.received_at DESC, d.subject_id DESC
+     LIMIT $7)
+    UNION ALL
+    (SELECT o.subject_id, o.received_at AS sort_at
+     FROM notifications o
+     WHERE o.tenant_id = $1 AND o.recipient_id = $2 AND o.division_id IS NULL AND o.digest_scope = 'organization'
+       AND NOT o.archived
+       AND o.received_at <= $4::timestamptz AND (o.received_at, o.subject_id) < ($4::timestamptz, $5::uuid)
+       AND NOT EXISTS (SELECT 1 FROM notifications z WHERE z.tenant_id = o.tenant_id AND z.recipient_id = o.recipient_id
+                       AND z.subject_id = o.subject_id AND NOT z.archived
+                       AND (z.received_at, z.id) > (o.received_at, o.id))
+       AND NOT ($6::boolean AND NOT EXISTS (SELECT 1 FROM notifications u WHERE u.tenant_id = $1
+                       AND u.recipient_id = $2 AND u.subject_id = o.subject_id
+                       AND NOT u.archived AND u.read_at IS NULL))
+     ORDER BY o.received_at DESC, o.subject_id DESC
+     LIMIT $7)
 ) g
 CROSS JOIN LATERAL (
-    SELECT y.id, y.kind, y.source_id, y.actor_id, y.created_at, y.read_at, y.task_id, y.kpi_id, y.division_id,
-           y.digest_scope, y.task_status, y.overdue_count, y.review_count
+    SELECT count(*) FILTER (WHERE c.read_at IS NULL)::integer AS unread_count, count(*)::integer AS total_count,
+           max(c.received_at)::timestamptz AS latest_at
+    FROM notifications c
+    WHERE c.tenant_id = $1 AND c.recipient_id = $2 AND c.subject_id = g.subject_id
+      AND NOT c.archived
+) c
+CROSS JOIN LATERAL (
+    SELECT y.id, y.kind, y.source_id, y.actor_id, y.created_at, y.read_at, y.archived_at, y.returned_at, y.task_id, y.kpi_id,
+           y.division_id, y.digest_scope, y.task_status, y.overdue_count, y.review_count
     FROM notifications y
     WHERE y.tenant_id = $1 AND y.recipient_id = $2 AND y.subject_id = g.subject_id
+      AND NOT y.archived
     ORDER BY y.created_at DESC, y.id DESC
     LIMIT 1
 ) n
-WHERE g.unread_count >= $3::integer
-  AND (g.latest_at, g.subject_id) < ($4::timestamptz, $5::uuid)
-ORDER BY g.latest_at DESC, g.subject_id DESC
-LIMIT $6
+LEFT JOIN LATERAL (
+    SELECT m.snooze_returned_at, m.snoozed_updates
+    FROM notifications m
+    WHERE m.tenant_id = $1 AND m.recipient_id = $2 AND m.subject_id = g.subject_id
+      AND NOT m.archived AND m.snooze_returned_at IS NOT NULL
+    ORDER BY m.snooze_returned_at DESC, m.id DESC
+    LIMIT 1
+) mk ON true
+ORDER BY g.sort_at DESC, g.subject_id DESC
+LIMIT $7
 `
 
 type ListNotificationGroupsBeforeParams struct {
 	TenantID    uuid.UUID
 	RecipientID uuid.UUID
-	MinUnread   int32
+	DivisionID  uuid.UUID
 	BeforeAt    pgtype.Timestamptz
 	BeforeID    uuid.UUID
+	UnreadOnly  bool
 	RowLimit    int32
 }
 
 type ListNotificationGroupsBeforeRow struct {
-	SubjectID    *uuid.UUID
-	LatestAt     pgtype.Timestamptz
-	UnreadCount  int32
-	TotalCount   int32
-	ID           uuid.UUID
-	Kind         string
-	SourceID     uuid.UUID
-	ActorID      *uuid.UUID
-	CreatedAt    pgtype.Timestamptz
-	ReadAt       pgtype.Timestamptz
-	TaskID       *uuid.UUID
-	KpiID        *uuid.UUID
-	DivisionID   *uuid.UUID
-	DigestScope  pgtype.Text
-	TaskStatus   pgtype.Text
-	OverdueCount pgtype.Int4
-	ReviewCount  pgtype.Int4
+	SubjectID        *uuid.UUID
+	LatestAt         pgtype.Timestamptz
+	SortAt           pgtype.Timestamptz
+	UnreadCount      int32
+	TotalCount       int32
+	SnoozeReturnedAt pgtype.Timestamptz
+	SnoozedUpdates   pgtype.Int4
+	ID               uuid.UUID
+	Kind             string
+	SourceID         uuid.UUID
+	ActorID          *uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	ReadAt           pgtype.Timestamptz
+	ArchivedAt       pgtype.Timestamptz
+	ReturnedAt       pgtype.Timestamptz
+	TaskID           *uuid.UUID
+	KpiID            *uuid.UUID
+	DivisionID       *uuid.UUID
+	DigestScope      pgtype.Text
+	TaskStatus       pgtype.Text
+	OverdueCount     pgtype.Int4
+	ReviewCount      pgtype.Int4
 }
 
 func (q *Queries) ListNotificationGroupsBefore(ctx context.Context, arg ListNotificationGroupsBeforeParams) ([]ListNotificationGroupsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, listNotificationGroupsBefore,
 		arg.TenantID,
 		arg.RecipientID,
-		arg.MinUnread,
+		arg.DivisionID,
 		arg.BeforeAt,
 		arg.BeforeID,
+		arg.UnreadOnly,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -1066,14 +1973,19 @@ func (q *Queries) ListNotificationGroupsBefore(ctx context.Context, arg ListNoti
 		if err := rows.Scan(
 			&i.SubjectID,
 			&i.LatestAt,
+			&i.SortAt,
 			&i.UnreadCount,
 			&i.TotalCount,
+			&i.SnoozeReturnedAt,
+			&i.SnoozedUpdates,
 			&i.ID,
 			&i.Kind,
 			&i.SourceID,
 			&i.ActorID,
 			&i.CreatedAt,
 			&i.ReadAt,
+			&i.ArchivedAt,
+			&i.ReturnedAt,
 			&i.TaskID,
 			&i.KpiID,
 			&i.DivisionID,
@@ -1082,6 +1994,47 @@ func (q *Queries) ListNotificationGroupsBefore(ctx context.Context, arg ListNoti
 			&i.OverdueCount,
 			&i.ReviewCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOverfullInboxes = `-- name: ListOverfullInboxes :many
+SELECT n.recipient_id, n.division_id::uuid AS division_id
+FROM notifications n
+WHERE n.tenant_id = $1 AND NOT n.archived AND n.snoozed_until IS NULL AND n.division_id IS NOT NULL
+GROUP BY n.recipient_id, n.division_id
+HAVING count(*) > $2::bigint
+ORDER BY n.recipient_id, n.division_id
+LIMIT $3
+`
+
+type ListOverfullInboxesParams struct {
+	TenantID  uuid.UUID
+	MaxActive int64
+	RowLimit  int32
+}
+
+type ListOverfullInboxesRow struct {
+	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+}
+
+func (q *Queries) ListOverfullInboxes(ctx context.Context, arg ListOverfullInboxesParams) ([]ListOverfullInboxesRow, error) {
+	rows, err := q.db.Query(ctx, listOverfullInboxes, arg.TenantID, arg.MaxActive, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOverfullInboxesRow{}
+	for rows.Next() {
+		var i ListOverfullInboxesRow
+		if err := rows.Scan(&i.RecipientID, &i.DivisionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1122,7 +2075,7 @@ func (q *Queries) ListTaskCommentMentionIDs(ctx context.Context, arg ListTaskCom
 }
 
 const listTaskCommentMentions = `-- name: ListTaskCommentMentions :many
-SELECT m.comment_id, m.user_id, u.display_name, u.role
+SELECT m.comment_id, m.user_id, u.display_name, u.tenant_role
 FROM task_comment_mentions m
 JOIN users u ON u.tenant_id = m.tenant_id AND u.id = m.user_id
 WHERE m.tenant_id = $1 AND m.comment_id = ANY($2::uuid[])
@@ -1138,7 +2091,7 @@ type ListTaskCommentMentionsRow struct {
 	CommentID   uuid.UUID
 	UserID      uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 }
 
 func (q *Queries) ListTaskCommentMentions(ctx context.Context, arg ListTaskCommentMentionsParams) ([]ListTaskCommentMentionsRow, error) {
@@ -1154,7 +2107,7 @@ func (q *Queries) ListTaskCommentMentions(ctx context.Context, arg ListTaskComme
 			&i.CommentID,
 			&i.UserID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
 		); err != nil {
 			return nil, err
 		}
@@ -1206,7 +2159,7 @@ func (q *Queries) ListTaskCommentRevisions(ctx context.Context, arg ListTaskComm
 }
 
 const listTaskCommentsAfter = `-- name: ListTaskCommentsAfter :many
-SELECT c.id, c.task_id, c.author_id, u.display_name AS author_name, u.role AS author_role, c.body, c.created_at,
+SELECT c.id, c.task_id, c.author_id, u.display_name AS author_name, u.tenant_role AS author_tenant_role, c.body, c.created_at,
        c.edited_at, c.deleted_at, c.version
 FROM task_comments c
 JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -1225,16 +2178,16 @@ type ListTaskCommentsAfterParams struct {
 }
 
 type ListTaskCommentsAfterRow struct {
-	ID         uuid.UUID
-	TaskID     uuid.UUID
-	AuthorID   uuid.UUID
-	AuthorName string
-	AuthorRole string
-	Body       string
-	CreatedAt  pgtype.Timestamptz
-	EditedAt   pgtype.Timestamptz
-	DeletedAt  pgtype.Timestamptz
-	Version    int32
+	ID               uuid.UUID
+	TaskID           uuid.UUID
+	AuthorID         uuid.UUID
+	AuthorName       string
+	AuthorTenantRole pgtype.Text
+	Body             string
+	CreatedAt        pgtype.Timestamptz
+	EditedAt         pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+	Version          int32
 }
 
 func (q *Queries) ListTaskCommentsAfter(ctx context.Context, arg ListTaskCommentsAfterParams) ([]ListTaskCommentsAfterRow, error) {
@@ -1257,7 +2210,7 @@ func (q *Queries) ListTaskCommentsAfter(ctx context.Context, arg ListTaskComment
 			&i.TaskID,
 			&i.AuthorID,
 			&i.AuthorName,
-			&i.AuthorRole,
+			&i.AuthorTenantRole,
 			&i.Body,
 			&i.CreatedAt,
 			&i.EditedAt,
@@ -1275,7 +2228,7 @@ func (q *Queries) ListTaskCommentsAfter(ctx context.Context, arg ListTaskComment
 }
 
 const listTaskCommentsBefore = `-- name: ListTaskCommentsBefore :many
-SELECT c.id, c.task_id, c.author_id, u.display_name AS author_name, u.role AS author_role, c.body, c.created_at,
+SELECT c.id, c.task_id, c.author_id, u.display_name AS author_name, u.tenant_role AS author_tenant_role, c.body, c.created_at,
        c.edited_at, c.deleted_at, c.version
 FROM task_comments c
 JOIN users u ON u.tenant_id = c.tenant_id AND u.id = c.author_id
@@ -1294,16 +2247,16 @@ type ListTaskCommentsBeforeParams struct {
 }
 
 type ListTaskCommentsBeforeRow struct {
-	ID         uuid.UUID
-	TaskID     uuid.UUID
-	AuthorID   uuid.UUID
-	AuthorName string
-	AuthorRole string
-	Body       string
-	CreatedAt  pgtype.Timestamptz
-	EditedAt   pgtype.Timestamptz
-	DeletedAt  pgtype.Timestamptz
-	Version    int32
+	ID               uuid.UUID
+	TaskID           uuid.UUID
+	AuthorID         uuid.UUID
+	AuthorName       string
+	AuthorTenantRole pgtype.Text
+	Body             string
+	CreatedAt        pgtype.Timestamptz
+	EditedAt         pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+	Version          int32
 }
 
 func (q *Queries) ListTaskCommentsBefore(ctx context.Context, arg ListTaskCommentsBeforeParams) ([]ListTaskCommentsBeforeRow, error) {
@@ -1326,7 +2279,7 @@ func (q *Queries) ListTaskCommentsBefore(ctx context.Context, arg ListTaskCommen
 			&i.TaskID,
 			&i.AuthorID,
 			&i.AuthorName,
-			&i.AuthorRole,
+			&i.AuthorTenantRole,
 			&i.Body,
 			&i.CreatedAt,
 			&i.EditedAt,
@@ -1344,7 +2297,7 @@ func (q *Queries) ListTaskCommentsBefore(ctx context.Context, arg ListTaskCommen
 }
 
 const listTaskFollowers = `-- name: ListTaskFollowers :many
-SELECT f.user_id, u.display_name, u.role, f.reason, f.added_by
+SELECT f.user_id, u.display_name, u.tenant_role, f.reason, f.added_by
 FROM task_followers f
 JOIN users u ON u.tenant_id = f.tenant_id AND u.id = f.user_id AND u.deactivated_at IS NULL
      AND u.identity_status = 'active' AND u.app_access_status = 'active'
@@ -1361,7 +2314,7 @@ type ListTaskFollowersParams struct {
 type ListTaskFollowersRow struct {
 	UserID      uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 	Reason      string
 	AddedBy     *uuid.UUID
 }
@@ -1378,7 +2331,7 @@ func (q *Queries) ListTaskFollowers(ctx context.Context, arg ListTaskFollowersPa
 		if err := rows.Scan(
 			&i.UserID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
 			&i.Reason,
 			&i.AddedBy,
 		); err != nil {
@@ -1392,30 +2345,96 @@ func (q *Queries) ListTaskFollowers(ctx context.Context, arg ListTaskFollowersPa
 	return items, nil
 }
 
+const listUndoArchiveSubjects = `-- name: ListUndoArchiveSubjects :many
+SELECT DISTINCT n.subject_id::uuid AS subject_id
+FROM notifications n
+WHERE n.tenant_id = $1 AND n.recipient_id = $2 AND n.archived_at = $3::timestamptz
+  AND coalesce(n.division_id, CASE WHEN n.digest_scope = 'organization' THEN $4::uuid END) = $4::uuid
+  AND NOT (cardinality($5::uuid[]) > 0 AND n.subject_id <> ALL($5::uuid[]))
+  AND n.subject_id > $6::uuid
+ORDER BY 1
+LIMIT $7
+`
+
+type ListUndoArchiveSubjectsParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	ArchivedAt  pgtype.Timestamptz
+	DivisionID  uuid.UUID
+	SubjectIds  []uuid.UUID
+	AfterID     uuid.UUID
+	RowLimit    int32
+}
+
+func (q *Queries) ListUndoArchiveSubjects(ctx context.Context, arg ListUndoArchiveSubjectsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listUndoArchiveSubjects,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.ArchivedAt,
+		arg.DivisionID,
+		arg.SubjectIds,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var subject_id uuid.UUID
+		if err := rows.Scan(&subject_id); err != nil {
+			return nil, err
+		}
+		items = append(items, subject_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnreadNotificationSubjects = `-- name: ListUnreadNotificationSubjects :many
-SELECT id, subject_id, task_id, kpi_id, division_id, digest_scope
-FROM notifications
-WHERE tenant_id = $1 AND recipient_id = $2 AND read_at IS NULL
-ORDER BY created_at DESC
-LIMIT 100
+SELECT x.subject_id, x.task_id, x.kpi_id, x.division_id, x.digest_scope, max(x.received_at)::timestamptz AS latest_at
+FROM (
+    SELECT d.subject_id, d.task_id, d.kpi_id, d.division_id, d.digest_scope, d.received_at
+    FROM notifications d
+    WHERE d.tenant_id = $1 AND d.recipient_id = $2 AND d.read_at IS NULL AND d.archived_at IS NULL
+      AND d.division_id = $3::uuid AND d.snoozed_until IS NULL
+    UNION ALL
+    SELECT o.subject_id, o.task_id, o.kpi_id, o.division_id, o.digest_scope, o.received_at
+    FROM notifications o
+    WHERE o.tenant_id = $1 AND o.recipient_id = $2 AND o.read_at IS NULL AND o.archived_at IS NULL
+      AND o.division_id IS NULL AND o.digest_scope = 'organization'
+) x
+GROUP BY x.subject_id, x.task_id, x.kpi_id, x.division_id, x.digest_scope
+ORDER BY latest_at DESC, x.subject_id DESC
+LIMIT $4
 `
 
 type ListUnreadNotificationSubjectsParams struct {
 	TenantID    uuid.UUID
 	RecipientID uuid.UUID
+	DivisionID  uuid.UUID
+	RowLimit    int32
 }
 
 type ListUnreadNotificationSubjectsRow struct {
-	ID          uuid.UUID
 	SubjectID   *uuid.UUID
 	TaskID      *uuid.UUID
 	KpiID       *uuid.UUID
 	DivisionID  *uuid.UUID
 	DigestScope pgtype.Text
+	LatestAt    pgtype.Timestamptz
 }
 
 func (q *Queries) ListUnreadNotificationSubjects(ctx context.Context, arg ListUnreadNotificationSubjectsParams) ([]ListUnreadNotificationSubjectsRow, error) {
-	rows, err := q.db.Query(ctx, listUnreadNotificationSubjects, arg.TenantID, arg.RecipientID)
+	rows, err := q.db.Query(ctx, listUnreadNotificationSubjects,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.DivisionID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1424,12 +2443,12 @@ func (q *Queries) ListUnreadNotificationSubjects(ctx context.Context, arg ListUn
 	for rows.Next() {
 		var i ListUnreadNotificationSubjectsRow
 		if err := rows.Scan(
-			&i.ID,
 			&i.SubjectID,
 			&i.TaskID,
 			&i.KpiID,
 			&i.DivisionID,
 			&i.DigestScope,
+			&i.LatestAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1439,6 +2458,24 @@ func (q *Queries) ListUnreadNotificationSubjects(ctx context.Context, arg ListUn
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockInboxBulk = `-- name: LockInboxBulk :exec
+SELECT (SELECT count(pg_advisory_xact_lock(hashtextextended('inbox_bulk:' || k.user_id::text || ':' || k.division_id::text, 0)))
+        FROM (SELECT $1::uuid AS user_id, $2::uuid AS division_id) k)
+FROM tenants
+WHERE id = $3
+`
+
+type LockInboxBulkParams struct {
+	UserID     uuid.UUID
+	DivisionID uuid.UUID
+	TenantID   uuid.UUID
+}
+
+func (q *Queries) LockInboxBulk(ctx context.Context, arg LockInboxBulkParams) error {
+	_, err := q.db.Exec(ctx, lockInboxBulk, arg.UserID, arg.DivisionID, arg.TenantID)
+	return err
 }
 
 const lockTaskComment = `-- name: LockTaskComment :one
@@ -1481,26 +2518,41 @@ func (q *Queries) LockTaskComment(ctx context.Context, arg LockTaskCommentParams
 	return i, err
 }
 
-const markAllNotificationsRead = `-- name: MarkAllNotificationsRead :exec
-UPDATE notifications
-SET read_at = now()
-WHERE tenant_id = $1 AND recipient_id = $2 AND read_at IS NULL
+const markLatestNotificationsUnread = `-- name: MarkLatestNotificationsUnread :exec
+UPDATE notifications n
+SET read_at = NULL
+FROM (
+    SELECT DISTINCT ON (x.subject_id) x.id
+    FROM notifications x
+    WHERE x.tenant_id = $1 AND x.recipient_id = $2 AND x.subject_id = ANY($3::uuid[])
+      AND coalesce(x.division_id, CASE WHEN x.digest_scope = 'organization' THEN $4::uuid END) = $4::uuid
+    ORDER BY x.subject_id, (x.archived_at IS NULL) DESC, x.created_at DESC, x.id DESC
+) l
+WHERE n.tenant_id = $1 AND n.recipient_id = $2 AND n.id = l.id AND n.read_at IS NOT NULL
 `
 
-type MarkAllNotificationsReadParams struct {
+type MarkLatestNotificationsUnreadParams struct {
 	TenantID    uuid.UUID
 	RecipientID uuid.UUID
+	SubjectIds  []uuid.UUID
+	DivisionID  uuid.UUID
 }
 
-func (q *Queries) MarkAllNotificationsRead(ctx context.Context, arg MarkAllNotificationsReadParams) error {
-	_, err := q.db.Exec(ctx, markAllNotificationsRead, arg.TenantID, arg.RecipientID)
+func (q *Queries) MarkLatestNotificationsUnread(ctx context.Context, arg MarkLatestNotificationsUnreadParams) error {
+	_, err := q.db.Exec(ctx, markLatestNotificationsUnread,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.SubjectIds,
+		arg.DivisionID,
+	)
 	return err
 }
 
 const markNotificationsReadForSubjects = `-- name: MarkNotificationsReadForSubjects :exec
 UPDATE notifications
-SET read_at = now()
-WHERE tenant_id = $1 AND recipient_id = $2 AND subject_id = ANY($3::uuid[]) AND read_at IS NULL
+SET read_at = coalesce(read_at, now()), snooze_returned_at = NULL, snoozed_updates = NULL
+WHERE tenant_id = $1 AND recipient_id = $2 AND subject_id = ANY($3::uuid[])
+  AND NOT (read_at IS NOT NULL AND snooze_returned_at IS NULL)
 `
 
 type MarkNotificationsReadForSubjectsParams struct {
@@ -1515,7 +2567,7 @@ func (q *Queries) MarkNotificationsReadForSubjects(ctx context.Context, arg Mark
 }
 
 const mentionCandidatePool = `-- name: MentionCandidatePool :many
-SELECT u.id, u.display_name, u.role, min(x.rank)::integer AS rank
+SELECT u.id, u.display_name, u.tenant_role, min(x.rank)::integer AS rank
 FROM (
     SELECT a.user_id, 1 AS rank FROM task_assignees a WHERE a.tenant_id = $1 AND a.task_id = $2
     UNION ALL
@@ -1528,12 +2580,8 @@ FROM (
     SELECT pp.user_id, 4 FROM project_people pp
     WHERE pp.tenant_id = $1 AND pp.project_id = $3::uuid AND $4::boolean
     UNION ALL
-    SELECT tm.user_id, 4 FROM team_members tm
-    JOIN teams tt ON tt.tenant_id = tm.tenant_id AND tt.id = tm.team_id AND tt.deleted_at IS NULL
-    WHERE tm.tenant_id = $1 AND tt.division_id = $5::uuid AND $4::boolean
-    UNION ALL
-    SELECT ds.user_id, 4 FROM division_supervisors ds
-    WHERE ds.tenant_id = $1 AND ds.division_id = $5::uuid AND $4::boolean
+    SELECT dm.user_id, 4 FROM division_members dm
+    WHERE dm.tenant_id = $1 AND dm.division_id = $5::uuid AND $4::boolean
 ) x
 JOIN users u ON u.tenant_id = $1 AND u.id = x.user_id
 WHERE u.tenant_id = $1
@@ -1541,7 +2589,7 @@ WHERE u.tenant_id = $1
   AND u.identity_status = 'active'
   AND u.app_access_status = 'active'
   AND strpos(lower(u.display_name), $6::text) > 0
-GROUP BY u.id, u.display_name, u.role
+GROUP BY u.id, u.display_name, u.tenant_role
 ORDER BY min(x.rank), lower(u.display_name), u.id
 LIMIT 60
 `
@@ -1558,7 +2606,7 @@ type MentionCandidatePoolParams struct {
 type MentionCandidatePoolRow struct {
 	ID          uuid.UUID
 	DisplayName string
-	Role        string
+	TenantRole  pgtype.Text
 	Rank        int32
 }
 
@@ -1581,7 +2629,7 @@ func (q *Queries) MentionCandidatePool(ctx context.Context, arg MentionCandidate
 		if err := rows.Scan(
 			&i.ID,
 			&i.DisplayName,
-			&i.Role,
+			&i.TenantRole,
 			&i.Rank,
 		); err != nil {
 			return nil, err
@@ -1611,30 +2659,36 @@ func (q *Queries) MuteTaskFollow(ctx context.Context, arg MuteTaskFollowParams) 
 	return err
 }
 
-const notificationGroupLatestAt = `-- name: NotificationGroupLatestAt :one
-SELECT max(created_at)::timestamptz AS latest_at
-FROM notifications
-WHERE tenant_id = $1 AND recipient_id = $2 AND subject_id = $3::uuid
+const muteTaskFollowsAt = `-- name: MuteTaskFollowsAt :exec
+INSERT INTO task_followers (tenant_id, task_id, user_id, reason, muted_at)
+SELECT $1::uuid, x.task_id, $2::uuid, 'manual', $3::timestamptz
+FROM unnest($4::uuid[]) AS x(task_id)
+ON CONFLICT (tenant_id, task_id, user_id) DO UPDATE SET muted_at = coalesce(task_followers.muted_at, EXCLUDED.muted_at)
 `
 
-type NotificationGroupLatestAtParams struct {
-	TenantID    uuid.UUID
-	RecipientID uuid.UUID
-	SubjectID   uuid.UUID
+type MuteTaskFollowsAtParams struct {
+	TenantID uuid.UUID
+	UserID   uuid.UUID
+	MutedAt  pgtype.Timestamptz
+	TaskIds  []uuid.UUID
 }
 
-func (q *Queries) NotificationGroupLatestAt(ctx context.Context, arg NotificationGroupLatestAtParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, notificationGroupLatestAt, arg.TenantID, arg.RecipientID, arg.SubjectID)
-	var latest_at pgtype.Timestamptz
-	err := row.Scan(&latest_at)
-	return latest_at, err
+func (q *Queries) MuteTaskFollowsAt(ctx context.Context, arg MuteTaskFollowsAtParams) error {
+	_, err := q.db.Exec(ctx, muteTaskFollowsAt,
+		arg.TenantID,
+		arg.UserID,
+		arg.MutedAt,
+		arg.TaskIds,
+	)
+	return err
 }
 
 const purgeOldNotifications = `-- name: PurgeOldNotifications :execrows
 DELETE FROM notifications
 WHERE id IN (
     SELECT n.id FROM notifications n
-    WHERE n.tenant_id = $1 AND n.created_at < $2::timestamptz
+    WHERE n.tenant_id = $1 AND n.created_at < $2::timestamptz AND n.received_at < $2::timestamptz
+      AND n.snoozed_until IS NULL
     LIMIT $3)
 `
 
@@ -1656,7 +2710,8 @@ const purgeReadNotifications = `-- name: PurgeReadNotifications :execrows
 DELETE FROM notifications
 WHERE id IN (
     SELECT n.id FROM notifications n
-    WHERE n.tenant_id = $1 AND n.read_at IS NOT NULL AND n.created_at < $2::timestamptz
+    WHERE n.tenant_id = $1 AND n.read_at IS NOT NULL AND n.created_at < $2::timestamptz AND n.received_at < $2::timestamptz
+      AND n.snoozed_until IS NULL
     LIMIT $3)
 `
 
@@ -1726,6 +2781,87 @@ func (q *Queries) TaskCommentCreatedAt(ctx context.Context, arg TaskCommentCreat
 	var created_at pgtype.Timestamptz
 	err := row.Scan(&created_at)
 	return created_at, err
+}
+
+const unarchiveNotificationSubjects = `-- name: UnarchiveNotificationSubjects :exec
+UPDATE notifications n
+SET archived_at = NULL, returned_at = now(),
+    snoozed_until = (SELECT s.until FROM task_snoozes s WHERE s.tenant_id = n.tenant_id AND s.user_id = n.recipient_id
+                     AND s.task_id = n.subject_id)
+WHERE n.tenant_id = $1 AND n.recipient_id = $2 AND n.subject_id = ANY($3::uuid[]) AND n.archived
+  AND coalesce(n.division_id, CASE WHEN n.digest_scope = 'organization' THEN $4::uuid END) = $4::uuid
+`
+
+type UnarchiveNotificationSubjectsParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	SubjectIds  []uuid.UUID
+	DivisionID  uuid.UUID
+}
+
+func (q *Queries) UnarchiveNotificationSubjects(ctx context.Context, arg UnarchiveNotificationSubjectsParams) error {
+	_, err := q.db.Exec(ctx, unarchiveNotificationSubjects,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.SubjectIds,
+		arg.DivisionID,
+	)
+	return err
+}
+
+const undoArchiveNotifications = `-- name: UndoArchiveNotifications :execrows
+UPDATE notifications n
+SET archived_at = NULL,
+    snoozed_until = (SELECT s.until FROM task_snoozes s WHERE s.tenant_id = n.tenant_id AND s.user_id = n.recipient_id
+                     AND s.task_id = n.subject_id)
+WHERE n.tenant_id = $1 AND n.recipient_id = $2 AND n.archived_at = $3::timestamptz
+  AND n.subject_id = ANY($4::uuid[])
+  AND coalesce(n.division_id, CASE WHEN n.digest_scope = 'organization' THEN $5::uuid END) = $5::uuid
+`
+
+type UndoArchiveNotificationsParams struct {
+	TenantID    uuid.UUID
+	RecipientID uuid.UUID
+	ArchivedAt  pgtype.Timestamptz
+	SubjectIds  []uuid.UUID
+	DivisionID  uuid.UUID
+}
+
+func (q *Queries) UndoArchiveNotifications(ctx context.Context, arg UndoArchiveNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, undoArchiveNotifications,
+		arg.TenantID,
+		arg.RecipientID,
+		arg.ArchivedAt,
+		arg.SubjectIds,
+		arg.DivisionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const unmuteUndoneTaskFollow = `-- name: UnmuteUndoneTaskFollow :exec
+UPDATE task_followers
+SET muted_at = NULL
+WHERE tenant_id = $1 AND task_id = $2 AND user_id = $3 AND muted_at = $4::timestamptz
+`
+
+type UnmuteUndoneTaskFollowParams struct {
+	TenantID uuid.UUID
+	TaskID   uuid.UUID
+	UserID   uuid.UUID
+	MutedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) UnmuteUndoneTaskFollow(ctx context.Context, arg UnmuteUndoneTaskFollowParams) error {
+	_, err := q.db.Exec(ctx, unmuteUndoneTaskFollow,
+		arg.TenantID,
+		arg.TaskID,
+		arg.UserID,
+		arg.MutedAt,
+	)
+	return err
 }
 
 const updateTaskCommentBody = `-- name: UpdateTaskCommentBody :one

@@ -9,8 +9,8 @@ import {
   useSubmitTask,
 } from "@/api/generated/endpoints/tasks/tasks";
 import type { ReviewDecision } from "@/api/generated/model/reviewDecision";
-import type { ReviewQueueItem } from "@/api/generated/model/reviewQueueItem";
 import type { TaskDetail } from "@/api/generated/model/taskDetail";
+import { settlePendingText } from "@/features/tasks/description/pending-text";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
 import { invalidateAfterTaskChange } from "@/shared/lib/task-cache";
 
@@ -37,36 +37,32 @@ export function useSubmitForReview(task: TaskDetail) {
       },
     },
   });
-  const submit = useIdempotentAction(({ notes, version }: SubmitPayload, key) =>
-    mutation.mutateAsync({
+  const submit = useIdempotentAction(async ({ notes, version }: SubmitPayload, key) => {
+    const current = await settlePendingText(task.id, version);
+    return mutation.mutateAsync({
       taskId: task.id,
-      headers: { "Idempotency-Key": key, "If-Match": ifMatch(version) },
+      headers: { "Idempotency-Key": key, "If-Match": ifMatch(current) },
       data: notes ? { notes } : {},
-    }),
-  );
+    });
+  });
   return { submit, isPending: mutation.isPending, error: mutation.error, reset: mutation.reset };
 }
 
 export type DecisionPayload = { decision: ReviewDecision; notes: string | null };
 
-export function useDecide(review: ReviewQueueItem) {
+export function useDecide(task: TaskDetail, reviewId: string) {
   const queryClient = useQueryClient();
-  const context = review.task.context;
   const refresh = () =>
     Promise.all([
       invalidateQueue(queryClient),
-      queryClient.invalidateQueries({ queryKey: getGetReviewQueryKey(review.id) }),
-      queryClient.invalidateQueries({ queryKey: getGetTaskQueryKey(review.task_id) }),
-      invalidateAfterTaskChange(queryClient, {
-        kpi_id: context.kpi_id,
-        project_id: context.project_id,
-        context: { objective_id: context.objective_id },
-      }),
+      queryClient.invalidateQueries({ queryKey: getGetReviewQueryKey(reviewId) }),
+      queryClient.invalidateQueries({ queryKey: getGetTaskQueryKey(task.id) }),
+      invalidateAfterTaskChange(queryClient, task),
     ]);
   const mutation = useDecideReview({ mutation: { onSuccess: () => refresh() } });
   const decide = useIdempotentAction((data: DecisionPayload, key) =>
     mutation.mutateAsync({
-      reviewId: review.id,
+      reviewId,
       data: data.notes ? data : { decision: data.decision },
       headers: { "Idempotency-Key": key },
     }),

@@ -1,7 +1,10 @@
-import { expect, test, openActivity, closeActivity } from "../lib/journey";
-import { dropPeople, pickPeople, picSummary } from "../lib/people";
+import { taskActivity } from "../lib/detail";
+import { expect, test } from "../lib/journey";
+import { picSummary } from "../lib/people";
+import { chooseDueDate, choosePic, clearDueDate } from "../lib/task-fields";
 import { chooseDue, expectBoardLoaded, expectTasksPage, findMyTask, laneCard, openTasks, tasksBoard } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
+import { switchDivision, startInDivision } from "../lib/division";
 
 const ZONE = "Asia/Makassar";
 const DAY_MS = 86_400_000;
@@ -81,8 +84,9 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
   });
 
   await j.login("manager");
+  await startInDivision(j, "Operations");
 
-  await j.step(3, "Overview › Operations overview: baca jumlah Overdue tasks", async () => {
+  await j.step(3, "Performance › Operations: baca jumlah Overdue tasks", async () => {
     await main.getByRole("region", { name: /^Divisions/ }).getByRole("link", { name: "Operations", exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
     overdueBefore = Number(await overdueCount().textContent());
@@ -108,19 +112,11 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
     await expect(dueDefinition()).toContainText(/Overdue by [\d,]+ days/);
   });
 
-  await j.step(6, `Edit PIC and dates: Dev Supervisor, tenggat ${shown(newDue)}`, async () => {
-    await main.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: /^Edit PIC(, reviewer)? and dates$/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit PIC and dates" });
-    await expect(dialog.getByRole("button", { name: "Remove Dev Staff" })).toBeVisible();
-    await pickPeople(j, dialog, "PIC", ["Dev Supervisor"]);
-    await dropPeople(dialog, ["Dev Staff"]);
-    const due = dialog.getByRole("textbox", { name: "Due date" });
-    await due.fill(typed(newDue));
-    await due.press("Tab");
-    await expect(due).toHaveValue(shown(newDue));
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toBeHidden();
+  await j.step(6, `Di Detail task: PIC menjadi Dev Supervisor, tenggat ${shown(newDue)}`, async () => {
+    await expect(picSummary(main)).toHaveText("PIC: Dev Staff");
+    await choosePic(main, "Dev Supervisor");
+    await clearDueDate(main);
+    await chooseDueDate(main, new Date(newDue).toISOString().slice(0, 10));
     await expectRescheduled();
   });
 
@@ -128,19 +124,14 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
     await j.reload();
     await expect(main.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expectRescheduled();
-    const activity = await openActivity(page);
-    const change = activity.getByRole("listitem").filter({ hasText: "Dev Manager" }).filter({ hasText: /Due date/ }).filter({ hasText: /PIC/ });
-    await expect(change.first()).toBeVisible();
-    await closeActivity(page);
+    const activity = taskActivity(main);
+    const byManager = activity.getByRole("listitem").filter({ hasText: "Dev Manager" });
+    await expect(byManager.filter({ hasText: /due date/ }).first()).toBeVisible();
+    await expect(byManager.filter({ hasText: /PIC/ }).filter({ hasText: "Dev Supervisor" }).first()).toBeVisible();
   });
 
   await j.step(8, "Kembali ke Overdue tasks: task tidak ada lagi", async () => {
-    if (!j.isMobile) {
-      await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").last()).toHaveText("Overdue tasks");
-      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").last().click();
-    } else {
-      await main.getByRole("link", { name: "Overdue tasks", exact: true }).filter({ visible: true }).click();
-    }
+    await main.getByRole("link", { name: "Overdue tasks", exact: true }).filter({ visible: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Overdue tasks" })).toBeVisible();
     await expect(overdueList().getByRole("time").first()).toBeVisible();
     await expect(overdueList().getByRole("link", { name: title, exact: true })).toHaveCount(0);
@@ -163,7 +154,8 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
 
   await j.login("supervisor");
 
-  await j.step(11, "Supervisor menemukan task itu di Tasks › Assigned to me dengan tenggat baru", async () => {
+  await j.step(11, "Supervisor (divisi aktif Operations) menemukan task itu di Tasks › Assigned to me dengan tenggat baru", async () => {
+    await switchDivision(j, "Operations");
     await openTasks(j);
     const card = await findMyTask(page, title);
     await expect(laneCard(page, "Done", title)).toHaveCount(0);
@@ -179,7 +171,7 @@ test("J-R1 Menindaklanjuti task terlambat sebuah divisi", { tag: "@mobile" }, as
   }
 
   function dueDefinition(): Locator {
-    return main.getByRole("term").filter({ hasText: /^Due date$/ }).locator("xpath=following-sibling::*[1]");
+    return main.getByRole("term").filter({ hasText: /^Due$/ }).locator("xpath=following-sibling::*[1]");
   }
 
   async function expectRescheduled() {

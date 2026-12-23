@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { relativeAge } from "../src/shared/lib/relative-age";
+import { durationParts, formatDuration, relativeAge } from "../src/shared/lib/relative-age";
 
 const zone = "Asia/Jakarta";
 const now = Date.parse("2026-12-15T10:00:00+07:00");
@@ -97,5 +97,44 @@ describe("relativeAge", () => {
 
   test("an invalid timestamp yields nothing", () => {
     expect(relativeAge("id", "not a time", now, zone)).toBeNull();
+  });
+});
+
+describe("durationParts", () => {
+  test("whole units, rounded down like relativeAge", () => {
+    expect(durationParts(0)).toEqual({ unit: "minute", value: 1 });
+    expect(durationParts(59 * minute + 59 * second)).toEqual({ unit: "minute", value: 59 });
+    expect(durationParts(hour)).toEqual({ unit: "hour", value: 1 });
+    expect(durationParts(hour + 40 * minute)).toEqual({ unit: "hour", value: 1 });
+    expect(durationParts(23 * hour + 59 * minute)).toEqual({ unit: "hour", value: 23 });
+    expect(durationParts(24 * hour)).toEqual({ unit: "day", value: 1 });
+    expect(durationParts(6 * 24 * hour + 23 * hour)).toEqual({ unit: "day", value: 6 });
+    expect(durationParts(7 * 24 * hour)).toEqual({ unit: "week", value: 1 });
+    expect(durationParts(40 * 24 * hour)).toEqual({ unit: "month", value: 1 });
+    expect(durationParts(400 * 24 * hour)).toEqual({ unit: "year", value: 1 });
+  });
+
+  test("negative durations count as the smallest unit", () => {
+    expect(durationParts(-5 * minute)).toEqual({ unit: "minute", value: 1 });
+  });
+
+  test("relativeAge and durationParts agree below one day", () => {
+    for (const ms of [minute, 59 * minute, hour + 40 * minute, 23 * hour + 59 * minute]) {
+      const age = relativeAge("id", ago(ms), now, zone);
+      const parts = durationParts(ms);
+      expect(age).toEqual(
+        parts.unit === "minute"
+          ? { kind: "minutes", count: parts.value }
+          : { kind: "hours", count: parts.value },
+      );
+    }
+  });
+});
+
+describe("formatDuration", () => {
+  test("uses the long unit name of the locale", () => {
+    expect(formatDuration("en", 3 * hour)).toBe("3 hours");
+    expect(formatDuration("id", 3 * hour)).toBe("3 jam");
+    expect(formatDuration("id", 2 * 24 * hour)).toBe("2 hari");
   });
 });

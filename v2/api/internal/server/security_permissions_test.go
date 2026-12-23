@@ -38,7 +38,8 @@ func TestPermissionFlagsMatchAuthorization(t *testing.T) {
 	var list struct {
 		Items []project `json:"items"`
 	}
-	w := do(h, req(http.MethodGet, "/api/v1/projects", staffC, ""))
+	problemOf(t, do(h, req(http.MethodGet, "/api/v1/projects?division_id="+divB.String(), staffC, "")), http.StatusNotFound, httpx.CodeNotFound)
+	w := do(h, req(http.MethodGet, "/api/v1/projects?division_id="+divA.String(), staffC, ""))
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("staff list = %d %s (%v)", w.Code, w.Body, err)
 	}
@@ -82,7 +83,7 @@ func TestPermissionFlagsMatchAuthorization(t *testing.T) {
 				t.Errorf("/me %s = %v (present %v), want %v", k, got, ok, c.admin)
 			}
 		}
-		if c.cookie == staffC && (m.Permissions["manage_templates"] || m.Permissions["manage_organization"]) {
+		if c.cookie == staffC && m.Permissions["manage_organization"] {
 			t.Errorf("staff /me offers manager/admin navigation: %v", m.Permissions)
 		}
 	}

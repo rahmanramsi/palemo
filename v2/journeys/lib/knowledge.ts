@@ -98,9 +98,21 @@ export async function editorText(j: Journey): Promise<string> {
     });
 }
 
+export async function editorLinks(j: Journey): Promise<string[]> {
+  return j
+    .editor()
+    .locator("body")
+    .evaluate(async () => {
+      type Block = { runs?: { props?: { link?: string } }[] };
+      const api = (window as unknown as { wordcraft: { docInspect(): Promise<{ blocks: Block[] }> } }).wordcraft;
+      const doc = await api.docInspect();
+      return doc.blocks.flatMap((b) => (b.runs ?? []).flatMap((r) => (r.props?.link ? [r.props.link] : [])));
+    });
+}
+
 type Caret = { x: number; y: number; h: number };
 
-export async function clickDocumentText(j: Journey, page: Page, text: string, opts: { modifier?: boolean } = {}) {
+export async function clickDocumentText(j: Journey, page: Page, text: string) {
   const caret = await j
     .editor()
     .locator("body")
@@ -115,10 +127,7 @@ export async function clickDocumentText(j: Journey, page: Page, text: string, op
     }, text);
   const frame = await page.locator('iframe[src*="/editor/"]').boundingBox();
   if (!frame) throw new Error("editor frame is not visible");
-  const modifier = process.platform === "darwin" ? "Meta" : "Control";
-  if (opts.modifier) await page.keyboard.down(modifier);
   await page.mouse.click(frame.x + caret.x - 20, frame.y + caret.y + caret.h / 2);
-  if (opts.modifier) await page.keyboard.up(modifier);
 }
 
 export async function openInfo(page: Page): Promise<Locator> {
@@ -135,8 +144,12 @@ export async function closeEditor(j: Journey, page: Page) {
   await j.settle(800);
 }
 
+export function documentMore(page: Page): Locator {
+  return page.getByRole("banner").getByRole("button", { name: "More", exact: true });
+}
+
 export async function moreAction(page: Page, item: string) {
-  await page.getByRole("button", { name: "More actions" }).first().click();
+  await documentMore(page).click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
@@ -162,4 +175,23 @@ export async function shareDocument(page: Page, opts: { publish: boolean; with?:
   }
   await dialog.getByRole("button", { name: opts.publish ? "Publish" : "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
+}
+
+export async function knowledgeFilter(page: Page, name: string): Promise<Locator> {
+  const search = page.getByRole("main").getByRole("search", { name: "Search knowledge" });
+  const box = search.getByRole("combobox", { name, exact: true });
+  if (!(await box.isVisible())) {
+    const toggle = search.getByRole("button", { name: /^Filters/ });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  }
+  await expect(box).toBeVisible();
+  return box;
+}
+
+export async function chooseKnowledgeFilter(page: Page, name: string, option: string): Promise<Locator> {
+  const box = await knowledgeFilter(page, name);
+  await box.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+  await expect(box).toHaveText(new RegExp(option));
+  return box;
 }
