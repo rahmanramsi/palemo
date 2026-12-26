@@ -22,6 +22,7 @@ import {
   type TaskSort,
 } from "@/features/tasks/filters/filter-model";
 import { useActiveDivisionId } from "@/app/active-division";
+import { refreshScoresInBackground } from "@/shared/lib/score-cache";
 import type { PageSize } from "@/shared/lib/search";
 
 export const projectsRoute = getRouteApi("/_app/projects/");
@@ -110,6 +111,7 @@ export function invalidateProjectLists(queryClient: QueryClient) {
 
 export function storeProject(queryClient: QueryClient, project: ProjectDetail) {
   queryClient.setQueryData(getGetProjectQueryKey(project.id), project);
+  refreshScoresInBackground(queryClient);
   return invalidateProjectLists(queryClient);
 }
 

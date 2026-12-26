@@ -1,8 +1,10 @@
 import { expect, type Locator } from "@playwright/test";
 
 export async function openDetailInfo(scope: Locator): Promise<void> {
+  const properties = scope.getByRole("heading", { level: 2, name: "Properties", exact: true });
   const toggle = scope.getByRole("button", { name: "Info", exact: true });
-  await expect(toggle).toBeVisible();
+  await expect(properties.or(toggle).first()).toBeVisible();
+  if (await properties.isVisible()) return;
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }

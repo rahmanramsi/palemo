@@ -72,10 +72,12 @@ export async function openTasks(j: Journey): Promise<void> {
   await expectTasksPage(j.page);
 }
 
+const SEARCH_LIMIT_WINDOW_MS = 65_000;
+
 export async function expectBoardLoaded(page: Page): Promise<void> {
   const headings = tasksBoard(page).getByRole("heading", { level: 3 });
   await expect(headings.first()).toBeVisible();
-  for (const heading of await headings.all()) await expect(heading).toHaveText(/\d+\+?$/);
+  for (const heading of await headings.all()) await expect(heading).toHaveText(/\d+\+?$/, { timeout: SEARCH_LIMIT_WINDOW_MS });
 }
 
 async function openTaskSearch(page: Page): Promise<void> {

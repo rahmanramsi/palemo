@@ -17,8 +17,10 @@ import { getListPeopleQueryKey, getListUsersQueryKey } from "@/api/generated/end
 import type { DivisionRole } from "@/api/generated/model/divisionRole";
 import { meQueryOptions } from "@/app/session";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
+import { refreshScoresInBackground } from "@/shared/lib/score-cache";
 
 function refreshMembers(queryClient: QueryClient, divisionId: string) {
+  refreshScoresInBackground(queryClient);
   return Promise.all(
     [
       getListDivisionMembersQueryKey(divisionId),

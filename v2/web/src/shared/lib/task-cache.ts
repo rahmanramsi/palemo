@@ -13,6 +13,7 @@ import {
   getListProjectsQueryKey,
 } from "@/api/generated/endpoints/projects/projects";
 import { getGetTaskQueryKey, getListTasksQueryKey } from "@/api/generated/endpoints/tasks/tasks";
+import { refreshScoresInBackground } from "@/shared/lib/score-cache";
 
 export type TaskParentRef = {
   kpi_id: string | null;
@@ -38,6 +39,7 @@ export function invalidateAfterTaskChange(
   if (task?.project_id) {
     keys.push(getGetProjectQueryKey(task.project_id), getListProjectsQueryKey());
   }
+  refreshScoresInBackground(queryClient);
   return Promise.all(
     keys.map((queryKey) =>
       queryClient.invalidateQueries(

@@ -63,9 +63,10 @@
   menghitung capaian objective.
 - **Titik awal:** Beranda (Tasks) › My division.
 - **Langkah:**
-  1. Buka objective JRN atau objective dengan ≥ 2 KPI bernilai; catat capaian. Cakupan "Measured n
+  1. Buka objective JRN atau objective dengan ≥ 2 KPI bernilai (realisasi diisi lewat menu "Actions for
+     ‹KPI›" › "Record actual"); catat capaian. Cakupan "Measured n
      of m" hanya tampil selama ada KPI yang belum terukur.
-  2. Ubah satu KPI: centang "Tracking only" (hanya dipantau), simpan.
+  2. Ubah satu KPI: centang "Monitoring only" (hanya dipantau), simpan.
   3. Kembali ke objective.
 - **Kriteria berhasil:** KPI tampil tanpa capaian; capaian objective berubah sesuai
   dan teks "Measured" tidak tampil, karena semua KPI yang dinilai sudah terukur; tetap setelah muat ulang.
@@ -99,7 +100,7 @@
 - **Langkah:**
   1. "Add objective" JRN di misi "Layanan andal", lalu buka objective itu.
   2. "Add KPI": target 100, Person in charge "Dev Staff", centang "Evidence required"; simpan.
-  3. "Record actual" untuk KPI itu; isi nilai 40; "Save actual" tanpa bukti.
+  3. Menu "Actions for ‹KPI›" › "Record actual"; isi nilai 40; "Save actual" tanpa bukti.
   4. Evidence › "Add link"; isi tautan; "Save actual".
   5. Buka KPI; di riwayat periode tekan "Feedback"; biarkan "Evidence missing", isi catatan; "Send
      feedback".
@@ -290,9 +291,10 @@
   3. More › "Cancel project", isi alasan "JRN dibatalkan: anggaran dialihkan", konfirmasi.
   4. Muat ulang dan baca Activity project.
   5. Keluar; staff membuka Tasks › View "Assigned to me" dan mencari task project.
-  6. Staff membuka Projects › Status "Cancelled" › project itu.
+  6. Staff membuka Projects › "Filter" › Status "Cancelled" › project itu.
   7. Keluar; manager membuka Projects lewat panel Work, memilih Operations di "Switch division" (divisi
-     aktif), lalu Status "Active", Status "Cancelled", dan mencari nama project.
+     aktif), lalu "Filter" › Status "Active" dan "Cancelled" (tampil sebagai chip), dan mencari nama
+     project.
 - **Kriteria berhasil:** banner "Cancelled ‹tanggal› by Dev Supervisor · JRN dibatalkan: anggaran
   dialihkan" tampil bagi supervisor setelah muat ulang dan bagi staff; Activity project mencatat alasan;
   task project tidak ada di kolom terbuka (Backlog, To do, In progress, In review, Blocked) papan Tasks
@@ -315,8 +317,8 @@
   2. "Share" › "Publish" ke divisi Operations; muat ulang dokumen; "More" › "Info"; tutup editor;
      keluar.
   3. Staff Operations: Knowledge › cari judulnya, buka; keluar.
-  4. Staff divisi lain: Knowledge di rail › cari "E2EB Manager shared note", pilih Source = "Shared with
-     me", lalu ganti pencarian dengan judul dokumen baru.
+  4. Staff divisi lain: Knowledge di rail › cari "E2EB Manager shared note", pilih "Filter" › Source =
+     "Shared with me" (tampil sebagai chip), lalu ganti pencarian dengan judul dokumen baru.
   5. Cari kalimat isi dokumen baru (Source tetap "Shared with me").
 - **Kriteria berhasil:** sebelum publikasi, "Info" menampilkan jenis Guide, divisi Operations, dan
   "Draft · Only you"; setelah publikasi dan muat ulang, dokumen terbuka dalam Viewing dan "Info"

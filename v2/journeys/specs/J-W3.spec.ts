@@ -2,15 +2,20 @@ import type { Page } from "@playwright/test";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { dropPeople, pickPeople } from "../lib/people";
 import { switchDivision } from "../lib/division";
-import { expectNotOpen, expectTasksPage, searchTasks, showAssignedToMe } from "../lib/tasks";
+import { expectNotOpen, expectTasksPage, filterChip, searchTasks, showAssignedToMe } from "../lib/tasks";
 
 const today = () => new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 async function filterProjects(page: Page, status: "Active" | "Cancelled" | "Completed", name: string) {
   const main = page.getByRole("main");
-  await main.getByRole("combobox", { name: "Status" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter projects" });
+  await main.getByRole("button", { name: /^Filter(, \d+ active)?$/ }).click();
+  await panel.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: status, exact: true }).click();
-  await expect(main.getByRole("combobox", { name: "Status" })).toHaveText(new RegExp(status));
+  await expect(panel.getByRole("combobox", { name: "Status" })).toHaveText(new RegExp(status));
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(filterChip(page, `Status: ${status}`)).toBeVisible();
   await main.getByRole("searchbox", { name: "Search" }).fill(name);
 }
 

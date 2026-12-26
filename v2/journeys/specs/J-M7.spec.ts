@@ -2,7 +2,8 @@ import { expect, test } from "../lib/journey";
 import { createObjective, openMyDivision, startInDivision, toast } from "../lib/division";
 import { pickPeople } from "../lib/people";
 import { openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
-import { personRow, readScore, scoreKpiRow, type ScoreNumbers } from "../lib/scores";
+import { personRow, readScore, readSetPreview, scoreKpiRow, type ScoreNumbers } from "../lib/scores";
+import { divisionsTable } from "../lib/overview";
 
 const DIVISION = "Operations";
 const PERSON = "Dev Staff";
@@ -18,6 +19,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
   const adjustReason = "JRN membantu proyek divisi lain";
   const button = (name: string) => main.getByRole("button", { name, exact: true });
   let shown: ScoreNumbers;
+  let locked: ScoreNumbers;
 
   await j.login("supervisor");
 
@@ -74,7 +76,13 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     expect(await readScore(page), "angka yang sama dengan yang dilihat orangnya").toEqual(shown);
     await button("Set score").click();
     const dialog = overlay(`Set the score of ${PERSON}`);
-    await expect(dialog).toContainText(`${shown.final}%`);
+    locked = await readSetPreview(dialog);
+    expect(locked.projects, "poin proyek sama dengan yang tampil").toBe(shown.projects);
+    expect(Math.abs(locked.kpi + locked.projects - locked.final), "nilai dihitung = KPI + proyek").toBeLessThan(0.15);
+    expect(locked.final, "KPI tanpa realisasi bernilai 0, jadi nilai tidak naik").toBeLessThanOrEqual(shown.final);
+    const unfilled = dialog.getByText("KPIs without an actual, counted as 0%", { exact: true });
+    if (locked.final < shown.final) await expect(unfilled).toBeVisible();
+    else await expect(unfilled).toHaveCount(0);
     await dialog.getByRole("button", { name: "Set score" }).click();
     await expect(dialog).toBeHidden();
     await expect(toast(page, "Final score set")).toBeVisible();
@@ -85,10 +93,10 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
   await j.step(5, "Muat ulang: nilai tetap terkunci; daftar People menampilkan nilai dan tanggalnya", async () => {
     await j.reload();
     await expect(main.getByText(SET_ON)).toBeVisible();
-    expect(await readScore(page)).toEqual(shown);
+    expect(await readScore(page), "nilai terkunci = nilai di dialog").toEqual(locked);
     await main.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Performance", exact: true }).click();
     await openDivisionPerformance();
-    await expect(personRow(page, PERSON)).toContainText(`${shown.final}%`);
+    await expect(personRow(page, PERSON)).toContainText(`${locked.final}%`);
     await expect(personRow(page, PERSON)).toContainText(/Set [A-Z][a-z]{2} \d/);
     await openPerson();
   });
@@ -138,7 +146,7 @@ test("J-M7 Menetapkan nilai akhir seseorang dari realisasi sampai terkunci", asy
     if (await divisionHeading.isVisible()) return;
     const listHeading = main.getByRole("heading", { level: 1, name: "Performance", exact: true });
     if (!(await listHeading.isVisible())) await j.nav("Performance");
-    await main.getByRole("region", { name: /^Divisions/ }).getByRole("link", { name: DIVISION, exact: true }).click();
+    await divisionsTable(page).getByRole("link", { name: DIVISION, exact: true }).click();
     await expect(divisionHeading).toBeVisible();
   }
 

@@ -34,6 +34,7 @@ import type { ObjectiveDetail } from "@/api/generated/model/objectiveDetail";
 import type { RiskStatus } from "@/api/generated/model/riskStatus";
 import { invalidateMissionSummaries } from "@/features/objectives/missions";
 import { nextCursorParam } from "@/shared/data-table/load-more";
+import { refreshScoresInBackground } from "@/shared/lib/score-cache";
 import type { PageSize } from "@/shared/lib/search";
 
 export const KPI_PAGE = 50;
@@ -124,10 +125,19 @@ export function invalidateMissionDependents(queryClient: QueryClient) {
 
 export function storeObjective(queryClient: QueryClient, objective: ObjectiveDetail) {
   queryClient.setQueryData(getGetObjectiveQueryKey(objective.id), objective);
+  refreshScoresInBackground(queryClient);
   return invalidateObjectiveLists(queryClient);
 }
 
 export function invalidateObjectiveTree(queryClient: QueryClient, objectiveId: string) {
+  refreshScoresInBackground(queryClient);
+  return invalidateObjectiveTreeWithoutScores(queryClient, objectiveId);
+}
+
+export function invalidateObjectiveTreeWithoutScores(
+  queryClient: QueryClient,
+  objectiveId: string,
+) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: getGetObjectiveQueryKey(objectiveId) }),
     queryClient.invalidateQueries({ queryKey: getListObjectiveKpisQueryKey(objectiveId) }),
@@ -143,6 +153,7 @@ export function storeKpi(queryClient: QueryClient, kpi: Kpi) {
 export function removeObjective(queryClient: QueryClient, objectiveId: string) {
   queryClient.removeQueries({ queryKey: getGetObjectiveQueryKey(objectiveId), exact: true });
   queryClient.removeQueries({ queryKey: getListObjectiveKpisQueryKey(objectiveId) });
+  refreshScoresInBackground(queryClient);
   return invalidateObjectiveLists(queryClient);
 }
 

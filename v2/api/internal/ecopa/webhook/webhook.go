@@ -69,6 +69,7 @@ const (
 	maxBootstrapAdminsPerDelivery = 1000
 	maxReasonRunes                = 500
 	maxCredentialLen              = 1024
+	maxRegistrationRequestIDLen   = 128
 	minEmailRunes                 = 3
 	maxEmailRunes                 = 254
 	maxDisplayNameRunes           = 200

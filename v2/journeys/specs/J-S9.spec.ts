@@ -26,7 +26,7 @@ test("J-S9 Melihat kontribusi KPI saya di objective divisi (baca saja)", async (
   await j.login("staff");
   const main = page.getByRole("main");
   const kpis = main.getByRole("region", { name: "KPIs" });
-  const kpiItem = (name: string) => kpis.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
+  const kpiItem = (name: string) => kpis.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
 
   await j.step(1, "Rail › My division (Switch division › Operations bila perlu): objective tahun ini, tanpa kontrol ubah", async () => {
     await j.nav("My division");

@@ -8,15 +8,15 @@ export type DivisionRow = {
   achievement: string;
 };
 
-export function divisionsRegion(page: Page, year: number): Locator {
-  return page.getByRole("main").getByRole("region", { name: `Divisions ${year}` });
+export function divisionsTable(page: Page, year?: number): Locator {
+  const main = page.getByRole("main");
+  const name = year === undefined ? /^Divisions \d{4}$/ : `Divisions ${year}`;
+  return main.getByRole("table", { name }).or(main.getByRole("list", { name })).filter({ visible: true });
 }
 
 export async function readDivisionRows(j: Journey, page: Page, year: number): Promise<DivisionRow[]> {
-  const region = divisionsRegion(page, year);
-  const items = j.isMobile
-    ? region.getByRole("list", { name: `Divisions ${year}` }).getByRole("listitem")
-    : region.getByRole("table", { name: `Divisions ${year}` }).getByRole("rowgroup").nth(1).getByRole("row");
+  const table = divisionsTable(page, year);
+  const items = j.isMobile ? table.getByRole("listitem") : table.getByRole("rowgroup").nth(1).getByRole("row");
   const next = page.getByRole("main").getByRole("navigation", { name: "Divisions pages" }).getByRole("button", { name: "Next" });
   const rows: DivisionRow[] = [];
   for (let pageNo = 0; pageNo < 20; pageNo++) {

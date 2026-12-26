@@ -289,6 +289,41 @@ func (v Values) Final() bool {
 	return v.RegistrationStatus == RegistrationActive || v.RegistrationStatus == RegistrationRejected
 }
 
+func (v Values) RegistrationOutcomeUnknown() bool {
+	return v.RegistrationStatus == "" && v.RegistrationRequestID == "" && !v.On() && v.Has[KeyRegistrationVerification]
+}
+
+type Snapshot struct {
+	values      map[string]pgtype.Text
+	messageCode string
+}
+
+func (s *Store) Snapshot(ctx context.Context, db q.DBTX) (Snapshot, error) {
+	rows, err := q.New(s.on(db)).GlobalListEcopaConfig(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("ecopa config: snapshot: %w", err)
+	}
+	code, err := s.RegistrationMessageCode(ctx, db)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	snap := Snapshot{values: make(map[string]pgtype.Text, len(rows)), messageCode: code}
+	for _, r := range rows {
+		snap.values[r.Name] = r.Value
+	}
+	return snap, nil
+}
+
+func (s *Store) Restore(ctx context.Context, db q.DBTX, snap Snapshot) error {
+	qs := q.New(s.on(db))
+	for _, key := range Keys {
+		if err := qs.GlobalUpsertEcopaConfig(ctx, q.GlobalUpsertEcopaConfigParams{Name: key, Value: snap.values[key]}); err != nil {
+			return fmt.Errorf("ecopa config: restore %s: %w", key, err)
+		}
+	}
+	return qs.GlobalSetEcopaRegistrationMessageCode(ctx, pgtype.Text{String: snap.messageCode, Valid: snap.messageCode != ""})
+}
+
 func CallbackURL(baseURL string) string {
 	return strings.TrimSuffix(baseURL, "/") + "/auth/ecopa/callback"
 }

@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { cellUnder } from "../lib/facts";
 import { expect, test, openActivity, closeActivity } from "../lib/journey";
 import { noteAndEvidence, openEntry, openMyKpis, saveEntries } from "../lib/my-kpis";
@@ -20,7 +21,9 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     period = entry.period;
     await entry.input.fill(valueDifferentEachRun);
     await noteAndEvidence(page, kpi, period).click();
-    await entry.row.getByRole("textbox", { name: "Note" }).fill("JRN realisasi");
+    const note = entry.row.getByRole("textbox", { name: "Note", exact: true });
+    await expectAboveSaveBar(note);
+    await note.fill("JRN realisasi");
     await saveEntries(page, 1);
   });
 
@@ -75,3 +78,13 @@ test("J-K3 PIC mengisi realisasi KPI dan melihat riwayatnya", { tag: "@mobile" }
     await expect(lastTerm.locator("xpath=following-sibling::*[1]")).toContainText(new RegExp(`^${period}`));
   }
 });
+
+async function expectAboveSaveBar(field: Locator) {
+  const bar = field.page().locator("[data-sticky-footer]");
+  await expect(async () => {
+    const [fieldBox, barBox] = [await field.boundingBox(), await bar.boundingBox()];
+    expect(fieldBox, "kolom catatan tampil").not.toBeNull();
+    expect(fieldBox!.y, "kolom catatan di dalam layar").toBeGreaterThanOrEqual(0);
+    expect(fieldBox!.y + fieldBox!.height, "kolom catatan tidak tertutup bar Save").toBeLessThanOrEqual(barBox!.y + 1);
+  }).toPass({ timeout: 5_000 });
+}

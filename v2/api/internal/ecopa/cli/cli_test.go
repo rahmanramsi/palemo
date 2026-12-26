@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,7 +16,9 @@ import (
 	"uuid"
 
 	ecopaconfig "github.com/palemo/palemo/v2/api/internal/ecopa/config"
+	"github.com/palemo/palemo/v2/api/internal/ecopa/ecopatest"
 	"github.com/palemo/palemo/v2/api/internal/ecopa/registration"
+	"github.com/palemo/palemo/v2/api/internal/ecopa/webhook"
 	"github.com/palemo/palemo/v2/api/internal/platform/config"
 	"github.com/palemo/palemo/v2/api/internal/platform/secretbox"
 	"github.com/palemo/palemo/v2/api/internal/platform/testdb"
@@ -173,6 +177,103 @@ func TestRegisterErrors(t *testing.T) {
 				t.Fatal("register after an unknown outcome must require --force-new")
 			}
 		}
+	}
+}
+
+func (h *harness) configRows(t *testing.T) map[string]string { //nolint:contextcheck
+	t.Helper()
+	out := map[string]string{}
+	for _, name := range ecopaconfig.Keys {
+		out[name] = h.raw(t, name)
+	}
+	out["message_code"] = h.msgCode(t)
+	return out
+}
+
+func (h *harness) deliver(t *testing.T, secret string, e ecopatest.Event) webhook.Response {
+	t.Helper()
+	body, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &webhook.Service{DB: h.d.App, Config: ecopaconfig.NewStore(h.d.App, h.cfg.SecretKeys)}
+	r, err := svc.Handle(context.Background(), webhook.Request{Event: e.Event, Delivery: e.EventID,
+		Signature: ecopatest.Signature(secret, body), Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestRegistrationSurvivesLostResponse(t *testing.T) {
+	h := newHarness(t)
+	fake := ecopatest.New(t, ecopatest.Options{RegistrationCode: testCode})
+	fake.SetRegistrationMode(ecopatest.RegResponseLost)
+	if code := h.run(t, testCode+"\n", "register", "--ecopa-url", fake.URL, "--slug", "palemo"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	before := h.configRows(t)
+	fake.SetRegistrationMode(ecopatest.RegAccepted)
+	next := fake.CurrentRegistrationCode()
+	if code := h.run(t, next+"\n", "register", "--ecopa-url", fake.URL, "--slug", "palemo", "--force-new", "--reason", "retry"); code != 1 {
+		t.Fatalf("409 exit %d", code)
+	}
+	if after := h.configRows(t); !maps.Equal(before, after) {
+		t.Fatal("a refused retry changed the unresolved registration")
+	}
+	d, ok := fake.ApproveRegistration(fake.RegistrationRequests()[0].ID)
+	if !ok {
+		t.Fatal("nothing to approve")
+	}
+	if r := h.deliver(t, d.SigningSecret, d.Event); r.HTTPStatus != 200 || r.Body.Code != webhook.CodeRegistrationActivated {
+		t.Fatalf("approval: %+v", r)
+	}
+	if h.raw(t, "integration_status") != "on" || h.raw(t, "registration_request_id") == "" {
+		t.Fatal("integration is not active after the approval")
+	}
+	h.noLeak(t, testCode, next, d.WebhookSecret, fake.Options().ClientSecret)
+}
+
+func TestForceNewKeepsWorkingRegistrationWhenEcopaRefuses(t *testing.T) {
+	h := newHarness(t)
+	fake := ecopatest.New(t, ecopatest.Options{RegistrationCode: testCode})
+	if code := h.run(t, testCode+"\n", "register", "--ecopa-url", fake.URL, "--slug", "palemo"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.stderr.String())
+	}
+	d, _ := fake.ApproveRegistration(fake.RegistrationRequests()[0].ID)
+	if r := h.deliver(t, d.SigningSecret, d.Event); r.HTTPStatus != 200 {
+		t.Fatalf("approval: %+v", r)
+	}
+	before := h.configRows(t)
+	for _, mode := range []ecopatest.RegistrationMode{ecopatest.RegUnauthorized, ecopatest.RegConflict, ecopatest.RegUnprocessable,
+		ecopatest.RegTooManyRequests, ecopatest.RegUnavailable} {
+		fake.SetRegistrationMode(mode)
+		h.stderr.Reset()
+		if code := h.run(t, testCode+"\n", "register", "--ecopa-url", fake.URL, "--slug", "palemo", "--force-new", "--reason", "retry"); code != 1 ||
+			!strings.Contains(h.stderr.String(), "earlier registration was kept") {
+			t.Fatalf("mode %d: exit %d %s", mode, code, h.stderr.String())
+		}
+		if after := h.configRows(t); !maps.Equal(before, after) {
+			t.Fatalf("mode %d: the working registration changed", mode)
+		}
+	}
+	h.stderr.Reset()
+	if code := h.run(t, testCode+"\n", "register", "--ecopa-url", "http://127.0.0.1:1", "--slug", "palemo", "--force-new", "--reason", "typo"); code != 1 ||
+		!maps.Equal(before, h.configRows(t)) {
+		t.Fatalf("an unreachable Ecopa changed the working registration: exit %d %s", code, h.stderr.String())
+	}
+	var restored int
+	_ = h.d.Owner.QueryRow(context.Background(), `SELECT count(*) FROM platform_audit_events WHERE action = 'ecopa.registration_failed'
+		AND (after->>'earlier_registration_restored')::boolean`).Scan(&restored)
+	if restored != 6 {
+		t.Fatalf("audited restores = %d", restored)
+	}
+	fake.SetRegistrationMode(ecopatest.RegDropConnection)
+	if code := h.run(t, testCode+"\n", "register", "--ecopa-url", fake.URL, "--slug", "palemo", "--force-new", "--reason", "retry"); code != 1 {
+		t.Fatalf("unknown outcome exit %d", code)
+	}
+	if h.raw(t, "integration_status") != "off" || h.raw(t, "registration_status") != "" || h.raw(t, "registration_verification_secret") == "" {
+		t.Fatal("an unknown outcome must keep the new attempt open")
 	}
 }
 

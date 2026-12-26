@@ -2,7 +2,7 @@ import { expect, test } from "../lib/journey";
 import type { Locator } from "@playwright/test";
 import { openDetailInfo } from "../lib/detail";
 import { cellUnder } from "../lib/facts";
-import { divisionsRegion, expectHighestScoreFirst, readDivisionRows, type DivisionRow } from "../lib/overview";
+import { divisionsTable, expectHighestScoreFirst, readDivisionRows, type DivisionRow } from "../lib/overview";
 import { navDrawer, shellRoot } from "../lib/shell";
 import { startInDivision } from "../lib/division";
 
@@ -63,7 +63,7 @@ test("J-M1 Membandingkan divisi dan menelusuri KPI yang belum diisi", { tag: "@m
   });
 
   await j.step(2, `Buka ${DIVISION}: capaian KPI sama dengan baris tabel, dan ada KPI yang belum diisi`, async () => {
-    await divisionsRegion(page, year).getByRole("link", { name: DIVISION, exact: true }).click();
+    await divisionsTable(page, year).getByRole("link", { name: DIVISION, exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: `${DIVISION} performance` })).toBeVisible();
     await expect(statTile("KPI achievement")).toContainText(operations!.achievement);
     waiting = Number(((await waitingLink().textContent()) ?? "").trim());

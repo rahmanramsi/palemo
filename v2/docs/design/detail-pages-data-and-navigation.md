@@ -39,7 +39,8 @@ Task di bawah setiap KPI tetap dibatasi di server (`limit=10`). Bila batas KPI d
   ditutup, dan Back menutupnya. Di divisi dan Detail task, **Aktivitas** ada di menu **⋯**; komentar task
   tetap di isi utama
   ([Komentar dan aktivitas task](screen-patterns.md#komentar-dan-aktivitas-task)). **Riwayat review**
-  (pengajuan, keputusan, catatan reviewer) juga tetap di isi utama. Event sistem sejenis yang berurutan digabung. Riwayat panjang dilipat. Paging memakai
+  (pengajuan, keputusan, catatan reviewer) juga tetap di isi utama. Event sistem sejenis yang berurutan digabung;
+  baris gabungan tetap memuat setiap field yang berubah, dari nilai pertama ke nilai terakhir. Riwayat panjang dilipat. Paging memakai
   cursor di server.
 - **Jangan**: setiap perubahan field sebagai baris penuh; aktivitas tanpa paging.
 - **Cek**: pada record dengan banyak perubahan, event digabung, riwayat lama terlipat, dan **Muat

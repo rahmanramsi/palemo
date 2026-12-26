@@ -82,6 +82,7 @@ tidak pernah dipakai ulang. Keputusan yang diganti tetap disimpan dengan status 
 | [0075](0075-nilai-akhir-per-orang.md) | Nilai akhir per orang dan laporan akhir tahun | Diterima |
 | [0076](0076-organisasi-di-urutan-pertama.md) | Organisasi di urutan pertama | Diterima |
 | [0077](0077-kinerja-divisi-sekaligus-laporan.md) | Kinerja divisi sekaligus laporan akhir tahun | Diterima |
+| [0078](0078-paket-production-dokploy.md) | Paket production untuk Dokploy | Diterima |
 
 ## Tambah keputusan
 

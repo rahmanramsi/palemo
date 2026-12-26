@@ -1,7 +1,10 @@
-# Rencana fase 8 — Integrasi Ecopa untuk Palemo v2 (Go)
+# Integrasi Ecopa untuk Palemo v2 (Go)
 
-## Status: Rencana, belum diimplementasikan. Bahan fase 8 di gelombang 5 (`v2/EXECUTION.md`)
-## Dibuat: 2026-12-11 (thread `thr_gdaajt8yxu`)
+## Status: Sudah diimplementasikan, belum pernah diuji dengan Ecopa sungguhan
+## Dibuat: 2026-12-11. Dicocokkan ulang dengan standar dan kode Ecopa: 2026-12-26 (§21)
+
+Langkah operator untuk registrasi sungguhan ada di
+[Hubungkan Palemo ke Ecopa](../docs/how-to/connect-ecopa.md).
 
 Dokumen ini menggantikan `specs/plans/ecopa-child-app-integration.md` (rencana untuk aplikasi
 Laravel lama) **untuk v2**. File lama tidak diubah; bagian yang tidak berlaku lagi dicatat di §15.
@@ -42,7 +45,11 @@ klien. Yang tersedia hanya:
   (`user.assigned`, `user.revoked`). **Jangan diikuti**; standar kanonik yang berlaku;
 - implementasi acuan Akunta (Laravel), di repo lain dan tidak dibaca di sini.
 
-Sebelum fase 8 dimulai, cek ulang:
+**Pengecekan ulang 2026-12-26.** Standar, prompt, panduan registrasi, dan `docs/INTEGRATION.md` masih di
+commit yang sama. Kode Ecopa sudah maju sampai HEAD `74b8dda328`; pemetaan checklist go-live
+ada di §21, dan catatan perilaku Ecopa disimpan di luar repo.
+
+Sebelum registrasi sungguhan, cek ulang:
 `gh api "repos/OpenSynergic/app-management-portal/commits?path=docs/CHILD_APP_INTEGRATION_STANDARD.md&per_page=5"`.
 Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
 
@@ -57,9 +64,9 @@ Kalau SHA teratas bukan `89c65a0207`, baca diff-nya dulu.
   percobaan (timeout 10 detik).
 - Webhook: timeout 15 detik, 6 percobaan (60s, 300s, 1800s, 7200s, 28800s); `event_id` tetap sama
   di setiap retry. 2xx = terkirim, 4xx = ditolak permanen, 3xx/5xx = retry.
-- Aplikasi unrestricted tanpa App Access assignment **tidak** menerima fan-out logout untuk
-  RP-initiated logout atau deaktivasi aplikasi. Webhook `user.disabled`/`user.deleted` tetap menjadi
-  jalur pemutusan sesi yang independen.
+- Menurut teks standar, aplikasi unrestricted tanpa App Access assignment **tidak** menerima fan-out
+  logout untuk RP-initiated logout atau deaktivasi aplikasi.
+  Webhook `user.disabled`/`user.deleted` tetap menjadi jalur pemutusan sesi yang independen.
 
 ---
 
@@ -163,14 +170,15 @@ integrasi instance, itu melanggar aturan Platform Owner. CLI juga membuat Kode I
 config `PALEMO_PUBLIC_ORIGIN`; kode dibaca dari stdin tanpa echo. Urutannya:
 1. Validasi:
    - `ecopa_url` dan `base_url` harus origin `https` saja, tanpa path/query/fragment. `http` hanya
-     diizinkan kalau `PALEMO_ENV=dev` + `PALEMO_ECOPA_ALLOW_INSECURE_HTTP=true`, untuk fake Ecopa
+     diizinkan kalau `APP_ENV=development` + `PALEMO_ECOPA_ALLOW_INSECURE_HTTP=true`, untuk fake Ecopa
      dan Keycloak lokal;
    - `slug` cocok dengan `^[a-z0-9]+(-[a-z0-9]+)*$` dan ≤ 80 karakter; `name` ≤ 255;
    - kode di-trim dan harus `[A-Za-z0-9]{16,128}`. Format 32 hex huruf besar hanya "current
      implementation", jadi tidak dipaksakan persis.
-2. Tolak kalau `registration_status=pending` atau `integration_status=on` tanpa `--force-new`. Opsi
-   itu meminta konfirmasi dan mencatat alasan, karena registrasi baru merotasi kode dan bisa
-   bentrok dengan permintaan pending (409).
+2. Tolak tanpa `--force-new` kalau `registration_status` `pending` atau `active`, integrasi `on`, atau
+   hasil percobaan sebelumnya tidak diketahui. `--force-new` mewajibkan `--reason`, karena registrasi
+   baru merotasi kode dan bisa bentrok dengan permintaan pending (409). Selama registrasi baru
+   berjalan, integrasi `off`: tidak ada yang bisa login sampai admin Ecopa menyetujuinya.
 3. Buat `webhook_secret` = 32 byte `crypto/rand`, hex huruf kecil (64 karakter).
 4. **Satu transaksi, sebelum request dikirim:** upsert `key_integration` (terenkripsi),
    `registration_verification_secret` (terenkripsi), `app_name`, `app_slug`, `base_url`, `ecopa_url`,
@@ -188,8 +196,11 @@ config `PALEMO_PUBLIC_ORIGIN`; kode dibaca dari stdin tanpa echo. Urutannya:
    - `422`: tampilkan nama field dari `errors`, tanpa nilai;
    - `429`: berhenti, jangan ulang otomatis;
    - `503`: admin Ecopa harus membuat kode dulu;
-   - timeout/transport: pesan "status tidak diketahui, jangan kirim ulang, hubungi admin Ecopa".
-     State lokal (termasuk secret) dibiarkan agar callback tetap bisa diverifikasi.
+   - tidak ada koneksi yang terbentuk (URL salah, DNS, TLS): pesan "tidak terjangkau", tidak ada yang
+     terkirim, boleh dicoba lagi (E24);
+   - timeout/putus sesudah terhubung: pesan "status tidak diketahui, jangan kirim ulang, hubungi admin
+     Ecopa". State lokal (termasuk secret) dibiarkan agar callback tetap bisa diverifikasi (E21).
+   Penolakan pasti dengan `--force-new` mengembalikan registrasi sebelumnya persis seperti semula (E22).
    Pesan CLI dan log tidak memuat kode, secret, maupun body request.
 
 Perintah CLI lain:
@@ -205,6 +216,8 @@ mengikuti standar):
    `X-Ecopa-Event` dan dicek ulang dengan body setelah verifikasi.
 2. `subject.registration_request_id` dan `subject.app_slug` harus sama dengan state pending. Kalau
    tidak: `409 {"status":"rejected","code":"registration_mismatch"}`, dan tidak ada yang disimpan.
+   Pengecualian: bila respons registrasi hilang, ID-nya belum diketahui dan diambil dari callback ini
+   (E21).
 3. `subject.redirect_uri` harus persis `{base_url}/auth/ecopa/callback`. Kalau tidak: `422`.
 4. Dalam satu transaksi:
    - insert receipt;
@@ -582,14 +595,15 @@ migrasi.
      - Timeout per request 15 detik.
      - `401`/`403`/`404`/`5xx`/meta tidak konsisten → job **gagal** dan dicatat di log error, tanpa
        mengubah apa pun. River melakukan retry dengan backoff; kegagalan terlihat di status job.
-     - Pengecekan per user (`GET /api/users/{id}/app-accesses`) dipakai hanya untuk memeriksa ulang
-       sebelum mencabut, kalau jumlah calon pencabutan > 20% user aktif. Ini pengaman terhadap
-       respons parsial.
+     - Pengecekan per user (`GET /api/users/{id}/app-accesses`) dipakai untuk memeriksa ulang sebelum
+       mencabut, kalau jumlah calon pencabutan > 20% user aktif atau daftarnya lebih dari satu
+       halaman. Ecopa tidak menjamin urutan antarhalaman, jadi satu user bisa terlewat. `404` di sini
+       berarti user sudah tidak ada di Ecopa dan dihitung tanpa akses (E23).
   2. Bentuk himpunan `active_subs` dari `user_id` (string).
   3. Per tenant yang tertaut (iterasi bertahap, 500 user per batch, transaksi per batch dengan
      `set_config` tenant):
-     - user `ecopa_sub IS NOT NULL` dengan `app_access_status=active`, tidak ada di `active_subs`,
-       dan `ecopa_access_event_at < t0` → `revoked` + cabut session + audit
+     - user `ecopa_sub IS NOT NULL` dengan `app_access_status=active`, bukan `platform_admin` (E23),
+       tidak ada di `active_subs`, dan `ecopa_access_event_at < t0` → `revoked` + cabut session + audit
        `user.access_revoked_by_reconcile`;
      - user `revoked` yang ada di `active_subs` dan `ecopa_access_event_at < t0` → `active` (hasil
        aktif = bukti otoritatif sesuai standar) + audit;
@@ -674,7 +688,7 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 | E10 | Fase 8 tidak memangkas audit; kalau retensi dibangun, pemegangnya tenant `admin` | Fitur terpisah |
 | E11 | Unique email hanya untuk akun non-Ecopa (P5) | Satu migrasi |
 | E12 | `platform_audit_events` terpisah dari `audit_events` (P7) | Tabel baru, tanpa mengubah yang lama |
-| E13 | Rekonsiliasi tiap 6 jam + manual; pemeriksaan ulang per user kalau calon pencabutan > 20% | Konstanta |
+| E13 | Rekonsiliasi tiap 6 jam + manual; pemeriksaan ulang per user kalau calon pencabutan > 20% atau daftar lebih dari satu halaman | Konstanta |
 | E14 | Kunci master dari env sebagai keyring dengan `key_id` | Rotasi didukung sejak awal |
 | E15 | Usulan slug `palemo` (dari rencana lama); final saat registrasi dan tidak diubah lagi | Belum dikirim ke Ecopa |
 | E16 | Login dengan `app_access_status=revoked` lokal ditolak walaupun Ecopa menerbitkan code; pulih hanya lewat `restored` atau rekonsiliasi | Satu kondisi |
@@ -682,6 +696,10 @@ Kode error stabil (`code`) yang perlu dideklarasikan:
 | E18 | `app.admin_bootstrap` dengan `occurred_at` > 60 hari lalu atau > 5 menit di masa depan → receipt `stale`, tanpa efek (§7, §17 no. 26) | Dua konstanta di `webhook/apply.go`; alternatif: jam logis per user |
 | E19 | Set JWKS kedaluwarsa setelah `Cache-Control: max-age` (5 menit–24 jam), lalu di-fetch ulang dalam anggaran 60 detik; kunci lama dipakai kalau fetch gagal, paling lama 7 hari setelah umur cache habis, lalu gagal tertutup (503) (§6) | Konstanta `jwksMaxAge`, `jwksMinMaxAge`, `jwksStaleLimit` |
 | E20 | Back-channel logout dengan `sub` menutup **semua** onboarding kasus 2 yang tertunda milik `sub` itu, termasuk wizard yang sedang berjalan di perangkat/aplikasi lain; user harus login ulang. Disengaja sebagai fail-safe: logout di Ecopa bisa berarti sesi dicuri atau akun dikunci, dan onboarding yang tertunda adalah kredensial untuk membuat workspace. Token yang hanya membawa `sid` tidak menutup apa pun (§8, §17 no. 29 (tes: no. 27)) | Satu query di `logout/logout.go`; alternatif: tutup hanya onboarding dengan `sid` yang sama |
+| E21 | Respons registrasi yang hilang tidak menghilangkan kredensial. Kalau hasilnya tidak diketahui, callback approve/reject diterima bila ditandatangani Kode Integrasi percobaan itu dan slug-nya persis; approve juga mewajibkan redirect URI persis. `registration_request_id` lalu diambil dari callback dan audit mencatat `registration_response_lost`. Sebelumnya callback itu dijawab `409`, yang bagi Ecopa penolakan permanen. Kode Integrasi hanya berlaku untuk satu permintaan, jadi HMAC-nya sudah mengikat callback ke percobaan itu | `RegistrationOutcomeUnknown` di `ecopa/config` |
+| E22 | `register --force-new` yang pasti ditolak Ecopa (401/409/422/429/503) atau tidak terhubung mengembalikan seluruh konfigurasi sebelumnya. Integrasi yang sudah jalan tidak mati karena percobaan yang gagal | `Snapshot`/`Restore` di `ecopa/config` |
+| E23 | Rekonsiliasi tidak mencabut Platform Owner yang tidak ada di daftar akses, karena Ecopa menerima mereka tanpa assignment. Pencabutan lewat `app.access.revoked`, `user.*`, dan logout token tetap berlaku. Organization Owner tidak dikecualikan (§21) | Satu kondisi di `reconcile.go` |
+| E24 | Kegagalan sebelum koneksi terbentuk dihitung "tidak ada yang terkirim", bukan "tidak diketahui" | Satu `Kind` di `ecopa/registration` |
 
 ---
 
@@ -726,11 +744,15 @@ semuanya, jadi lapis ini yang menjalankan tes wajib:
   `platform_admin`;
 - helper untuk menandatangani logout token dan token jahat (alg none/HS256, `kid` asing, `iss`/`aud`
   salah, kedaluwarsa, tanpa `iat`, ber-`nonce`);
-- `POST /api/app-registration-requests` yang bisa diatur ke 202/401/409/422/429/503/timeout dan
-  menghitung jumlah request;
+- `POST /api/app-registration-requests` yang bisa diatur ke 202/401/409/422/429/503/timeout/respons
+  hilang dan menghitung jumlah request. Kode berganti setelah satu permintaan diterima, slug yang
+  pending atau terpakai dijawab 409, dan validasi mendahului pemeriksaan kode;
+- persetujuan dan penolakan registrasi, diikuti `app.access.granted` dan `app.admin_bootstrap`;
+- halaman error Ecopa: 400 tanpa redirect untuk klien atau redirect URI yang salah, 403 untuk akses
+  ditolak; semua kegagalan `/oauth/token` berupa 400;
 - pengirim webhook HMAC (secret registrasi dan operasional), termasuk duplikat dan urutan terbalik;
 - `/api/apps/{slug}/accesses` dengan pagination dan mode error.
-Postgres nyata (port 55432, role aplikasi) supaya RLS ikut teruji ([0019](../docs/decisions/0019-api-hanya-tes-keamanan-inti.md)). Kunci RSA uji dibuat
+Tes memakai Postgres nyata (role aplikasi) supaya RLS ikut teruji ([0019](../docs/decisions/0019-api-hanya-tes-keamanan-inti.md)). Kunci RSA uji dibuat
 saat tes berjalan dan tidak di-commit.
 
 Fake Ecopa juga bisa dijalankan manual sebagai server:
@@ -752,7 +774,7 @@ Fake Ecopa juga bisa dijalankan manual sebagai server:
    URI Palemo yang diuji.
 
 File state (mode `0600`) berisi `ecopa_url`, `control_url`, dan kredensial dev yang dibuat saat
-start (`client_id`, `client_secret`, `webhook_secret`, `api_token`). File ini berisi rahasia dev;
+start (`client_id`, `client_secret`, `webhook_secret`, `api_token`, `registration_code`). File ini berisi rahasia dev;
 jangan di-commit.
 
 Optional: `FAKEECOPA_SEED_WEBHOOK_SECRET=1` juga menulis rahasia integrasi ke database lewat DSN
@@ -766,6 +788,15 @@ Control API berjalan di `127.0.0.1` (alamatnya di `control_url`):
 - `GET /logout-token?sub=SUB`
 - `GET /last-authorize`
 - `POST /advertise-pkce?on=true`
+- `POST /registration-mode?mode=accepted|conflict|unavailable|response-lost`
+- `POST /registration-decision` dengan `{"approve":true,"owners":[…]}` atau `{"approve":false,"reason":"…"}`;
+  mengirim callback, lalu grant dan bootstrap untuk `owners`
+- `POST /event` dengan `{"event":"user.disabled","user":{…}}`; opsi `age_seconds` (event usang),
+  `times` (duplikat), dan `wrong_signature`
+- `POST /logout?sub=SUB` mengirim logout token ke Palemo
+- `POST /authorize-denied?on=true` menampilkan 403 di halaman Ecopa
+
+Webhook dan logout token dikirim ke origin `FAKEECOPA_REDIRECT_URI`.
 
 ### 16b. Keycloak di Docker, untuk uji interop dan end-to-end manual (termasuk back-channel logout sungguhan)
 **Pilihan: Keycloak 26.8.2** (`quay.io/keycloak/keycloak:26.8.2 start-dev`, versi terbaru di
@@ -897,27 +928,35 @@ Semua dijalankan dengan Postgres nyata sebagai `palemo_app` dan fake Ecopa (§16
 29. Keputusan (E20): back-channel logout untuk `sub` sengaja menutup semua onboarding tertunda milik
     `sub` itu (fail-safe), walaupun wizard sedang berjalan di perangkat lain; user cukup login ulang.
 
-Checklist go-live standar ("Verify the integration before production") dipenuhi oleh kombinasi
-tes di atas + Keycloak (§16b) + uji end-to-end terhadap Ecopa staging (§18).
+**Tambahan pencocokan 2026-12-26 (E21–E24)**
+30. Approval dan rejection setelah respons registrasi hilang diterima; slug, redirect, ID, atau kode yang
+    salah tetap ditolak (`TestApprovalAfterLostRegistrationResponse`, `TestRegistrationSurvivesLostResponse`).
+31. `--force-new` yang ditolak atau tidak terhubung tidak mengubah registrasi yang berjalan
+    (`TestForceNewKeepsWorkingRegistrationWhenEcopaRefuses`).
+32. Rekonsiliasi: Platform Owner tanpa assignment tetap, user yang tidak dikenal Ecopa dicabut, dan calon
+    pencabutan dari daftar beberapa halaman diperiksa ulang (`TestReconcile*`).
+
+Peta checklist go-live ke kode dan tes ada di §21.
 
 ---
 
 ## 18. Yang dibutuhkan dari pihak Ecopa untuk go-live
 
-Status akhir fase 8 di gelombang 5 adalah **"siap diuji dengan Ecopa", bukan "live"**
-(`v2/EXECUTION.md`). Yang dibutuhkan:
+Statusnya **"siap diuji dengan Ecopa", bukan "live"**. Yang dibutuhkan:
 
 1. **Ecopa URL** untuk staging dan produksi, beserta konfirmasi nilai `issuer` di discovery masing-masing.
 2. **Registration code** (Integration Code) aktif dari admin Ecopa (Apps Management Dashboard → Add
    Application → Ecosystem App), satu untuk staging dan satu untuk produksi, dikirim lewat kanal
    aman. Kode dimasukkan langsung ke CLI di server, tidak lewat chat atau repo.
-3. **Persetujuan registrasi** oleh admin Ecopa (`app.registration.approved`), sehingga `client_id`
+3. **Persetujuan registrasi** oleh Platform Owner Ecopa dengan **organisasi pilot sebagai pemilik
+   aplikasi** (`app.registration.approved`), sehingga `client_id`
    dan `client_secret` tiba lewat webhook. Pihak Ecopa tidak perlu mengirim kredensial ini secara
    manual.
 4. **Konfirmasi slug final** (usulan `palemo`). Slug tidak bisa diubah setelah registrasi.
 5. Keputusan **Restricted vs Unrestricted Access**. Kalau Restricted dan rekonsiliasi diinginkan:
    **API Token** (Company Apps → Edit → API Token) lewat kanal aman, ditambah strategi assignment
-   supaya fan-out back-channel logout menjangkau semua user (§1, batas unrestricted).
+   yang mencakup semua user pilot. Aplikasi baru selalu dibuat Unrestricted. Pilot bisa mulai begitu;
+   rekonsiliasi baru tersedia setelah Restricted.
 6. **"Multi-organisation ready"** oleh Platform Owner setelah tes isolasi tenant (§17 no. 7, 15, 22)
    lulus, kalau Palemo dibagikan ke beberapa organisasi.
 7. **Akun uji di staging**: Platform Owner, Organization Owner org kedua, anggota org kedua, dan
@@ -937,7 +976,7 @@ Status akhir fase 8 di gelombang 5 adalah **"siap diuji dengan Ecopa", bukan "li
 
 ---
 
-## 19. Urutan kerja fase 8 (untuk gelombang 5)
+## 19. Urutan kerja fase 8 (selesai)
 
 1. Cek ulang standar (§1). Kalau berubah, perbarui dokumen ini dulu.
 2. Migrasi §10 + `secretbox` + `ecopa/config` + CLI `register/status/set-status/link-tenant/dev-configure`.
@@ -1021,3 +1060,24 @@ Bagian ini mencatat alasan desain dari implementasi fase 8 yang tidak terlihat d
   replay ditambah selisih jam.
 - `ecopa_config_integration` tidak punya grant `DELETE`. Rahasia, termasuk token API yang dihapus
   lewat `DELETE /api/v1/platform/ecopa/api-token`, dikosongkan dengan menulis `NULL`.
+
+---
+
+## 21. Pencocokan dengan kode Ecopa (2026-12-26)
+
+Kode Ecopa dibaca pada HEAD `74b8dda328`. Belum ada satu request pun yang dikirim ke Ecopa sungguhan.
+
+### Checklist go-live
+
+| Syarat | Penegakan | Bukti |
+|---|---|---|
+| Base URL dan redirect URI HTTPS | `config.ValidOrigin`; `http` ditolak di luar development | `internal/platform/config` |
+| HMAC-SHA256 atas body mentah | `webhook.Service.Handle` memeriksa sebelum JSON dibaca | `TestSignatureAndSecretSeparation` |
+| Kode dan rahasia tidak masuk log | `secretbox.Secret`, log beratribut tetap | `TestEcopaCoreSecurityEndToEnd`, `TestSecretNeverPrints` |
+| Approval aman untuk retry dan duplikat | Receipt per `event_id`, satu transaksi | `TestRegistrationCallbacks` |
+| `client_secret` terenkripsi, hanya di backend | AES-GCM dengan nama key sebagai AAD | `secrets encrypted at rest with AAD` |
+| `state` hilang, kedaluwarsa, atau dipakai ulang ditolak | Konsumsi atomik sebelum tukar code | `TestSSOStateRejectedBeforeCodeExchange` |
+| User dipetakan dengan `sub` | `(tenant_id, ecopa_sub)` | `TestSSOIdentityTenantAndRoleRules` |
+| Bootstrap tanpa entitas dummy | Hanya user dan role admin | `TestAdminBootstrapStaysInItsTenant` |
+| Grant, revoke, restore, disable | Jam logis per user dan pencabutan sesi | `TestStaleGrantAfterRevokeAndRevocations` |
+| Revoke dan back-channel logout mengakhiri sesi lokal | `auth.RevokeAllForUser` | `TestBackchannelLogoutEndToEnd` |

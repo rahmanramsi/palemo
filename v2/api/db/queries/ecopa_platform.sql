@@ -2,7 +2,7 @@
 SELECT maint_list_tenants(sqlc.narg(after_id)::uuid, @page_size::integer, true)::uuid AS tenant_id;
 
 -- name: ReconcileLinkedUsers :many
-SELECT id, ecopa_sub::text AS ecopa_sub, app_access_status, ecopa_access_event_at
+SELECT id, ecopa_sub::text AS ecopa_sub, app_access_status, platform_admin, ecopa_access_event_at
 FROM users
 WHERE tenant_id = @tenant_id
   AND ecopa_sub IS NOT NULL

@@ -275,13 +275,13 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 
 	var revoke, restore []ref
 	localActive := 0
-	err = forEachLinkedUser(ctx, d.Pool, func(r ref, status string) {
+	err = forEachLinkedUser(ctx, d.Pool, func(r ref, status string, platformAdmin bool) {
 		res.Checked++
 		_, listed := active[r.sub]
 		switch {
 		case status == "active":
 			localActive++
-			if !listed {
+			if ecopaAdmitsWithoutAssignment := platformAdmin; !listed && !ecopaAdmitsWithoutAssignment {
 				revoke = append(revoke, r)
 			}
 		case status == "revoked" && listed:
@@ -292,7 +292,8 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 		return res, err
 	}
 
-	if len(revoke) > 0 && float64(len(revoke)) > RecheckRatio*float64(localActive) {
+	pageOrderNotGuaranteedByEcopa := pages > 1
+	if len(revoke) > 0 && (pageOrderNotGuaranteedByEcopa || float64(len(revoke)) > RecheckRatio*float64(localActive)) {
 		subs := map[string]bool{}
 		for _, r := range revoke {
 			subs[r.sub] = false
@@ -333,7 +334,7 @@ func Run(ctx context.Context, d Deps, jobID int64) (Result, error) {
 	return res, nil
 }
 
-func forEachLinkedUser(ctx context.Context, pool *pgxpool.Pool, visit func(r ref, status string)) error {
+func forEachLinkedUser(ctx context.Context, pool *pgxpool.Pool, visit func(r ref, status string, platformAdmin bool)) error {
 	var after *uuid.UUID
 	for {
 		tenants, err := q.New(pool).GlobalReconcileLinkedTenants(ctx, q.GlobalReconcileLinkedTenantsParams{AfterID: after, PageSize: 1000})
@@ -353,7 +354,7 @@ func forEachLinkedUser(ctx context.Context, pool *pgxpool.Pool, visit func(r ref
 					return fmt.Errorf("ecopa reconcile: list users: %w", err)
 				}
 				for _, r := range rows {
-					visit(ref{tenant: t, user: r.ID, sub: r.EcopaSub}, r.AppAccessStatus)
+					visit(ref{tenant: t, user: r.ID, sub: r.EcopaSub}, r.AppAccessStatus, r.PlatformAdmin)
 				}
 				if len(rows) < BatchSize {
 					break
@@ -625,7 +626,12 @@ func (a *ecopaAPI) userHasAccess(ctx context.Context, sub string) (bool, error) 
 		return false, errors.New("ecopa reconcile: user app-accesses: invalid subject")
 	}
 	var p accessPage
-	if err := a.get(ctx, "user app-accesses", "/api/users/"+url.PathEscape(sub)+"/app-accesses", nil, &p); err != nil {
+	err := a.get(ctx, "user app-accesses", "/api/users/"+url.PathEscape(sub)+"/app-accesses", nil, &p)
+	var he *errHTTP
+	if userGoneFromEcopa := errors.As(err, &he) && he.status == http.StatusNotFound; userGoneFromEcopa {
+		return false, nil
+	}
+	if err != nil {
 		return false, err
 	}
 	if p.Data == nil {

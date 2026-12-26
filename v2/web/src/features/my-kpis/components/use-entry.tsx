@@ -1,7 +1,7 @@
 import { useLingui as useLinguiRuntime } from "@lingui/react";
 import { useLingui } from "@lingui/react/macro";
 import { CheckIcon, Loader2Icon, PaperclipIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { isApiError } from "@/api/errors";
 import { fieldErrorMessage } from "@/api/field-messages";
@@ -87,6 +87,13 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
     draft?.problem?.kind === "evidence_missing" || draft?.problem?.kind === "evidence_failed";
   if (needsPanel && !panelToggled) setPanelToggled(true);
   const panelOpen = panelToggled || needsPanel;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const openedByClick = useRef(false);
+  useEffect(() => {
+    if (!openedByClick.current) return;
+    openedByClick.current = false;
+    panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [panelOpen]);
   const text = draft?.text ?? "";
   const number = readEntryNumber(locale, text, kpi.unit);
   const unreadable = number.kind === "problem" && draft?.left === true;
@@ -193,7 +200,10 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
                     ? "text-tone-text"
                     : "text-muted-foreground",
               )}
-              onClick={() => setPanelToggled(!panelOpen)}
+              onClick={() => {
+                openedByClick.current = !panelOpen;
+                setPanelToggled(!panelOpen);
+              }}
             />
           }
         >
@@ -258,7 +268,7 @@ export function useEntry(target: EntryTarget, sheet: EntrySheet, stillDue: boole
 
   const noteId = `${id}-note`;
   const panel = panelOpen ? (
-    <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+    <div ref={panelRef} className="grid scroll-my-4 gap-4 md:grid-cols-2 md:gap-6">
       <div className="grid content-start gap-1.5">
         <Label htmlFor={noteId}>{t`Note`}</Label>
         <Textarea

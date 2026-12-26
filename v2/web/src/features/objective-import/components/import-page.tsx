@@ -662,7 +662,7 @@ function ImportContent({ divisionId }: { divisionId: string }) {
           const key = query.queryKey[0];
           return (
             typeof key === "string" &&
-            /^\/api\/v1\/(objectives|kpis|projects|divisions|dashboard|tasks|me)\b/.test(key)
+            /^\/api\/v1\/(objectives|kpis|projects|divisions|dashboard|people|tasks|me)\b/.test(key)
           );
         },
       });

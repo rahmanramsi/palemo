@@ -21,12 +21,24 @@ type Event struct {
 }
 
 func (e Event) MarshalJSON() ([]byte, error) {
-	return json.Marshal(struct {
+	return marshalUnescaped(struct {
 		Event      string `json:"event"`
 		EventID    string `json:"event_id"`
 		OccurredAt string `json:"occurred_at"`
 		Subject    any    `json:"subject"`
-	}{e.Event, e.EventID, e.OccurredAt.UTC().Format("2006-01-02T15:04:05-07:00"), e.Subject})
+	}{e.Event, e.EventID, timestamp(e.OccurredAt), e.Subject})
+}
+
+func timestamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05-07:00") }
+
+func marshalUnescaped(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
 func Signature(secret string, body []byte) string {
@@ -67,7 +79,7 @@ func (s *Server) accessEvent(name string, id Identity, extra map[string]any) Eve
 		"app":               appObject(s.appSlug()),
 		"user":              map[string]any{"id": jsonUserID(id.Sub), "name": id.Name, "email": id.Email},
 		"organization":      id.Organization,
-		"granted_at":        s.now().UTC().Format(time.RFC3339),
+		"granted_at":        timestamp(s.now()),
 		"revoked_at":        nil,
 	}
 	for k, v := range extra {
@@ -85,7 +97,7 @@ func (s *Server) AccessRestored(id Identity) Event {
 }
 
 func (s *Server) AccessRevoked(id Identity, hardDeleted bool) Event {
-	extra := map[string]any{"revoked_at": s.now().UTC().Format(time.RFC3339)}
+	extra := map[string]any{"revoked_at": timestamp(s.now())}
 	if hardDeleted {
 		extra["hard_deleted"] = true
 	}
@@ -96,7 +108,7 @@ func (s *Server) userEvent(name string, id Identity, status bool) Event {
 	return s.newEvent(name, map[string]any{
 		"id": id.Sub, "email": id.Email, "name": id.Name, "role": id.role(), "status": status,
 		"platform_admin": id.PlatformAdmin, "organization": id.Organization,
-		"updated_at": s.now().UTC().Format(time.RFC3339),
+		"updated_at": timestamp(s.now()),
 	})
 }
 
@@ -106,14 +118,14 @@ func (s *Server) UserEnabled(id Identity) Event { return s.userEvent("user.enabl
 
 func (s *Server) UserDisabled(id Identity) Event { return s.userEvent("user.disabled", id, false) }
 
-func (s *Server) UserDeleted(id Identity) Event { return s.userEvent("user.deleted", id, false) }
+func (s *Server) UserDeleted(id Identity) Event { return s.userEvent("user.deleted", id, true) }
 
 func (s *Server) AdminBootstrap(admins ...Identity) Event {
 	list := make([]map[string]any, 0, len(admins))
 	for _, a := range admins {
 		list = append(list, map[string]any{
 			"id": a.Sub, "name": a.Name, "email": a.Email, "role": "admin", "status": true,
-			"organization": a.Organization, "updated_at": s.now().UTC().Format(time.RFC3339),
+			"organization": a.Organization, "updated_at": timestamp(s.now()),
 		})
 	}
 	return s.newEvent("app.admin_bootstrap", map[string]any{"app": map[string]any{"id": 1234567890123, "slug": s.appSlug()}, "admins": list})
@@ -185,13 +197,13 @@ func (w *WebhookSender) Send(ctx context.Context, secret string, e Event, opts .
 	body := o.rawBody
 	if body == nil {
 		var err error
-		if body, err = json.Marshal(e); err != nil {
+		if body, err = marshalUnescaped(e); err != nil {
 			return nil, err
 		}
 	}
 	d := &Delivery{Event: e.Event, DeliveryID: o.deliveryID, Body: body, Signature: Signature(secret, body)}
 	if d.DeliveryID == "" {
-		d.DeliveryID = RandomID()
+		d.DeliveryID = e.EventID
 	}
 	if o.headerEvent != nil {
 		d.Event = *o.headerEvent
@@ -271,6 +283,7 @@ func (w *WebhookSender) post(ctx context.Context, d *Delivery, headers map[strin
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Ecopa-Webhook/1.0")
 	for k, v := range headers {
 		req.Header.Set(k, v)

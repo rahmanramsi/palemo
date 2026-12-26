@@ -123,6 +123,10 @@ function pathOf(queryKey: readonly unknown[]): string | null {
   return typeof head === "string" ? head : null;
 }
 
+export function mayChangeScores(batch: Batch): boolean {
+  return batch.live || batch.tasks.size > 0;
+}
+
 export function batchMatcher(batch: Batch): (queryKey: readonly unknown[]) => boolean {
   const exact = new Set<string>();
   const prefixes: string[] = [];

@@ -90,6 +90,10 @@ export function slugify(s: string, max = 48): string {
   );
 }
 
+export async function expectDrawerInPlace(drawer: Locator): Promise<void> {
+  await expect.poll(async () => (await drawer.boundingBox())?.x, "laci navigasi selesai bergeser").toBe(0);
+}
+
 function parseTitle(testInfo: TestInfo): { id: string; rest: string } {
   const m = testInfo.title.match(/^(J-[A-Z]+\d+[a-z]?)\b\s*[—–:-]?\s*(.*)$/);
   if (m) return { id: m[1]!, rest: m[2]!.trim() };
@@ -202,6 +206,7 @@ export const test = base.extend<{ j: Journey }>({
       if (await drawer().isVisible().catch(() => false)) return drawer();
       await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)(,|$)/ }).first().click();
       await expect(drawer()).toBeVisible();
+      await expectDrawerInPlace(drawer());
       return drawer();
     };
 

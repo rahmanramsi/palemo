@@ -6,10 +6,12 @@ import {
   batchMatcher,
   emptyBatch,
   isEmptyBatch,
+  mayChangeScores,
   parseSignal,
   streamEvents,
   type Signal,
 } from "@/app/realtime/signals";
+import { markScoresStale } from "@/shared/lib/score-cache";
 
 const STREAM_URL = "/api/v1/stream";
 const FLUSH_MS = 250;
@@ -37,6 +39,7 @@ function flush() {
     void client.invalidateQueries();
     return;
   }
+  if (mayChangeScores(batch)) markScoresStale(client);
   const matches = batchMatcher(batch);
   void client.invalidateQueries({ predicate: (query) => matches(query.queryKey) });
 }

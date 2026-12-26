@@ -289,7 +289,8 @@
 - **Langkah:**
   1. Dari beranda buka My KPIs lewat rail (di ponsel lewat laci "Navigation" dari "Open navigation"); temukan "Tiket
      selesai tepat waktu".
-  2. Isi nilai periode terbuka (mis. 91) di barisnya, tambah catatan lewat ikon klip, lalu "Save 1 actual".
+  2. Isi nilai periode terbuka (mis. 91) di barisnya, tambah catatan lewat ikon klip
+     (kolomnya langsung terlihat di atas bar "Save"), lalu "Save 1 actual".
   3. Buka nama KPI (Detail KPI).
   4. Lihat tabel periode/grafik dan Activity.
 - **Kriteria berhasil:** toast sukses; Detail KPI menampilkan nilai baru di periode itu dan "Last actual"
@@ -350,11 +351,11 @@
   1. "Create task" (judul JRN), "Open task" di toast, dan salin alamat halaman task.
   2. Knowledge › "New document" › SOP; ubah judul menjadi "JRN SOP ‹waktu›", ketik "JRN langkah
      pertama" di dokumen, tutup editor; buka lagi dari "Recently opened" (draf terbuka dalam
-     Editing); "Share" › "Publish"; tutup editor dan buka lagi. Sesi pembuatan menjadi Version 1 dan
-     sesi publikasi Version 2.
+     Editing); "Share" › "Publish"; tutup editor dan buka lagi. Sesi pembuatan menjadi Version 1; sesi
+     publikasi tidak mengubah isi, jadi tidak menambah versi.
   3. "Edit" di bar atas, tambah paragraf "JRN langkah kedua", pilih kalimat itu (Home, Shift+End),
      `Ctrl+K`, isi alamat task di "Link address", Enter; tutup
-     editor (Version 3); buka lagi dari "Recently opened".
+     editor (Version 2); buka lagi dari "Recently opened".
   4. Keluar.
   5. Supervisor: Knowledge › cari judulnya › buka.
   6. Muat ulang.
@@ -363,7 +364,7 @@
   dokumen terbit terbuka dalam Viewing, dan "Info" menampilkan status berbagi "Division Operations";
   "JRN langkah kedua" menjadi tautan ke task; SOP terbuka bagi supervisor dalam Viewing dengan
   "JRN langkah pertama" dan "JRN langkah kedua" di region "Document text", dan Version history menandai
-  Version 3 (sesi edit) sebagai "Current" dari 3 versi; isi dan versi tetap setelah muat ulang; klik
+  Version 2 (sesi edit) sebagai "Current" dari 2 versi; isi dan versi tetap setelah muat ulang; klik
   tautan membuka halaman task di aplikasi pada tab yang sama, tanpa tab baru.
 - **Data:** knowledge JRN dan task JRN baru di Operations.
 - **Ponsel (360×780):** tidak
@@ -530,7 +531,7 @@
   8. "Add attachment" dan pilih "Foto kamera lokasi.jpg" (foto kamera 4032×3024, sekitar 5 MB);
      pratinjau, tutup, lalu muat ulang.
 - **Kriteria berhasil:** kedua berkas tampil di daftar lampiran dengan tombol unduh; "palsu.pdf"
-  ditolak dengan "This file type isn’t allowed" tanpa tombol coba lagi, dan daftar tetap berisi dua
+  ditolak dengan "File type not allowed · Only …" tanpa tombol coba lagi, dan daftar tetap berisi dua
   berkas; pratinjau menampilkan gambar; setelah task dibuka ulang daftar tetap berisi dua berkas (ikon
   lampiran tidak tampil di kartu, [ADR 0056](../decisions/0056-papan-dan-kartu.md)); setelah hapus
   daftar berisi satu berkas; setelah muat ulang daftar berisi satu berkas dan foto tetap bisa

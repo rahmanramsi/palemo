@@ -333,6 +333,89 @@ func TestRegistrationCallbacks(t *testing.T) {
 	}
 }
 
+const callbackURL = baseURL + "/auth/ecopa/callback"
+
+func lostResponseFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	must(t, f.store.Set(context.Background(), nil, config.KeyIntegrationStatus, config.StatusOff))
+	must(t, f.store.SetSecret(context.Background(), nil, config.KeyRegistrationVerification, []byte(regCode)))
+	return f
+}
+
+func registrationDecision(event, id, reqID, slug, redirect string) []byte {
+	return envelope(event, id, time.Now(), fmt.Sprintf(
+		`{"registration_request_id":%q,"app_slug":%q,"client_id":"pct-client","client_secret":"very-secret-client-value","redirect_uri":%q,"reason":"no"}`,
+		reqID, slug, redirect))
+}
+
+func (f *fixture) config() config.Values {
+	f.t.Helper()
+	v, err := f.store.Load(context.Background(), nil)
+	must(f.t, err)
+	return v
+}
+
+func TestApprovalAfterLostRegistrationResponse(t *testing.T) {
+	f := lostResponseFixture(t)
+	for _, c := range []struct {
+		name, reqID, slug, redirect, secret string
+		status                              int
+		code                                string
+	}{
+		{"wrong slug", "77", "other", callbackURL, regCode, 409, webhook.CodeRegistrationMismatch},
+		{"no request id", "", "palemo", callbackURL, regCode, 409, webhook.CodeRegistrationMismatch},
+		{"oversized request id", strings.Repeat("7", 129), "palemo", callbackURL, regCode, 409, webhook.CodeRegistrationMismatch},
+		{"wrong redirect", "77", "palemo", "https://evil.example/auth/ecopa/callback", regCode, 422, webhook.CodeRedirectURIMismatch},
+		{"signed with key_integration", "77", "palemo", callbackURL, keyIntegration, 401, webhook.CodeInvalidSignature},
+		{"signed with another code", "77", "palemo", callbackURL, strings.Repeat("A", 32), 401, webhook.CodeInvalidSignature},
+	} {
+		body := registrationDecision(webhook.EventRegistrationApproved, "x-"+c.name, c.reqID, c.slug, c.redirect)
+		if r := f.send(webhook.EventRegistrationApproved, body, c.secret); r.HTTPStatus != c.status || r.Body.Code != c.code {
+			t.Fatalf("%s: %+v", c.name, r)
+		}
+	}
+	if v := f.config(); v.On() || v.Has[config.KeyClientSecret] || v.RegistrationRequestID != "" {
+		t.Fatalf("a rejected callback changed the state: %+v", v)
+	}
+	body := registrationDecision(webhook.EventRegistrationApproved, "ok", "77", "palemo", callbackURL)
+	if r := f.send(webhook.EventRegistrationApproved, body, regCode); r.HTTPStatus != 200 || r.Body.Code != webhook.CodeRegistrationActivated {
+		t.Fatalf("approval: %+v", r)
+	}
+	if v := f.config(); !v.On() || v.RedirectURI != callbackURL || !v.Has[config.KeyClientID] || !v.Has[config.KeyClientSecret] ||
+		v.RegistrationRequestID != "77" || v.RegistrationStatus != config.RegistrationActive {
+		t.Fatalf("state after approval: %+v", v)
+	}
+	if n := f.scalar(uuid.Nil(), `SELECT count(*) FROM platform_audit_events WHERE action='ecopa.registration_approved'
+		AND after->>'registration_request_id' = '77' AND (after->>'registration_response_lost')::boolean`); n != 1 {
+		t.Fatalf("audit rows = %d", n)
+	}
+	body = registrationDecision(webhook.EventRegistrationApproved, "second", "78", "palemo", callbackURL)
+	if r := f.send(webhook.EventRegistrationApproved, body, regCode); r.HTTPStatus != 409 {
+		t.Fatalf("a second request was adopted: %+v", r)
+	}
+}
+
+func TestRejectionAfterLostRegistrationResponse(t *testing.T) {
+	f := lostResponseFixture(t)
+	body := registrationDecision(webhook.EventRegistrationRejected, "no", "77", "palemo", callbackURL)
+	if r := f.send(webhook.EventRegistrationRejected, body, regCode); r.HTTPStatus != 200 || r.Body.Code != webhook.CodeRegistrationRejected {
+		t.Fatalf("rejection: %+v", r)
+	}
+	if v := f.config(); v.On() || v.RegistrationStatus != config.RegistrationRejected || v.RegistrationRequestID != "77" {
+		t.Fatalf("state after rejection: %+v", v)
+	}
+}
+
+func TestUnknownRequestIsNotAdoptedWhileIntegrationIsOn(t *testing.T) {
+	f := lostResponseFixture(t)
+	must(t, f.store.Set(context.Background(), nil, config.KeyIntegrationStatus, config.StatusOn))
+	body := registrationDecision(webhook.EventRegistrationApproved, "on", "77", "palemo", callbackURL)
+	if r := f.send(webhook.EventRegistrationApproved, body, regCode); r.HTTPStatus != 409 {
+		t.Fatalf("adopted while the integration is on: %+v", r)
+	}
+}
+
 func TestHandlerDBFailureIs503OversizedBodyIs413AndLogsNoBodyOrSecret(t *testing.T) {
 	f := newFixture(t)
 	var logs bytes.Buffer

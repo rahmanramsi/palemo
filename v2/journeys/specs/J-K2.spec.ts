@@ -18,6 +18,17 @@ const KPIS = [
   { objective: 1, name: "JRN KPI sesi pelatihan", target: 6, unit: "sesi", frequency: "Tahunan", shownTarget: "6 sesi", shownFrequency: "Yearly" },
 ];
 
+const DETAIL_HEADER_ROW = 3;
+
+function columnFinder(sheet: ExcelJS.Worksheet, file: string) {
+  const header = (sheet.getRow(DETAIL_HEADER_ROW).values as unknown[]).map((v) => String(v ?? ""));
+  return (name: string) => {
+    const i = header.indexOf(name);
+    expect(i, `${file}: kolom "${name}"`).toBeGreaterThan(0);
+    return i;
+  };
+}
+
 async function fillTemplate(templatePath: string, outPath: string) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(templatePath);
@@ -31,12 +42,7 @@ async function fillTemplate(templatePath: string, outPath: string) {
     vision.getCell(`C${8 + i}`).value = "Misi 1";
   });
   const detail = wb.getWorksheet("KPI Detail")!;
-  const header = (detail.getRow(3).values as unknown[]).map((v) => String(v ?? ""));
-  const col = (name: string) => {
-    const i = header.indexOf(name);
-    expect(i, `template: kolom "${name}"`).toBeGreaterThan(0);
-    return i;
-  };
+  const col = columnFinder(detail, "template");
   KPIS.forEach((k, i) => {
     const row = detail.getRow(4 + i);
     row.getCell(col("No")).value = i + 1;
@@ -65,14 +71,16 @@ async function readExport(path: string) {
     else if (inObjectives && a) objectives.push(a.replace(/^\d+\.\s*/, ""));
   });
   const kpis: { objective: string; name: string; target: number; pic: string; frequency: string }[] = [];
-  wb.getWorksheet("KPI Detail")!.eachRow((row, n) => {
-    if (n <= 3 || !row.getCell(3).value) return;
+  const detail = wb.getWorksheet("KPI Detail")!;
+  const col = columnFinder(detail, "ekspor");
+  detail.eachRow((row, n) => {
+    if (n <= DETAIL_HEADER_ROW || !row.getCell(col("KPI")).value) return;
     kpis.push({
-      objective: String(row.getCell(2).value).replace(/^\d+\.\s*/, ""),
-      name: String(row.getCell(3).value),
-      target: Number(row.getCell(6).value),
-      pic: String(row.getCell(10).value ?? ""),
-      frequency: String(row.getCell(11).value ?? ""),
+      objective: String(row.getCell(col("Objective")).value).replace(/^\d+\.\s*/, ""),
+      name: String(row.getCell(col("KPI")).value),
+      target: Number(row.getCell(col("Target Numerik")).value),
+      pic: String(row.getCell(col("PIC")).value ?? ""),
+      frequency: String(row.getCell(col("Frekuensi")).value ?? ""),
     });
   });
   return { objectives, kpis };

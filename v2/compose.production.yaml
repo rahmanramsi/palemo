@@ -1,0 +1,204 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-palemo-build: &palemo-build
+  context: .
+  target: palemo
+  provenance: false
+  secrets: [canvas_editor_token]
+
+x-database-build: &database-build
+  context: .
+  target: database
+  provenance: false
+
+services:
+  palemo:
+    build: *palemo-build
+    <<: *hardening
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 1536m
+    pids_limit: 512
+    stop_grace_period: 45s
+    logging: *logging
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      GOMEMLIMIT: 1200MiB
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://palemo_app:${PALEMO_APP_PASSWORD:?}@palemo-postgres:5432/palemo_v2?sslmode=disable
+      PALEMO_PUBLIC_ORIGIN: ${PALEMO_PUBLIC_ORIGIN:?}
+      PALEMO_SECRET_KEYS: ${PALEMO_SECRET_KEYS:?}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:?}
+      PALEMO_OBJECT_STORE_ENDPOINT: https://palemo-seaweedfs:8333
+      PALEMO_OBJECT_STORE_BUCKET: palemo-knowledge
+      PALEMO_OBJECT_STORE_ACCESS_KEY: ${PALEMO_OBJECT_STORE_ACCESS_KEY:?}
+      PALEMO_OBJECT_STORE_SECRET_KEY: ${PALEMO_OBJECT_STORE_SECRET_KEY:?}
+      SSL_CERT_DIR: /run/object-store-trust
+    volumes:
+      - object_store_trust:/run/object-store-trust:ro
+    networks: [data]
+    expose: ["8081"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  migrate:
+    build: *palemo-build
+    <<: *hardening
+    restart: "no"
+    read_only: true
+    mem_limit: 256m
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "exec migrate -path /app/migrations -database \"$$MIGRATE_DATABASE_URL\" up"]
+    environment:
+      MIGRATE_DATABASE_URL: postgres://palemo_owner:${PALEMO_OWNER_PASSWORD:?}@palemo-postgres:5432/palemo_v2?sslmode=disable
+    networks: [data]
+
+  postgres:
+    build: *database-build
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    shm_size: 128m
+    stop_grace_period: 1m
+    logging: *logging
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: palemo_v2
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      PALEMO_OWNER_PASSWORD: ${PALEMO_OWNER_PASSWORD:?}
+      PALEMO_APP_PASSWORD: ${PALEMO_APP_PASSWORD:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks:
+      data:
+        aliases: [palemo-postgres]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "palemo_v2"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    <<: *hardening
+    user: "1000:1000"
+    restart: unless-stopped
+    mem_limit: 512m
+    stop_grace_period: 30s
+    logging: *logging
+    depends_on:
+      object-store-certificate:
+        condition: service_completed_successfully
+    environment:
+      GOMEMLIMIT: 400MiB
+    command:
+      - server
+      - -ip=127.0.0.1
+      - -ip.bind=127.0.0.1
+      - -s3
+      - -s3.ip.bind=0.0.0.0
+      - -s3.port=8333
+      - -s3.cert.file=/etc/seaweedfs/tls/tls.crt
+      - -s3.key.file=/etc/seaweedfs/tls/tls.key
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -s3.autoCreateBucket=false
+    volumes:
+      - object_store_data:/data
+      - object_store_tls:/etc/seaweedfs/tls:ro
+    configs:
+      - source: seaweedfs_s3
+        target: /etc/seaweedfs/s3.json
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
+    networks:
+      data:
+        aliases: [palemo-seaweedfs]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--cacert", "/etc/seaweedfs/tls/tls.crt", "https://localhost:8333/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+
+  object-store-certificate:
+    build: *database-build
+    <<: *hardening
+    cap_add: [CHOWN]
+    restart: "no"
+    read_only: true
+    mem_limit: 64m
+    logging: *logging
+    network_mode: none
+    entrypoint: ["palemo-object-store-certificate"]
+    environment:
+      OBJECT_STORE_HOST: palemo-seaweedfs
+    volumes:
+      - object_store_tls:/tls/server
+      - object_store_trust:/tls/trust
+
+configs:
+  seaweedfs_s3:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "palemo_api",
+            "credentials": [
+              {
+                "accessKey": "${PALEMO_OBJECT_STORE_ACCESS_KEY:?}",
+                "secretKey": "${PALEMO_OBJECT_STORE_SECRET_KEY:?}"
+              }
+            ],
+            "actions": [
+              "Admin:palemo-knowledge",
+              "Read:palemo-knowledge",
+              "Write:palemo-knowledge",
+              "List:palemo-knowledge"
+            ]
+          }
+        ]
+      }
+
+secrets:
+  canvas_editor_token:
+    environment: CANVAS_EDITOR_TOKEN
+
+networks:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+  object_store_data:
+  object_store_tls:
+  object_store_trust:

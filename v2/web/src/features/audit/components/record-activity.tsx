@@ -28,6 +28,11 @@ import type { ActivityCheckin } from "@/api/generated/model/activityCheckin";
 import type { ActivityEntry } from "@/api/generated/model/activityEntry";
 import type { ActivityList } from "@/api/generated/model/activityList";
 import type { ActivityPerson } from "@/api/generated/model/activityPerson";
+import {
+  FREE_TEXT_CHANGE_FIELDS,
+  groupEntries,
+  linkedKnowledge,
+} from "@/features/audit/activity-groups";
 import { auditFieldLabels } from "@/features/audit/field-labels";
 import { actionLabel } from "@/features/audit/labels";
 import { enumLabels } from "@/features/audit/value-labels";
@@ -82,9 +87,6 @@ const sources: Record<
   knowledge: { key: getListKnowledgeActivityQueryKey, fetch: listKnowledgeActivity },
 };
 
-type Group = { first: ActivityEntry; count: number };
-
-const FREE_TEXT_CHANGE_FIELDS = new Set(["status_reason"]);
 const ID_LIST_CHANGE_FIELDS = new Set(["people", "supervisor_ids", "member_ids"]);
 
 function stringList(value: unknown): string[] {
@@ -221,40 +223,6 @@ function PeopleCountChange({ field, change }: { field: string; change: ActivityC
       </span>
     </li>
   );
-}
-
-const KNOWLEDGE_LINK = /^knowledge_link\.(create|delete)$/u;
-
-function linkedKnowledge(entry: ActivityEntry): { id: string; name: string | null } | null {
-  const match = KNOWLEDGE_LINK.exec(entry.action);
-  if (!match) return null;
-  const change = entry.changes.find((c) => c.field === "knowledge_id");
-  if (!change) return null;
-  const create = match[1] === "create";
-  const id = create ? change.after : change.before;
-  if (typeof id !== "string") return null;
-  return { id, name: create ? change.after_name : change.before_name };
-}
-
-function groupEntries(entries: ActivityEntry[]): Group[] {
-  const groups: Group[] = [];
-  for (const entry of entries) {
-    const last = groups.at(-1);
-    if (
-      last &&
-      last.first.action === entry.action &&
-      last.first.entity.id === entry.entity.id &&
-      (last.first.actor?.id ?? null) === (entry.actor?.id ?? null) &&
-      linkedKnowledge(last.first)?.id === linkedKnowledge(entry)?.id &&
-      last.first.checkin === null &&
-      entry.checkin === null
-    ) {
-      last.count += 1;
-    } else {
-      groups.push({ first: entry, count: 1 });
-    }
-  }
-  return groups;
 }
 
 function useValueText() {
@@ -444,7 +412,7 @@ export default function RecordActivity({
       ) : (
         <>
           <ol className="grid gap-0 border-s ps-4">
-            {groupEntries(entries).map(({ first, count }) => {
+            {groupEntries(entries).map(({ first, all, count }) => {
               const action = actionLabel(i18n, first.action);
               const child = first.entity.id !== id ? first.entity.name : null;
               return (
@@ -474,7 +442,7 @@ export default function RecordActivity({
                       </span>
                     ) : null}
                   </span>
-                  <ChangeList entry={first} recordId={id} />
+                  <ChangeList entry={all} recordId={id} />
                   <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
                     {first.actor ? (
                       <span className="max-w-[24ch] min-w-0 truncate" title={first.actor.name}>

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, type Journey } from "./journey";
+import { expect, expectDrawerInPlace, type Journey } from "./journey";
 
 export function navDrawer(page: Page): Locator {
   return page.getByRole("dialog", { name: /^(Navigation|Navigasi)$/ });
@@ -10,6 +10,7 @@ export async function openNavDrawer(page: Page): Promise<Locator> {
   if (await drawer.isVisible().catch(() => false)) return drawer;
   await page.getByRole("main").getByRole("button", { name: /^(Open navigation|Buka navigasi)(,|$)/ }).first().click();
   await expect(drawer).toBeVisible();
+  await expectDrawerInPlace(navDrawer(page));
   return drawer;
 }
 

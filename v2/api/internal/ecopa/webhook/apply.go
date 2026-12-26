@@ -103,8 +103,10 @@ func (r *run) registration() (outcome, *Response, error) {
 		return outcome{}, invalid(), nil
 	}
 	v := r.vals
-	if v.RegistrationStatus != config.RegistrationPending || v.RegistrationRequestID == "" ||
-		string(s.RegistrationRequestID) != v.RegistrationRequestID || s.AppSlug == "" || s.AppSlug != v.AppSlug {
+	requestID := string(s.RegistrationRequestID)
+	knownRequest := v.RegistrationStatus == config.RegistrationPending && v.RegistrationRequestID != "" && requestID == v.RegistrationRequestID
+	lostResponse := v.RegistrationOutcomeUnknown() && s.RegistrationRequestID.valid(maxRegistrationRequestIDLen)
+	if (!knownRequest && !lostResponse) || s.AppSlug == "" || s.AppSlug != v.AppSlug {
 		rej := reject(http.StatusConflict, CodeRegistrationMismatch)
 		return outcome{}, &rej, nil
 	}
@@ -115,6 +117,7 @@ func (r *run) registration() (outcome, *Response, error) {
 			reason = string(rr[:maxReasonRunes])
 		}
 		for _, kv := range [][2]string{
+			{config.KeyRegistrationRequestID, requestID},
 			{config.KeyRegistrationStatus, config.RegistrationRejected},
 			{config.KeyIntegrationStatus, config.StatusOff},
 		} {
@@ -128,8 +131,9 @@ func (r *run) registration() (outcome, *Response, error) {
 		if err := audit.RecordPlatform(ctx, r.tx, audit.PlatformEvent{
 			Action: "ecopa.registration_rejected", ActorType: audit.PlatformActorSystem,
 			Before: audit.Fields{"registration_status": v.RegistrationStatus},
-			After: audit.Fields{"registration_status": config.RegistrationRejected, "registration_request_id": v.RegistrationRequestID,
-				"app_slug": v.AppSlug, "integration_status": config.StatusOff, "event_id": r.ev.id},
+			After: audit.Fields{"registration_status": config.RegistrationRejected, "registration_request_id": requestID,
+				"registration_response_lost": lostResponse,
+				"app_slug":                   v.AppSlug, "integration_status": config.StatusOff, "event_id": r.ev.id},
 		}); err != nil {
 			return outcome{}, nil, err
 		}
@@ -152,6 +156,7 @@ func (r *run) registration() (outcome, *Response, error) {
 	}
 	for _, kv := range [][2]string{
 		{config.KeyRedirectURI, s.RedirectURI},
+		{config.KeyRegistrationRequestID, requestID},
 		{config.KeyRegistrationStatus, config.RegistrationActive},
 		{config.KeyIntegrationStatus, config.StatusOn},
 	} {
@@ -166,7 +171,7 @@ func (r *run) registration() (outcome, *Response, error) {
 		Action: "ecopa.registration_approved", ActorType: audit.PlatformActorSystem,
 		Before: audit.Fields{"registration_status": v.RegistrationStatus, "integration_status": v.IntegrationStatus},
 		After: audit.Fields{"registration_status": config.RegistrationActive, "integration_status": config.StatusOn,
-			"registration_request_id": v.RegistrationRequestID, "app_slug": v.AppSlug, "redirect_uri": s.RedirectURI,
+			"registration_request_id": requestID, "registration_response_lost": lostResponse, "app_slug": v.AppSlug, "redirect_uri": s.RedirectURI,
 			"has_client_id": true, "has_client_secret": true, "event_id": r.ev.id},
 	}); err != nil {
 		return outcome{}, nil, err

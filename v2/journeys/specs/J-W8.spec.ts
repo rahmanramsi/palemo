@@ -13,6 +13,7 @@ import {
   titleBox,
   typeInDocument,
 } from "../lib/knowledge";
+import { filterChip } from "../lib/tasks";
 
 const OTHER_DIVISION_STAFF_EMAIL = "e2eb.staff2@palemo.test";
 const OTHER_DIVISION_STAFF_LABEL = "Staff divisi lain";
@@ -93,7 +94,7 @@ test("J-W8 Supervisor menulis knowledge untuk divisinya; divisi lain tidak melih
     await expect(knowledgeTable.getByRole("link", { name: SHARED_WITH_OTHER_TEAM, exact: true })).toBeVisible();
     await main.getByRole("searchbox", { name: "Search" }).fill(title);
     await j.settle(600);
-    await expect(main.getByRole("combobox", { name: "Source" })).toHaveText(/Shared with me/);
+    await expect(filterChip(page, "Source: Shared with me")).toBeVisible();
     await expect(main.getByText(/^No results for “/)).toBeVisible();
     await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
   });
@@ -101,7 +102,7 @@ test("J-W8 Supervisor menulis knowledge untuk divisinya; divisi lain tidak melih
   await j.step(5, "Cari kalimat isi dokumen di Shared with me: tetap tidak ada", async () => {
     await main.getByRole("searchbox", { name: "Search" }).fill(`"${body}"`);
     await j.settle(600);
-    await expect(main.getByRole("combobox", { name: "Source" })).toHaveText(/Shared with me/);
+    await expect(filterChip(page, "Source: Shared with me")).toBeVisible();
     await expect(main.getByText(/^No results for “/)).toBeVisible();
     await expect(main.getByRole("link", { name: title, exact: true })).toHaveCount(0);
   });

@@ -39,7 +39,8 @@ test("J-K11 Supervisor mewajibkan bukti hasil KPI lalu memberi feedback realisas
   });
 
   await j.step(3, "Record actual tanpa bukti: dialog menolak dengan \"At least 1 evidence item\"", async () => {
-    await page.getByRole("button", { name: `Record actual for ${kpi}` }).click();
+    await kpiItem(page, kpi).getByRole("button", { name: `Actions for ${kpi}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Record actual", exact: true }).click();
     await expect(checkin).toBeVisible();
     period = (await checkin.getByRole("combobox", { name: "Period" }).innerText()).trim();
     await expect(evidence.getByRole("heading", { name: /^Evidence/ })).toContainText("required");

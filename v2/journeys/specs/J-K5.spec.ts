@@ -30,7 +30,8 @@ test("J-K5 Menandai KPI hanya dipantau", async ({ j, page }) => {
       await page.getByRole("main").getByRole("button", { name: "Add KPI", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: objective })).toBeVisible();
       if (name === kpiB) await expect(source).toHaveText(/^Measured 1 of 2 KPIs/);
-      await page.getByRole("button", { name: `Record actual for ${name}` }).click();
+      await kpiItem(page, name).getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+      await page.getByRole("menuitem", { name: "Record actual", exact: true }).click();
       const checkin = page.getByRole("dialog", { name: "Record actual" });
       await checkin.getByRole("textbox", { name: /^Value/ }).fill(value);
       await checkin.getByRole("button", { name: "Save actual" }).click();

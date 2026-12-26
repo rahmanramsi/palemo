@@ -39,6 +39,8 @@ type fakeEcopa struct {
 	userCalls int
 	listCalls int
 	authBad   int
+	missing   map[string]bool
+	assigned  map[string]bool
 }
 
 func (f *fakeEcopa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +76,16 @@ func (f *fakeEcopa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"meta": map[string]any{"current_page": page, "last_page": last, "per_page": f.perPage, "total": len(f.active)}})
 	case strings.HasPrefix(r.URL.Path, "/api/users/") && strings.HasSuffix(r.URL.Path, "/app-accesses"):
 		f.userCalls++
-		_ = json.MarshalWrite(w, map[string]any{"data": []any{}})
+		sub := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/users/"), "/app-accesses")
+		if f.missing[sub] {
+			http.Error(w, `{"message":"Not Found."}`, http.StatusNotFound)
+			return
+		}
+		data := []map[string]any{}
+		if f.assigned[sub] {
+			data = append(data, map[string]any{"id": 1, "user_id": sub, "app_slug": slug, "revoked_at": nil})
+		}
+		_ = json.MarshalWrite(w, map[string]any{"data": data})
 	default:
 		http.NotFound(w, r)
 	}
@@ -237,6 +248,58 @@ func TestReconcileRevokesRestoresAndFollowsPagination(t *testing.T) {
 	}
 	if strings.Contains(e.logs.String(), token) {
 		t.Fatal("logs contain the API token")
+	}
+}
+
+func TestReconcileKeepsPlatformOwnersWithoutAssignment(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, []string{"101"})
+	owner := e.addUser(t, e.tenant, "500", "active", nil)
+	member := e.addUser(t, e.tenant, "501", "active", nil)
+	e.db.Seed(t, e.tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), `UPDATE users SET platform_admin = true WHERE id = $1`, owner)
+		return err
+	})
+	res, err := reconcile.Run(context.Background(), e.deps, 1)
+	if err != nil || res.Revoked != 1 {
+		t.Fatalf("Run: %+v %v", res, err)
+	}
+	if s := e.state(t, owner); s.access != "active" || s.liveSessions != 1 {
+		t.Fatalf("Platform Owner without an assignment: %+v", s)
+	}
+	if s := e.state(t, member); s.access != "revoked" || s.liveSessions != 0 {
+		t.Fatalf("member without an assignment: %+v", s)
+	}
+}
+
+func TestReconcileRecheckTreatsUserUnknownToEcopaAsRevoked(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, []string{"101"})
+	e.fake.missing = map[string]bool{"900": true}
+	gone := e.addUser(t, e.tenant, "900", "active", nil)
+	if _, err := reconcile.Run(context.Background(), e.deps, 1); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.state(t, gone); s.access != "revoked" || s.liveSessions != 0 || e.fake.userCalls != 1 {
+		t.Fatalf("deleted Ecopa user: %+v, %d re-checks", s, e.fake.userCalls)
+	}
+}
+
+func TestReconcileRechecksEveryCandidateWhenTheListHasSeveralPages(t *testing.T) {
+	t.Parallel()
+	active := []string{"101", "102", "103", "104", "105", "106"}
+	e := newEnv(t, active)
+	e.fake.assigned = map[string]bool{"900": true}
+	for _, sub := range active {
+		e.addUser(t, e.tenant, sub, "active", nil)
+	}
+	skippedByPagination := e.addUser(t, e.tenant, "900", "active", nil)
+	res, err := reconcile.Run(context.Background(), e.deps, 1)
+	if err != nil || res.Pages != 3 || res.Rechecks != 1 || res.Revoked != 0 {
+		t.Fatalf("Run: %+v %v", res, err)
+	}
+	if s := e.state(t, skippedByPagination); s.access != "active" || s.liveSessions != 1 {
+		t.Fatalf("user missing from the list but assigned: %+v", s)
 	}
 }
 

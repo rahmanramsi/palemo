@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,6 +119,19 @@ func TestSubmitTimeoutSendsExactlyOnce(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), testCode) {
 		t.Fatal("message leaks the code")
+	}
+}
+
+func TestSubmitWithoutConnectionIsDefinitive(t *testing.T) {
+	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("request sent over an untrusted connection") }))
+	defer untrusted.Close()
+	untrusted.Config.ErrorLog = log.New(io.Discard, "", 0)
+	for _, target := range []string{"http://127.0.0.1:1", untrusted.URL} {
+		_, err := New().Submit(context.Background(), target, secretbox.NewSecret([]byte(testCode)), req())
+		var re *Error
+		if !errors.As(err, &re) || re.Kind != KindUnreachable || !re.Definitive() {
+			t.Fatalf("%s: got %v", target, err)
+		}
 	}
 }
 

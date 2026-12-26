@@ -1,7 +1,8 @@
 # Deploy biner tunggal
 
 Satu biner API Palemo v2 menyajikan API, aplikasi web, dan file editor dokumen dari satu origin. Panduan ini
-menjelaskan cara membangun biner produksi, menjaga biner itu tanpa login dev, dan menguji penyajian web.
+menjelaskan cara membangun biner produksi, menjaga biner itu tanpa login dev, dan menguji penyajian web. Untuk memasang
+Palemo di server, pakai [Deploy dengan Dokploy](deploy-dokploy.md).
 
 ## Bangun biner produksi
 

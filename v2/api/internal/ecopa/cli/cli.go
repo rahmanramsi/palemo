@@ -241,7 +241,7 @@ func (a *App) register(ctx context.Context, args []string) error {
 	}
 	earlierAttemptMayStillComplete := cur.RegistrationStatus == ecopaconfig.RegistrationPending ||
 		cur.RegistrationStatus == ecopaconfig.RegistrationActive || cur.On() ||
-		(cur.RegistrationStatus == "" && cur.Has[ecopaconfig.KeyRegistrationVerification])
+		cur.RegistrationOutcomeUnknown()
 	if earlierAttemptMayStillComplete && !*force {
 		return fmt.Errorf("a registration already exists (registration_status=%q, integration_status=%q); reconcile with the Ecopa admin, or use --force-new --reason \"…\"",
 			cur.RegistrationStatus, cur.IntegrationStatus)
@@ -265,7 +265,12 @@ func (a *App) register(ctx context.Context, args []string) error {
 		return errors.New("the registration code must be 16–128 letters or digits")
 	}
 
+	var previous ecopaconfig.Snapshot
 	err = db.InTx(ctx, a.Pool, func(tx pgx.Tx) error {
+		var err error
+		if previous, err = a.Store.Snapshot(ctx, tx); err != nil {
+			return err
+		}
 		for _, kv := range []struct{ k, v string }{
 			{ecopaconfig.KeyAppName, *name}, {ecopaconfig.KeyAppSlug, *slug}, {ecopaconfig.KeyBaseURL, base},
 			{ecopaconfig.KeyEcopaURL, origin}, {ecopaconfig.KeyWebhookURL, ecopaconfig.WebhookURL(base)},
@@ -304,40 +309,67 @@ func (a *App) register(ctx context.Context, args []string) error {
 			re = &registration.Error{Kind: registration.KindUnknown}
 		}
 		msg := re.Error()
-		err := db.InTx(context.WithoutCancel(ctx), a.Pool, func(tx pgx.Tx) error {
-			if err := a.Store.SetRegistrationMessage(ctx, tx, ecopaconfig.MsgRegistrationFailed, truncate(msg, 500)); err != nil {
+		ecopaCreatedNoRequest := re.Definitive()
+		keepEarlierRegistration := ecopaCreatedNoRequest && earlierAttemptMayStillComplete
+		recordCtx := context.WithoutCancel(ctx)
+		err := db.InTx(recordCtx, a.Pool, func(tx pgx.Tx) error {
+			now, err := a.Store.Load(recordCtx, tx)
+			if err != nil {
 				return err
 			}
-			if ecopaCreatedNoRequest := re.Definitive(); ecopaCreatedNoRequest {
-				if err := a.Store.ClearSecret(ctx, tx, ecopaconfig.KeyRegistrationVerification); err != nil {
+			switch decidedWhileWaiting := now.Final(); {
+			case keepEarlierRegistration:
+				if err := a.Store.Restore(recordCtx, tx, previous); err != nil {
 					return err
 				}
+			case !decidedWhileWaiting:
+				if err := a.Store.SetRegistrationMessage(recordCtx, tx, ecopaconfig.MsgRegistrationFailed, truncate(msg, 500)); err != nil {
+					return err
+				}
+				if ecopaCreatedNoRequest {
+					if err := a.Store.ClearSecret(recordCtx, tx, ecopaconfig.KeyRegistrationVerification); err != nil {
+						return err
+					}
+				}
 			}
-			after := audit.Fields{"kind": string(re.Kind), "http_status": re.HTTPStatus, "definitive": re.Definitive()}
+			after := audit.Fields{"kind": string(re.Kind), "http_status": re.HTTPStatus, "definitive": ecopaCreatedNoRequest,
+				"earlier_registration_restored": keepEarlierRegistration}
 			if len(re.Fields) > 0 {
 				after["fields"] = re.Fields
 			}
-			return audit.RecordPlatform(ctx, tx, cliEvent(ActionRegistrationFailed, nil, after))
+			return audit.RecordPlatform(recordCtx, tx, cliEvent(ActionRegistrationFailed, nil, after))
 		})
 		if err != nil {
 			return fmt.Errorf("%s (also failed to record the outcome: %w)", msg, err)
 		}
+		if keepEarlierRegistration {
+			return fmt.Errorf("%s; the earlier registration was kept (registration_status=%q, integration_status=%q)",
+				msg, cur.RegistrationStatus, cur.IntegrationStatus)
+		}
 		return errors.New(msg)
 	}
 
-	err = db.InTx(context.WithoutCancel(ctx), a.Pool, func(tx pgx.Tx) error {
+	recordCtx := context.WithoutCancel(ctx)
+	err = db.InTx(recordCtx, a.Pool, func(tx pgx.Tx) error {
+		now, err := a.Store.Load(recordCtx, tx)
+		if err != nil {
+			return err
+		}
+		if decidedWhileWaiting := now.Final() && now.RegistrationRequestID == res.RequestID; decidedWhileWaiting {
+			return nil
+		}
 		for _, kv := range []struct{ k, v string }{
 			{ecopaconfig.KeyRegistrationRequestID, res.RequestID},
 			{ecopaconfig.KeyRegistrationStatus, ecopaconfig.RegistrationPending},
 		} {
-			if err := a.Store.Set(ctx, tx, kv.k, kv.v); err != nil {
+			if err := a.Store.Set(recordCtx, tx, kv.k, kv.v); err != nil {
 				return err
 			}
 		}
-		if err := a.Store.SetRegistrationMessage(ctx, tx, ecopaconfig.MsgAwaitingApproval, "Menunggu persetujuan admin Ecopa."); err != nil {
+		if err := a.Store.SetRegistrationMessage(recordCtx, tx, ecopaconfig.MsgAwaitingApproval, "Menunggu persetujuan admin Ecopa."); err != nil {
 			return err
 		}
-		return audit.RecordPlatform(ctx, tx, cliEvent(ActionRegistrationSubmitted, nil,
+		return audit.RecordPlatform(recordCtx, tx, cliEvent(ActionRegistrationSubmitted, nil,
 			audit.Fields{"registration_request_id": res.RequestID, "registration_status": ecopaconfig.RegistrationPending, "app_slug": *slug}))
 	})
 	if err != nil {

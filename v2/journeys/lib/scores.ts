@@ -24,6 +24,18 @@ export async function readScore(page: Page): Promise<ScoreNumbers> {
   };
 }
 
+export async function readSetPreview(dialog: Locator): Promise<ScoreNumbers> {
+  await expect(dialog).toContainText(/Calculated score\s*[\d.]+%/);
+  const text = (await dialog.textContent()) ?? "";
+  const after = (label: string) => text.slice(text.indexOf(label) + label.length);
+  const points = after("Project points").match(/^\s*\+?(\d+(?:\.\d+)?)/);
+  return {
+    kpi: percentIn(after("KPI achievement")),
+    projects: points ? Number(points[1]) : 0,
+    final: percentIn(after("Calculated score")),
+  };
+}
+
 export function scoreKpiRow(page: Page, kpi: string): Locator {
   return page.getByRole("main").getByRole("table", { name: "KPIs", exact: true }).getByRole("row").filter({ hasText: kpi });
 }

@@ -23,6 +23,9 @@ Skrip mengambil commit yang dipin, memeriksa SHA-256 kodenya, lalu menulis build
 `v2/api/.canvas-editor`. Untuk memasang di direktori lain, tulis direktorinya sebagai argumen dan isi
 `PALEMO_CANVAS_EDITOR_DIR` dengan path yang sama.
 
+Tanpa `gh`, mis. saat membangun image, isi `CANVAS_EDITOR_TOKEN_FILE` dengan path file berisi token GitHub yang bisa
+membaca repo editor.
+
 Jangan commit isi direktori itu, dan jangan menyalinnya ke tempat publik.
 
 Bila `manifest.json` atau file yang disebutnya tidak ada:

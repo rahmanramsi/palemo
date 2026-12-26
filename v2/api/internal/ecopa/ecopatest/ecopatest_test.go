@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -233,9 +234,25 @@ func TestAuthorizeAndTokenExchange(t *testing.T) {
 	}
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {o.ClientID},
 		"client_secret": {o.ClientSecret}, "redirect_uri": {redirect}, "code_verifier": {verifierStr}}
-	if st, _ := exchange(form, true); st != http.StatusUnauthorized {
-		t.Fatalf("basic auth must be refused, got %d", st)
+	form.Del("client_id")
+	form.Del("client_secret")
+	if st, m := exchange(form, true); st != http.StatusBadRequest || m["error"] != "Invalid Request" {
+		t.Fatalf("credentials only in the Basic header: %d %v", st, m)
 	}
+	form.Set("client_id", o.ClientID)
+	form.Set("client_secret", "wrong-client-secret")
+	if st, m := exchange(form, false); st != http.StatusBadRequest || m["error_description"] != "Invalid client data." {
+		t.Fatalf("wrong client_secret %d %v", st, m)
+	}
+	form.Set("client_secret", o.ClientSecret)
+	for _, e := range []ecopatest.TokenError{ecopatest.TokenAppInactive, ecopatest.TokenAccessLost} {
+		f.SetTokenError(e)
+		form.Set("code", f.IssueCode(id, redirect))
+		if st, m := exchange(form, false); st != http.StatusBadRequest || m["error"] != string(e) {
+			t.Fatalf("%s: %d %v", e, st, m)
+		}
+	}
+	f.SetTokenError(ecopatest.TokenOK)
 	form.Set("code", f.IssueCode(id, redirect))
 	form.Del("code_verifier")
 	st, m := exchange(form, false)
@@ -243,7 +260,7 @@ func TestAuthorizeAndTokenExchange(t *testing.T) {
 		t.Fatalf("exchange %d %v", st, m)
 	}
 	c, _ := ecopatest.DecodeClaims(asString(t, m["id_token"]))
-	if c["aud"] != "http://palemo.test:8081" || c["iss"] != "ecopa" || c["nonce"] != nil {
+	if c["aud"] != "http://palemo.test:8081" || c["iss"] != "ecopa" || c["nonce"] != nil || c["jti"] != nil {
 		t.Fatalf("claims %v", c)
 	}
 	if st, m := exchange(form, false); st != http.StatusBadRequest || m["error_description"] != "Invalid code data." {
@@ -263,11 +280,27 @@ func TestAuthorizeAndTokenExchange(t *testing.T) {
 	if h, _ := ecopatest.DecodeHeader(asString(t, m["id_token"])); h["alg"] != "none" {
 		t.Fatal("override not applied")
 	}
-	if f.TokenCalls() != 5 {
+	if f.TokenCalls() != 8 {
 		t.Fatalf("token calls %d", f.TokenCalls())
 	}
 	if f.LastAuthorize().Get("nonce") != "" {
 		t.Fatal("unexpected nonce")
+	}
+	for name, edit := range map[string]func(url.Values){
+		"unknown client":        func(v url.Values) { v.Set("client_id", "someone-else") },
+		"unregistered redirect": func(v url.Values) { v.Set("redirect_uri", "http://other.test/auth/ecopa/callback") },
+	} {
+		v := url.Values{"response_type": {"code"}, "client_id": {o.ClientID}, "redirect_uri": {redirect}, "state": {"state-123456789"}}
+		edit(v)
+		var se *ecopatest.StatusError
+		if _, err := f.Authorize(f.URL + "/oauth/authenticate?" + v.Encode()); !errors.As(err, &se) || se.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %v, want 400 without a redirect", name, err)
+		}
+	}
+	short := url.Values{"response_type": {"code"}, "client_id": {o.ClientID}, "redirect_uri": {redirect}, "state": {"short"}}
+	loc, err = f.Authorize(f.URL + "/oauth/authenticate?" + short.Encode())
+	if back, _ := url.Parse(loc); err != nil || back.Query().Get("error") != "Invalid Request" || back.Query().Get("state") != "" {
+		t.Fatalf("invalid state answered %q %v", loc, err)
 	}
 	f.SetAuthorizeDenied(true)
 	if _, err := f.Authorize(f.URL + "/oauth/authenticate?" + q.Encode()); err == nil {
@@ -312,6 +345,56 @@ func TestRegistrationModes(t *testing.T) {
 	reqs := f.RegistrationRequests()
 	if f.RegistrationCalls() != 8 || len(reqs) != 8 || reqs[0].ID == 0 || reqs[0].WebhookSecret == "" {
 		t.Fatalf("recorded %d/%d %+v", f.RegistrationCalls(), len(reqs), reqs[0])
+	}
+}
+
+func TestRegistrationCodeRotationConflictsAndDecision(t *testing.T) {
+	code := "ABCDEF0123456789ABCDEF0123456789"
+	f := ecopatest.New(t, ecopatest.Options{RegistrationCode: code})
+	post := func(token, slug, secret string) int {
+		body := `{"name":"Palemo","slug":"` + slug + `","base_url":"http://palemo.test:8081/","webhook_secret":"` + secret + `"}`
+		req, _ := http.NewRequest(http.MethodPost, f.URL+"/api/app-registration-requests", strings.NewReader(body))
+		req.Header.Set("X-Ecopa-Registration-Token", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	secret := strings.Repeat("Ab", 32)
+	if st := post("wrong", "palemo", "short"); st != 422 {
+		t.Fatalf("validation precedes the code check, got %d", st)
+	}
+	if st := post("wrong", "palemo", secret); st != 401 {
+		t.Fatalf("wrong code %d", st)
+	}
+	f.SetRegistrationMode(ecopatest.RegResponseLost)
+	if st := post(code, "palemo", secret); st != 0 {
+		t.Fatalf("lost response answered %d", st)
+	}
+	f.SetRegistrationMode(ecopatest.RegAccepted)
+	if st := post(code, "palemo", secret); st != 401 {
+		t.Fatalf("the code must rotate after an accepted request, got %d", st)
+	}
+	if st := post(f.CurrentRegistrationCode(), "palemo", secret); st != 409 {
+		t.Fatalf("pending slug %d", st)
+	}
+	reqs := f.RegistrationRequests()
+	id := reqs[2].ID
+	d, ok := f.ApproveRegistration(id)
+	if !ok || d.SigningSecret != code || d.WebhookSecret != secret || f.Options().RedirectURI != "http://palemo.test:8081/auth/ecopa/callback" {
+		t.Fatalf("decision %+v %v", d.Event, ok)
+	}
+	if _, ok := f.RejectRegistration(id, "late"); ok {
+		t.Fatal("a decided request was decided again")
+	}
+	if st := post(f.CurrentRegistrationCode(), "palemo", secret); st != 409 {
+		t.Fatalf("registered slug %d", st)
+	}
+	owner := ecopatest.Identity{Sub: "1", Organization: orgB}
+	if ev := f.AfterApproval(owner); len(ev) != 2 || ev[0].Event != "app.access.granted" || ev[1].Event != "app.admin_bootstrap" {
+		t.Fatalf("events after approval %+v", ev)
 	}
 }
 
@@ -363,6 +446,23 @@ func TestAccessesPagination(t *testing.T) {
 	if st, _ := get("company-token-123", "/api/users/1/app-accesses"); st != 200 {
 		t.Fatal("user accesses")
 	}
+	if st, m := get("company-token-123", "/api/users/5/app-accesses"); st != 200 || len(asSlice(t, m["data"])) != 0 {
+		t.Fatalf("revoked access listed: %d %v", st, m)
+	}
+	f.SetUnassignedUsers("77")
+	if st, m := get("company-token-123", "/api/users/77/app-accesses"); st != 200 || len(asSlice(t, m["data"])) != 0 {
+		t.Fatalf("unassigned user: %d %v", st, m)
+	}
+	if st, _ := get("company-token-123", "/api/users/78/app-accesses"); st != 404 {
+		t.Fatalf("unknown user: %d", st)
+	}
+	if st, _ := get("company-token-123", "/api/apps/"+ecopatest.OtherAppSlug+"/accesses"); st != 403 {
+		t.Fatal("another application's slug")
+	}
+	f.SetAppRestricted(false)
+	if st, _ := get("company-token-123", "/api/apps/palemo/accesses"); st != 403 {
+		t.Fatal("the accesses API answered for an unrestricted application")
+	}
 }
 
 func TestWebhookSender(t *testing.T) {
@@ -394,6 +494,9 @@ func TestWebhookSender(t *testing.T) {
 	}
 	if !strings.HasPrefix(d.Signature, "sha256=") || len(d.Signature) != 71 {
 		t.Fatalf("signature %q", d.Signature)
+	}
+	if sent := got[0]; sent.Get("X-Ecopa-Delivery") == "" || !strings.Contains(string(bodies[0]), `"event_id":"`+sent.Get("X-Ecopa-Delivery")+`"`) {
+		t.Fatal("Ecopa sends event_id as X-Ecopa-Delivery")
 	}
 	if r, _ := ws.Replay(ctx, d); r.Status != 200 || string(bodies[1]) != string(bodies[0]) {
 		t.Fatal("replay")

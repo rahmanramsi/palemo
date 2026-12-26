@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const OtherAppSlug = "another-app"
+
 type Access struct {
 	ID        int64
 	User      Identity
@@ -37,6 +39,17 @@ func (s *Server) SetAccessesInconsistentMeta(on bool) {
 	s.mu.Unlock()
 }
 
+func (s *Server) SetAppRestricted(on bool) { s.mu.Lock(); s.unrestricted = !on; s.mu.Unlock() }
+
+func (s *Server) SetUnassignedUsers(subs ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unassignedUsers = map[string]bool{}
+	for _, sub := range subs {
+		s.unassignedUsers[sub] = true
+	}
+}
+
 func jsonUserID(sub string) any {
 	if _, err := strconv.ParseInt(sub, 10, 64); err == nil && sub != "" && sub[0] != '0' {
 		return json.Number(sub)
@@ -47,33 +60,33 @@ func jsonUserID(sub string) any {
 func (s *Server) accessJSON(a Access, slug string) map[string]any {
 	var revoked any
 	if a.RevokedAt != nil {
-		revoked = a.RevokedAt.UTC().Format(time.RFC3339)
+		revoked = timestamp(*a.RevokedAt)
 	}
 	return map[string]any{
 		"id":      a.ID,
 		"user_id": jsonUserID(a.User.Sub),
 		"user": map[string]any{
 			"id": jsonUserID(a.User.Sub), "name": a.User.Name, "email": a.User.Email,
-			"status": true, "organization": a.User.Organization,
+			"organization": a.User.Organization,
 		},
 		"app_id":     1234567890123,
 		"app_slug":   slug,
 		"app_name":   "Palemo",
-		"granted_at": a.GrantedAt.UTC().Format(time.RFC3339),
+		"granted_at": timestamp(a.GrantedAt),
 		"revoked_at": revoked,
 	}
 }
 
 func (s *Server) companyAuth(w http.ResponseWriter, r *http.Request) bool {
 	s.mu.Lock()
-	want := s.o.APIToken
+	want, unrestricted := s.o.APIToken, s.unrestricted
 	s.mu.Unlock()
 	got := bearer(r)
 	if got == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Unauthenticated."})
 		return false
 	}
-	if want == "" || got != want {
+	if want == "" || got != want || unrestricted {
 		writeJSON(w, http.StatusForbidden, map[string]string{"message": "Forbidden."})
 		return false
 	}
@@ -93,14 +106,19 @@ func (s *Server) handleAppAccesses(w http.ResponseWriter, r *http.Request) {
 	errPage, errCode, badMeta := s.accessErrorPage, s.accessErrorCode, s.accessBadMeta
 	all := append([]Access(nil), s.accesses...)
 	s.mu.Unlock()
+	if slug == OtherAppSlug {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden",
+			"message": "The company token is not authorized for this application."})
+		return
+	}
 	if slug != appSlug {
 		writeJSON(w, http.StatusNotFound, map[string]string{"message": "Not Found."})
 		return
 	}
 	q := r.URL.Query()
-	perPage := atoiDefault(q.Get("per_page"), 15)
+	perPage := atoiDefault(q.Get("per_page"), 200)
 	if perPage < 1 {
-		perPage = 15
+		perPage = 1
 	}
 	if perPage > 500 {
 		perPage = 500
@@ -151,12 +169,15 @@ func (s *Server) handleUserAccesses(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	slug := s.o.AppSlug
 	all := append([]Access(nil), s.accesses...)
+	found := s.unassignedUsers[id]
 	s.mu.Unlock()
 	data := []map[string]any{}
-	found := false
 	for _, a := range all {
 		if a.User.Sub == id {
 			found = true
+			if a.RevokedAt != nil {
+				continue
+			}
 			m := s.accessJSON(a, slug)
 			m["user"] = nil
 			data = append(data, m)

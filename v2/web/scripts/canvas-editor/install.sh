@@ -23,8 +23,18 @@ sha256() {
 work=$(mktemp -d "${TMPDIR:-/tmp}/canvas-editor.XXXXXX")
 trap 'rm -rf "$work"' EXIT INT TERM
 
+token_file_helper='!f() { [ "$1" != get ] || printf "username=x-access-token\npassword=%s\n" "$(cat "$CANVAS_EDITOR_TOKEN_FILE")"; }; f'
+access="your GitHub account"
+if [ -n "${CANVAS_EDITOR_TOKEN_FILE:-}" ]; then
+	[ -s "$CANVAS_EDITOR_TOKEN_FILE" ] || die "CANVAS_EDITOR_TOKEN_FILE is empty or missing"
+	export CANVAS_EDITOR_TOKEN_FILE
+	access="the token in CANVAS_EDITOR_TOKEN_FILE"
+fi
+
 private_git() {
-	if command -v gh >/dev/null 2>&1; then
+	if [ -n "${CANVAS_EDITOR_TOKEN_FILE:-}" ]; then
+		git -c core.hooksPath=/dev/null -c credential.helper= -c "credential.helper=$token_file_helper" "$@"
+	elif command -v gh >/dev/null 2>&1; then
 		git -c core.hooksPath=/dev/null -c credential.helper= -c "credential.helper=!gh auth git-credential" "$@"
 	else
 		git -c core.hooksPath=/dev/null "$@"
@@ -35,7 +45,7 @@ mkdir "$work/git" "$work/source" "$work/build"
 git -C "$work/git" init --quiet --template=
 echo "install-canvas-editor: fetching $COMMIT"
 GIT_TERMINAL_PROMPT=0 private_git -C "$work/git" fetch --quiet --depth 1 "$REPOSITORY" "$COMMIT" 2>"$work/fetch.log" ||
-	die "cannot read the editor repository with your GitHub account; ask its owner for access"
+	die "cannot read the editor repository with $access; ask its owner for access"
 [ "$(git -C "$work/git" rev-parse FETCH_HEAD)" = "$COMMIT" ] || die "fetched another commit than $COMMIT"
 
 git -C "$work/git" archive --format=tar --output="$work/source.tar" FETCH_HEAD package.json LICENSE tsconfig.json src

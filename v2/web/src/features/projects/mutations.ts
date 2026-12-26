@@ -13,6 +13,7 @@ import type { ProjectCreate } from "@/api/generated/model/projectCreate";
 import type { ProjectUpdate } from "@/api/generated/model/projectUpdate";
 import { invalidateProjectLists, storeProject } from "@/features/projects/queries";
 import { useIdempotentAction } from "@/shared/forms/use-idempotency-key";
+import { refreshScoresInBackground } from "@/shared/lib/score-cache";
 
 type Versioned = { id: string; version: number };
 
@@ -48,7 +49,10 @@ export function useDeleteProject() {
   const queryClient = useQueryClient();
   const mutation = useDeleteProjectMutation({
     mutation: {
-      onSuccess: () => invalidateProjectLists(queryClient),
+      onSuccess: () => {
+        refreshScoresInBackground(queryClient);
+        return invalidateProjectLists(queryClient);
+      },
     },
   });
   return {

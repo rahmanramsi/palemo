@@ -160,7 +160,7 @@ func (q *Queries) GlobalReconcileRunsBefore(ctx context.Context, arg GlobalRecon
 }
 
 const reconcileLinkedUsers = `-- name: ReconcileLinkedUsers :many
-SELECT id, ecopa_sub::text AS ecopa_sub, app_access_status, ecopa_access_event_at
+SELECT id, ecopa_sub::text AS ecopa_sub, app_access_status, platform_admin, ecopa_access_event_at
 FROM users
 WHERE tenant_id = $1
   AND ecopa_sub IS NOT NULL
@@ -179,6 +179,7 @@ type ReconcileLinkedUsersRow struct {
 	ID                 uuid.UUID
 	EcopaSub           string
 	AppAccessStatus    string
+	PlatformAdmin      bool
 	EcopaAccessEventAt pgtype.Timestamptz
 }
 
@@ -195,6 +196,7 @@ func (q *Queries) ReconcileLinkedUsers(ctx context.Context, arg ReconcileLinkedU
 			&i.ID,
 			&i.EcopaSub,
 			&i.AppAccessStatus,
+			&i.PlatformAdmin,
 			&i.EcopaAccessEventAt,
 		); err != nil {
 			return nil, err

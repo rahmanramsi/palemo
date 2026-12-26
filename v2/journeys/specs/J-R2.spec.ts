@@ -3,6 +3,7 @@ import { dropPeople, pickPeople, picSummary } from "../lib/people";
 import { findMyTask, laneCard, openTaskDetail, openTasks } from "../lib/tasks";
 import type { Locator } from "@playwright/test";
 import { switchDivision, startInDivision } from "../lib/division";
+import { divisionsTable } from "../lib/overview";
 
 const ZONE = "Asia/Makassar";
 const DAY_MS = 86_400_000;
@@ -35,7 +36,7 @@ test("J-R2 Membuat task tindak lanjut untuk KPI yang belum diisi", async ({ j, p
   let pic: Pic = "Dev Staff";
 
   await j.step(1, "Performance › Operations › KPIs needing actuals: pilih KPI yang belum diisi dengan penanggung jawab", async () => {
-    await main.getByRole("region", { name: /^Divisions/ }).getByRole("link", { name: "Operations", exact: true }).click();
+    await divisionsTable(page).getByRole("link", { name: "Operations", exact: true }).click();
     await expect(main.getByRole("heading", { level: 1, name: "Operations performance" })).toBeVisible();
     await main.getByText(/^KPIs needing actuals\s*\d+$/).getByRole("link").click();
     await expect(main.getByRole("heading", { level: 1, name: "Operations", exact: true })).toBeVisible();

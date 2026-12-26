@@ -5,6 +5,7 @@ import {
   batchMatcher,
   emptyBatch,
   isEmptyBatch,
+  mayChangeScores,
   parseSignal,
 } from "../src/app/realtime/signals";
 
@@ -122,5 +123,25 @@ describe("batchMatcher", () => {
     const comments = emptyBatch();
     addSignal(comments, { kind: "comments", id: task });
     expect(batchMatcher(comments)(["/api/v1/me"])).toBe(false);
+  });
+});
+
+describe("mayChangeScores", () => {
+  const batchOf = (signal: Parameters<typeof addSignal>[1]) => {
+    const batch = emptyBatch();
+    addSignal(batch, signal);
+    return batch;
+  };
+
+  test("task changes and polling can move a score", () => {
+    expect(mayChangeScores(batchOf({ kind: "task", id: task }))).toBe(true);
+    expect(mayChangeScores(batchOf({ kind: "poll" }))).toBe(true);
+  });
+
+  test("comments, files, columns and the inbox cannot", () => {
+    for (const kind of ["comments", "attachments", "board"] as const) {
+      expect(mayChangeScores(batchOf({ kind, id: task }))).toBe(false);
+    }
+    expect(mayChangeScores(batchOf({ kind: "inbox" }))).toBe(false);
   });
 });

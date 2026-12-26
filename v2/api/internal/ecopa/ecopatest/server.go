@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -72,6 +73,7 @@ type Server struct {
 	jwksFailing   bool
 	discoveryEdit func(map[string]any)
 	authorizeDeny bool
+	tokenError    TokenError
 
 	codes           map[string]*authCode
 	lastAuthorize   url.Values
@@ -81,10 +83,13 @@ type Server struct {
 	regDelay        time.Duration
 	regRequests     []RegistrationRequest
 	nextRegID       int64
+	registeredSlugs map[string]bool
 	accesses        []Access
 	accessErrorPage int
 	accessErrorCode int
 	accessBadMeta   bool
+	unrestricted    bool
+	unassignedUsers map[string]bool
 
 	counts struct {
 		discovery, jwks, authorize, token, registration, accesses, userAccesses, userinfo int
@@ -254,6 +259,7 @@ func (s *Server) handleJWKS(w http.ResponseWriter, _ *http.Request) {
 		keys = append(keys, k.jwk())
 	}
 	s.mu.Unlock()
+	w.Header().Set("Cache-Control", "no-cache, private")
 	writeJSON(w, http.StatusOK, map[string]any{"keys": keys})
 }
 
@@ -302,38 +308,44 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	s.counts.authorize++
 	s.lastAuthorize = q
 	deny := s.authorizeDeny
-	clientID := s.o.ClientID
+	clientID, registered := s.o.ClientID, s.o.RedirectURI
 	ident := s.ident
 	s.mu.Unlock()
 
-	if deny {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte("<h1>403</h1><p>You do not have access to this application.</p>"))
-		return
-	}
 	redirect := q.Get("redirect_uri")
 	ru, err := url.Parse(redirect)
-	if redirect == "" || err != nil || ru.Scheme == "" || ru.Host == "" {
-		http.Error(w, "redirect_uri must be a URL", http.StatusBadRequest)
-		return
+	validRedirect := redirect != "" && err == nil && ru.Scheme != "" && ru.Host != ""
+	knownClient := q.Get("client_id") == clientID
+	trustedRedirect := validRedirect && knownClient && (registered == "" || redirect == registered)
+	var invalid string
+	switch {
+	case !validRedirect:
+		invalid = "The redirect uri field must be a valid URL."
+	case q.Get("response_type") != "code":
+		invalid = "The selected response type is invalid."
+	case q.Get("client_id") == "":
+		invalid = "The client id field is required."
+	case len(q.Get("state")) < 8:
+		invalid = "The state field must be at least 8 characters."
+	case !knownClient:
+		invalid = "Client data is not registered in portal"
+	case !trustedRedirect:
+		invalid = "The redirect_uri does not match the registered redirect URI."
 	}
-	fail := func(desc string) {
+	if invalid != "" {
+		if !trustedRedirect {
+			writeHTML(w, http.StatusBadRequest, "<h1>400</h1><p>The sign-in request is invalid.</p>")
+			return
+		}
 		v := ru.Query()
 		v.Set("error", "Invalid Request")
-		v.Set("error_description", desc)
+		v.Set("error_description", invalid)
 		ru.RawQuery = v.Encode()
 		http.Redirect(w, r, ru.String(), http.StatusFound) //nolint:gosec
+		return
 	}
-	switch {
-	case q.Get("response_type") != "code":
-		fail("The response type field is invalid.")
-		return
-	case q.Get("client_id") != clientID:
-		fail("Client not found.")
-		return
-	case len(q.Get("state")) < 8:
-		fail("The state field is required.")
+	if deny {
+		writeHTML(w, http.StatusForbidden, "<h1>403</h1><p>You do not have access to this application.</p>")
 		return
 	}
 	code := s.issueCode(ident, redirect, q.Get("client_id"), q.Get("code_challenge"), q.Get("code_challenge_method"))
@@ -342,6 +354,12 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	v.Set("state", q.Get("state"))
 	ru.RawQuery = v.Encode()
 	http.Redirect(w, r, ru.String(), http.StatusFound) //nolint:gosec
+}
+
+func writeHTML(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, body)
 }
 
 func (s *Server) issueCode(id Identity, redirectURI, clientID, challenge, method string) string {
@@ -400,40 +418,46 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.counts.token++
 	s.mu.Unlock()
-	if _, _, ok := r.BasicAuth(); ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client", "error_description": "Client authentication failed."})
-		return
-	}
 	if err := r.ParseForm(); err != nil {
-		writeJSON(w, http.StatusBadRequest, invalidCode())
+		writeTokenError(w, "Invalid Request", "The given data was invalid.")
 		return
 	}
 	f := r.PostForm
+	if f.Get("grant_type") != "authorization_code" || len(f.Get("code")) < 25 || len(f.Get("client_id")) < 8 ||
+		len(f.Get("client_secret")) < 8 || Origin(f.Get("redirect_uri")) == "" {
+		writeTokenError(w, "Invalid Request", "The given data was invalid.")
+		return
+	}
 	s.mu.Lock()
 	o := s.o
 	ac := s.codes[f.Get("code")]
 	delete(s.codes, f.Get("code"))
 	override := s.nextIDToken
+	tokenError := s.tokenError
 	s.mu.Unlock()
 
-	if f.Get("grant_type") != "authorization_code" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported_grant_type"})
+	switch {
+	case ac == nil || o.Now().After(ac.expires):
+		writeTokenError(w, "Invalid Request", "Invalid code data.")
+		return
+	case ac.clientID != f.Get("client_id") || ac.redirectURI != f.Get("redirect_uri"):
+		writeTokenError(w, "Invalid Request", "code and client data is not match.")
+		return
+	case f.Get("client_id") != o.ClientID || (o.RedirectURI != "" && f.Get("redirect_uri") != o.RedirectURI) ||
+		subtle.ConstantTimeCompare([]byte(f.Get("client_secret")), []byte(o.ClientSecret)) != 1:
+		writeTokenError(w, "Invalid Request", "Invalid client data.")
+		return
+	case tokenError == TokenAppInactive:
+		writeTokenError(w, string(tokenError), "Application is inactive.")
+		return
+	case tokenError == TokenAccessLost:
+		writeTokenError(w, string(tokenError), "User no longer has access to this application.")
 		return
 	}
-	if f.Get("client_id") != o.ClientID ||
-		subtle.ConstantTimeCompare([]byte(f.Get("client_secret")), []byte(o.ClientSecret)) != 1 {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client", "error_description": "Client authentication failed."})
-		return
-	}
-	if ac == nil || o.Now().After(ac.expires) || ac.clientID != o.ClientID || ac.redirectURI != f.Get("redirect_uri") ||
-		(o.RedirectURI != "" && f.Get("redirect_uri") != o.RedirectURI) {
-		writeJSON(w, http.StatusBadRequest, invalidCode())
-		return
-	}
-	if ac.challenge != "" {
+	if o.AdvertisePKCE && ac.challenge != "" {
 		sum := sha256.Sum256([]byte(f.Get("code_verifier")))
 		if ac.method != "S256" || base64.RawURLEncoding.EncodeToString(sum[:]) != ac.challenge {
-			writeJSON(w, http.StatusBadRequest, invalidCode())
+			writeTokenError(w, "Invalid Request", "Invalid code data.")
 			return
 		}
 	}
@@ -464,8 +488,18 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func invalidCode() map[string]string {
-	return map[string]string{"error": "Invalid Request", "error_description": "Invalid code data."}
+type TokenError string
+
+const (
+	TokenOK          TokenError = ""
+	TokenAppInactive TokenError = "unauthorized_client"
+	TokenAccessLost  TokenError = "invalid_grant"
+)
+
+func (s *Server) SetTokenError(e TokenError) { s.mu.Lock(); s.tokenError = e; s.mu.Unlock() }
+
+func writeTokenError(w http.ResponseWriter, code, desc string) {
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code, "error_description": desc})
 }
 
 func (s *Server) handleUserinfo(w http.ResponseWriter, r *http.Request) {
@@ -505,5 +539,7 @@ func bearer(r *http.Request) string {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	e := json.NewEncoder(w)
+	e.SetEscapeHTML(false)
+	_ = e.Encode(v)
 }

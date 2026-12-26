@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/palemo/palemo/v2/api/internal/platform/secretbox"
@@ -52,6 +54,7 @@ const (
 	KindRateLimited  Kind = "rate_limited"
 	KindUnavailable  Kind = "unavailable"
 	KindRejected     Kind = "rejected"
+	KindUnreachable  Kind = "unreachable"
 	KindUnknown      Kind = "unknown"
 )
 
@@ -78,6 +81,8 @@ func (e *Error) Error() string {
 		return "registrasi ditolak (429): terlalu banyak permintaan; berhenti dan coba lagi nanti secara manual"
 	case KindUnavailable:
 		return "registrasi tidak tersedia (503): admin Ecopa harus membuat kode registrasi terlebih dahulu"
+	case KindUnreachable:
+		return "Ecopa tidak terjangkau: tidak ada permintaan yang terkirim; periksa URL Ecopa, DNS, dan TLS, lalu coba lagi"
 	case KindRejected:
 		return fmt.Sprintf("registrasi ditolak (HTTP %d): periksa URL Ecopa dan data registrasi", e.HTTPStatus)
 	default:
@@ -133,7 +138,11 @@ func (c *Client) Submit(ctx context.Context, ecopaURL string, code secretbox.Sec
 	if err != nil {
 		return Result{}, errors.New("registrasi: gagal menyusun request")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(ecopaURL, "/")+Path, bytes.NewReader(body))
+	var connected atomic.Bool
+	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+	})
+	req, err := http.NewRequestWithContext(traced, http.MethodPost, strings.TrimSuffix(ecopaURL, "/")+Path, bytes.NewReader(body))
 	if err != nil {
 		return Result{}, errors.New("registrasi: URL Ecopa tidak valid")
 	}
@@ -147,6 +156,9 @@ func (c *Client) Submit(ctx context.Context, ecopaURL string, code secretbox.Sec
 		hc = NewHTTPClient(Timeout)
 	}
 	resp, err := hc.Do(req)
+	if nothingWasSent := err != nil && !connected.Load(); nothingWasSent {
+		return Result{}, &Error{Kind: KindUnreachable}
+	}
 	if err != nil {
 		return Result{}, &Error{Kind: KindUnknown}
 	}

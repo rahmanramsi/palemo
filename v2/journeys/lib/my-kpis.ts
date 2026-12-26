@@ -41,7 +41,8 @@ export async function openEntry(page: Page, kpi: string): Promise<{ input: Locat
   const period = name.slice("Actual for ".length, -`, ${kpi}`.length);
   expect(period).toMatch(/^[A-Z][a-z]{2} \d{4}$/);
   const input = entryInput(page, kpi, period);
-  return { input, row: main.locator("[data-entry-anchor]").filter({ has: input }), period };
+  const row = main.locator("[data-entry-anchor]").filter({ has: page.getByRole("textbox", { name, exact: true }) });
+  return { input, row, period };
 }
 
 export async function saveEntries(page: Page, count: number) {

@@ -35,7 +35,7 @@ test("J-S14 Melampirkan berkas ke task, melihat pratinjau, lalu menghapus lampir
   await j.step(3, "Upload PDF palsu: ditolak di baris unggahan tanpa tombol coba lagi", async () => {
     await chooseFiles(page, section.getByRole("button", { name: "Add attachment" }), [fakePdfFile("palsu.pdf")]);
     const rejected = section.locator('ul[data-slot="upload-queue"]').getByRole("listitem").filter({ hasText: "palsu.pdf" });
-    await expect(rejected).toContainText("This file type isn’t allowed");
+    await expect(rejected).toContainText("File type not allowed · Only JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint or CSV");
     await expect(rejected.getByRole("button", { name: "Retry palsu.pdf" })).toHaveCount(0);
     await rejected.getByRole("button", { name: "Dismiss palsu.pdf" }).click();
     await expect(rejected).toHaveCount(0);
